@@ -53,9 +53,95 @@
 | T04 | 第二新档已从原J前钟龛字节正常返程取得王冠共鸣，实际付费R接通工房、取得奖励与独立恢复通过；正式零死，校准与反向失败保留（[11-06共鸣报告](report/20261106_t04_crown_resonance_return.md)）；原西环校准1次死亡仍保留；尚未完成六区全流程 | 最终Boss与结局；当前版本完整双顺序、不同构筑与陌生玩家记录 |
 | T05 | 已有 Windows/Linux 打包、ZIP 校验、独立启动和读档写回门禁保留；发布引擎／模板增加官方 SHA512 校验重试与完整安装回执，17 项 HTTP／TLS／归档测试及摘要反向验证通过；入口场景与许可文件由 `build_release` 校验，说明里的键位与游戏默认绑定一致（`test_player_guide_bindings`）；玩家启动时先显示标题卡（继续旅途／新旅途／退出），期间世界暂停（`title_card`，11-13）；macOS 候选包（通用架构，未公证；连续 12 次通过后改为正式门禁，11-15）；CI 的 GitHub 官方 action 升到 Node 24 版本（11-15） | 最终候选包的人工实机验收（三平台候选包已由 CI 在每次合并后自动重建）；结局说明待三结局人工验收后补写 |
 
+## 2026-11-28：铸雨渠「下班钟」切片策划（W02 / N01 / U01 设计原型）
+
+- 对照现有铸雨渠、NPC、尾声和场景史，设计一段可选的地形叙事、11 秒实时回响和四组双语对白；保留原工牌、证词、支线与出口规则。
+- 附独立 Godot 矢量动效原型，供评审播放、跳过和切换对白；未接入正式关卡、存档、正式素材或发布。任务状态不变，正式人工验收仍开放。
+
+- 扩展为[六城剧情演出总案](../../design/SIX_CITY_CINEMATICS.md)，明确短回响、三条结局演出及路线验收；仍只更新设计，不改变正式游戏或验收状态。
+
 ## 2026-11-28：行程交接夹具等待实际功能装载（CI）
 
 实机合约打开旅途工作台后，等待行程功能完成后台装载；超过 15 秒显式失败并释放世界，不再因直接读取缺失键而挂到总超时。Godot 4.6.1 真实 World 夹具 25 项通过，生产功能不变。
+
+## 2026-11-28：开场实际键鼠试玩与加载提示修正（T04 子项）
+
+新档伤害开启，实测苔落走廊受伤、耗绯线疗伤、战斗掉落、未购图时禁用定位、初鸣钟龛保存和独立进程读档。修复新档加载误用回退文案，中英文分别看到生效；不改变进度和转场规则。范围、已知问题及剩余整体验收见[试玩记录](../../report/20261128_t04_opening_desktop_playtest.md)。
+
+## 2026-11-27：修复工具链可移植性、导出包冗余素材、许可声明与 CI 卫生问题
+
+- **目标**：清理全仓库工具脚本中的本机绝对路径与 UTF-8 BOM 缺陷，加速导出审查并排除未引用冗余素材，补齐第三方许可声明与 macOS 玩家指南，收紧 CI 权限/超时并为 `push: main` 合约补齐路径过滤以降低无效 runner 消耗。
+- **关键改动**：
+  - **音频构建工具可移植性**：`tools/generate_music_pack.py`、`tools/generate_ambience_pack.py`、`tools/generate_sfx_pack.py` 移除硬编码桌面 `ffmpeg.exe` 路径，改为按 `CTP_FFMPEG` 环境变量与 `PATH` 解析并在缺失时给出明确报错。
+  - **Python 源码编码卫生**：去除 `tools/build_boss05_directional_assets.py` 与 `tools/validate_boss05_directional_assets.py` 的 UTF-8 BOM，并在 `tools/audit_python_text_encoding.py` 中新增 BOM 禁止校验。
+  - **地图蓝图校验可移植性**：将 `artifacts/map_blueprints/silksong_scale/map_blueprint_index.json` 中的个人绝对路径替换为仓库相对路径并补齐 6 张房间细节图册条目；`tools/validate_silksong_scale_map_blueprints.py` 支持相对路径解析并兼容现行蓝图结构。
+  - **导出审查提速与打包瘦身**：`tools/audit_export_contents.py` 预编译联合 `class_name` 正则与 `filter_matches()` 缓存正则，并扩展 `DYNAMIC` 检测至 `journey/`；`tools/build_release.py` 复用 `export_presets.cfg` 公共排除规则避免 staging 复制与导入已排除文件；`godot/export_presets.cfg` 三平台排除已实测未被引用的 7 个 NPC 旧 `motion_expanded.png`（15.91 MiB）、`bronze_moth/motion_v8_01.png`（0.70 MiB）、`assets/sprites/demo/*` 与非运行期 `*_generation.json`/`generation_manifest.json`（合计瘦身约 22.3 MiB）。
+  - **第三方许可与玩家指南同步**：修正 `THIRD_PARTY_NOTICES.md` 与 `godot/assets/NOTICE.md` 中失效路径并补齐 Kenney 音频包、Beehave/MetroidvaniaSystem/Godot Platformer 2D、Noto Serif CJK、ElevenLabs 音乐与战斗音效、印记与虫语语音条目；运行 `tools/build_credits_catalog.py` 同步 `godot/data/credits/`；在 `docs/RELEASE_PLAYER_GUIDE.md` 补充实验性 macOS 通用包说明与存档路径。
+  - **CI 卫生与成本优化**：扩展 `tools/ci/contracts.py` 的 `godot_installer()` 检测并在 `tools/ci/workflow_allowlist.json` 登记 `ledger-u06-build-shortcut.yml`；将 `.github/workflows/ledger.yml` 的 `contents: write` 收紧至 `render` 任务并补充 `timeout-minutes`；修复 `ledger-u06-audio-volume-save.yml` 在 Ubuntu/Windows 矩阵的 Python 命令并补齐 `push.paths`；为 58 份带 `push` 的合同镜像 `pull_request.paths`，并为 10 份 `reliability-98fd8e2f-r01..r10.yml` 合同补充 `timeout-minutes: 10`。
+- **验证**：本地通过 `contracts.py lint`、`test_contracts.py`、`audit_python_text_encoding.py`（含 `--self-test`）、`test_export_audit.py`、`audit_export_contents.py`、`test_release_builder.py`、`test_build_macos_candidate.py`、`test_credits_catalog.py`、`build_credits_catalog.py --check`、`test_lfs_cache_workflows.py`、`test_integration_workflow.py`、`test_build_shortcut_runner.py`、`validate_silksong_scale_map_blueprints.py`、`build_ledger.py --validate`、`test_build_ledger.py` 与 `build_release.py --check`。
+
+发布门复验：Kenney 插件示例主题、场景及其未用贴图一并从三端暂存／导出排除，只保留运行时用到的 `Symbols/Save.png` 及其导入配置。按真实文件树测试三个预设及发行暂存，不压低导出审计。行程交接夹具的后台加载等待另开提交。
+
+推送筛选留在合同调度器统一处理：未显式设置时继承 PR 筛选，保留显式覆盖、空列表与全量重跑规则。去掉 58 处重复的筛选列表，所有既有合同的有效筛选未变。
+
+## 2026-11-27：优化 60Hz 运行期性能热点与旅途工作台手柄焦点/右摇杆滚动
+
+- **目标**：消除深度审计定位的 60Hz 整棵 `story_flags` 深拷贝、HUD 战术卡与置顶条每帧清空回写导致的中文字形重排、发行版每帧同步磁盘 `stat()`、Boss AI 单帧多次重复射线扫描与离屏高频重绘，并补齐旅途工作台的手柄初始聚焦与右摇杆滚动支持。
+- **改动**：
+  - **NPC 世界态零冗余深拷贝**：在 `godot/scripts/world_narrative.gd` 的 `npc_world_state()` 中先检查 `world_states` 非空再调用 `_effective_flags()`，消除闲置游玩时 240–300 次/秒的全量 `story_flags` 深拷贝。
+  - **HUD 与字幕零每帧重排/主题抖动**：在 `godot/scripts/interface_hud.gd`、`pilgrimage_interface.gd`、`heal_resource_readout.gd`、`danger_caption_groups.gd`、`danger_captions.gd` 中改为先算局部值再按需更新文本/提示/颜色覆写/元数据，并在关闭危险字幕时跳过 60Hz `enemy` 群组扫描。
+  - **发行版零 60Hz 磁盘 `stat()` 与空数组排序清理**：在 `godot/scripts/world_routes.gd` 与 `world_prefetch.gd` 中对 `standalone` 发行版跳过 `res://` 的 `FileAccess.get_modified_time()` 轮询，去除同帧重复 `gameplay.synchronize()`；在 `world_gameplay_residency.gd` 与 `world_platform_residency.gd` 中跳过长度 ≤1 数组的 `sort_custom()` 闭包分配。
+  - **Boss AI、房间查表与暗室/暗道绘制优化**：在 `godot/scripts/boss_behavior_brain.gd` 缓存单物理帧 LOS 与 `eligible_commands()`/`overdue_command()` 结果；在 `godot/scripts/map_overlay.gd` 为 `map_room_by_id()` 建 O(1) 字典索引；在 `godot/scripts/cave_world.gd` 复用单份 `PhysicsRayQueryParameters2D`；在 `godot/scripts/hidden_route_clue.gd` 常量化材质表并剔除离屏重绘。
+  - **旅途工作台优化与手柄可达**：在 `godot/journey/workbench.gd` 用原始 `attached_save_path` 替换 10Hz `sha256_text()`、打开工作台时为当前侧栏模块按钮设置初始焦点；在 `godot/scripts/reading_scroll.gd` 将 `JourneyWorkbenchWindow` 纳入右摇杆滚动目标。
+- **验证**：本地执行 `audit_ui_translations.py`、`test_ui_text_colors.py`、`audit_export_contents.py`、`build_ledger.py --validate`、`npm run test:campaign` 均通过。
+
+CI 复验：更新负对照替换点，禁用重构后的材质分支，保留真实 GL 正向检查和语义失效验证。
+
+补齐前台预热之后的玩法预热租约：发行包内不可变的 res:// 不再每帧查时间戳，开发态和可写资源仍复核，租约代际、入口及数据同一性条件不变。
+
+## 2026-11-27：修复试招场首领埋地与纯手柄软锁、战斗防御/无敌帧/坠落缺陷、支线/结局门漏洞与英文译文精校
+
+- **目标**：修复深度审计发现的试招场（`SparringArena`）6 首领埋地无法移动与纯手柄退场软锁、守钟架势（`ward`）格挡后硬直锁死、8 个挑战精英未生效、残余地面/光束特效在无敌帧被永久消耗、致命坠落双死与先写 `hp=0`、第五章逃旗手心愿永久失败、第六章愿板结局后锁死/1 像素逃课、结局窗重复按钮以及多处英文模式漏中与机翻问题。
+- **改动**：
+  - **试招场与战斗系统**：
+    - `godot/scripts/sparring_arena.gd`：按 `-actor.ground_clearance` 修正敌人与 6 位首领出生高度（解除地板碰撞体嵌死）；保存 `leave_button` 并在战后聚焦，补充手柄 `Start`/`Back`（战后含 `B`）退场、退出抑制同帧误开暂停菜单及 `FeelKit` 相机注册与恢复；在 `sparring_policy.gd` 与 `material_exchange.gd` 缓存静态 JSON 数据。
+    - `godot/scripts/player_damage.gd`、`player_controller.gd`、`player_input_buffer.gd`：`ward` 防御技能成功格挡时将 `attack_timer` 缩至恢复帧以允许反击；记录 `_last_hurt_frame` 区分真实受伤与血上限变更；抑制暂停恢复同物理帧的 `jump`/`dash` 输入泄漏。
+    - `godot/scripts/enemy_lifecycle.gd`：为章节中标注 `elite: true` 但未在物种表定义 `elite` 子表的 8 名挑战敌人提供默认精英倍率（`hp_mult=1.75`、`damage_bonus=1`）。
+    - `godot/scripts/enemy_attack_effect.gd`：封装 `_apply_player_contact()`，玩家仅因无敌帧免疫时不永久消耗 `hit_player` 或提前销毁投射物。
+    - `godot/scripts/level_player_frame.gd`：世界模式致命坠落走标准死亡流程，避免在钟龛二次死亡与提前写入 `hp=0` 存档；非致命坠落同步更新房间访问。
+    - `godot/scripts/level_boss.gd`：首领试炼开场提示改用动态首领名称，不再硬编码 `"苔钟守母已苏醒"`。
+  - **支线、结局与英文精校**：
+    - `godot/scripts/wish_topics.gd`：允许 `reward` 为空字符串，使第五章 `npc_deserter_flagbearer`（“逃旗手的心愿”）在世界模式可正常报价与交付。
+    - `godot/data/world_narrative.json`、`level_world_travel.gd`：为 `npc_crown_tongue.tongue_pain` 补齐 `"continues_after_ending": true` 防止结局后永久错过，并在对话存盘后播报愿板碎钱到账。
+    - `godot/scripts/level_rooms.gd`、`level_hud.gd`、`loader_region_state.gd`：修复第六章无伤回声室竞态、神龛换构筑误判受伤、跨区残留元数据及进门退回 1 像素逃课问题。
+    - `godot/scripts/ending_story_desk.gd`、`ending_gates.gd`：隐藏尾声末页重复取消按钮、重看尾声默认聚焦“下一幕”、拆分结局结语与多条件门拒绝提示以消除英文模式漏中。
+    - `godot/data/ui_en_game.json`、`ui_en_story.json`、`tools/audit_ui_translations.py`：修正全角空格/引号、`unfounded testimonies`、`continuous battle`、`Full armor`、`Rosin`、`Hidden Moss Court Echo Lamp` 等译文并加固审计守卫。
+- **验证**：本地执行 `audit_ui_translations.py --self-test`、`audit_ui_translations.py`、`test_ui_text_colors.py`、`display_settings_validation.gd`、`audit_export_contents.py`、`build_ledger.py --validate`、`npm run test:campaign` 均通过。
+
+CI 复验：区分实际伤害、旧式接触回调及免疫拒绝。格挡后的短保护窗口仍拦截同一波命中，普通免疫不提前消耗危险物；只有实际伤害才施加缠绕。 格挡保护标记也在计时到期、钟龛恢复和死亡重生时显式清理。
+
+E06 专项复验：测试靶实际扣除生命以验证伤害回执，逐次断言投射物命中。Godot 正向 12 项通过，保留的圆形扫掠负对照仍失败 4 项；未改生产伤害规则。
+
+尾声焦点沿用已选分支默认「下一幕」，最后一幕隐藏取消前接管焦点，保留来源与许可及中英文总结。补真实开窗、翻页与复开回归。
+
+王冠无伤回声记录必须从已知入口穿到不同出口，房中载入后直接离开不会补记。增加无入口、原路退出、受伤和正常穿越的回归。
+
+## 2026-11-27：修复暂停菜单/首领连战软锁、标题页选槽与退出存盘完整性及显存/音频生命周期缺陷
+
+- **目标**：修复深度审计发现的暂停菜单同帧重开、长按 Esc 退出首领连战永久暂停软锁、重复写档覆毁 `.bak` 前置备份、标题页槽位时长与切槽缺陷、首领连战退出丢失 2/3 号槽位、异步退场竞态及未使用贴图/缓存驻留问题。
+- **改动**：
+  - **暂停菜单与首领连战防软锁**：在 `godot/scripts/pause_menu.gd` 增加 `holding_pause`、`_exit_tree()` 兜底释放暂停、`closed_frame`/`pause_suppress_frame` 同帧防重开与输入清零、`JOY_BUTTON_START` 关闭支持及 `bgm_player` 暂停保活；在 `godot/scripts/main_level.gd` 阻止同帧重开与首领连战期间弹出暂停菜单；在 `godot/scripts/boss_rush.gd` 退出时强制清除暂停、保留并返回原 `world_slot`/`world_save_path`、为结算窗挂载 `dialog_focus_bridge` 并聚焦确认按钮、切换与退出时回收未使用角色贴图。
+  - **存档与退出完整性**：在 `godot/scripts/world_state.gd` 先判断 `unchanged` 再决定是否覆写 `.bak`，保护有效前置备份；在 `godot/scripts/application_close.gd` 新增 `request_close(skip_save)` 并跳过 `TitleCard` 在场时的退出存盘，杜绝退出双写档、“不保存直接退出”仍写盘及标题页退出误建 1 号空槽；在 `godot/scripts/level_save_slots.gd`、`level_world_travel.gd`、`journey_progress.gd`、`level_journey_data.gd` 修复 `restore_save_backup` 未记 `last_slot`、`select_save_slot` 缺空指针守卫与启动选槽误写 1 号槽、坏格式游玩时长被覆写为 0 以及 `new_journey_dialog` 默认聚焦破坏性确认键问题。
+  - **标题页显示与语言引导**：在 `godot/scripts/title_card.gd` 修复 `_slot_summary` 读取 `play_seconds` 与紧凑两行格式（不再恒显 `0:00` 或 3 行溢出/英文漏中），中文态语言按钮增加 `/ EN` 提示，保持 `bgm_player` 在标题页持续播放；在 `godot/scripts/audio_game_state.gd` 暂停时冻结音频状态轮询。
+  - **异步退场与显存/缓存回收**：在 `godot/scripts/world_passage.gd`、`level_travel_async.gd`、`loader_transitions.gd`、`loader_staging.gd`、`loader_startup.gd`、`world_region_loader.gd` 修复 `_exit_tree()` 期间未守卫的 `await` 唤醒、回滚失败误恢复 `process_mode`、启动与取消预建后释放 `region_texture_hold` 并补齐手柄 B 取消切区；移除 `godot/scripts/chapter_terrain.gd` 未使用的 `terrain_atlas.png` 加载并避免空数组排序；清理 `hand_drawn_assets.gd` `texture_failures`、为 `world_atlas.gd`/`world_rock_material.gd` 增加安全解析与 `clear_caches()`，并在 `level_activation.gd` 切章前释放旧场景音频。
+- **验证**：本地执行 `title_card_validation.gd`、`boss_rush_validation.gd`、`audit_ui_translations.py`、`test_ui_text_colors.py`、`audit_export_contents.py`、`build_ledger.py --validate`、`npm run test:campaign` 均通过。
+
+CI 复验：补齐首领连战、标题页和成就隔离工程的脚本依赖。切区不再预热仅供内容审计的旧地形图集；运行时仍要求复用实际渲染材质。
+后续集成复验：六区运行时的岩体使用共享墨绘材质，不预热按区的旧岩体贴图。保留背景、平台和装饰三个真实区域资源，并分别核对建区复用、两邻区缓存和旧请求退场。云机定向运行 `world_async_loading` 479 项、`world_streaming` 3218 项均通过。
+
+连战在目的场景正式发布后才释放旧角色贴图；连战退回异步世界也保留新目的区域，不依赖结果窗是否已关闭。标题语言切换的双语文案正式登记。
+
+首领连战的计时、记录和返回继续跑轻量隔离合约；真实 Main/World 发布和贴图回收单独注册到已导入完整游戏的集成回归。两套检查各自必须输出完整通过标记。
 
 ## 2026-11-26：汇总全项目待手绘美术绘制总清单（V02 / V01 / V03 / B01 子项）
 
