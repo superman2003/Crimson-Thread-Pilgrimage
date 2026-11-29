@@ -98,6 +98,7 @@ func run() -> void:
     var rootline := &"echo_thorn_roots_recover"
     check(not reviewed_frames.has_animation(rootline),"root-line choreography does not mutate the shared reviewed asset")
     check(sentinel_frames.has_animation(rootline),"root-line recovery is available on the production drawing layer")
+    check(String(rootline) in sentinel.authored_combat_sequences and String(rootline) not in ART.manifest(sentinel.asset_path).get("authored_combat_sequences", []),"only the actor registers the supplemental recovery clock")
     if sentinel_frames.has_animation(rootline):
         var count := sentinel_frames.get_frame_count(rootline)
         check(count==24 and sentinel_frames.get_frame_count(&"recover")==count,"root-line recovery keeps the original clock and the other move's recovery")

@@ -37,6 +37,9 @@ static func build_sprite(actor: Node) -> void:
         var source_frames := load_enemy_sprite_frames(actor, actor.asset_path)
         actor.animated_sprite.sprite_frames = rootline_recovery_frames(source_frames) \
             if actor.kind == "echo_thorn_sentinel" and actor.asset_path == ROOTLINE_ART else source_frames
+        # Runtime-only choreography has the same clock contract as manifest art.
+        if actor.animated_sprite.sprite_frames != null and actor.animated_sprite.sprite_frames.has_animation(ROOTLINE_RECOVERY):
+            actor.authored_combat_sequences.append(String(ROOTLINE_RECOVERY))
         actor.frame_fit = ORIGINAL_ART.frame_fit(actor.asset_path) if actor.asset_path.contains("original_creatures") else {}
         if not actor.frame_fit.is_empty():
             actor.animated_sprite.frame_changed.connect(actor._apply_frame_fit)
@@ -289,7 +292,7 @@ static func fit_animation_duration(actor: Node, duration: float, phase: String =
     var frames = actor.animated_sprite.sprite_frames
     var animation_name = actor.animated_sprite.animation
     var authored_name := String(animation_name).trim_suffix("_left").trim_suffix("_right")
-    if phase in ["windup", "recover"] and authored_name != String(ROOTLINE_RECOVERY) and authored_name not in actor.authored_combat_sequences:
+    if phase in ["windup", "recover"] and authored_name not in actor.authored_combat_sequences:
         if actor.animated_sprite.sprite_frames != actor.pose_owned_frames:
             actor.pose_source_frames = actor.animated_sprite.sprite_frames
             actor.pose_owned_frames = actor.pose_source_frames.duplicate(false) as SpriteFrames
