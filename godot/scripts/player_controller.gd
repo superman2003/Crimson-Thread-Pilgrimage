@@ -121,7 +121,8 @@ const SFX := {
     "hook": "res://assets/audio/sfx/player_hook.ogg",
     "skill": "res://assets/audio/sfx/heavy_hit.ogg",
     "dash": "res://assets/audio/sfx/player_dash.ogg",
-    "jump": "res://assets/audio/sfx/player_jump.ogg",
+    "jump": "res://assets/audio/sfx/player_jump_air.tres",
+    "wall_jump": "res://assets/audio/sfx/player_jump.ogg",
     "heal": "res://assets/audio/sfx/player_heal.ogg",
     "hurt": "res://assets/audio/sfx/player_hurt.ogg",
     # 自产 SFX 包（tools/generate_sfx_pack.py，project-generated CC0，音频规格 §4）。
@@ -593,7 +594,7 @@ func _update_wall_slide_and_jumps(input_axis: float) -> void:
         coyote_timer = 0.0
         wall_sliding = false
         _play(&"wall_slide")
-        _play_sfx("jump", -6.0)
+        _play_sfx("wall_jump", -6.0, 1.0, "player_jump")
         MOVEMENT_ART.wall_jump(self, jump_wall_dir)
     elif Input.is_action_just_pressed("jump") and double_jump_unlocked and air_jump_available and not is_on_floor() and dash_timer <= 0.0 and heal_timer <= 0.0 and recovery_open and hurt_timer <= 0.0:
         PLAYER_INPUT_BUFFER.cancel_attack_recovery(self)

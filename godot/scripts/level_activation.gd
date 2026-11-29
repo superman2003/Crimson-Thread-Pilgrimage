@@ -1,4 +1,6 @@
 extends RefCounted
+const FIRST_REST_SEAT := preload("res://assets/audio/sfx/first_rest_seat.tres")
+const LEVEL_AUDIO := preload("res://scripts/level_audio.gd")
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Activating levers and shortcuts, save points, chapter exits and boss gates, and moving to the next chapter.
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
@@ -80,9 +82,12 @@ static func activate_save_point(level: Node, area: Area2D) -> void:
     if level.player.has_method("restore_at_save_point"):
         level.player.restore_at_save_point()
     # 钟龛安坐（音频规格 §4.5 env_shrine_wrap/env_shrine_rest）：
-    # 缠线窸窣 + 龛铃"龛中眠"动机（D-A-B），六区各自音色滤波变体。
-    level._play_sfx("shrine_wrap", -9.0)
-    level._play_sfx(level._shrine_rest_audio_key(), -6.0)
+    # 第一钟龛只播一次低声的石座落定，不叠原缠线和长钟；其它钟龛保留原声。
+    if String(area.name) == "save_first_bell" and String(level.config.get("id", "")) == "demo_ch01_moss_bell_court":
+        LEVEL_AUDIO.play_sfx(level, level._shrine_rest_audio_key(), -13.0, FIRST_REST_SEAT)
+    else:
+        level._play_sfx("shrine_wrap", -9.0)
+        level._play_sfx(level._shrine_rest_audio_key(), -6.0)
     # 钟龛摇篮曲（规格 §2.1）：安坐记锚点切摇篮曲；走远收场由 director 距离机自驱。
     if level.audio_director != null:
         level.audio_director.engage_shrine(area.global_position)

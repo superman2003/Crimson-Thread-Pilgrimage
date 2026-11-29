@@ -274,8 +274,8 @@
       "bus": "SFX",
       "priority": "P0",
       "status": "local_audio",
-      "path": "res://assets/audio/sfx/player_jump.ogg",
-      "recorded_source": "Crimson Thread synthesized SFX pack (tools/generate_sfx_pack.py core-action recipes; replaced silent Bread Adventure placeholder 2026-07-26)",
+      "path": "res://assets/audio/sfx/player_jump_air.tres",
+      "recorded_source": "Original Crimson Thread shaped-noise foley, selected 79ms air takeoff (option B)",
       "license": "project-generated (CC0)",
       "implemented_in": "res://scripts/player_controller.gd::_physics_process (jump buffer branch)",
       "runtime_key": "jump"
@@ -290,8 +290,21 @@
       "recorded_source": "Crimson Thread synthesized SFX pack (tools/generate_sfx_pack.py core-action recipes; replaced silent Bread Adventure placeholder 2026-07-26)",
       "license": "project-generated (CC0)",
       "implemented_in": "res://scripts/player_controller.gd::_physics_process (wall jump branch)",
-      "runtime_key": "jump",
-      "note": "placeholder reuse of player_jump; dedicated wall-kick material accent planned"
+      "runtime_key": "wall_jump",
+      "note": "keeps the original takeoff sample; the normal jump has a separate foley stream"
+    },
+    "first_rest_seat": {
+      "key": "first_rest_seat",
+      "family": "neutral",
+      "bus": "SFX",
+      "priority": "P0",
+      "status": "local_audio",
+      "path": "res://assets/audio/sfx/first_rest_seat.tres",
+      "recorded_source": "Original Crimson Thread procedural stone-seat foley, 194ms dry confirmation",
+      "license": "project-generated (CC0)",
+      "implemented_in": "res://scripts/level_activation.gd::activate_save_point",
+      "runtime_key": "shrine_rest_ch01",
+      "note": "Only the first shrine uses this sound override; the regional chime and lullaby are separate."
     },
     "player_land_soft": {
       "key": "player_land_soft",

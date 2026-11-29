@@ -106,6 +106,12 @@ func _run() -> void:
     var second := _sounds("double_jump")
     _check(second.size() == 1 and second[0].air, "second jump plays the silk wing snap in the air")
     _check(_sounds("jump").size() == 1, "ground jump keeps its own sound and the second jump does not reuse it")
+    var takeoff := player._load_sfx_stream("jump") as AudioStreamOggVorbis
+    var wall := player._load_sfx_stream("wall_jump") as AudioStreamOggVorbis
+    _check(takeoff != null and not takeoff.loop and absf(takeoff.get_length() - 0.079) < 0.001,
+        "normal takeoff uses the selected 79ms one-shot")
+    _check(wall != null and absf(wall.get_length() - 0.34) < 0.001,
+        "wall jump preserves the previous distinct feedback")
     await _frames(80)
 
     await _reset()

@@ -15,6 +15,8 @@ const AUDIO_PATHS := [
     "res://assets/audio/sfx/player_hook.ogg",
     "res://assets/audio/sfx/player_dash.ogg",
     "res://assets/audio/sfx/player_jump.ogg",
+    "res://assets/audio/sfx/player_jump_air.tres",
+    "res://assets/audio/sfx/first_rest_seat.tres",
     "res://assets/audio/sfx/player_heal.ogg",
     "res://assets/audio/sfx/player_hurt.ogg",
     "res://assets/audio/sfx/enemy_hit.ogg",
@@ -226,6 +228,8 @@ func _collect_status_entries(value: Variant, out_entries: Array) -> void:
 
 ## 按扩展名直读音频（项目惯例：无 .import，AudioStreamWAV/AudioStreamOggVorbis.load_from_file）。
 func _load_audio_stream_by_ext(path: String) -> AudioStream:
+    if path.ends_with(".tres"):
+        return ResourceLoader.load(path, "AudioStream") as AudioStream if ResourceLoader.exists(path, "AudioStream") else null
     if not FileAccess.file_exists(path):
         return null
     if path.ends_with(".ogg"):
