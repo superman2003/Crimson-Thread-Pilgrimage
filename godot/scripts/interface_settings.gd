@@ -238,7 +238,15 @@ static func overlay_controls(ui: Node, overlay: String) -> Array[Control]:
         "dialogue":root=ui.dialogue
         "build":root=ui.build_panel
     var result: Array[Control]=[]
-    if root is Control and is_instance_valid(root):collect_navigable(ui, root,result)
+    if root is Control and is_instance_valid(root):
+        collect_navigable(ui, root,result)
+        if overlay == "map":
+            # The button draws above the canvas, but is the first fallback
+            # focus on the unowned page. Do not change owned map focus order.
+            var overview := root.get_node_or_null("UnownedAtlasButton") as Control
+            if overview != null and result.has(overview):
+                result.erase(overview)
+                result.push_front(overview)
     return result
 
 
