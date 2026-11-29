@@ -90,6 +90,32 @@ func run() -> void:
     hunter._clamp_movement_bounds()
     check(hunter.direction==1 and not hunter.requested_sprite_flip,"patrol can still turn at the platform edge")
 
+    var sentinel := SoundEnemy.new()
+    sentinel.configure({"id":"roots_recover","kind":"echo_thorn_sentinel","hp":6},"",false)
+    stage.add_child(sentinel);sentinel.set_physics_process(false)
+    var sentinel_frames: SpriteFrames = sentinel.animated_sprite.sprite_frames
+    var reviewed_frames: SpriteFrames = ART.frames(sentinel.asset_path)
+    var rootline := &"echo_thorn_roots_recover"
+    check(not reviewed_frames.has_animation(rootline),"root-line choreography does not mutate the shared reviewed asset")
+    check(sentinel_frames.has_animation(rootline),"root-line recovery is available on the production drawing layer")
+    if sentinel_frames.has_animation(rootline):
+        var count := sentinel_frames.get_frame_count(rootline)
+        check(count==24 and sentinel_frames.get_frame_count(&"recover")==count,"root-line recovery keeps the original clock and the other move's recovery")
+        check(sentinel_frames.get_frame_texture(rootline,0)==sentinel_frames.get_frame_texture(&"attack",23),"root-line starts recovery on the last strike cel")
+        check(sentinel_frames.get_frame_texture(rootline,count-1)==sentinel_frames.get_frame_texture(&"idle",0),"root-line ends recovery on the first idle cel")
+        for pair in [[2,3],[6,7],[9,10],[13,14]]:
+            check(sentinel_frames.get_frame_texture(rootline,pair[0])==reviewed_frames.get_frame_texture(&"recover",pair[1]),"root-line skips the thrust-like recovery cel")
+        for i in count:
+            check(sentinel_frames.get_frame_texture(&"recover",i)==reviewed_frames.get_frame_texture(&"recover",i),"shared recovery cels remain untouched")
+        sentinel.state="recover"
+        sentinel._pose_sprite("recover",{"id":"echo_thorn_roots","recover":.52})
+        check(sentinel.animated_sprite.animation==rootline and sentinel.pose_loop_animation.is_empty(),"only the root-line command selects its full recovery clip")
+        check(absf(sentinel._animation_seconds(String(rootline))/sentinel.animated_sprite.speed_scale-.52)<.001,"root-line keeps the gameplay recovery deadline")
+        sentinel._pose_sprite("recover",{"id":"echo_thorn_double","recover":.52})
+        check(sentinel.animated_sprite.animation==&"echo_thorn_double_recover","the double strike retains its exact reviewed recovery")
+        sentinel._pose_sprite("recover",{"id":"other_test_move","recover":.52})
+        check(sentinel.animated_sprite.animation==&"recover","an unrelated command still uses shared recovery")
+
     enemy._pose_sprite("idle");enemy.animated_sprite.pause();enemy._set_enemy_animation("idle")
     check(enemy.animated_sprite.is_playing(),"stopped idle loop resumes without a state change")
     enemy._set_combat_visuals_paused(true);enemy._set_enemy_animation("idle")
