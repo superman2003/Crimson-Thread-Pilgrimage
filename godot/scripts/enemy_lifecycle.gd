@@ -336,11 +336,6 @@ static func clamp_movement_bounds(actor: Node) -> void:
         var next_position = actor.global_position
         next_position.x = clamped_x
         actor.global_position = next_position
-        # A root hunter can press against an edge for several vault ticks.
-        # Clamp the position, but leave its committed attack facing alone
-        # until the recovery ends and normal patrol/aggro takes over.
-        if actor.kind=="root_cage_hunter" and actor.state in ["active","recover"] and String(actor.active_attack.get("id",""))=="cage_pounce":
-            return
         actor.direction *= -1
         actor._set_sprite_flip(actor.direction < 0)
 

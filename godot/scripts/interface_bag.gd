@@ -4,6 +4,9 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const ART := preload("res://scripts/hand_drawn_assets.gd")
 const SPACING := preload("res://scripts/ui_spacing_scale.gd")
+const CONTROLS := preload("res://scripts/authored_control_hints.gd")
+const ABILITY_ROLES := preload("res://scripts/permanent_ability_roles.gd")
+const ITEM_USE_PATH := "res://data/item_use_summaries.json"
 
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const TOOL_LAUNCHERS := ["ResourcePurposeButton","GoalDeskButton","CombatDeskButton","JournalMarkButton"]
@@ -160,8 +163,7 @@ static func build_bag_detail(ui: Node) -> void:
     details.visible=false
     ui.bag.visibility_changed.connect(func():
         if not ui.bag.visible:
-            details.set_meta("item_id","")
-            details.set_meta("expanded",false))
+            reset_item_detail_layout(ui))
     ui.bag.visibility_changed.connect(ui._journal_bag_visibility_changed)
     ui.bag_pin=ui._button(ui.bag,"钉在旅记",Vector2(738,533),Vector2(330,35),ui._pin_item)
     ui.journal_mark_button=ui._button(ui.bag,"标为已读",Vector2(738,571),Vector2(160,27),ui._toggle_journal_read)
@@ -204,13 +206,8 @@ static func refresh_inventory(ui: Node) -> void:
     if ui.bag_grid==null:return
     refresh_tool_launchers(ui)
     if ui.has_node("JournalMarkDesk"):ui.get_node("JournalMarkDesk").refresh_launcher()
-    var details: Button=ui.bag.get_node("BagItemDetails")
     if ui.bag_category=="旅记":
-        details.hide()
-        details.set_meta("item_id","")
-        details.set_meta("expanded",false)
-        ui.bag_pin.position.x=738
-        ui.bag_pin.size.x=330
+        reset_item_detail_layout(ui)
         var sources = preload("res://scripts/journal_sources.gd").links(String(ui.journal_current_document.get("key","")),ui.level.inventory_counts,ui.level.story_flags)
         ui.bag_pin.disabled=sources.is_empty()
         ui.bag_pin.text="回看来源 · %d条" % sources.size() if not sources.is_empty() else "PgUp/PgDn · LB/RB 翻页"
@@ -265,13 +262,22 @@ static func append_inventory_item(ui: Node, item_id: String) -> void:
     ui._label(button,str(count),Vector2(59,48),Vector2(30,23),TYPE.CAPTION,ui.GOLD)
 
 
+static func reset_item_detail_layout(ui: Node) -> void:
+    var details: Button=ui.bag.get_node("BagItemDetails")
+    details.hide()
+    details.set_meta("item_id","")
+    details.set_meta("expanded",false)
+    ui.bag_pin.position.x=738
+    ui.bag_pin.size.x=330
+
+
 static func finish_inventory_refresh(ui: Node) -> void:
     var selected = ui.inventory_build_selection
     for tab in ui.bag_tabs:
         tab.add_theme_stylebox_override("normal",ui._tab_style(tab.text==ui.bag_category))
     ui.bag_pin.disabled=selected.is_empty()
     if selected.is_empty():
-        (ui.bag.get_node("BagItemDetails") as Button).hide()
+        reset_item_detail_layout(ui)
         ui.bag_icon.texture=null
         ui.bag_name.text="这一分类暂无物品"
         ui.bag_category_label.text=ui.bag_category
@@ -304,15 +310,21 @@ static func show_inventory_detail(ui: Node, selected: String) -> void:
 
 
 static func short_item_use(ui: Node, item_id: String) -> String:
-    match item_id:
-        "currency": return "用来买东西。"
-        "double_thread_jump": return "空中再按一次跳跃。"
-    var catalog: Variant=ui.level.get("item_lore")
-    if not catalog is Dictionary:return ""
-    var lore: Dictionary=catalog.get(item_id,{})
-    var purpose:=String(lore.get("function","")).strip_edges()
-    return preload("res://scripts/authored_control_hints.gd").render(purpose)
-
+    # Chapter inventory rows may supply a contextual first line. Shared
+    # display data handles campaign-wide items, including pseudo-items.
+    var item: Dictionary=ui.level._item_data(item_id)
+    var purpose:=String(item.get("short_use","")).strip_edges()
+    if purpose.is_empty():
+        var items: Dictionary=ART.manifest(ITEM_USE_PATH).get("items",{})
+        purpose=String(items.get(item_id,{}).get("short_use","")).strip_edges()
+    if purpose.is_empty():
+        var catalog: Variant=ui.level.get("item_lore")
+        if catalog is Dictionary:
+            purpose=String(catalog.get(item_id,{}).get("function","")).strip_edges()
+    if purpose.is_empty() and item_id in ABILITY_ROLES.IDS:
+        var abilities: Dictionary=ABILITY_ROLES.catalog().get("abilities",{})
+        purpose=String(abilities.get(item_id,{}).get("role","")).strip_edges()
+    return CONTROLS.render(purpose)
 
 static func category_name(ui: Node, category: String) -> String:
     return {"Tools":"织具","Abilities":"能力","Charms":"铭饰","Upgrades":"强化","Relics":"遗物","Quest":"要物","Materials":"材料","Combat":"印记","Currency":"碎钱"}.get(category,category)

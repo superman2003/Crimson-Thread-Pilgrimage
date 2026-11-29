@@ -2,6 +2,8 @@ extends SceneTree
 const ENEMY:=preload("res://scripts/enemy_actor.gd")
 const AUDIO:=preload("res://scripts/enemy_combat_audio.gd")
 const ART:=preload("res://scripts/hand_drawn_assets.gd")
+const ENGAGEMENT:=preload("res://scripts/enemy_engagement.gd")
+const RECOVERIES:=preload("res://scripts/enemy_recovery_sequences.gd")
 var checks:=0
 var failures:=0
 
@@ -73,23 +75,6 @@ func run() -> void:
     minor.apply_trip(.6)
     check(not minor.attack_recovery and minor.recovery_velocity_x==0,"ordinary trip cancels the recovery plan")
 
-    var hunter:=SoundEnemy.new()
-    hunter.configure({"id":"pounce_bound","kind":"root_cage_hunter","hp":2},"",false)
-    hunter.position=Vector2(300,300);stage.add_child(hunter);hunter.set_physics_process(false)
-    hunter.platform_min_x=290;hunter.platform_max_x=310
-    hunter.direction=-1;hunter.attack_direction=-1;hunter._set_sprite_flip(true)
-    hunter.active_attack={"id":"cage_pounce","type":"vault"}
-    for attack_state in ["active","recover"]:
-        hunter.state=attack_state
-        for _step in range(3):
-            hunter.global_position.x=286.0
-            hunter._clamp_movement_bounds()
-            check(is_equal_approx(hunter.global_position.x,290.0),"root hunter stays within the platform through the committed pounce")
-            check(hunter.direction==-1 and hunter.attack_direction==-1 and hunter.requested_sprite_flip,"repeated edge contact does not reverse pounce or recovery facing")
-    hunter.active_attack={};hunter.state="patrol";hunter.global_position.x=286.0
-    hunter._clamp_movement_bounds()
-    check(hunter.direction==1 and not hunter.requested_sprite_flip,"patrol can still turn at the platform edge")
-
     var sentinel := SoundEnemy.new()
     sentinel.configure({"id":"roots_recover","kind":"echo_thorn_sentinel","hp":6},"",false)
     stage.add_child(sentinel);sentinel.set_physics_process(false)
@@ -116,6 +101,56 @@ func run() -> void:
         check(sentinel.animated_sprite.animation==&"echo_thorn_double_recover","the double strike retains its exact reviewed recovery")
         sentinel._pose_sprite("recover",{"id":"other_test_move","recover":.52})
         check(sentinel.animated_sprite.animation==&"recover","an unrelated command still uses shared recovery")
+
+    var profile: Dictionary = ART.manifest(RECOVERIES.PROFILE_PATH).manifests[sentinel.asset_path]
+    var pin: String = profile.manifest_sha256
+    check(RECOVERIES.build(reviewed_frames,profile,"mismatch","stale recovery fixture")==reviewed_frames,
+        "a stale drawing-manifest hash preserves the reviewed asset instead of remapping stale indices")
+    var bad := profile.duplicate(true)
+    bad.moves.echo_thorn_roots.replacements["2"]=["recover",999]
+    check(RECOVERIES.build(reviewed_frames,bad,pin,"bad source cel fixture")==reviewed_frames,
+        "an unavailable drawing cannot create a partly composed recovery")
+    if sentinel_frames.has_animation(rootline):
+        var source_fit: Array = sentinel.frame_fit.get("attack", [])
+        check(source_fit.size()>23,"root-line strike end has a measured body fit")
+        if source_fit.size()>23:
+            sentinel._pose_sprite("recover",{"id":"echo_thorn_roots","recover":.52})
+            sentinel.animated_sprite.set_frame_and_progress(0,0.0)
+            sentinel._apply_frame_fit()
+            check(is_equal_approx(sentinel.frame_fit_scale,float(source_fit[23][0])),
+                "the borrowed first drawing also borrows its measured body scale")
+
+    var look_target:=Node2D.new()
+    stage.add_child(look_target)
+    var fixed_kinds:=0
+    var profiles:=ART.manifest("res://data/original_creature_combat.json")
+    for kind: String in profiles:
+        if profiles[kind].get("locomotion")!="stationary":
+            continue
+        fixed_kinds+=1
+        var fixed:=SoundEnemy.new()
+        fixed.configure({"id":"fixed_"+kind,"kind":kind,"hp":3},"",false)
+        fixed.position=Vector2(500,300);stage.add_child(fixed);fixed.set_physics_process(false)
+        fixed.direction=-1;fixed._set_sprite_flip(true)
+        for dx in [10.0,-10.0,8.0]:
+            look_target.position=fixed.global_position+Vector2(dx,0)
+            fixed._face_target(look_target)
+        check(fixed.direction==-1 and fixed.requested_sprite_flip,kind+" holds aim across the close facing dead zone")
+        look_target.position=fixed.global_position+Vector2(36,0)
+        fixed._face_target(look_target)
+        check(fixed.direction==1 and not fixed.requested_sprite_flip,kind+" still faces a clearly offset target")
+        fixed.ai_clock=.9
+        fixed.last_seen_position=fixed.global_position+Vector2(-36,0)
+        ENGAGEMENT.investigate(fixed,.02)
+        check(fixed.direction==1 and not fixed.requested_sprite_flip and fixed.last_ai_decision=="investigate",
+            kind+" holds its last aim during a stationary search")
+        fixed.free()
+    check(fixed_kinds==8,"all eight shipped stationary enemies use the shared facing rule")
+    minor.direction=-1
+    look_target.position=minor.global_position+Vector2(8,0)
+    minor._face_target(look_target)
+    check(minor.direction==1,"a mobile enemy still faces a nearby offset target")
+    look_target.free()
 
     enemy._pose_sprite("idle");enemy.animated_sprite.pause();enemy._set_enemy_animation("idle")
     check(enemy.animated_sprite.is_playing(),"stopped idle loop resumes without a state change")

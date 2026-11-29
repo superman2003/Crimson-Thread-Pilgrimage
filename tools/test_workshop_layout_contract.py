@@ -173,6 +173,15 @@ class LayoutContracts(unittest.TestCase):
             with self.subTest(id=name):
                 ledge['id'] = name
                 self.assertTrue(any(not ok for ok,_ in contracts(self.data)))
+    def test_archive_obsidian_interaction_is_return_only(self):
+        portals = {portal['id']: portal for chapter in self.data['chapters'].values()
+                   for portal in chapter['portals']}
+        outbound = portals['upgrade_archive_obsidian_branch_a']
+        returning = portals['upgrade_archive_obsidian_branch_b']
+        self.assertFalse(outbound.get('interact_to_enter', False))
+        self.assertEqual(outbound['required_ability'], 'double_thread_jump')
+        self.assertIs(returning.get('interact_to_enter'), True)
+
     def test_regeneration_preserves_complete_modern_overlay_twice(self):
         # Run against isolated copies: a contract test never edits production
         # data, and equality includes unrelated portals/overrides and CH05's
