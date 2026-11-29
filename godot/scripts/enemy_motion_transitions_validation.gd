@@ -79,11 +79,107 @@ func check_committed_lunge_at_territory_edge(stage: Node2D) -> void:
     check(is_equal_approx(knight.state_timer,float(charge.active)-1.0/60.0),"edge contact consumes only the normal attack time")
     knight._update_active(float(charge.active))
     check(knight.state=="recover" and knight.animated_sprite.flip_h==flip,"authored recovery stays on the warning side")
+    # 'patrol' is also the state while pursuing, spacing and knocked back.
+    # A clamp from any of those paths must preserve both directions.
     knight.state="patrol"
     knight.position.x=697.0
+    knight.patrol_direction=-1
     knight._clamp_movement_bounds()
-    check(knight.direction==1 and knight.animated_sprite.flip_h!=flip,"ordinary patrol still reverses at its territory boundary")
+    check(is_equal_approx(knight.position.x,698.0) and knight.direction==-1 and knight.patrol_direction==-1
+        and knight.animated_sprite.flip_h==flip,"plain clamp in patrol state doesn't turn pursuit or knockback")
+    knight._set_sprite_flip(false)
+    knight.direction=1
+    knight.position.x=805.0
+    knight._clamp_movement_bounds()
+    check(is_equal_approx(knight.position.x,800.0) and knight.direction==1 and knight.patrol_direction==-1
+        and not knight.animated_sprite.flip_h,"plain clamp preserves facing at the opposite edge too")
+    knight.position.x=698.0
+    knight._patrol(1.0/60.0)
+    check(knight.patrol_direction==1 and knight.patrol_pause_timer>0.0 and knight.direction==-1,
+        "ordinary patrol queues a single inward turn at the territory boundary")
+    knight.patrol_pause_timer=.005
+    knight._patrol(1.0/60.0)
+    check(knight.direction==1 and knight.animated_sprite.flip_h!=flip,"ordinary patrol faces inward after the turn pause")
     knight.queue_free()
+
+
+func check_committed_vault_at_territory_edge(stage: Node2D) -> void:
+    # Original #724 root-cage case: exercise the production vault/recover
+    # updates instead of constructing an attack state only to call the clamp.
+    var region: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch04_broken_string_greenhouse.json"))
+    var spawn: Dictionary = {}
+    for candidate in region.enemy_spawns:
+        if candidate.id == "E02":
+            spawn = candidate
+            break
+    check(spawn.get("kind","")=="root_cage_hunter","CH04 E02 supplies the authored cage hunter")
+    if spawn.is_empty():return
+    var hunter := ENEMY.new()
+    hunter.configure(spawn, String(spawn.sprite), false, region.ai_profiles.root_cage_hunter)
+    hunter.position = Vector2(292,300)
+    stage.add_child(hunter)
+    hunter.set_physics_process(false)
+    hunter.platform_min_x = 290.0
+    hunter.platform_max_x = 310.0
+    var pounce: Dictionary = {}
+    for command in hunter.ai_commands:
+        if command.id == "cage_pounce":
+            pounce = command
+            break
+    check(pounce.get("type","")=="vault","root cage hunter uses its authored vault command")
+    if pounce.is_empty():
+        hunter.queue_free()
+        return
+    hunter.direction = -1
+    hunter._set_sprite_flip(true)
+    hunter._begin_attack(pounce)
+    hunter._update_windup(float(pounce.windup)+.001)
+    for _step in range(3):
+        hunter._update_active(1.0/60.0)
+        check(hunter.state=="active" and is_equal_approx(hunter.global_position.x,290.0),
+            "root cage pounce is clipped on every committed active step")
+        check(hunter.direction==-1 and hunter.attack_direction==-1 and hunter.requested_sprite_flip,
+            "repeated active edge contact cannot reverse the cage pounce")
+    hunter._update_active(float(pounce.active))
+    check(hunter.state=="recover" and is_equal_approx(hunter.state_timer,float(pounce.recover)),
+        "root cage pounce preserves its authored recovery window")
+    # Exercise the shared recovery movement with residual outward momentum.
+    hunter.recovery_velocity_x = -80.0
+    for _step in range(3):
+        hunter._update_recover(1.0/60.0)
+        check(hunter.state=="recover" and is_equal_approx(hunter.global_position.x,290.0),
+            "root cage recovery with outward momentum stays within its platform")
+        check(hunter.direction==-1 and hunter.attack_direction==-1 and hunter.requested_sprite_flip,
+            "repeated recovery edge contact cannot reverse the cage pounce")
+    hunter._update_recover(float(pounce.recover))
+    hunter.global_position.x = 292.0
+    hunter.knockback_velocity = -560.0
+    hunter._tick_timers(1.0/60.0)
+    check(hunter.state=="patrol" and is_equal_approx(hunter.global_position.x,290.0)
+        and hunter.direction==-1 and hunter.requested_sprite_flip,
+        "real knockback clips without turning even in the patrol umbrella state")
+    hunter.queue_free()
+
+
+func check_pursuit_at_territory_edge(stage: Node2D) -> void:
+    # A real flyer has direct movement (rather than a ground body's planner).
+    var flyer := ENEMY.new()
+    flyer.configure({"id":"edge_pursuit","kind":"bronze_moth","locomotion":"flight"},"",false,
+        {"locomotion":"flight","preferred_range":120.0})
+    flyer.position = Vector2(492,600)
+    stage.add_child(flyer)
+    flyer.set_physics_process(false)
+    flyer.platform_min_x = 490.0
+    flyer.platform_max_x = 530.0
+    var target := CharacterBody2D.new()
+    target.position = Vector2(280,600)
+    stage.add_child(target)
+    flyer._move_in_combat(.1,target)
+    check(flyer.state=="patrol" and flyer.last_ai_decision in ["press","advance"]
+        and is_equal_approx(flyer.global_position.x,490.0) and flyer.direction==-1 and flyer.requested_sprite_flip,
+        "real pursuit clips at the edge without turning away from its target")
+    target.queue_free()
+    flyer.queue_free()
 
 
 func check_grounded_locomotion(stage: Node2D) -> void:
@@ -358,6 +454,8 @@ func run() -> void:
     twin.take_hit(9999,1)
     check(twin.dying and twin.motion_transitions.active.is_empty() and twin.animated_sprite.animation==&"death","lethal hit immediately replaces the movement gesture with death")
     check_committed_lunge_at_territory_edge(stage)
+    check_committed_vault_at_territory_edge(stage)
+    check_pursuit_at_territory_edge(stage)
     await check_grounded_locomotion(stage)
     if not output.is_empty():
         DirAccess.make_dir_recursive_absolute(output)
