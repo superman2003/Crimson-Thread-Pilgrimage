@@ -2,6 +2,7 @@ extends Node2D
 ## Original side-view sprites, independent parallax and preserved platform caps.
 
 const ROCK := preload("res://scripts/world_rock_material.gd")
+const ARCHIVE_ATRIUM := preload("res://scripts/archive_atrium_art.gd")
 const ROOT := "res://assets/sprites/flat_maps/"
 const INKS := {"moss_cavern": "173c3f", "rain_foundry": "183744", "salt_archive": "564c62", "string_greenhouse": "224939", "obsidian_pilgrim": "382f46", "silent_crown": "303953"}
 ## V03: per theme, the atlas slices that read as the same ordinary ground ledge
@@ -44,6 +45,7 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
         platform_styles[String(platform.get("id", ""))] = platform.get("art", {})
     _background_layers()
     _room_landmarks(chapter)
+    ARCHIVE_ATRIUM.attach_depth(self, chapter)
 
 
 ## Layer-local rect a Parallax2D layer shows while the camera roams the whole
@@ -308,6 +310,7 @@ func add_platform_visual(parent: Node2D, dimensions: Vector2, material_name: Str
     edge.antialiased = true
     edge.z_index = -2
     parent.add_child(edge)
+    ARCHIVE_ATRIUM.attach_tread(parent, region_id, dimensions)
     return true
 
 
