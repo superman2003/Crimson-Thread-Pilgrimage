@@ -2,6 +2,7 @@ extends RefCounted
 ## Melee attacks: starting a swing, hit resolution, gate strikes and hazard pogo, hit feedback, and the hitbox geometry.
 ## Moved out of player_controller.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
+const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const HAZARD_POGO := preload("res://scripts/hazard_pogo.gd")
 const HOOK_ART := preload("res://scripts/player_hook_art.gd")
 
@@ -180,7 +181,11 @@ static func apply_attack_hits(player: Node) -> void:
                 player._apply_downslash_bounce(node.global_position)
                 player.attack_pogo_paid = true
             trigger_hit_feedback(player, killed)
-            player._spawn_hit_confirm_vfx(node.global_position, player.current_attack, node, contact_call)
+            if bool(player.get_meta(FIRST_COURT.PLAYER_META, false)) and player.active_skill.is_empty() \
+                    and player.current_attack != &"hook_throw":
+                player._refine_opening_hit(FIRST_COURT.attack_contact(attack_rect, hurtbox, player.current_attack_direction), node, contact_call)
+            else:
+                player._spawn_hit_confirm_vfx(node.global_position, player.current_attack, node, contact_call)
     player._try_gate_strike(attack_rect)
     try_hazard_pogo(player, attack_rect)
 

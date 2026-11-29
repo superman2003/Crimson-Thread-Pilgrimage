@@ -1,5 +1,6 @@
 extends Node2D
 ## In-world bronze signs and proximity pictograms. No route prose is drawn.
+const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const COORD := preload("res://scripts/world_coordinates.gd")
 const INK := Color(0.74, 0.77, 0.60)
 ## Same layer the proximity pictograms of shrines and people use.
@@ -77,6 +78,9 @@ func _process(_delta: float) -> void:
     interaction_caption=caption_for(kind,String(area.get_meta("label","")),key_hint,recorded,symbol,gate_state) if nearby and not key_hint.is_empty() else ""
     if nearby:
         host._show_first_interaction_hint(area)
+    # Off-route plaques remain discoverable, without outshining the active
+    # prompt. Only the sign artwork is dimmed; the caption has its own layer.
+    self_modulate.a = 0.63 if FIRST_COURT.hud_active(host) and physical_sign and not nearby else 1.0
     visible = physical_sign or nearby
     var state: Array=[symbol,nearby,gate_state,key_hint,interaction_caption,mount,physical_sign,scale]
     if state!=_last_state:

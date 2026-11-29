@@ -1,4 +1,5 @@
 extends Control
+const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const SPACING := preload("res://scripts/ui_spacing_scale.gd")
 
 const TYPE := preload("res://scripts/ui_type_scale.gd")
@@ -747,9 +748,6 @@ func _sync_overlay_visibility_and_focus(delta: float) -> void:
     location.visible = hud_visible
     currency.visible = hud_visible
     currency_emblem.visible = hud_visible
-    mechanism_status.visible = hud_visible
-    for card in tactical_cards:
-        card.visible = hud_visible
     for button in quick_actions:
         button.visible = hud_visible
     if applied_player != level.player:
@@ -798,11 +796,12 @@ func _refresh_player_vitals_hud(delta: float) -> void:
     energy_status.text = "%d / %d" % [int(player.energy), int(player.max_energy)]
     INTERFACE_HUD.refresh_thread_thresholds(self, player)
     _refresh_combat_status(player)
+    INTERFACE_HUD.apply_opening_hud(self, FIRST_COURT.hud_active(level))
     INTERFACE_HUD.refresh_hud_occlusion(self, delta)
 
 
 func _refresh_location_and_toast(delta: float) -> void:
-    tutorial_hint.visible = bool(accessibility.get("tutorial_hints", true)) and level.active_overlay == ""
+    tutorial_hint.visible = bool(accessibility.get("tutorial_hints", true)) and level.active_overlay == "" and not FIRST_COURT.hud_active(level)
     if tutorial_hint.visible:
         tutorial_hint.text = "%s 跳跃   /   %s 普攻   /   %s 治疗" % [_short_binding("jump"), _short_binding("attack"), _short_binding("heal")]
     currency.text = str(level.currency_count)

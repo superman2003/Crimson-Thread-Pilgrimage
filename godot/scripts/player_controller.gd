@@ -1,5 +1,6 @@
 extends CharacterBody2D
 
+const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const GROUND_MOTION := preload("res://scripts/character_ground_motion.gd")
 const PLAYER_SEALS := preload("res://scripts/player_seals.gd")
 const PLAYER_AUDIO := preload("res://scripts/player_audio.gd")
@@ -657,14 +658,36 @@ func _finish_physics_frame(delta: float, input_axis: float, was_on_floor: bool) 
         land_timer = 0.14
         pogo_chain = 0
         air_jump_available = true
-        _play_land_sfx(fall_speed)
-        MOVEMENT_ART.land(self, fall_speed)
+        if bool(get_meta(FIRST_COURT.PLAYER_META, false)):
+            if fall_speed >= FIRST_COURT.MIN_LANDING_SPEED:
+                _play_land_sfx(fall_speed)
+                var contact: Variant = _opening_floor_contact()
+                if contact != null:
+                    MOVEMENT_ART.land_at_contact(self, fall_speed, contact)
+                else:
+                    MOVEMENT_ART.land(self, fall_speed)
+        else:
+            _play_land_sfx(fall_speed)
+            MOVEMENT_ART.land(self, fall_speed)
         ABILITY_ART.downstrike(self)
     _update_wall_slide_audio()
     MOVEMENT_ART.wall_state(self)
     _update_footsteps(delta)
     PLAYER_TRAVERSAL.update_camera(self, delta)
     _update_animation(input_axis)
+
+
+## Presentation uses the same slide resolution as the normal landing sound.
+func _opening_floor_contact() -> Variant:
+    var best := cos(floor_max_angle)
+    var point: Variant = null
+    for index in get_slide_collision_count():
+        var hit := get_slide_collision(index)
+        var alignment := hit.get_normal().dot(up_direction)
+        if alignment + 0.0001 >= best:
+            best = alignment
+            point = hit.get_position()
+    return point
 
 
 ## Anchors are explicit world fixtures, never arbitrary scenery or enemies.
@@ -1041,6 +1064,12 @@ func _spawn_skill_slash_vfx() -> void:
 
 func _spawn_hit_confirm_vfx(world_position: Vector2, animation: StringName, receiver: Node2D = null, contact_call: int = -1) -> void:
     MELEE_FEEDBACK.spawn_hit(get_parent() as Node2D, world_position + Vector2(0.0, -28.0), current_attack_direction, animation, _accessibility(), receiver, contact_call, self)
+
+
+## Existing token ownership and budget remain in charge; only its position changes.
+func _refine_opening_hit(contact: Vector2, receiver: Node2D, contact_call: int) -> void:
+    MELEE_FEEDBACK.spawn_hit(get_parent() as Node2D, contact, current_attack_direction,
+        current_attack, _accessibility(), receiver, contact_call, self)
 
 
 func _spawn_land_vfx() -> void:

@@ -1,5 +1,6 @@
 extends Node2D
 
+const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const GEOMETRY := preload("res://scripts/world_collision_geometry.gd")
 var prefetch: RefCounted
 var region_id := ""
@@ -184,7 +185,7 @@ func refresh_visual_chunks(bounds: Rect2, eager: bool = false) -> void:
                 edge = Line2D.new()
                 edge.name = "WalkableContour"
                 edge.width = 1.4
-                edge.default_color = Color(0.79,0.75,0.58,0.47)
+                edge.default_color = FIRST_COURT.edge_color(region_id, String(record.parent.name))
                 edge.z_index = -1
                 chunk.add_child(edge)
                 edge.add_point(points[0])

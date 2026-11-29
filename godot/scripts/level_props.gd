@@ -1,4 +1,5 @@
 extends RefCounted
+const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Builders for placed world props: collectibles, levers, boss doors, chapter exits, save points and NPCs.
 ## Moved out of main_level.gd unchanged in behaviour; the level keeps one-line
@@ -238,6 +239,8 @@ static func make_save_point(level: Node, data: Dictionary) -> Area2D:
         Vector2(-24, 8), Vector2(-10, -13), Vector2(12, -15), Vector2(27, 7), Vector2(10, 24), Vector2(-14, 22)
     ])
     area.add_child(ring)
+    if level.world_mode and String(level.config.get("id", "")) == FIRST_COURT.REGION and String(area.name) == FIRST_COURT.SHRINE:
+        FIRST_COURT.configure_shrine(area)
 
     return area
 
@@ -247,6 +250,8 @@ static func save_point(level: Node, data: Dictionary) -> void:
         return
     var area: Area2D = level._take_gameplay_prefab("save_point", data)
     if area == null: area = level._make_save_point(data)
+    if level.world_mode and String(level.config.get("id", "")) == FIRST_COURT.REGION and String(area.name) == FIRST_COURT.SHRINE and not area.has_node("FirstBellWarmth"):
+        FIRST_COURT.configure_shrine(area)
     level._add_wayfinding(area)
     area.body_entered.connect(level._on_interactable_entered.bind(area))
     area.body_exited.connect(level._on_interactable_exited.bind(area))
@@ -260,6 +265,7 @@ static func save_point(level: Node, data: Dictionary) -> void:
         var ring = area.get_node_or_null("SavePointHalo") as Line2D
         if marker != null: marker.modulate = Color(1.0, 0.94, 0.78, 1.0)
         if ring != null: ring.default_color = Color(0.90, 1.0, 0.58, 0.95)
+        FIRST_COURT.set_shrine_lit(area, true)
     if level.world_mode and level.world_gameplay_residency != null:
         level.world_gameplay_residency.adopt("save_point", String(data.get("id", "")), area)
     area.set_meta("residency_tweens", animate_save_point(level, area, area.get_node("SavePointSprite"), area.get_node("SavePointHalo")))
@@ -269,6 +275,8 @@ static func save_point(level: Node, data: Dictionary) -> void:
 
 
 static func animate_save_point(level: Node, area: Area2D, marker: Sprite2D, ring: Line2D) -> Array:
+    if area.has_node("FirstBellWarmth"):
+        return []
     # Bind looping visuals to the shrine itself so any external/tree teardown
     # also retires them, even when the residency owner cannot inspect freed meta.
     var pulse: Tween = level._region_tween()
@@ -291,6 +299,13 @@ static func play_save_point_activation(level: Node, area: Area2D) -> void:
     area.set_meta("activated", true)
     var sprite := area.get_node_or_null("SavePointSprite") as Sprite2D
     var ring := area.get_node_or_null("SavePointHalo") as Line2D
+    if area.has_node("FirstBellWarmth"):
+        # A readable steady state, without three expanding rings or a looping
+        # flash. The original save, recovery and shrine chime stay authoritative.
+        if sprite != null:
+            sprite.modulate = Color(1.0, 0.94, 0.78, 1.0)
+        FIRST_COURT.set_shrine_lit(area, true)
+        return
     if sprite != null:
         sprite.modulate = Color(1.0, 0.94, 0.78, 1.0)
         var base_scale := sprite.scale

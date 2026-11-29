@@ -1,5 +1,6 @@
 extends RefCounted
 ## Cosmetic event hooks; never mutate the Player's contact, velocity or jump budget.
+const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const POLICY := preload("res://scripts/combat_visual_policy.gd")
 const ATLAS := preload("res://assets/vfx/player_movement/player_movement.png")
 const FAMILIES := ["double_jump","wall_grip","land"]
@@ -22,6 +23,11 @@ static func clear_wall(player: Node) -> void:
             node.visible=false; node.queue_free()
 static func double_jump(player: Node2D) -> Node2D: return _attach(player,"double_jump",player.facing,false,false,0)
 static func land(player: Node2D, fall_speed: float) -> Node2D: return _attach(player,"land",player.facing,false,fall_speed>=620,fall_speed)
+static func land_at_contact(player: Node2D, fall_speed: float, point: Vector2) -> Node2D:
+    if fall_speed < FIRST_COURT.MIN_LANDING_SPEED:
+        return null
+    return _attach(player, "land", player.facing, false, fall_speed >= 620, fall_speed, point)
+
 static func wall_jump(player: Node2D, contact_side: int) -> Node2D:
     clear_wall(player); player.set_meta(SIDE_META,0)
     return _attach(player,"wall_grip",contact_side,false,false,0)
@@ -36,7 +42,7 @@ static func wall_state(player: Node2D) -> void:
     clear_wall(player); player.set_meta(SIDE_META,side)
     # Latch the edge even when a full cosmetic budget rejects admission.
     if side!=0:_attach(player,"wall_grip",side,true,false,0)
-static func _attach(player: Node2D, family: String, direction: int, held: bool, heavy: bool, fall_speed: float) -> Node2D:
+static func _attach(player: Node2D, family: String, direction: int, held: bool, heavy: bool, fall_speed: float, contact: Variant = null) -> Node2D:
     var node := MotionVisual.new()
     node.set_meta("player_movement_art",true)
     node.name="PlayerMovementArt_"+family
@@ -49,7 +55,15 @@ static func _attach(player: Node2D, family: String, direction: int, held: bool, 
     node.reduced=not bool(player.get_meta("accessibility",{}).get("flash_enabled",true))
     node.opacity=.4 if node.reduced else .8
     if node.reduced:node.frame=3
-    return node if POLICY.attach_secondary(player,node,&"state" if held else &"motion",player) else null
+    if contact is Vector2:
+        node.top_level = true
+        node.size *= 0.80
+    if not POLICY.attach_secondary(player,node,&"state" if held else &"motion",player):
+        return null
+    if contact is Vector2:
+        node.global_position = contact
+        node.reset_physics_interpolation()
+    return node
 class MotionVisual extends Node2D:
     var owner_ref: WeakRef
     var family:="double_jump"
