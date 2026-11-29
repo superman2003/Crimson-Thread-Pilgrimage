@@ -7125,7 +7125,8 @@
           ],
           "label": "旧支线 → 盐白书库",
           "requires_demo_complete": false,
-          "room_id": "ravine_gate"
+          "room_id": "ravine_gate",
+          "interact_to_enter": true
         },
         {
           "id": "upgrade_obsidian_rain_return_a",
