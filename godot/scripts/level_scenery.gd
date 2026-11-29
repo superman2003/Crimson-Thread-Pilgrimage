@@ -81,6 +81,8 @@ static func background_shade(level: Node) -> void:
     shade.color = Color(0, 0, 0, 0.025)
     shade.z_index = -94
     LEVEL_HOST.region_parent(level).add_child(shade)
+    if level.world_mode and is_instance_valid(level.chapter_terrain) and is_instance_valid(level.flat_map_art):
+        preload("res://scripts/obsidian_switchback_art.gd").attach(level.chapter_terrain, level.flat_map_art, level.config)
 
 
 static func theme_background_color(level: Node) -> Color:

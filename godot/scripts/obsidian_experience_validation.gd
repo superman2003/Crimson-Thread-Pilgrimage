@@ -142,6 +142,14 @@ func room_views() -> void:
     pause_world(world)
     await frames(4)
     check(world.config.id == "demo_ch05_obsidian_pilgrim_road", "Production World loads the pilgrim road")
+    var basalt: Node2D = world.chapter_terrain.get_node_or_null("SwitchbackBasaltFaces")
+    var buttress: Node2D = world.flat_map_art.get_node_or_null("SwitchbackDistantButtress")
+    check(basalt != null and basalt.get_child_count() == 0 and basalt.faces.size() == 2,
+        "Basalt decoration follows both existing support records without adding collision")
+    check(basalt != null and basalt.resting_ledge == Rect2(1966, 2442, 112, 24),
+        "Flag tread bindings match the existing platform instead of adding another ledge")
+    check(buttress != null and buttress.z_index < -65 and buttress.get_child_count() == 0,
+        "Western buttress sits in the depth plane and can't obstruct the route")
     check(world.config.chapter_name == "黑曜巡礼道" and String(world.config.map_title).begins_with("黑曜巡礼道"), "HUD and map use the campaign region name")
     check(not world.win_label.visible, "Arrival never occupies the persistent ending banner")
     world._show_chapter_entry_message()
