@@ -5,6 +5,9 @@ on:
     paths:
       - 'godot/data/demo_ch0[1-6]_*.json'
       - 'godot/data/world_routes.json'
+      - 'godot/scripts/greenhouse_rootrun_art.gd'
+      - 'godot/scripts/greenhouse_south_root_probe.gd'
+      - 'godot/scripts/greenhouse_experience_validation.gd'
       - 'godot/data/scene_history.json'
       - 'godot/scripts/chapter_terrain.gd'
       - 'godot/scripts/world_platform_body.gd'
@@ -65,7 +68,7 @@ jobs:
             --suite six_region_route_redesign --suite cave_route_walk --suite chapter_route_regression \
             --suite ch01_room_reconstruction --suite shrine_exit_routes --suite ability_gate_signs \
             --suite world_passage_network --suite world_wayfinding --suite world_resume_regression --suite scene_history \
-            --log-dir "$RUNNER_TEMP/route-logs/regressions"
+            --suite greenhouse_experience --log-dir "$RUNNER_TEMP/route-logs/regressions"
       - name: Preserve Godot diagnostics
         if: always()
         uses: actions/upload-artifact@v6
