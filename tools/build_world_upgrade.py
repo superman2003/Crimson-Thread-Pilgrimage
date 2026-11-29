@@ -124,6 +124,9 @@ def build():
            (REGIONS[5], 'echo_string', [4615, 1540]), 'greenhouse_crown_branch',
            required_ability='lantern_phase', required_ability_name='灯影相位',
            label='根须影管 → 无声王冠', hint='温室根须影管需要灯影相位；黑曜巡礼路与温室可按不同顺序探索。')
+    crown_peer = next(p for p in chapters[REGIONS[5]]['portals'] if p['id'] == PREFIX + 'greenhouse_crown_branch_b')
+    # Continue and respawn land here; a left step is also the main arena route.
+    crown_peer['interact_to_enter'] = True
     paired((REGIONS[4], 'pilgrim_camp', [220, 1870]),
            (REGIONS[1], 'wish_board_landing', [3090, 1700]), 'obsidian_rain_return',
            unlock_shortcut_id='obsidian_rain_service', label='解锁旧补给索道 → 铸雨渠')

@@ -7569,7 +7569,8 @@
           ],
           "label": "旧支线 → 断弦温室",
           "requires_demo_complete": false,
-          "room_id": "echo_string"
+          "room_id": "echo_string",
+          "interact_to_enter": true
         },
         {
           "id": "upgrade_crown_resonance_3_access_a",
