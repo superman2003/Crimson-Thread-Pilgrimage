@@ -73,6 +73,23 @@ func run() -> void:
     minor.apply_trip(.6)
     check(not minor.attack_recovery and minor.recovery_velocity_x==0,"ordinary trip cancels the recovery plan")
 
+    var hunter:=SoundEnemy.new()
+    hunter.configure({"id":"pounce_bound","kind":"root_cage_hunter","hp":2},"",false)
+    hunter.position=Vector2(300,300);stage.add_child(hunter);hunter.set_physics_process(false)
+    hunter.platform_min_x=290;hunter.platform_max_x=310
+    hunter.direction=-1;hunter.attack_direction=-1;hunter._set_sprite_flip(true)
+    hunter.active_attack={"id":"cage_pounce","type":"vault"}
+    for attack_state in ["active","recover"]:
+        hunter.state=attack_state
+        for _step in range(3):
+            hunter.global_position.x=286.0
+            hunter._clamp_movement_bounds()
+            check(is_equal_approx(hunter.global_position.x,290.0),"root hunter stays within the platform through the committed pounce")
+            check(hunter.direction==-1 and hunter.attack_direction==-1 and hunter.requested_sprite_flip,"repeated edge contact does not reverse pounce or recovery facing")
+    hunter.active_attack={};hunter.state="patrol";hunter.global_position.x=286.0
+    hunter._clamp_movement_bounds()
+    check(hunter.direction==1 and not hunter.requested_sprite_flip,"patrol can still turn at the platform edge")
+
     enemy._pose_sprite("idle");enemy.animated_sprite.pause();enemy._set_enemy_animation("idle")
     check(enemy.animated_sprite.is_playing(),"stopped idle loop resumes without a state change")
     enemy._set_combat_visuals_paused(true);enemy._set_enemy_animation("idle")

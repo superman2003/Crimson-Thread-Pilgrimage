@@ -156,6 +156,12 @@ func run(tree: SceneTree, level: Node, check: Callable) -> void:
     await tree.process_frame
     var ui: Control=level.ui_shell
     var button:=ui.bag.get_node("ResourcePurposeButton") as Button
+    var more:=ui.bag.get_node("BagMoreButton") as Button
+    var mark:=ui.bag.get_node("JournalMarkButton") as Button
+    check.call(more.is_visible_in_tree() and not button.visible,"resource explanation is hidden by default but More is available")
+    more.button_pressed=true
+    more.pressed.emit()
+    check.call(button.is_visible_in_tree() and not mark.visible,"More reveals the intact resource entry without showing the journal bookmark in the item grid")
     var dialog:=ui.get_node("ResourcePurposeWindow") as AcceptDialog
     var state_before:=var_to_str([level.build_system.serialize(),level.inventory_counts,level.story_flags,level.currency_count,level.player.energy,level.player.hp,level.world_state.data])
     var disk_before:=FileAccess.get_file_as_bytes(level.world_save_path)

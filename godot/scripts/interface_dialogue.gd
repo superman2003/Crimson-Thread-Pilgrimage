@@ -4,6 +4,8 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const ART := preload("res://scripts/hand_drawn_assets.gd")
 const TYPE := preload("res://scripts/ui_type_scale.gd")
+const OBSIDIAN_GUIDE := "npc_obsidian_guide"
+const OBSIDIAN_ROUTE_SHORT := "先往东找灰烬绞盘，再上瞭望塔。镜池门在塔顶暖灯后。"
 
 static func build_dialogue(ui: Node) -> void:
     ui.dialogue=ui._panel(ui,"",Vector2(72,374),Vector2(1136,300))
@@ -40,6 +42,12 @@ static func build_dialogue(ui: Node) -> void:
     ui.dialogue_route_button=ui._button(ui.dialogue,"问问道路",Vector2(380,250),Vector2(147,34),func():ui._topic("route"))
     ui.dialogue_quest_button=ui._button(ui.dialogue,"询问心愿",Vector2(540,250),Vector2(147,34),func():ui._topic("wish"))
     ui.dialogue_inquiry_button=ui._button(ui.dialogue,"追问线索",Vector2(990,20),Vector2(125,30),ui._open_narrative_inquiries)
+    var route_details: Button=ui._button(ui.dialogue,"详细路线",Vector2(820,20),Vector2(156,30),func():
+        if not is_instance_valid(ui.dialogue_area):return
+        var button: Button=ui.dialogue.get_node("ObsidianRouteDetails")
+        show_obsidian_route(ui,not bool(button.get_meta("expanded",false))))
+    route_details.name="ObsidianRouteDetails"
+    route_details.hide()
     var reader:=preload("res://scripts/dialogue_reader.gd").new()
     reader.name="DialogueReader"
     reader.position=Vector2(696,250)
@@ -54,6 +62,7 @@ static func show_speaker(ui: Node, area: Area2D) -> void:
     if is_instance_valid(ui.dialogue_area) and ui.dialogue_area != area:
         speaker_motion(ui, ui.dialogue_area,false)
     ui.dialogue_area=area
+    (ui.dialogue.get_node("ObsidianRouteDetails") as Button).hide()
     ui.dialogue_scroll.scroll_vertical=0
     ui.dialogue_reading_key=dialogue_reading_key(ui, area,ui.dialogue_body.text)
     var reading = ui.dialogue_reading.restore(ui.dialogue_reading_key)
@@ -144,8 +153,24 @@ static func topic(ui: Node, key: String) -> void:
                 line=String(quest.get("thanks","我会记住你带回的消息。"))
             else:
                 ui.level._set_story_flag(String(quest.get("accept_flag","")))
-    ui.level._show_dialogue(ui.dialogue_area,line)
+    if key=="route" and String(ui.dialogue_area.get_meta("npc_id",""))==OBSIDIAN_GUIDE and topics.has("route"):
+        show_obsidian_route(ui,false)
+    else:
+        ui.level._show_dialogue(ui.dialogue_area,line)
     if ui.level.world_mode:ui.level._save_world()
+
+
+static func show_obsidian_route(ui: Node, expanded: bool) -> void:
+    var area: Area2D=ui.dialogue_area
+    if not is_instance_valid(area) or String(area.get_meta("npc_id",""))!=OBSIDIAN_GUIDE:return
+    var topics: Dictionary=area.get_meta("dialogue_topics",{})
+    var full:=String(topics.get("route",""))
+    if full.is_empty():return
+    ui.level._show_dialogue(area,full if expanded else OBSIDIAN_ROUTE_SHORT)
+    var button: Button=ui.dialogue.get_node("ObsidianRouteDetails")
+    button.text="简要路线" if expanded else "详细路线"
+    button.set_meta("expanded",expanded)
+    button.show()
 
 
 static func commit_wish_topic(ui: Node, quest: Dictionary, area: Area2D) -> bool:
