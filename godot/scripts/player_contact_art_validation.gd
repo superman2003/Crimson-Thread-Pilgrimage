@@ -67,7 +67,21 @@ func run() -> void:
             check(enemy.hp<40 and player.energy>20,crest+" real basic Input accepts production HP loss and original energy reward")
             check(marks(enemy).size()==1 and marks().size()==1,crest+" actual Player and receiver sources make one event mark")
             if marks(enemy).size()==1:
-                var mark:Node2D=marks(enemy)[0];check(mark.refined and mark.global_position==enemy.global_position+Vector2(0,-28) and mark.strike_direction==player.current_attack_direction.normalized(),crest+" exact receiver event only refines original anchor/direction")
+                var mark: Node2D = marks(enemy)[0]
+                var expected: Vector2 = enemy.global_position + Vector2(0, -28)
+                if crest == "bell" and not legacy:
+                    # Derive the expected anchor from the real attack and hurtbox,
+                    # not from the presentation helper under test.
+                    var size: Vector2 = player._attack_size()
+                    var center: Vector2 = player.global_position + player._attack_center_offset()
+                    var overlap := Rect2(center - size * 0.5, size).intersection(enemy.get_hurtbox_rect())
+                    check(overlap.has_area(), "Bell fixture's accepted strike overlaps the receiver")
+                    var inset := minf(5.0, overlap.size.x * 0.5)
+                    expected = Vector2(overlap.position.x + inset if direction > 0 else overlap.end.x - inset,
+                        overlap.get_center().y)
+                check(mark.refined and mark.global_position.is_equal_approx(expected)
+                    and mark.strike_direction == player.current_attack_direction.normalized(),
+                    "%s exact receiver event keeps its expected anchor and direction (%d)" % [crest, direction])
                 check(mark.z_index==80 and mark.length==17 and mark.age<.16,crest+" refinement preserves receiver size/lifetime and contact80")
                 var age:float=mark.age;paused=true;await frames(3);check(mark.age==age,crest+" pause freezes contact age");paused=false
             check(slashes().size()==1 if crest=="bell" else blades().is_empty(),crest+" heavy action keeps authored material; basic action emits no blade trail")
