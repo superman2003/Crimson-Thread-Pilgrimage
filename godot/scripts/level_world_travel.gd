@@ -209,16 +209,23 @@ static func defer_region_call(level: Node, method: StringName, arguments: Array 
 
 static func run_region_deferred(level: Node, generation: int, method: StringName, arguments: Array) -> void:
     var portal_request := method in ["_request_world_travel", "_travel_world_async"]
+    var slot_replace := method == &"_replace_with_save_slot"
     if level._walking_world_passage():
         if portal_request:
             level.world_portal_request_pending = false
+        if slot_replace:
+            level.chapter_transitioning = false
         return
     if level.world_loader != null and level.world_loader.generation != generation:
         if portal_request:
             level.world_portal_request_pending = false
+        if slot_replace:
+            level.chapter_transitioning = false
         return
     for argument in arguments:
         if typeof(argument) == TYPE_OBJECT and not is_instance_valid(argument):
+            if slot_replace:
+                level.chapter_transitioning = false
             return
     level.callv(method, arguments)
 
@@ -278,10 +285,13 @@ static func commit_world_dialogue(level: Node) -> void:
         # Only a saved, fully read, fresh conversation earns a short response.
         # A toast never takes control or starts another dialogue/voice sequence.
         var response = WORLD_NARRATIVE_SCRIPT.completion_response(result,displayed_index,flags_before)
+        var gained_currency: int = level.currency_count - currency_before
         if not response.is_empty():
             level._toast(response)
         elif not rewards.is_empty():
             level._toast("心愿达成 · 收到 %d 枚碎钱" % int(rewards.get("currency", 0)))
+        elif gained_currency > 0:
+            level._toast("心愿达成 · 收到 %d 枚碎钱" % gained_currency)
         level._apply_world_npc_state(area)
         level._sync_player_build()
         level._refresh_wish_board_overlay()

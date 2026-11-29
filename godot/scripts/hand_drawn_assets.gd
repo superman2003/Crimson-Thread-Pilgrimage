@@ -1,7 +1,6 @@
 extends RefCounted
 const RESOURCE_JOB := preload("res://scripts/background_resource_job.gd")
 const LOOP_ENTRIES_PATH := "res://data/character_loop_entries.json"
-const GESTURE_OVERLAY := "/motion_gesture_overlay.json"
 
 static var textures: Dictionary = {}
 static var frame_cache: Dictionary = {}
@@ -40,10 +39,7 @@ static func character_manifests(kind: String, data: Dictionary) -> Array[String]
     elif kind == "enemy":
         var path := character_manifest("original_creatures", String(data.get("kind", "moss_larva")))
         if not FileAccess.file_exists(path): path = String(data.get("sprite", ""))
-        if not path.is_empty():
-            result.append(path)
-            var overlay := _gesture_overlay(path)
-            if not overlay.is_empty() and FileAccess.file_exists(overlay): result.append(overlay)
+        if not path.is_empty(): result.append(path)
         var skill_manifest := "res://assets/vfx/minor_enemy_skills/manifest.json"
         if FileAccess.file_exists(skill_manifest):
             var skill_path := String(manifest(skill_manifest).get("creatures", {}).get(String(data.get("kind", "")), {}).get("texture", ""))
@@ -162,7 +158,9 @@ static func collect_region_assets(config: Dictionary) -> Dictionary:
     return {"manifests": manifests, "textures": keep_textures}
 
 
-static func evict_unused_region_assets(configs: Array) -> Dictionary:
+static func evict_unused_region_assets(configs: Array, retain_recent := true) -> Dictionary:
+    if not retain_recent:
+        recent_region_assets.clear()
     var keep_manifests: Dictionary = {}
     var keep_textures: Dictionary = {}
     var recorded_primary := false
@@ -204,6 +202,7 @@ static func evict_unused_region_assets(configs: Array) -> Dictionary:
         if not keep_textures.has(path) and not texture_requests.has(path):
             textures.erase(key)
             evicted_textures += 1
+    texture_failures.clear()
     return {"evicted_textures": evicted_textures, "evicted_frames": evicted_frames,
         "retained_textures": textures.size(), "retained_frames": frame_cache.size()}
 
@@ -284,12 +283,6 @@ static func frame(value: Variant) -> Texture2D:
     atlas.filter_clip = true
     return atlas
 
-# Optional locomotion cels are an additive layer: never change a generated
-# core sheet, its fit registry, or attack/idle/walk selections.
-static func _gesture_overlay(path: String) -> String:
-    return path.get_base_dir() + GESTURE_OVERLAY if path.begins_with("res://assets/sprites/original_creatures/") else ""
-
-
 static func frames(path: String) -> SpriteFrames:
     if frame_cache.has(path):
         return frame_cache[path]
@@ -298,15 +291,8 @@ static func frames(path: String) -> SpriteFrames:
         return null
     var result := SpriteFrames.new()
     result.remove_animation("default")
-    var animations: Array = data.get("animations", []).duplicate()
-    var overlay := _gesture_overlay(path)
-    if not overlay.is_empty() and FileAccess.file_exists(overlay):
-        for value in manifest(overlay).get("animations", []):
-            if value is Dictionary and String(value.get("name", "")) in ["turn", "brake"] and not bool(value.get("loop", true)):
-                animations.append(value)
-    for value in animations:
+    for value in data.get("animations", []):
         var name := String(value.get("name", "idle"))
-        if result.has_animation(name): continue
         result.add_animation(name)
         result.set_animation_speed(name, float(value.get("fps", 8)))
         result.set_animation_loop(name, bool(value.get("loop", true)))

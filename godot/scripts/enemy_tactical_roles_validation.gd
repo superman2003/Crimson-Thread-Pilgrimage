@@ -263,6 +263,16 @@ func _crown_door_post() -> void:
     if row.is_empty():return
     var guard := spawn(String(row.kind), "E14", Vector2(300, 300), false, row)
     var frames: SpriteFrames = guard.animated_sprite.sprite_frames
+    var art := preload("res://scripts/hand_drawn_assets.gd")
+    var fitted: Dictionary = art.frame_fit(guard.asset_path)
+    var loop_entries: Dictionary = frames.get_meta(&"character_loop_entries", {})
+    for pose in ["turn", "brake"]:
+        check(fitted.get(pose, []).size() == 7, "the shared redraw path fits all seven " + pose + " cels")
+        for loop_name in ["idle", "walk"]:
+            var matches: Array = loop_entries.get(loop_name, {}).get(pose, [])
+            check(matches.size() == 7, "%s exits to matched %s cels" % [pose, loop_name])
+    check(art.character_manifests("enemy", row).has(guard.asset_path),
+        "normal species prewarm includes the generated production manifest")
     for pose in [&"turn", &"brake"]:
         check(frames.has_animation(pose) and frames.get_frame_count(pose) == 7 and not frames.get_animation_loop(pose), "production knight loads its finite painted " + String(pose) + " gesture")
     guard.attack_desire = 0
@@ -289,6 +299,17 @@ func _crown_door_post() -> void:
     guard.cooldowns["echo_wheel_guard"] = 0.0
     step(guard, target)
     check(guard.state == "windup" and guard.active_attack.get("id") == "echo_wheel_guard" and guard.attack_direction == 1, "a visible intruder still triggers the real shield attack in the right direction")
+
+    guard.state = "patrol"
+    guard.active_attack = {}
+    guard.global_position.x = 300.0
+    guard.ground_motion_planning = false
+    guard.platform_min_x = 280.0
+    guard.platform_max_x = 310.0
+    target.position = Vector2(401, 300)
+    guard._move_in_combat(1.0, target)
+    check(guard.last_ai_decision == "guard:advance" and is_equal_approx(guard.global_position.x, 310.0),
+        "a guard advance without the ground motor respects a tighter platform edge than its post band")
     await clear_stage()
 
 func _support() -> void:

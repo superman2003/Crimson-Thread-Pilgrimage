@@ -301,6 +301,7 @@ static func move_at_guard_post(actor: Node, delta: float, target: CharacterBody2
     if direction * (goal - x) > 6.0 and absf(target_x - x) > spacing + 14.0:
         actor.last_ai_decision = "guard:advance"
         actor.walk_horizontally(direction * actor._movement_speed() * 0.65, delta, goal)
+        actor._clamp_movement_bounds()
         actor._set_enemy_animation("walk")
     else:
         actor.last_ai_decision = "guard:hold"
