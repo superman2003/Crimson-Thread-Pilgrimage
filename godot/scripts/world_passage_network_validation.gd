@@ -108,6 +108,13 @@ func _run() -> void:
             await frames(12)
             var glyph: String=PASSAGE.glyph(String(mouth.region),String(mouth.portal))
             var direction := 1 if glyph=="→" else -1
+            if String(mouth.portal)=="upgrade_archive_obsidian_branch_b":
+                # This mouth shares the walk to the outpost guide: walking
+                # toward the pass must not hide the HUD or start a crossing.
+                Input.action_press("move_right" if direction>0 else "move_left")
+                passage.try_walk_entry()
+                check(not passage.active and scene.ui_canvas.visible,"Obsidian outpost return stays closed to walking; guide and HUD remain available")
+                release()
             if bool(area.get_meta("world_portal_data", {}).get("interact_to_enter", false)):
                 scene._try_interact()
             else:
