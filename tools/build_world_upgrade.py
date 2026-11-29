@@ -106,12 +106,12 @@ def build():
         chapters[r]['portals'].append(result)
         return result
 
-    def paired(a, b, name, **a_options):
+    def paired(a, b, name, *, b_options=None, **a_options):
         r1, room1, p1 = a
         r2, room2, p2 = b
         id1, id2 = f'{PREFIX}{name}_a', f'{PREFIX}{name}_b'
         portal(r1, id1, room1, p1, r2, id2, p2, a_options.pop('label', '旧支线 → ' + bases[r2]['name']), **a_options)
-        portal(r2, id2, room2, p2, r1, id1, p1, '旧支线 → ' + bases[r1]['name'])
+        portal(r2, id2, room2, p2, r1, id1, p1, '旧支线 → ' + bases[r1]['name'], **(b_options or {}))
         return id1, id2
 
     # Late-world fork can be taken before completing either late-area boss.
@@ -119,6 +119,7 @@ def build():
     paired((REGIONS[2], 'candle_mezzanine', [2340, 2118]),
            (REGIONS[4], 'ravine_gate', [710, 2672]), 'archive_obsidian_branch',
            required_ability='double_thread_jump', required_ability_name='双线跃',
+           b_options={'interact_to_enter': True},
            label='旧军用运书线 → 黑曜巡礼路', hint='双线跃接通高架线后，可先走黑曜巡礼路，或继续探索温室。')
     paired((REGIONS[3], 'root_vault', [2400, 1942]),
            (REGIONS[5], 'echo_string', [4615, 1540]), 'greenhouse_crown_branch',
