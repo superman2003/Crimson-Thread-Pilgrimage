@@ -1536,8 +1536,8 @@ func _room_is_visited(room_id: String) -> bool:
     return LEVEL_ROOMS.room_is_visited(self, room_id)
 
 
-func _refresh_map_overlay() -> void:
-    MAP_OVERLAY.refresh_map_overlay(self)
+func _refresh_map_overlay(restore_atlas_focus: bool = true) -> void:
+    MAP_OVERLAY.refresh_map_overlay(self, restore_atlas_focus)
 
 
 func _map_world_to_overlay(world_position: Vector2, layout_bounds: Rect2, draw_size: Vector2) -> Vector2:

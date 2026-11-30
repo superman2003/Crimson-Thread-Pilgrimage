@@ -67,7 +67,7 @@ static func focus(level: Node, candidate: Dictionary) -> Dictionary:
     for row in rows(level):
         if row.key!=candidate.get("key",""):continue
         # Rebuild from current knowledge; never trust a stale supplied point.
-        if not level.world_map_view and row.region!=String(level.config.id):level.world_map_view=true;level._refresh_map_overlay()
+        if not level.world_map_view and row.region!=String(level.config.id):level.world_map_view=true;level._refresh_map_overlay(false)
         var point:=PIN_VIEW.project(level,row.region,row.point)
         if not level.survey_map_view.center_on(point):return {"ok":false,"reason":"当前地图无法框取此处。"}
         _mark_exit(level.map_draw_root, point if row.kind == "exit" else Vector2.INF)

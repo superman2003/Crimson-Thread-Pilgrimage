@@ -49,7 +49,10 @@ static func restore_atlas_focus(level: Node) -> void:
             continue
         if control.focus_mode != Control.FOCUS_ALL or control.get_meta("region_id") != remembered[0] or control.get_meta("room_id") != remembered[1]:
             continue
+        # Rebuild restoration should not pan, unlike intentional room navigation.
+        control.set_meta(&"keep_pan_on_focus", true)
         control.grab_focus()
+        control.remove_meta(&"keep_pan_on_focus")
         return
 
 static func show_context(reference: WeakRef, description: String) -> void:

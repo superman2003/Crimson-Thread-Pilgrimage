@@ -52,6 +52,18 @@ static func blade_points(sprite: AnimatedSprite2D, frame_index: int, relative_to
     return result
 
 
+## Only relocate the admitted horizontal Bell marker when the two live volumes
+## still overlap. A missing/moved receiver keeps its normal fallback.
+static func bell_contact_point(attack_rect: Rect2, hurtbox: Rect2, direction: float, fallback: Vector2) -> Vector2:
+    var overlap := attack_rect.intersection(hurtbox)
+    if not overlap.has_area():
+        return fallback
+    var point := overlap.get_center()
+    var inset := minf(5.0, overlap.size.x * 0.5)
+    point.x = overlap.position.x + inset if direction >= 0.0 else overlap.end.x - inset
+    return point
+
+
 static func spawn_hit(parent_node: Node2D, world_position: Vector2, direction: Vector2, animation: StringName, preferences: Dictionary = {}, receiver: Node2D = null, contact_call: int = -1, effect_owner: Node = null) -> Node2D:
     if not is_instance_valid(parent_node):
         return null

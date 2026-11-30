@@ -145,11 +145,11 @@ static func display_state(level: Node) -> Array:
         level.world_state.data.regions.hash() if level.world_state != null else 0,
         level.world_state.data.death_cache.hash() if level.world_state != null else 0]
 
-static func refresh_map_overlay(level: Node) -> void:
+static func refresh_map_overlay(level: Node, restore_atlas_focus: bool = true) -> void:
     if level.map_draw_root == null or level.map_text == null:
         return
     var keep_atlas_focus := false
-    if level.world_mode and level.world_map_view and is_instance_valid(level.survey_map_view):
+    if restore_atlas_focus and level.world_mode and level.world_map_view and is_instance_valid(level.survey_map_view):
         var focus: Control = level.get_viewport().gui_get_focus_owner()
         var context := preload("res://scripts/map_room_context.gd")
         keep_atlas_focus = level.survey_map_view.view != 1 or context.is_atlas_room(level, focus)

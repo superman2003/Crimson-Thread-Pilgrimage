@@ -127,6 +127,12 @@ func _run() -> void:
         scene._process(1.0 / 60.0)
     _check(is_instance_valid(focus_room) and focus_room.has_focus(), "inspecting a stationary atlas keeps the focused room between frames")
     var focused_room_name: String = focus_room.name
+    var view: Control = scene.survey_map_view
+    view.magnify(2.0, Vector2(300,200))
+    scene.map_draw_root.position = -scene.map_draw_root.size
+    view.clamp_pan()
+    var pan: Vector2 = scene.map_draw_root.position
+    _check(not view.get_global_rect().encloses(focus_room.get_global_rect()), "pan fixture moves the focused room off-screen")
     scene.world_map_view = false
     scene._refresh_map_overlay()
     _check(not is_instance_valid(focus_room), "the local view really releases the old atlas control")
@@ -134,6 +140,20 @@ func _run() -> void:
     scene._refresh_map_overlay()
     var restored_room := scene.map_draw_root.get_node_or_null(focused_room_name) as Control
     _check(is_instance_valid(restored_room) and restored_room.has_focus(), "returning to atlas restores the still-visible room by identity")
+    _check(scene.map_draw_root.position.is_equal_approx(pan) and view.zoom == 2.0,
+        "room focus restoration preserves the player's saved atlas pan and zoom")
+    scene.world_map_view = false
+    scene._refresh_map_overlay()
+    var locate: Button = scene.map_panel.get_node("PlayerPinToolbar/PinLocate")
+    locate.disabled = false
+    locate.grab_focus()
+    _check(locate.has_focus(), "programmatic map fixture begins with the locate toolbar focused")
+    scene.world_map_view = true
+    scene._refresh_map_overlay(false)
+    _check(locate.has_focus(), "programmatic navigation does not take focus from the locate toolbar")
+    locate.disabled = true
+    view.reset()
+    restored_room = scene.map_draw_root.get_node_or_null(focused_room_name) as Control
     if is_instance_valid(restored_room):
         var known_region: String = restored_room.get_meta("region_id")
         var ownership: Dictionary = preload("res://scripts/pilgrimage_cartography.gd").region(scene.story_flags, known_region)

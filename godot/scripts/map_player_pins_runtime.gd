@@ -405,7 +405,7 @@ static func locate_selected(level: Node) -> Dictionary:
         if int(record.id)!=selected:continue
         if not level.world_map_view and record.region_id!=String(level.config.id):
             level.world_map_view=true
-            level._refresh_map_overlay()
+            level._refresh_map_overlay(false)
         var point:=project(level,record.region_id,Vector2(record.position[0],record.position[1]))
         if not level.survey_map_view.center_on(point):return {"ok":false,"reason":"图钉位置无法显示。"}
         _notify(level,"正在查看图钉 %d；角色与旅途进度不变。" % selected)

@@ -19,6 +19,8 @@ var failures: Array[String] = []
 var player: ProbePlayer
 var fixture: Node2D
 var report := {}
+const FOOTSTEPS := preload("res://scripts/player_audio.gd")
+const TERRAIN := preload("res://scripts/chapter_terrain.gd")
 const ACTIONS := ["move_left", "move_right", "jump", "attack", "heal", "bell_guard", "dash", "lantern_phase"]
 
 func _initialize() -> void:
@@ -183,6 +185,7 @@ func _run() -> void:
     _check(cut, "interrupted heal cuts its channel sound instead of ringing on")
     _check(is_instance_valid(player.bind_channel_audio) and not player.bind_channel_audio.playing, "an interrupted heal stops the bind channel loop")
 
+    await _footstep_surfaces()
     _release()
     fixture.queue_free()
     print("PLAYER_ACTION_SFX_SYNC_REPORT ", JSON.stringify(report))
@@ -193,3 +196,47 @@ func _run() -> void:
             push_error(label)
         print("PLAYER_ACTION_SFX_SYNC_FAIL failures=%d checks=%d" % [failures.size(), checks])
     call_deferred("quit", 0 if failures.is_empty() else 1)
+
+## The two tagged ledges and the untagged middle use actual terrain bodies.
+## No style or road/bridge lookups: the body under the feet owns the contrast.
+func _footstep_surfaces() -> void:
+    var terrain := TERRAIN.new()
+    fixture.add_child(terrain)
+    var stone := {"kind":"ruin", "footstep_surface":"rain_stone", "depth":20}
+    var wet := {"kind":"bridge", "depth":20}
+    terrain.configure({"terrain":[
+        stone.merged({"id":"test_entry", "surface":[[80,220],[240,220]]}),
+        wet.merged({"id":"test_grate", "surface":[[240,220],[410,220]]}),
+        stone.merged({"id":"test_deck", "surface":[[410,220],[620,220]]}),
+    ]},"rain_foundry")
+    player.restore_at_save_point()
+    player.footstep_material = "copper"
+    player.respawn_at(Vector2(140, 175))
+    await _frames(30)
+    var heard := [0, 0, 0]
+    var wrong: Array[String] = []
+    Input.action_press("move_right")
+    for i in 94:
+        await _frames(1)
+        if not player.is_on_floor():
+            continue
+        var x := player.global_position.x
+        # Sample the interior of each real support; during a seam either body
+        # may be the anchor as the collision capsule overlaps both.
+        var index := 0 if x < 213 else (1 if x > 267 and x < 383 else (2 if x > 437 else -1))
+        if index < 0:
+            continue
+        var key := FOOTSTEPS.footstep_material_key(player)
+        heard[index] += 1
+        if key != ["copper","wet","copper"][index]:
+            wrong.append("%d:%s" % [int(x),key])
+    _release()
+    _check(heard[0] > 5 and heard[1] > 5 and heard[2] > 5 and wrong.is_empty(),
+        "Grounded native traversal resolves stone, wet grate and stone in each body interior (%s; %s)" % [str(heard),str(wrong)])
+    _check(player.is_on_floor(), "Surface cue test ends grounded on the real deck")
+    player.footstep_material = "salt"
+    _check(FOOTSTEPS.footstep_material_key(player) == "salt", "Surface tags cannot change another chapter's theme")
+    player.footstep_material = "copper"
+    await _tap("jump",2)
+    _check(not player.is_on_floor() and FOOTSTEPS.footstep_material_key(player) == "wet",
+        "An airborne body does not acquire a stone cue from geometry underneath")

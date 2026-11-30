@@ -124,6 +124,7 @@ def build():
     paired((REGIONS[3], 'root_vault', [2400, 1942]),
            (REGIONS[5], 'echo_string', [4615, 1540]), 'greenhouse_crown_branch',
            required_ability='lantern_phase', required_ability_name='灯影相位',
+           b_options={'interact_to_enter': True},  # Left from a Crown respawn is also the main route.
            label='根须影管 → 无声王冠', hint='温室根须影管需要灯影相位；黑曜巡礼路与温室可按不同顺序探索。')
     paired((REGIONS[4], 'pilgrim_camp', [220, 1870]),
            (REGIONS[1], 'wish_board_landing', [3090, 1700]), 'obsidian_rain_return',
