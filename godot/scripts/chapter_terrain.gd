@@ -87,6 +87,9 @@ func _build_landform(data: Dictionary) -> void:
     body.name = String(data.get("id", "Ground"))
     body.set_meta("landform_kind", String(data.get("kind", "ground")))
     body.set_meta("terrain_surface", surface)
+    # Only tagged physical stone supports override their chapter's footstep family.
+    if data.get("footstep_surface", "") == "rain_stone":
+        body.set_meta("footstep_surface", "rain_stone")
     if collision_streaming:
         body.disable_mode = CollisionObject2D.DISABLE_MODE_KEEP_ACTIVE
     add_child(body)

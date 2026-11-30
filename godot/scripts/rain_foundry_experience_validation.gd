@@ -120,6 +120,7 @@ func room_views() -> void:
     pause_world(world)
     await frames(4)
     check(world.config.id == "demo_ch02_rain_foundry_canal", "Production World loads the foundry")
+    check_service_art(world)
     check(not world.win_label.visible, "Region arrival never occupies the persistent ending banner")
     world._show_chapter_entry_message() # Inspect the actual adapter before nearby signs replace the toast.
     check(world.toast_label.text == "铸雨渠", "Foundry arrival uses its player-facing region name")
@@ -208,6 +209,12 @@ func wheel_state(world: Node) -> void:
     var rebuilt: Node = LEVEL_HOST.find(world, "waterwheel_shortcut_lever")
     var restored: Node = rebuilt.get_node_or_null("WaterwheelControl") if is_instance_valid(rebuilt) else null
     check(is_instance_valid(restored) and restored.engaged and restored.travel == 1.0 and not restored.is_processing(), "resident rebuild renders the existing opened shortcut with no animation")
+    if is_instance_valid(restored):
+        world.opened_shortcuts.erase("ch02_wheel_hub_shortcut")
+        restored.set_engaged(false)
+        world._open_all_shortcuts(false)
+        check(world.opened_shortcuts.get("ch02_wheel_hub_shortcut", false) and restored.engaged and restored.travel == 1.0 and not restored.is_processing(),
+            "silent bulk opening also settles an already resident clutch")
     MOTION.enabled = motion_before
 
 
@@ -271,6 +278,36 @@ func jump_to(world: Node, target: Vector2, location: String) -> bool:
     Input.action_release("move_right")
     check(false, "Production single jump to %s blocked at %s toward %s" % [location, world.player.position, target])
     return false
+
+
+func check_service_art(world: Node) -> void:
+    var flat: Node2D = world.flat_map_art
+    var depth := flat.get_node_or_null("FoundryServiceBackground") as Node2D
+    var trim := flat.get_node_or_null("FoundryServiceTreads") as Node2D
+    check(depth != null and trim != null, "Foundry service art is attached to the production backdrop")
+    if depth == null or trim == null:
+        return
+    check(depth.z_index < -60 and trim.z_index < 0, "Dial is in the depth plane; foot trim is below the player")
+    check(depth.get_child_count() == 0 and trim.get_child_count() == 0,
+        "Depth decoration and foot trim do not add any colliders or interaction nodes")
+    var authored: Array[PackedVector2Array] = []
+    for terrain_id in ["terrain_pipe_tunnel_0_0", "terrain_flume_return",
+            "terrain_pump_west_bank_0_0", "terrain_pump_east_bank_0_0"]:
+        for terrain in world.config.terrain:
+            if terrain.id == terrain_id:
+                var points := PackedVector2Array()
+                for point in terrain.surface:
+                    points.append(Vector2(point[0], point[1]))
+                authored.append(points)
+                break
+    check(authored.size() == 4 and trim.surfaces == authored,
+        "Rim lines track the four authored support records and don't bridge the pump opening")
+    var neighbour_art := Node2D.new()
+    preload("res://scripts/rain_foundry_service_art.gd").attach(neighbour_art,
+        {"id": "demo_ch03_saltwhite_archive"})
+    check(neighbour_art.get_child_count() == 0, "Service art doesn't attach to neighboring chapters")
+    neighbour_art.free()
+
 
 func spillway_capture(world: Node, label: String) -> void:
     if not "--spillway-capture" in OS.get_cmdline_user_args(): return
