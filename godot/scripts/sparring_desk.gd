@@ -32,7 +32,10 @@ func _build() -> void:
     list.item_selected.connect(func(_index: int):_selection())
     detail=window.text(window.column,"",110)
     window.button(window.column,"确认开始所选复演",ask);window.footer()
-    confirm=ConfirmationDialog.new();confirm.title="准备进入陪练";window.add_child(confirm);ui.register_text_entry_window(confirm)
+    confirm=ConfirmationDialog.new();confirm.title="准备进入陪练"
+    confirm.ok_button_text="开始陪练"
+    confirm.cancel_button_text="取消"
+    window.add_child(confirm);ui.register_text_entry_window(confirm)
     confirm.confirmed.connect(start)
     window.visibility_changed.connect(func():
         if not window.visible:confirm.hide();pending={})
@@ -58,7 +61,7 @@ func ask() -> void:
     var quote:=POLICY.quote(ui.level,String(row.id))
     if not quote.ok:window.status.text=quote.reason;return
     pending={"id":row.id,"fingerprint":quote.fingerprint}
-    confirm.dialog_text=String(row.title)+"：暂停旅途，进入独立练习。Esc 或返回按钮结束；原生命、能量、弹药及库存原样保留。"
+    confirm.dialog_text="暂停旅途，进入「%s」？" % String(row.title)
     confirm.popup_centered();confirm.get_cancel_button().grab_focus()
 
 func start() -> void:
