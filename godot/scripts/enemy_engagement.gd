@@ -3,6 +3,7 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Targeting, line of sight, patrol and aggro, alarms, ally support and spacing while in combat.
 ## Moved out of enemy_actor.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
+const STATIONARY_TURN_DEAD_ZONE := 18.0
 const ATTACK_EFFECT := preload("res://scripts/enemy_attack_effect.gd")
 const MINOR_SKILL_ART := preload("res://scripts/minor_enemy_skill_art.gd")
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
@@ -29,9 +30,11 @@ static func target_player(actor: Node) -> CharacterBody2D:
 
 
 static func face_target(actor: Node, target: Node2D) -> void:
-    if target.global_position.x == actor.global_position.x:
+    var dx: float=target.global_position.x-actor.global_position.x
+    var dead_zone:=STATIONARY_TURN_DEAD_ZONE if actor.locomotion == "stationary" else 0.0
+    if absf(dx)<=dead_zone:
         return
-    actor.direction = -1 if target.global_position.x < actor.global_position.x else 1
+    actor.direction = -1 if dx < 0.0 else 1
     actor._set_sprite_flip(actor.direction < 0)
 
 
@@ -269,7 +272,9 @@ static func investigate(actor: Node, delta: float) -> void:
     var limit_ok = actor.leash_radius <= 0.0 or absf(actor.last_seen_position.x - actor.spawn_position.x) <= actor.leash_radius
     if actor.locomotion == "stationary" or absf(dx) <= 14.0 or not limit_ok:
         actor._set_enemy_animation("idle")
-        if fposmod(actor.ai_clock, 0.9) < delta:
+        # Fixed enemies cannot follow a last-seen point. Keep their last
+        # aim instead of alternating sides while the target is out of sight.
+        if actor.locomotion != "stationary" and fposmod(actor.ai_clock, 0.9) < delta:
             actor.direction *= -1
             actor._set_sprite_flip(actor.direction < 0)
         return
