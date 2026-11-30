@@ -50,6 +50,8 @@ var muzzle_blocked := false
 var impact_pool := false
 var cancelled := false
 var owner_required := false
+# Empty for other attacks; sibling effects can share one wound per release.
+var shared_wound_receipt: Array[bool] = []
 
 func _ready() -> void:
     owner_required = is_instance_valid(owner_actor)
@@ -151,13 +153,18 @@ func _physics_process(delta: float) -> void:
     queue_redraw()
 
 func _apply_player_contact(target: Node2D, contact_pos: Vector2) -> bool:
+    var shared := not shared_wound_receipt.is_empty()
+    if shared and shared_wound_receipt[0]:
+        return false
     var guard_before := float(target.get("guard_timer")) if target.get("guard_timer") != null else 0.0
     # The recovery window belongs to a successful guard, not a fresh wound.
     var guard_grace: bool = target.has_method("has_guard_contact_grace") and target.call("has_guard_contact_grace")
     # Consume before callbacks: damage can synchronously re-enter or cancel us.
     hit_player = true
+    if shared:shared_wound_receipt[0]=true
     var receipt := DAMAGE_CONTACT.receive(target, damage, contact_pos, bool(get_meta("blockable", true)))
     var accepted := receipt == DAMAGE_CONTACT.Receipt.WOUND
+    if shared and not accepted:shared_wound_receipt[0]=false
     if cancelled or is_queued_for_deletion() or not is_instance_valid(target) or target.is_queued_for_deletion():
         return accepted
     var guard_after := float(target.get("guard_timer")) if target.get("guard_timer") != null else 0.0

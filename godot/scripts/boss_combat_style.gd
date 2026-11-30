@@ -73,9 +73,13 @@ static func spawn(actor: Node2D, command: Dictionary, warning: bool) -> bool:
             actor._effect("beam",origin,heading,command,windup,life)
             return true
         "scissor_knot_row":
+            # This is one simultaneous release. Keep every hazard visible, but
+            # don't let the first wound's knockback collect the entire row.
+            var wound_receipt: Array[bool] = [false]
             for i in count:
                 var x: float=actor.global_position.x+actor.attack_direction*(100+i*float(command.get("spacing",125)))
-                actor._effect("pool",floor_point(actor,x,actor.global_position.y+40),Vector2.ZERO,command,windup+float(command.get("warning",.65)),life)
+                var knot: Node2D=actor._effect("pool",floor_point(actor,x,actor.global_position.y+40),Vector2.ZERO,command,windup+float(command.get("warning",.65)),life)
+                if knot!=null:knot.shared_wound_receipt=wound_receipt
             return true
         "garden_staggered_roots":
             var order:=[0,3,1,2]
