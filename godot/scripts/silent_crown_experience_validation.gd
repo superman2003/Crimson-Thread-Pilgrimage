@@ -249,6 +249,11 @@ func production_world() -> void:
     pause_world(world)
     await frames(4)
     check(world.config.id == "demo_ch06_silent_crown_core", "Production World loads the silent crown")
+    var landmark: Node2D = world.flat_map_art.get_node_or_null("CrownRunbackLandmarks")
+    check(landmark != null and landmark.z_index < -65 and landmark.get_child_count() == 0,
+        "Crown lamp and door silhouettes are background only")
+    check(landmark != null and landmark.anchors == {"save_late_runback": Vector2(2690, 3066),
+        "boss_gate": Vector2(3350, 3080)}, "Landmarks use the two existing authored positions")
     check(world.config.chapter_name == "无声王冠" and String(world.config.map_title).begins_with("无声王冠"), "HUD and map use the campaign region name")
     world._show_chapter_entry_message()
     check(world.toast_label.text == "无声王冠", "Arrival uses the player-facing region name")
