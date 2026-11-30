@@ -636,6 +636,8 @@
         "id": "diver_vault",
         "name": "锈枪跃刺",
         "type": "vault",
+        "face_after_landing": 0.25,
+        "face_after_landing_min_dx": 14,
         "range": 280,
         "windup": 0.55,
         "active": 0.75,
