@@ -27,21 +27,31 @@ static func patrol(actor: Node, delta: float) -> void:
     actor.direction = actor.patrol_direction
     actor._set_sprite_flip(actor.direction < 0)
     var turn_x: float = actor.start_x + actor.patrol_direction * walk_range
+    var limits: Vector2 = actor.movement_limits()
+    var valid_limits := limits.x < limits.y
     if actor.ground_motion_planning:
-        var limits: Vector2 = actor.movement_limits()
-        turn_x = clampf(turn_x, limits.x, limits.y)
+        if valid_limits:
+            turn_x = clampf(turn_x, limits.x, limits.y)
         var toward_wall: bool = actor.ground_body.is_on_wall() and actor.ground_body.get_wall_normal().x * actor.patrol_direction < 0.0
         if (turn_x - actor.global_position.x) * actor.patrol_direction <= 0.5 or toward_wall:
-            actor.patrol_direction *= -1
-            actor.patrol_pause_timer = actor.ai_rng.randf_range(0.5, 1.3)
+            queue_patrol_turn(actor)
             return
     actor.walk_horizontally(actor.direction * actor._movement_speed() * 0.72, delta, turn_x)
     actor._set_enemy_animation("walk")
-    var offset = actor.global_position.x - actor.start_x
-    if absf(offset) > walk_range and signf(offset) == float(actor.patrol_direction):
-        actor.patrol_direction *= -1
-        actor.patrol_pause_timer = actor.ai_rng.randf_range(0.5, 1.3)
     actor._clamp_movement_bounds()
+    var offset: float = actor.global_position.x - actor.start_x
+    var past_patrol_turn: bool = absf(offset) > walk_range and signf(offset) == float(actor.patrol_direction)
+    # Flight and other direct movers have no ground planner to stop them at
+    # the patrol boundary. Schedule their turn here, not in the shared clamp.
+    var edge := limits.y if actor.patrol_direction > 0 else limits.x
+    var reached_boundary: bool = not actor.is_boss and valid_limits and (edge - actor.global_position.x) * actor.patrol_direction <= 0.0
+    if past_patrol_turn or reached_boundary:
+        queue_patrol_turn(actor)
+
+
+static func queue_patrol_turn(actor: Node) -> void:
+    actor.patrol_direction *= -1
+    actor.patrol_pause_timer = actor.ai_rng.randf_range(0.5, 1.3)
 
 
 static func target_inside_leash(actor: Node, target: CharacterBody2D) -> bool:
