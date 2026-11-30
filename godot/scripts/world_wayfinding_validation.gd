@@ -59,13 +59,27 @@ func run() -> void:
     var event := InputEventKey.new()
     event.physical_keycode = KEY_E
     InputMap.action_add_event("interact", event)
+    scene.story_flags.erase("tutorial_interaction_seen_portal")
+    scene.toast_label.text = "portal sentinel"
     sign._process(0)
+    check(scene.toast_label.text == "portal sentinel" and not scene.story_flags.has("tutorial_interaction_seen_portal"), "key-operated passage uses its proximity caption without a second tutorial toast")
     check(sign.key_hint == "E", "proximity key follows remapping")
     # The plate hangs behind the actors; its key and caption must not.
     await process_frame
     var caption: Node2D = sign.get_node_or_null("Caption")
     check(sign.z_index < 0 and caption != null and not caption.z_as_relative and caption.z_index >= 20 and caption.z_index > scene.player.z_index, "portal caption is drawn in front of whoever stands at the plate")
     check(caption != null and caption.is_visible_in_tree() and sign.interaction_caption.begins_with("E · "), "portal caption is shown with the key")
+    var locked: Area2D = LEVEL_HOST.find(scene, "moss_salt_shortcut_lower")
+    check(is_instance_valid(locked), "fresh world has its authored salt return latch")
+    if is_instance_valid(locked):
+        scene.ui_shell.accessibility["tutorial_hints"] = false
+        scene.player.global_position = Vector2(200, 3400)
+        var latch: Node = locked.get_node("Wayfinding")
+        latch._process(0)
+        check(latch.interaction_caption.begins_with("E · 查看门闩"), "quiet mode retains the remapped locked-door caption")
+        scene._try_interact()
+        check(scene.toast_label.text.contains("门闩在另一侧") and not scene.world_portal_request_pending, "quiet mode keeps the actual rejection and does not open the gate")
+        scene.ui_shell.accessibility["tutorial_hints"] = true
     InputMap.action_erase_events("interact")
     for binding in bindings:
         InputMap.action_add_event("interact", binding)

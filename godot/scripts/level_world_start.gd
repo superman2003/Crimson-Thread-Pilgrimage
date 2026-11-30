@@ -251,6 +251,12 @@ static func show_first_interaction_hint(level: Node, area: Area2D) -> void:
     if area.get_meta("kind", "") == "world_portal" and not area.get_meta("route_status", {}).get("open", true):
         return
     var kind: String = first_interaction_type(level, area)
+    # A key-operated passage already shows the binding and destination at the
+    # actual target. Keep the walk-through lesson and real blocked responses.
+    if kind == "portal":
+        return
+    if is_instance_valid(level.ui_shell) and not bool(level.ui_shell.accessibility.get("tutorial_hints", true)):
+        return
     var flag = "tutorial_interaction_seen_" + kind
     if bool(level.story_flags.get(flag, false)):
         return
@@ -260,7 +266,6 @@ static func show_first_interaction_hint(level: Node, area: Area2D) -> void:
         "talk": "按 %s 与人物交谈。" % key,
         "map_shop": "按 %s 交谈，购买本区地图。" % key,
         "lever": "按 %s 操作机关。" % key,
-        "portal": "按 %s 通过旧通路。" % key,
         "walk_passage": "沿路牌箭头步行进入通道，可沿来路折返。",
         "boss_gate": "按 %s 开启钟门。" % key,
         "ending_gate": "按 %s 查看归途的选择。" % key,
@@ -273,21 +278,44 @@ static func show_first_interaction_hint(level: Node, area: Area2D) -> void:
 
 
 static func update_first_journey_hint(level: Node) -> void:
-    if not bool(level.config.get("first_journey_teaching", false)) or level.world_loading or not level.active_overlay.is_empty() or not is_instance_valid(level.ui_shell):
+    if not bool(level.config.get("first_journey_teaching", false)) or level.world_loading or not is_instance_valid(level.ui_shell):
         return
-    if not level.player.is_on_floor() or not level.player._can_start_action() or level.player.land_timer > 0.0 or level.ui_shell.toast_age < 5.5:
+    var ui: Node = level.ui_shell
+    var enabled: bool = bool(ui.accessibility.get("tutorial_hints", true))
+    var stage := ""
+    if level.current_room_id == "entry_bell":
+        stage = "move" if level.player.global_position.x < 340 else "jump"
+    elif level.current_room_id == "moss_descent":
+        stage = "attack"
+    # Replace only its own stale instruction, not pickups, door failure,
+    # checkpoint feedback or a save problem that happens to share the toast.
+    if not String(ui.opening_lesson_stage).is_empty() and (not enabled or ui.opening_lesson_stage != stage):
+        ui.opening_lesson_stage = ""
+        if ui.toast.text == ui.opening_lesson_text:
+            ui.toast.text = ""
+            ui.last_toast = ""
+            ui.toast_age = 5.5
+        ui.opening_lesson_text = ""
+    if not enabled or not level.active_overlay.is_empty():
+        return
+    if ui.toast_age < 5.5 or level.player.hp <= 0:
+        return
+    # The first enemy is already relevant on the descent into its room,
+    # before landing or committing the first strike. Other lessons wait.
+    var unseen_attack: bool = stage == "attack" and not bool(level.story_flags.get("tutorial_action_seen_attack", false))
+    if not unseen_attack and (not level.player.is_on_floor() or not level.player._can_start_action() or level.player.land_timer > 0.0):
         return
     var lesson := ""
     var text := ""
-    if level.current_room_id == "entry_bell" and level.player.global_position.x < 340 and not bool(level.story_flags.get("tutorial_action_seen_move", false)):
+    if stage == "move" and not bool(level.story_flags.get("tutorial_action_seen_move", false)):
         lesson = "move"
-        text = "用 %s / %s 移动，沿苔灯走向断阶。" % [level.ui_shell._short_binding("move_left"), level.ui_shell._short_binding("move_right")]
-    elif level.current_room_id == "entry_bell" and level.player.global_position.x >= 340 and not bool(level.story_flags.get("tutorial_action_seen_jump", false)):
+        text = "用 %s / %s 移动，沿苔灯走向断阶。" % [ui._short_binding("move_left"), ui._short_binding("move_right")]
+    elif stage == "jump" and not bool(level.story_flags.get("tutorial_action_seen_jump", false)):
         lesson = "jump"
-        text = "按 %s 跳跃；提前松开可跳得更低。" % level.ui_shell._short_binding("jump")
-    elif level.current_room_id == "moss_descent" and not bool(level.story_flags.get("tutorial_action_seen_attack", false)):
+        text = "按 %s 跳跃；提前松开可跳得更低。" % ui._short_binding("jump")
+    elif unseen_attack:
         lesson = "attack"
-        text = "按 %s 挥刃，命中敌人可回充绯线。" % level.ui_shell._short_binding("attack")
+        text = "按 %s 挥刃，命中敌人可回充绯线。" % ui._short_binding("attack")
     elif level.player.hp < level.player.max_hp and level.player.energy >= level.player.heal_energy_cost and absf(level.player._move_axis()) < 0.1 and not bool(level.story_flags.get("tutorial_action_seen_heal", false)):
         if not first_journey_heal_safe(level):
             return
@@ -311,6 +339,9 @@ static func update_first_journey_hint(level: Node) -> void:
         return
     level.story_flags["tutorial_action_seen_" + lesson] = true
     level._toast(text)
+    if not stage.is_empty() and lesson == stage:
+        ui.opening_lesson_stage = stage
+        ui.opening_lesson_text = text
     level._save_world()
 
 

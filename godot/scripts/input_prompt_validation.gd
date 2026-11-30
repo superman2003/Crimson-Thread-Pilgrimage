@@ -75,8 +75,15 @@ func _run() -> void:
         world.active_overlay = ""
 
     ui.accessibility["tutorial_hints"] = true
+    var teaching_room: String = world.current_room_id
+    world.current_room_id = "entry_bell"
     ui._process(0.0)
+    _check(not ui.tutorial_hint.visible, "opening does not duplicate contextual teaching with general shortcuts")
+    world.current_room_id = "court_hub"
+    ui._process(0.0)
+    _check(ui.tutorial_hint.visible, "general shortcuts stay available beyond the opening")
     _check(ui.tutorial_hint.text.contains("手柄 A") and ui.tutorial_hint.text.contains("手柄 X"), "existing tutorial HUD refresh uses controller mapping")
+    world.current_room_id = teaching_room
     ui.dialogue.show()
     world.active_overlay = "dialogue"
     ui._process(0.0)

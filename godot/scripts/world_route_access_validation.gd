@@ -55,8 +55,15 @@ func run() -> void:
     scene._refresh_ability_gates()
     check(area.get_node("Wayfinding").gate_state=="open","ability pickup refreshes entry without scene reload")
     check(area.get_meta("route_status").open,"live feedback uses same condition as traversal")
-    scene._show_first_interaction_hint(area)
-    check(bool(scene.story_flags.get(lesson,false)), "the first traversal lesson appears once the passage can be used")
+    # This key-operated return is taught at the selected door, not by
+    # interrupting the player's current lesson with a duplicate HUD toast.
+    scene.player.global_position = area.global_position
+    var marker: Node = area.get_node("Wayfinding")
+    scene.toast_label.text = "route access sentinel"
+    marker._process(0)
+    var binding: String = scene.ui_shell._short_binding("interact")
+    check(marker.nearby and marker.interaction_caption.begins_with(binding + " · 通行") and marker.interaction_caption.contains("盐白书库"), "newly usable return shows its binding and destination at the actual doorway")
+    check(not scene.story_flags.has(lesson) and scene.toast_label.text == "route access sentinel", "key-operated passage no longer interrupts the HUD with a duplicate lesson")
     scene.story_flags.erase("world_shortcut_archive_return")
     var journal = preload("res://scripts/pilgrimage_cartography.gd")
     journal.region(scene.story_flags,String(scene.config.id)).owned=true

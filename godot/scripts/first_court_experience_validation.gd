@@ -373,6 +373,51 @@ func _first_court() -> void:
     world.ui_shell.toast_age=6
     world._update_first_journey_hint()
     check(bool(world.story_flags.get("tutorial_action_seen_move",false)),"Entry teaches movement before its jump obstacle")
+    world.story_flags.erase("tutorial_action_seen_jump")
+    world.story_flags.erase("tutorial_action_seen_attack")
+    world.player.global_position.x = 350
+    world._update_first_journey_hint()
+    check(world.toast_label.text.contains("跳跃"),"Crossing the approach replaces stale movement text without waiting for its toast clock")
+    world.current_room_id = "moss_descent"
+    world._update_first_journey_hint()
+    check(world.toast_label.text.contains("挥刃"),"Entering the enemy room replaces the stale jump lesson")
+    world.ui_shell._audio_save_feedback({"persisted":false,"reason":"volume save failure"})
+    world.current_room_id = "first_bell_shrine"
+    world._update_first_journey_hint()
+    check(world.toast_label.text == "volume save failure","Leaving a lesson does not erase newer settings feedback")
+    world.ui_shell.accessibility["tutorial_hints"] = false
+    world.ui_shell.toast_age = 6
+    world.story_flags.erase("tutorial_action_seen_heal")
+    world.player.hp = world.player.max_hp - 1
+    world.player.energy = world.player.max_energy
+    world._update_first_journey_hint()
+    check(not world.story_flags.has("tutorial_action_seen_heal"),"Turning exploration hints off does not consume unseen action lessons")
+    # Emulate a cleared descent after the attack lesson, with real jump input.
+    world.story_flags["tutorial_action_seen_attack"] = true
+    Input.action_press("jump")
+    await frames(5)
+    Input.action_release("jump")
+    world.current_room_id = "moss_descent"
+    world.ui_shell.accessibility["tutorial_hints"] = true
+    world.ui_shell.toast_age = 6
+    check(not world.player.is_on_floor() and world.player.velocity.y < 0.0, "Descent teaching fixture begins during a real jump")
+    check(preload("res://scripts/level_world_start.gd").first_journey_heal_safe(world), "Descent healing fixture has no active threat nearby")
+    world._update_first_journey_hint()
+    check(not world.story_flags.has("tutorial_action_seen_heal"), "An already seen attack lesson cannot bypass the airborne guard for healing")
+    world.ui_shell.accessibility["tutorial_hints"] = false
+    await frames(60)
+    world.current_room_id = "moss_descent"
+    world.ui_shell.accessibility["tutorial_hints"] = true
+    world.ui_shell.toast_age = 6
+    check(world.player.is_on_floor() and world.player._can_start_action() and world.player.land_timer <= 0.0, "Healing fixture is grounded and action-ready again")
+    var former_timer: float = world.player.land_timer
+    world.player.land_timer = 0.1
+    world._update_first_journey_hint()
+    check(not world.story_flags.has("tutorial_action_seen_heal"), "Healing guidance also waits for landing recovery")
+    world.player.land_timer = former_timer
+    world._update_first_journey_hint()
+    check(bool(world.story_flags.get("tutorial_action_seen_heal", false)), "Safe grounded player in the descent receives healing guidance")
+    world.player.hp = world.player.max_hp
     world.player.global_position=Vector2(5800,3980)
     world.player.reset_camera_after_arrival()
     world._set_boss_arena_locked(true)
