@@ -25,6 +25,9 @@ var manifest: Dictionary = {}
 var platform_styles: Dictionary = {}
 var texture_cache: Dictionary = {}
 var ornament_materials: Dictionary = {}
+var _opening_backdrop := false
+var _opening_tween: Tween
+var _backdrop_layers: Array[CanvasItem] = []
 ## Shared by every region build so a rebuild never recompiles it.
 static var ornament_shader: Shader
 
@@ -123,6 +126,7 @@ func _background_layers() -> void:
         sprite.material = shader_material
         layer.add_child(sprite)
     add_child(layer)
+    _backdrop_layers.append(layer)
     for i in range(2):
         var ornaments := Parallax2D.new()
         ornaments.name = "FlatMiddleDistance" if i == 0 else "FlatNearEdges"
@@ -132,6 +136,22 @@ func _background_layers() -> void:
         ornaments.z_index = -109 if i == 0 else -101
         _scatter_ornaments(ornaments, i, 0.21 if i == 0 else 0.33)
         add_child(ornaments)
+        _backdrop_layers.append(ornaments)
+
+
+## Change only the backdrop recipients. Terrain, silhouettes, hazards and
+## gameplay objects keep their original material and brightness.
+func set_opening_backdrop(active: bool) -> void:
+    if active == _opening_backdrop or _backdrop_layers.size() != 3:
+        return
+    _opening_backdrop = active
+    if _opening_tween != null and _opening_tween.is_valid():
+        _opening_tween.kill()
+    var targets := [Color(0.73, 0.82, 0.86), Color(0.90, 0.93, 0.96, 0.68),
+        Color(0.80, 0.86, 0.89, 0.62)]
+    _opening_tween = create_tween().set_parallel()
+    for i in _backdrop_layers.size():
+        _opening_tween.tween_property(_backdrop_layers[i], "modulate", targets[i] if active else Color.WHITE, 0.33)
 
 
 ## V03: the layers used to repeat four evenly spaced ornaments every 2560x1440,

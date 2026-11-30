@@ -149,6 +149,8 @@ static func set_spawn(player: Node, position_value: Vector2) -> void:
 
 
 static func prepare_region_handoff(player: Node) -> void:
+    if player.has_meta(&"first_court_presentation"):
+        player.remove_meta(&"first_court_presentation")
     # Cancel references to the departing geometry without making travel a free
     # cooldown reset or restoring the already reserved healing energy.
     var dash_remaining = player.dash_cooldown

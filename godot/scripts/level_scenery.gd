@@ -1,4 +1,5 @@
 extends RefCounted
+const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Region backdrop layers, cave and terrain backgrounds, and the platform/hazard visuals drawn over collision.
 ## Moved out of main_level.gd unchanged in behaviour; the level keeps one-line
@@ -42,6 +43,8 @@ static func background_art(level: Node) -> void:
     level.flat_map_art = FLAT_MAP_ART_SCRIPT.new()
     LEVEL_HOST.region_parent(level).add_child(level.flat_map_art)
     level.flat_map_art.configure(level._art_theme_id(), level.config)
+    if level.world_mode and String(level.config.get("id", "")) == FIRST_COURT.REGION:
+        FIRST_COURT.add_route_art(level.flat_map_art, level.config)
 
 
 static func background_terrain_metadata(level: Node) -> void:

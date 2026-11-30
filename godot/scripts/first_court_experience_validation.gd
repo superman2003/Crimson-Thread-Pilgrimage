@@ -3,6 +3,8 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Isolated input/combat and real first-court views. Not a natural campaign clear.
 const FOCUS := preload("res://scripts/camera_focus.gd")
 const ROOMS := preload("res://scripts/room_camera.gd")
+const PRESENTATION := preload("res://scripts/first_court_presentation.gd")
+const MOVEMENT_ART := preload("res://scripts/player_movement_art.gd")
 const SAVE := preload("res://scripts/world_state.gd")
 var checks := 0
 var failures: Array[String] = []
@@ -28,6 +30,7 @@ func release() -> void:
 
 func run() -> void:
     root.size = Vector2i(1280,720)
+    _opening_presentation_math()
     _zone_rules()
     preload("res://scripts/room_camera_doorway_validation.gd").new().run(check)
     await _healing_and_duel()
@@ -37,6 +40,14 @@ func run() -> void:
     for label in failures: push_error(label)
     print("FIRST_COURT_EXPERIENCE checks=%d failures=%d fixture_scope=local_damage_and_room_views" % [checks,failures.size()])
     call_deferred("quit", 0 if failures.is_empty() else 1)
+
+func _opening_presentation_math() -> void:
+    check(PRESENTATION.applies(PRESENTATION.REGION, "entry_bell"), "Opening mode applies at its safe arrival")
+    check(not PRESENTATION.applies(PRESENTATION.REGION, "court_hub"), "Central court retains original presentation")
+    check(not PRESENTATION.applies("demo_ch02_rain_foundry_canal", "entry_bell"), "Other regions cannot accidentally enter the pilot")
+    check(PRESENTATION.edge_color(PRESENTATION.REGION, "terrain_root_road_0_1").a > PRESENTATION.BASE_EDGE.a, "Existing opening support edge gains contrast")
+    check(PRESENTATION.edge_color(PRESENTATION.REGION, "terrain_root_road_0_4") == PRESENTATION.BASE_EDGE, "Nearby unrelated surface retains old rim")
+
 
 func _zone_rules() -> void:
     var focus = FOCUS.new()
@@ -232,7 +243,18 @@ func _first_court() -> void:
         world.player.global_position=view[1]
         world.player.reset_camera_after_arrival()
         world._update_room_visit()
-        await frames(20)
+        await frames(25)
+        var expected_opening: bool = String(view[0]) in ["entry", "first_duel", "shrine"]
+        check(bool(world.player.get_meta(PRESENTATION.PLAYER_META, false)) == expected_opening, String(view[0])+" sets or clears the scoped feedback")
+        var layer := world.flat_map_art.get_node_or_null("PaintedBackdrop") as CanvasItem
+        check(layer != null and (layer.modulate.r < 0.8 if expected_opening else is_equal_approx(layer.modulate.r, 1.0)), String(view[0])+" sets or restores only the distant backdrop")
+        if expected_opening:
+            for i in world.ui_shell.tactical_cards.size():
+                var occupied := not String(world.ui_shell.tactical_icons[i].get_meta("asset_id", "")).is_empty()
+                check(world.ui_shell.tactical_cards[i].visible == occupied, String(view[0])+" keeps occupied slot and omits empty placeholder "+str(i))
+            check(not world.ui_shell.tutorial_hint.visible, "Opening leaves room for the contextual lesson")
+        else:
+            check(not world.ui_shell.tactical_cards[3].visible, "Empty slots stay hidden beyond the pilot")
         check(absf(camera.get_screen_center_position().y-world.player.global_position.y)<270,String(view[0])+" player footing stays in view")
         if String(view[0]) == "entry":
             for child in LEVEL_HOST.children(world):
@@ -244,6 +266,51 @@ func _first_court() -> void:
             await RenderingServer.frame_post_draw
             DirAccess.make_dir_recursive_absolute("res://../artifacts/first_court")
             root.get_texture().get_image().save_png("res://../artifacts/first_court/"+String(view[0])+".png")
+    var player: Node = world.player
+    player.global_position = Vector2(1810, 3752)
+    world._update_room_visit()
+    await frames(25)
+    var gap_backdrop: CanvasItem = world.flat_map_art.get_node("PaintedBackdrop")
+    var dimmed: Color = gap_backdrop.modulate
+    for point in [Vector2(1910, 3752), Vector2(1500, 3410)]:
+        player.global_position = point
+        check(world._room_for_position(point).is_empty(), "Authored seam or jump apex is outside a room")
+        world._update_room_visit()
+        await frames(25)
+        check(world.current_room_id == "first_bell_shrine" and PRESENTATION.hud_active(world) and bool(player.get_meta(PRESENTATION.PLAYER_META, false)),
+            "HUD and camera presentation retain the last valid room across a seam")
+        check(gap_backdrop.modulate.is_equal_approx(dimmed), "Backdrop does not flash brighter across a seam")
+    player.prepare_region_handoff()
+    check(not player.has_meta(PRESENTATION.PLAYER_META), "Region handoff clears opening presentation metadata")
+    var ui: Node = world.ui_shell
+    world.player = null
+    world.active_overlay = "map"
+    ui.mechanism_status.show()
+    for card in ui.tactical_cards:
+        card.show()
+    ui._sync_overlay_visibility_and_focus(0.0)
+    ui._refresh_player_vitals_hud(0.0)
+    check(not ui.mechanism_status.visible and ui.tactical_cards.all(func(card): return not card.visible),
+        "Overlay hides mechanism and tactical cards even if no player is attached")
+    world.player = player
+    world.active_overlay = ""
+    var route_art: Node = world.flat_map_art.get_node_or_null("OpeningRouteLamps")
+    check(route_art != null and route_art.get_child_count() == 4, "Four non-colliding lamps mark the designed main route")
+    var shrine: Area2D = LEVEL_HOST.find(world, "save_first_bell") as Area2D
+    if shrine == null:
+        var shrine_data: Dictionary = world.config.get("save_points", [])[0]
+        shrine = world._make_save_point(shrine_data)
+    var light := shrine.get_node_or_null("FirstBellWarmth") as Sprite2D
+    check(light != null, "First bell has its distinct steady visual beacon")
+    if light != null:
+        var stillness := shrine.modulate.a
+        var brightness := light.modulate.a
+        world._play_save_point_activation(shrine)
+        check(light.modulate.a > brightness and bool(shrine.get_meta("activated", false)), "Activation establishes a brighter persisted state")
+        check(shrine.modulate.a == stillness, "Activation does not strobe the shrine or the prompt")
+    if not shrine.is_inside_tree():
+        shrine.free()
+    # Positioning below is a fixture: the normal route is exercised separately.
     # Real movement and grounded tutorial adapter, with actors paused in this view fixture.
     world.player.respawn_at(Vector2(350,3400))
     world.player.set_physics_process(true)
