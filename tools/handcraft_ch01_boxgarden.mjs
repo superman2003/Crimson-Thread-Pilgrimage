@@ -418,7 +418,7 @@ function build() {
     { id: "ch01_chapter_exit", kind: "chapter_exit", label: "前往第二章：铸雨渠", position: onPlat("db_floor"), next_runtime_config_id: "demo_ch02_rain_foundry_canal", next_config_path: "res://data/demo_ch02_rain_foundry_canal.json", requires_demo_complete: true, interaction_size: [240, 180] },
   ];
   const save_points = [
-    { id: "save_first_bell", label: "初鸣苔灯", position: onPlat("shrine_floor"), hidden: false, note: "第一座钟龛，教学末尾的稳定归处。" },
+    { id: "save_first_bell", label: "初鸣苔灯", sign_caption_lift: 48, position: onPlat("shrine_floor"), hidden: false, note: "第一座钟龛，教学末尾的稳定归处。" },
     { id: "save_hidden_upper_respite", label: "隐苔存档点", position: onPlat("attic_floor"), hidden: true, note: "藏在顶阁暗格，奖励高路线探索。" },
     { id: "save_maze_respite", label: "迷园苔灯", position: onPlat("mr_floor"), hidden: false, note: "断枝祭坛精英战前最后的灯。" },
     { id: "save_late_runback", label: "殿前苔灯", position: onPlat("pbs_floor"), hidden: false, note: "首领门前的稳定检查点，死亡回跑很短。" },
