@@ -300,6 +300,27 @@ func _first_court() -> void:
     world.ui_shell.toast_age=6
     world._update_first_journey_hint()
     check(bool(world.story_flags.get("tutorial_action_seen_move",false)),"Entry teaches movement before its jump obstacle")
+    world.story_flags.erase("tutorial_action_seen_jump")
+    world.story_flags.erase("tutorial_action_seen_attack")
+    world.player.global_position.x = 350
+    world._update_first_journey_hint()
+    check(world.toast_label.text.contains("跳跃"),"Crossing the approach replaces stale movement text without waiting for its toast clock")
+    world.current_room_id = "moss_descent"
+    world._update_first_journey_hint()
+    check(world.toast_label.text.contains("挥刃"),"Entering the enemy room replaces the stale jump lesson")
+    world.ui_shell._audio_save_feedback({"persisted":false,"reason":"volume save failure"})
+    world.current_room_id = "first_bell_shrine"
+    world._update_first_journey_hint()
+    check(world.toast_label.text == "volume save failure","Leaving a lesson does not erase newer settings feedback")
+    world.ui_shell.accessibility["tutorial_hints"] = false
+    world.ui_shell.toast_age = 6
+    world.story_flags.erase("tutorial_action_seen_heal")
+    world.player.hp = world.player.max_hp - 1
+    world.player.energy = world.player.max_energy
+    world._update_first_journey_hint()
+    check(not world.story_flags.has("tutorial_action_seen_heal"),"Turning exploration hints off does not consume unseen action lessons")
+    world.ui_shell.accessibility["tutorial_hints"] = true
+    world.player.hp = world.player.max_hp
     world.player.global_position=Vector2(5800,3980)
     world.player.reset_camera_after_arrival()
     world._set_boss_arena_locked(true)

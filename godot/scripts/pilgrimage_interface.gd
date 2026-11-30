@@ -89,6 +89,8 @@ var settings: ColorRect
 var legacy_settings: Label
 var toast: Label
 var toast_age := 0.0
+var opening_lesson_stage := ""
+var opening_lesson_text := ""
 var last_toast := ""
 var audio_save_toast := ""
 var settings_sliders: Dictionary={}
@@ -802,7 +804,8 @@ func _refresh_player_vitals_hud(delta: float) -> void:
 
 
 func _refresh_location_and_toast(delta: float) -> void:
-    tutorial_hint.visible = bool(accessibility.get("tutorial_hints", true)) and level.active_overlay == ""
+    var teaching_room: bool = bool(level.config.get("first_journey_teaching", false)) and level.current_room_id in ["entry_bell", "moss_descent", "first_bell_shrine"]
+    tutorial_hint.visible = bool(accessibility.get("tutorial_hints", true)) and level.active_overlay == "" and not teaching_room
     if tutorial_hint.visible:
         tutorial_hint.text = "%s 跳跃   /   %s 普攻   /   %s 治疗" % [_short_binding("jump"), _short_binding("attack"), _short_binding("heal")]
     currency.text = str(level.currency_count)

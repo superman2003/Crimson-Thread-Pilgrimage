@@ -296,6 +296,14 @@ static func show_chapter_entry_message(level: Node) -> void:
     if message.is_empty() and not level.entered_from_config_id.is_empty():
         message = "进入" + String(level.config.get("name", "下一章"))
     if message.is_empty():
+        # The first grounded lesson owns a fresh teaching spawn. Long route
+        # directions remain at their source (map, journal and blocked doors).
+        if level.world_mode and not level.world_resumed_journey and bool(level.config.get("first_journey_teaching", false)) and is_instance_valid(level.player):
+            var room: String = String(level._room_for_position(level.player.global_position).get("id", ""))
+            if room in ["entry_bell", "moss_descent", "first_bell_shrine"]:
+                if is_instance_valid(level.ui_shell) and is_instance_valid(level.toast_label) and level.toast_label.text.is_empty():
+                    level.ui_shell.toast_age = 5.5
+                return
         level._toast(level._chapter_objective_text())
         return
     # Arrival is a short notification. The persistent label belongs to
