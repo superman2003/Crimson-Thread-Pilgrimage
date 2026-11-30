@@ -221,6 +221,7 @@ func run() -> void:
         check(not debugger._registered_trees.has(tree_id),kind+" removal unregisters debugger references")
     check(signatures.size()==6,"each Boss owns a distinct tactical graph")
     check_shears_landing(stage,target)
+    check_moss_pulse_recovery(stage,target)
     RETIRE.retire_tree(stage)
     stage.queue_free()
     await process_frame
@@ -275,5 +276,47 @@ func check_shears_landing(stage: Stage, target: Target) -> void:
     check(reface_tick>=19 and reface_tick<=22 and ready_settle,"a clearly crossed player gets the grounded ready pose after the plant, not frozen old facing")
     check(recovery_ticks>=47 and recovery_ticks<=51 and recovery_ticks>reface_tick+26,"shorter recovery retains a committed post-landing punish window")
     print("SHEARS_LANDING_TEST ",JSON.stringify({"active_ticks":active_ticks,"reface_tick":reface_tick,"recovery_ticks":recovery_ticks,"ready":ready_settle}))
+    RETIRE.retire_tree(actor)
+    actor.queue_free()
+
+func check_moss_pulse_recovery(stage: Stage, target: Target) -> void:
+    var actor := NativeSoundBoss.new()
+    actor.configure({"id":"moss_pulse_recovery","kind":"rust_crown_guardian","hp":22},"",true)
+    actor.position=Vector2(610,300)
+    stage.add_child(actor)
+    actor.set_physics_process(false)
+    actor.arena_min_x=100; actor.arena_max_x=1100
+    var move: Dictionary={}
+    for command: Dictionary in actor.ai_commands:
+        if command.id=="boss_moss_stamp":move=command
+    check(not move.is_empty() and is_equal_approx(float(move.get("recover",0.0)),.95),"Moss stamp retains its intended punish time")
+    if move.is_empty():
+        actor.queue_free()
+        return
+    actor.direction=-1
+    target.position=Vector2(760,340)
+    actor._begin_attack(move)
+    actor._update_windup(float(move.windup)+.01)
+    var projectiles: Array=[]
+    for wave in get_nodes_in_group("hostile_attack"):
+        if is_instance_valid(wave) and wave.get("effect_kind")=="wave" and actor.owned_attack_effects.has(wave):
+            projectiles.append(wave)
+    check(projectiles.size()==2 and projectiles[0].velocity.x<0.0 and projectiles[1].velocity.x>0.0,
+        "both original Moss waves emit east and west")
+    var velocities:Array=projectiles.map(func(wave): return wave.velocity)
+    for i in 18:actor._update_active(1.0/60.0)
+    if actor.state=="active":actor._update_active(1.0/60.0)
+    var recovery_ticks:=0
+    var turn_tick:=-1
+    while actor.state=="recover" and recovery_ticks<60:
+        actor._update_recover(1.0/60.0)
+        recovery_ticks+=1
+        if actor.state=="recover" and turn_tick<0 and actor.direction==1:
+            turn_tick=recovery_ticks
+            check(actor.attack_direction==-1 and actor.animated_sprite.animation==&"ready_settle",
+                "the boss uses authored planted stance without modifying pulse lock")
+    check(turn_tick>=19 and turn_tick<=22,"crossed target gets a deliberate facing after the heavy plant")
+    check(recovery_ticks>=57 and recovery_ticks<=58 and velocities==projectiles.map(func(wave): return wave.velocity),
+        "full Moss recovery and both originally released velocities stay unchanged")
     RETIRE.retire_tree(actor)
     actor.queue_free()
