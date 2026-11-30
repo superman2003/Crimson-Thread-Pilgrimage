@@ -45,6 +45,9 @@ static func open_shortcut(level: Node, shortcut_id: String = "") -> void:
         if child is Area2D and String(child.get_meta("kind",""))=="lever" and level._shortcut_id_for_area(child)==shortcut_id:
             var sprite := child.get_node_or_null("LeverSprite") as Sprite2D
             if sprite!=null:level._apply_original_prop(sprite,"lever_open",52)
+            var clutch: Node = child.get_node_or_null("WaterwheelControl")
+            if clutch != null:
+                clutch.set_engaged(true, true)
     level.shortcut_open = true
     if bool(level.config.get("boss_route_via_exploration", false)) or not level._combat_progression_enabled() or level._combat_goal_met():
         level._unlock_boss_route()
