@@ -96,6 +96,15 @@ func _drop_preview(check: Callable, rooms: RefCounted, focus: RefCounted, requir
         for tick in 90:
             rooms.update(focus,fixture[2],1.0/60)
         check.call(rooms.current.get("id","") == id and rooms.display_bounds.is_equal_approx(ordinary),"%s leaving preview restores the unmodified limits" % id)
+        if id == "flume_crawl" and has_campaign_data:
+            # Follow the actual flume-to-pump drop: by pt01 the camera should
+            # have handed off, not remain clamped to the flume preview.
+            rooms.update(focus, fixture[3], 1.0/60)
+            var tread_point := Vector2(3375, landing_y)
+            for tick in range(1, 25):
+                rooms.update(focus, (fixture[3] as Vector2).lerp(tread_point, float(tick) / 24.0), 1.0/60)
+            check.call(rooms.current.get("id", "") == "pump_atrium" and rooms.display_bounds.end.y >= landing_y + 48.0,
+                "Pump camera owns the physical landing and preserves bottom room at its actual contact point")
     rooms.configure([
         {"id":"invalid","layout_rect":[0,0,400,400],"camera_bounds":[0,0,600,600],
             "camera_drop_preview":[0,0,0,900]}

@@ -7,8 +7,7 @@ const ACTIONS := [&"move_right", &"move_left", &"jump", &"attack"]
 const WALK := 0
 const WALK_GROUNDED := 1
 const STEPS := [[WALK_GROUNDED, Vector2(3440, 1320)], [WALK_GROUNDED, Vector2(3725, 1378)],
-            [WALK, Vector2(3845, 1490)], [WALK_GROUNDED, Vector2(3490, 1700)],
-            [WALK, Vector2(3375, 1822)]]
+            [WALK, Vector2(3845, 1490)], [WALK_GROUNDED, Vector2(3490, 1700)]]
 var world: Node
 var player: CharacterBody2D
 var knight: Node2D
@@ -37,6 +36,19 @@ func run() -> void:
     current_scene = world
     await READY.wait_for(world)
     player = world.player
+    var pump_landing := Vector2.INF
+    for platform in world.config.get("platforms", []):
+        if platform.get("id") == "pt01":
+            var rect: Array = platform.get("rect", [])
+            if rect.size() == 4:
+                pump_landing = Vector2(3375, float(rect[1]))
+            break
+    if not pump_landing.is_finite():
+        push_error("Foundry probe needs the authored pt01 landing")
+        quit(1)
+        return
+    var steps := STEPS.duplicate()
+    steps.append([WALK, pump_landing])
     var valid := await place(Vector2(2986, 1240))
     valid = valid and not player.dash_unlocked and not player.double_jump_unlocked and not player.wall_grip_unlocked
     var input: Dictionary = {}
@@ -51,7 +63,7 @@ func run() -> void:
     print("FOUNDRY_ROUTE_START frame=%d" % Engine.get_process_frames())
     sampling = true
     if replay_file.is_empty():
-        for step in STEPS:
+        for step in steps:
             if not await reach(step[0], step[1], true):
                 push_error("Foundry route failed at %s toward %s" % [player.position, step[1]])
                 valid = false
@@ -59,7 +71,7 @@ func run() -> void:
     else:
         for row in input.route:
             await tick(int(row[0]))
-        valid = valid and landed(Vector2(3375, 1822))
+        valid = valid and landed(pump_landing)
     sampling = false
     release_input()
     valid = valid and rooms.has("flume_crawl") and rooms.has("pump_atrium")
