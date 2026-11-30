@@ -51,6 +51,10 @@ func run() -> void:
 func _quick_action_labels(ui: Control) -> void:
     const LANGUAGE := preload("res://scripts/ui_language.gd")
     var previous_locale := TranslationServer.get_locale()
+    var previous_catalogue: Translation = LANGUAGE.installed
+    var previous_continue := TranslationServer.translate("继续旅途")
+    var previous_window_size := root.size
+    var previous_window_title := root.title
     root.size = Vector2i(960, 600)
     await process_frame
     ui._fit_viewport()
@@ -71,7 +75,26 @@ func _quick_action_labels(ui: Control) -> void:
             check(bounds.position.x >= previous_right and Rect2(Vector2.ZERO, ui.get_viewport_rect().size).encloses(bounds),
                 "Quick actions stay separate and inside the viewport: "+label)
             previous_right = bounds.end.x
-    LANGUAGE.apply("en" if previous_locale == "en" else "zh_CN")
+    # The engine locale is not the game's saved language. For example an
+    # English OS plus a fresh profile can have no installed game catalogue.
+    LANGUAGE.uninstall()
+    LANGUAGE.installed = previous_catalogue
+    if previous_catalogue != null:
+        TranslationServer.add_translation(previous_catalogue)
+    if TranslationServer.get_locale() == previous_locale:
+        notification(MainLoop.NOTIFICATION_TRANSLATION_CHANGED)
+    else:
+        TranslationServer.set_locale(previous_locale)
+    root.title = previous_window_title
+    root.size = previous_window_size
+    await process_frame
+    ui._fit_viewport()
+    ui._refresh_quick_action_bindings()
+    check(TranslationServer.get_locale() == previous_locale and LANGUAGE.installed == previous_catalogue
+        and TranslationServer.translate("继续旅途") == previous_continue,
+        "HUD language check leaves the previous game translation state unchanged")
+    check(root.size == previous_window_size and root.title == previous_window_title,
+        "HUD language check leaves the next dialog fixture's window unchanged")
 
 func _dialog_theme(world: Node,ui: Control) -> void:
     world._close_overlays()
