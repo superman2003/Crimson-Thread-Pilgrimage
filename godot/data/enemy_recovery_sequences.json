@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "manifests": {
+    "res://assets/sprites/original_creatures/echo_thorn_sentinel/motion_redraw_manifest.json": {
+      "manifest_sha256": "cf9a78e0519da08482a7aa75c08d7284d3f5047f37a6327ffa9bfc9a8443dc86",
+      "moves": {
+        "echo_thorn_roots": {
+          "timing_clip": "recover",
+          "frame_count": 24,
+          "replacements": {
+            "0": ["attack", 23],
+            "2": ["recover", 3],
+            "6": ["recover", 7],
+            "9": ["recover", 10],
+            "13": ["recover", 14],
+            "23": ["idle", 0]
+          }
+        }
+      }
+    }
+  }
+}
