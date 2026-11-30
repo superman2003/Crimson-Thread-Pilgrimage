@@ -24,8 +24,9 @@ func _geometry() -> void:
                 flight_clearance = minf(flight_clearance, GAIT.SOLE_Y - maxf(pose.near.sole.y, pose.far.sole.y))
     check(low - high > 4.0, "load compression and airborne rise are not visibly distinct")
     check(flight_clearance > 2.0, "flight apex has no visible clearance under both feet")
-    for art_scale in [0.55, 0.66, 0.8]:
-        for slope in [-.3, 0.0, .3]:
+    for art_scale in [0.55, 0.64, 0.66, 0.8]:
+        var slopes := [-.3, 0.0, .3] if art_scale < .64 else [-.65, -.3, 0.0, .3, .65]
+        for slope in slopes:
             for index in 240:
                 var pose := GAIT.sample(float(index) / 240.0, art_scale, slope)
                 for key in ["near", "far"]:
@@ -131,9 +132,60 @@ func _live_player() -> void:
     check(not player.grounded_run.active and player.sprite.material == player.flash_material, "respawn retains masked or stale running parts")
     stage.queue_free()
     await frames(3)
+func _live_steep_slope() -> void:
+    var stage := Node2D.new()
+    root.add_child(stage)
+    var floor_body := StaticBody2D.new()
+    var collision := CollisionShape2D.new()
+    var ramp := RectangleShape2D.new()
+    ramp.size = Vector2(2800, 22)
+    collision.shape = ramp
+    floor_body.position = Vector2(3000, 612)
+    # Same rise/run as the second slope in the production Moss Court entry.
+    floor_body.rotation = atan(0.625)
+    floor_body.add_child(collision)
+    stage.add_child(floor_body)
+    var player = load("res://scenes/Player.tscn").instantiate()
+    stage.add_child(player)
+    player.feel = null
+    for direction in [-1, 1]:
+        player.respawn_at(Vector2(3000, 571))
+        await frames(30)
+        check(player.is_on_floor() and absf(player.get_floor_normal().x) > 0.5,
+            "player is grounded on the steep authored slope")
+        var action := "move_right" if direction > 0 else "move_left"
+        Input.action_press(action)
+        var previous := {}
+        var contacts := 0
+        var largest := 0.0
+        for tick in 44:
+            await frames()
+            if not player.grounded_run.active:
+                previous.clear()
+                continue
+            var planted := {}
+            for leg in player.grounded_run.legs:
+                var point: Dictionary = player.grounded_run.pose.near if leg.near else player.grounded_run.pose.far
+                if not point.planted:
+                    continue
+                var key := ("near" if leg.near else "far") + String(point.contact_kind)
+                var foot: Sprite2D = leg.foot
+                var sole := foot.to_global(point.contact_local / foot.scale)
+                if previous.has(key):
+                    contacts += 1
+                    largest = maxf(largest, sole.distance_to(previous[key]))
+                planted[key] = sole
+            previous = planted
+        Input.action_release(action)
+        check(contacts >= 6 and largest < 0.30,
+            "run rig keeps a planted boot on the steep slope in direction %d (max slip %.4f)" % [direction, largest])
+    stage.queue_free()
+    await frames(3)
+
 func _run() -> void:
     _geometry()
     await _live_player()
+    await _live_steep_slope()
     if DisplayServer.get_name() != "headless":
         await _pixels()
     for failure in failures: push_error(failure)
