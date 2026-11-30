@@ -184,14 +184,20 @@ static func ensure_bgm_player(level: Node) -> void:
     LEVEL_HOST.region_parent(level).add_child(level.bgm_player)
 
 
-static func play_sfx(level: Node, audio_key: String, volume_db: float = -7.0) -> void:
+static func play_sfx(level: Node, audio_key: String, volume_db: float = -7.0, cue_path: String = "") -> void:
     if not level._should_autoplay_audio() or not level.is_inside_tree() or level.is_queued_for_deletion():
         return
     # 声部管理（规格 §5.4）：同 key 限频/并发 + 全局 24 声部，被拒即不播。
     var voice_ticket = AUDIO_DIRECTOR_SCRIPT.reserve_voice(audio_key)
     if voice_ticket == 0:
         return
-    var stream: AudioStream = load_audio_stream(level, audio_key)
+    var stream: AudioStream
+    if cue_path.is_empty():
+        stream = load_audio_stream(level, audio_key)
+    elif ResourceLoader.exists(cue_path, "AudioStream"):
+        # Optional in isolated validation projects. Each admitted one-shot
+        # owns its stream; a script-held preload would outlive scene teardown.
+        stream = ResourceLoader.load(cue_path, "AudioStream", ResourceLoader.CACHE_MODE_IGNORE) as AudioStream
     if stream == null:
         # 声部回滚（契约 release_voice）：拿不到流就撤销刚批准的登记。
         AUDIO_DIRECTOR_SCRIPT.release_ticket(voice_ticket)

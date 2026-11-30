@@ -125,8 +125,12 @@ def validate_audio_entry(pointer: str, entry: dict[str, Any]) -> str:
     status = entry.get("status")
     if status == "local_audio":
         path = str(entry.get("path", ""))
-        assert_true(path.endswith(".ogg"), f"{pointer} local audio must be ogg: {path}")
-        assert_true(res_to_path(path).exists(), f"{pointer} local audio missing: {path}")
+        audio_path = res_to_path(path)
+        assert_true(audio_path.exists(), f"{pointer} local audio missing: {path}")
+        is_ogg_resource = path.endswith(".tres") and audio_path.read_bytes().startswith(
+            b'[gd_resource type="AudioStreamOggVorbis"'
+        )
+        assert_true(path.endswith(".ogg") or is_ogg_resource, f"{pointer} local audio must be ogg or an Ogg audio resource: {path}")
         assert_true(bool(entry.get("recorded_source")), f"{pointer} local audio missing recorded_source")
         assert_true(bool(entry.get("license")), f"{pointer} local audio missing license")
         return "local"

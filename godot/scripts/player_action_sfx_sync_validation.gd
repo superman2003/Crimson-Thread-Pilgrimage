@@ -21,6 +21,8 @@ var fixture: Node2D
 var report := {}
 const FOOTSTEPS := preload("res://scripts/player_audio.gd")
 const TERRAIN := preload("res://scripts/chapter_terrain.gd")
+const AUDIO_RETIREMENT := preload("res://scripts/audio_retirement.gd")
+const AUDIO_DIRECTOR := preload("res://scripts/audio_director.gd")
 const ACTIONS := ["move_left", "move_right", "jump", "attack", "heal", "bell_guard", "dash", "lantern_phase"]
 
 func _initialize() -> void:
@@ -108,6 +110,12 @@ func _run() -> void:
     var second := _sounds("double_jump")
     _check(second.size() == 1 and second[0].air, "second jump plays the silk wing snap in the air")
     _check(_sounds("jump").size() == 1, "ground jump keeps its own sound and the second jump does not reuse it")
+    var takeoff := player._load_sfx_stream("jump") as AudioStreamOggVorbis
+    var wall := player._load_sfx_stream("wall_jump") as AudioStreamOggVorbis
+    _check(takeoff != null and not takeoff.loop and absf(takeoff.get_length() - 0.079) < 0.001,
+        "normal takeoff uses the selected 79ms one-shot")
+    _check(wall != null and absf(wall.get_length() - 0.34) < 0.001,
+        "wall jump preserves the previous distinct feedback")
     await _frames(80)
 
     await _reset()
@@ -187,7 +195,17 @@ func _run() -> void:
 
     await _footstep_surfaces()
     _release()
+    # The fixture is not a World and does not run its audio teardown. Use
+    # the same retirement barrier, without keeping either auditioned stream.
+    takeoff = null
+    wall = null
+    player.played.clear()
+    AUDIO_RETIREMENT.retire_tree(fixture)
     fixture.queue_free()
+    await process_frame
+    AUDIO_DIRECTOR._stream_cache.clear()
+    AUDIO_DIRECTOR._npc_voice_cache.clear()
+    _check(await AUDIO_RETIREMENT.drain(self), "the test fixture releases all action voices")
     print("PLAYER_ACTION_SFX_SYNC_REPORT ", JSON.stringify(report))
     if failures.is_empty():
         print("PLAYER_ACTION_SFX_SYNC_PASS checks=%d" % checks)
