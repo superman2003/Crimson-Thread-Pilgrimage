@@ -69,6 +69,17 @@ func run() -> void:
     var caption: Node2D = sign.get_node_or_null("Caption")
     check(sign.z_index < 0 and caption != null and not caption.z_as_relative and caption.z_index >= 20 and caption.z_index > scene.player.z_index, "portal caption is drawn in front of whoever stands at the plate")
     check(caption != null and caption.is_visible_in_tree() and sign.interaction_caption.begins_with("E · "), "portal caption is shown with the key")
+    check(caption != null and is_zero_approx(caption.position.y), "unrelated passage keeps its authored caption height")
+    var revisit: Area2D = LEVEL_HOST.find(scene, "a01_court_sleeping_bell_home")
+    check(is_instance_valid(revisit), "first-route revisit latch exists")
+    if is_instance_valid(revisit):
+        scene.player.global_position = revisit.global_position
+        var revisit_sign: Node2D = revisit.get_node("Wayfinding")
+        revisit_sign._process(0)
+        await process_frame
+        var revisit_caption := revisit_sign.get_node_or_null("Caption") as Node2D
+        check(revisit_caption != null and is_equal_approx(revisit_caption.position.y, -216.0), "revisit caption clears the jump lane without moving the sign plate")
+        check(revisit_sign.position.is_equal_approx(Vector2(0, 20)) and revisit_sign.interaction_caption.begins_with("E · 查看门闩"), "same latch and remapped key remain usable under the raised caption")
     var locked: Area2D = LEVEL_HOST.find(scene, "moss_salt_shortcut_lower")
     check(is_instance_valid(locked), "fresh world has its authored salt return latch")
     if is_instance_valid(locked):
