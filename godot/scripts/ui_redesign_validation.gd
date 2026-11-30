@@ -37,6 +37,7 @@ func run() -> void:
     ui._process(0.0)
     check(not ui.modal_shade.visible and ui.hud_card.visible and ui.tactical_cards[0].visible,"Closing restores combat HUD")
     check(not world.player.ui_input_locked,"Closing returns player controls")
+    await _quick_action_labels(ui)
     await _dialog_theme(world,ui)
     await _reading_resume(world,ui)
     preload("res://scripts/audio_retirement.gd").retire_tree(world)
@@ -46,6 +47,31 @@ func run() -> void:
     for suffix in ["",".tmp",".bak"]:DirAccess.remove_absolute(ProjectSettings.globalize_path("user://ui_redesign_validation.json"+suffix))
     print("UI_REDESIGN_VALIDATION_%s checks=%d failures=%d" % ["PASS" if failures==0 else "FAIL",checks,failures])
     quit(1 if failures else 0)
+
+func _quick_action_labels(ui: Control) -> void:
+    const LANGUAGE := preload("res://scripts/ui_language.gd")
+    var previous_locale := TranslationServer.get_locale()
+    root.size = Vector2i(960, 600)
+    await process_frame
+    ui._fit_viewport()
+    for locale in ["zh_CN", "en"]:
+        check(LANGUAGE.apply(locale), "Switch the production HUD to "+locale)
+        ui._refresh_quick_action_bindings()
+        await process_frame
+        var previous_right := 0.0
+        for button: Button in ui.quick_actions:
+            var style: StyleBox = button.get_theme_stylebox("normal")
+            var label := String(button.tr(button.text))
+            var width: float = button.get_theme_font("font").get_string_size(label,
+                HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x
+            var inner_width: float = button.size.x - style.get_margin(SIDE_LEFT) - style.get_margin(SIDE_RIGHT)
+            check(width <= inner_width, "Default %s quick action shows its full label: %s needs %.1f px, has %.1f" %
+                [locale, label, width, inner_width])
+            var bounds := button.get_global_rect()
+            check(bounds.position.x >= previous_right and Rect2(Vector2.ZERO, ui.get_viewport_rect().size).encloses(bounds),
+                "Quick actions stay separate and inside the viewport: "+label)
+            previous_right = bounds.end.x
+    LANGUAGE.apply("en" if previous_locale == "en" else "zh_CN")
 
 func _dialog_theme(world: Node,ui: Control) -> void:
     world._close_overlays()

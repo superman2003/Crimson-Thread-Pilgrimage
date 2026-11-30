@@ -112,8 +112,14 @@ static func build_hud(ui: Node) -> void:
         ui.tactical_names.append(ui._label(card,"",Vector2(8,54),Vector2(83,20),TYPE.CAPTION,ui.IVORY))
         ui.tactical_names[-1].text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
     ui.tutorial_hint=ui._label(ui,"",Vector2(28,687),Vector2(620,23),TYPE.CAPTION,ui.MUTED)
-    for entry in [["B  构筑",ui._request_build_toggle],["Tab  行囊",func():ui.level._toggle_backpack()],["M  地图",func():ui.level._toggle_map()],["V  设置",func():ui.level._toggle_audio_settings()]]:
-        ui.quick_actions.append(ui._button(ui,entry[0],Vector2(827+ui.quick_actions.size()*108,673),Vector2(100,33),entry[1]))
+    var quick_entries := [["B  构筑",ui._request_build_toggle],["Tab  行囊",func():ui.level._toggle_backpack()],
+        ["M  地图",func():ui.level._toggle_map()],["V  设置",func():ui.level._toggle_audio_settings()]]
+    for index in quick_entries.size():
+        var entry: Array = quick_entries[index]
+        # Leave room for the default English “V Settings” while retaining the
+        # existing right margin and the tooltip fallback for long custom binds.
+        var width := 112.0 if index == quick_entries.size() - 1 else 100.0
+        ui.quick_actions.append(ui._button(ui,entry[0],Vector2(815+index*108,673),Vector2(width,33),entry[1]))
     ui.boss_name=ui._label(ui,"",Vector2(395,593),Vector2(490,27),TYPE.ACTION,ui.GOLD)
     ui.boss_name.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
     ui.boss_bar=ProgressBar.new()
