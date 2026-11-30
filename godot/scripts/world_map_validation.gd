@@ -181,6 +181,77 @@ func _run() -> void:
     for tick in 4:
         scene._process(1.0 / 60.0)
     _check(is_instance_valid(focus_room) and focus_room.has_focus(), "inspecting a stationary atlas keeps the focused room between frames")
+    var focused_room_name: String = focus_room.name
+    var view: Control = scene.survey_map_view
+    view.magnify(2.0, Vector2(300,200))
+    scene.map_draw_root.position = -scene.map_draw_root.size
+    view.clamp_pan()
+    var pan: Vector2 = scene.map_draw_root.position
+    _check(not view.get_global_rect().encloses(focus_room.get_global_rect()), "pan fixture moves the focused room off-screen")
+    scene.set_process(true)
+    await _atlas_key(KEY_TAB)
+    _check(not scene.world_map_view and not is_instance_valid(focus_room), "real Tab releases the old atlas room without advancing focus")
+    await _atlas_key(KEY_TAB)
+    scene.set_process(false)
+    var restored_room := scene.map_draw_root.get_node_or_null(focused_room_name) as Control
+    _check(is_instance_valid(restored_room) and restored_room.has_focus(), "returning to atlas restores the still-visible room by identity")
+    _check(scene.map_draw_root.position.is_equal_approx(pan) and view.zoom == 2.0,
+        "room focus restoration preserves the player's saved atlas pan and zoom")
+    var context := preload("res://scripts/map_room_context.gd")
+    var routes := preload("res://scripts/world_routes.gd")
+    scene.set_process(true)
+    await _atlas_key(KEY_TAB)
+    scene.set_process(false)
+    routes._cached_stamp = -1
+    _check(routes.cached_generation() < 0, "cold atlas fixture invalidates the actual routes cache")
+    scene.set_process(true)
+    await _atlas_key(KEY_TAB)
+    for frame in 300:
+        if scene.map_draw_root.has_meta("world_atlas_frame"):
+            break
+        await process_frame
+    scene.set_process(false)
+    restored_room = scene.map_draw_root.get_node_or_null(focused_room_name) as Control
+    _check(is_instance_valid(restored_room) and restored_room.has_focus() and scene.map_draw_root.position.is_equal_approx(pan),
+        "async atlas repaint restores the room without changing its saved pan")
+    var zoom_in: Button = null
+    for control in scene.map_panel.get_children():
+        if control is Button and control.tooltip_text == "放大地图":
+            zoom_in = control
+            break
+    _check(zoom_in != null and zoom_in.is_visible_in_tree(), "the real atlas zoom command is available")
+    if zoom_in != null:
+        zoom_in.grab_focus()
+        _check(zoom_in.has_focus() and not scene.has_meta(context.ATLAS_FOCUS), "choosing the atlas toolbar clears stale room focus")
+        scene.set_process(true)
+        await _atlas_key(KEY_TAB)
+        await _atlas_key(KEY_TAB)
+        scene.set_process(false)
+        _check(scene.world_map_view and zoom_in.has_focus(), "real Tab roundtrip preserves intentional zoom toolbar focus")
+    await _atlas_toolbar_roundtrip(scene, overview)
+    scene.world_map_view = false
+    scene._refresh_map_overlay()
+    var locate: Button = scene.map_panel.get_node("PlayerPinToolbar/PinLocate")
+    locate.disabled = false
+    locate.grab_focus()
+    _check(locate.has_focus(), "programmatic map fixture begins with the locate toolbar focused")
+    scene.world_map_view = true
+    scene._refresh_map_overlay(false)
+    _check(locate.has_focus(), "programmatic navigation does not take focus from the locate toolbar")
+    locate.disabled = true
+    view.reset()
+    restored_room = scene.map_draw_root.get_node_or_null(focused_room_name) as Control
+    if is_instance_valid(restored_room):
+        var known_region: String = restored_room.get_meta("region_id")
+        var ownership: Dictionary = preload("res://scripts/pilgrimage_cartography.gd").region(scene.story_flags, known_region)
+        ownership.owned = false
+        scene.world_map_view = false
+        scene._refresh_map_overlay()
+        scene.world_map_view = true
+        scene._refresh_map_overlay()
+        _check(not scene.map_draw_root.has_node(focused_room_name) and scene.map_panel.get_node("MapRoomContext").text == "选择房间查看邻室", "remembered focus never exposes a room absent from current atlas knowledge")
+        ownership.owned = true
+        scene._refresh_map_overlay()
     var original_position: Vector2 = scene.player.global_position
     var marker_before: Vector2 = scene.map_draw_root.get_node("WorldSurveyPlayer").position
     scene.player.global_position += Vector2(24, 0)
@@ -256,3 +327,20 @@ func _atlas_key(key: Key) -> void:
         Input.parse_input_event(event)
         await process_frame
         await process_frame
+
+func _atlas_toolbar_roundtrip(scene: Node, overview: Button) -> void:
+    var region: Dictionary = JOURNAL.region(scene.story_flags, String(scene.config.id))
+    var was_owned: bool = region.get("owned", false)
+    region.owned = false
+    scene._refresh_map_overlay(false)
+    overview.grab_focus()
+    var context := preload("res://scripts/map_room_context.gd")
+    scene.set_meta(context.ATLAS_FOCUS, ["demo_ch01_moss_bell_court", "entry_bell"])
+    scene.set_process(true)
+    await _atlas_key(KEY_ENTER)
+    _check(not scene.world_map_view and overview.has_focus(), "Enter returns to the unowned page on the same button")
+    await _atlas_key(KEY_ENTER)
+    _check(scene.world_map_view and overview.has_focus(), "Enter on the unowned map keeps the button focused even with stale room memory")
+    scene.set_process(false)
+    region.owned = was_owned
+    scene._refresh_map_overlay(false)

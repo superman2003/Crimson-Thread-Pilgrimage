@@ -50,7 +50,10 @@ static func bind(outline: Control) -> void:
         owner.accept_event())
     outline.focus_entered.connect(func():
         var owner:=reference.get_ref() as Control
-        if is_instance_valid(owner):owner.queue_redraw();reveal(owner))
+        if is_instance_valid(owner):
+            owner.queue_redraw()
+            if not owner.has_meta(&"keep_pan_on_focus"):
+                reveal(owner))
     outline.focus_exited.connect(outline.queue_redraw)
     outline.draw.connect(func():
         var owner:=reference.get_ref() as Control

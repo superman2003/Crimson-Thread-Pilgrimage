@@ -152,8 +152,15 @@ func world_checks() -> void:
     var late_callback: Callable=actual.frame_group
     var remote_rows: Array=public.filter(func(entry):return entry.region==remote and entry.kind=="room")
     keys=[locals[0].key,remote_rows[0].key]
+    var locate: Button = main.map_panel.get_node("PlayerPinToolbar/PinLocate")
+    locate.disabled = false
+    locate.grab_focus()
+    var context := preload("res://scripts/map_room_context.gd")
+    main.set_meta(context.ATLAS_FOCUS, [local, String(local_rooms[0].id)])
     result=RUNTIME.focus_group(main,{"keys":keys})
     check(result.ok and result.count==2 and main.world_map_view,"mixed known regions frame the world overview without travel")
+    var focus: Control = root.gui_get_focus_owner()
+    check(not context.is_atlas_room(main, focus), "framing a group never restores an unrelated remembered room")
     for entry in [locals[0],remote_rows[0]]:
         var point: Vector2=PINS.project(main,entry.region,entry.point)
         var screen: Vector2=main.map_draw_root.position+point*main.survey_map_view.zoom

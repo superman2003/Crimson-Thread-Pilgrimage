@@ -213,6 +213,8 @@ static func remember_gui_focus(ui: Node, _focused: Control) -> void:
     if ui.level==null or not is_instance_valid(ui.level):return
     var focused = ui.get_viewport().gui_get_focus_owner()
     if not ui._is_navigable_focus(focused):return
+    if ui.level.active_overlay == "map":
+        preload("res://scripts/map_room_context.gd").remember_toolbar_focus(ui.level, focused)
     for overlay in ["settings","backpack","map","dialogue","build"]:
         var controls: Array[Control] = overlay_controls(ui, overlay)
         for control in controls:

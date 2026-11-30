@@ -117,7 +117,7 @@ static func locate(host: WeakRef, parent: WeakRef, window: WeakRef) -> void:
         return
     if not level.world_map_view and String(data.region)!=String(level.config.id):
         level.world_map_view=true
-        level._refresh_map_overlay()
+        level._refresh_map_overlay(false)
     var point:=PINS.project(level,String(data.region),data.point)
     if not is_instance_valid(level.survey_map_view) or not level.survey_map_view.center_on(point):
         refresh(level,dialog,"当前地图尚未准备好，请稍后重试。\n\n")

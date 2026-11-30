@@ -67,7 +67,7 @@ static func focus(level: Node, candidate: Dictionary) -> Dictionary:
     for row in rows(level):
         if row.key!=candidate.get("key",""):continue
         # Rebuild from current knowledge; never trust a stale supplied point.
-        if not level.world_map_view and row.region!=String(level.config.id):level.world_map_view=true;level._refresh_map_overlay()
+        if not level.world_map_view and row.region!=String(level.config.id):level.world_map_view=true;level._refresh_map_overlay(false)
         var point:=PIN_VIEW.project(level,row.region,row.point)
         if not level.survey_map_view.center_on(point):return {"ok":false,"reason":"当前地图无法框取此处。"}
         _mark_exit(level.map_draw_root, point if row.kind == "exit" else Vector2.INF)
@@ -112,11 +112,11 @@ static func focus_group(level: Node, request: Dictionary) -> Dictionary:
     var old_mode: bool=level.world_map_view
     if use_world!=old_mode:
         level.world_map_view=use_world
-        level._refresh_map_overlay()
+        level._refresh_map_overlay(false)
     if not level.survey_map_view.frame_bounds(framed.bounds):
         if level.world_map_view!=old_mode:
             level.world_map_view=old_mode
-            level._refresh_map_overlay()
+            level._refresh_map_overlay(false)
         return {"ok":false,"reason":"当前地图视野尚未准备完成。"}
     _mark_exit(level.map_draw_root)
     PIN_VIEW._notify(level,"正在查看当前筛选的 %d 处已知地点；角色与旅途进度不变。" % public_rows.size())
