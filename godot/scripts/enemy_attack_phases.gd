@@ -219,6 +219,7 @@ static func update_recover(actor: Node, delta: float) -> void:
     if actor.attack_recovery and not actor.active_attack.is_empty():
         prepare_recovery_action(actor, delta)
         face_after_landing(actor)
+        face_after_fan_release(actor)
         if actor.trip_timer<=0.0 and absf(actor.recovery_velocity_x)>.1:
             var previous = actor.global_position
             actor.global_position=preload("res://scripts/enemy_motion_sweep.gd").constrain(actor,previous,previous+Vector2(actor.recovery_velocity_x*minf(delta,maxf(0.0,actor.state_timer)),0))
@@ -273,6 +274,26 @@ static func face_after_landing(actor: Node) -> void:
         actor.pose_loop_fit=0.0
         actor._set_enemy_animation("ready_settle",true)
         actor._fit_animation_duration(actor.state_timer)
+
+
+static func face_after_fan_release(actor: Node) -> void:
+    # The projectiles already exist in world space. Only the flyer settles
+    # toward the crossed player; never update the cast or its locked aim.
+    var command: Dictionary = actor.active_attack
+    if actor.locomotion != "flight" or String(command.get("type", "")) != "fan" or actor.pose_loop_role == "recovery_reface":
+        return
+    var face_moves: Dictionary = actor.ai_profile.get("recovery_face_moves", {})
+    var settle := float(face_moves.get(String(command.get("id", "")), -1.0))
+    if settle < 0.0 or float(command.get("recover", 0.0)) - actor.state_timer < settle or actor.state_timer < .16:
+        return
+    var target: CharacterBody2D = actor._target_player()
+    if target == null:
+        return
+    var dx: float = target.global_position.x - actor.global_position.x
+    if absf(dx) < 52.0 or signi(dx) == actor.attack_direction or not actor._target_inside_leash(target) or not actor._has_line_of_sight(target):
+        return
+    actor._face_target(target)
+    actor.pose_loop_role = "recovery_reface"
 
 
 static func prepare_recovery_action(actor: Node, delta: float) -> void:
