@@ -1,5 +1,5 @@
 extends RefCounted
-const FIRST_REST_SEAT := preload("res://assets/audio/sfx/first_rest_seat.tres")
+const FIRST_REST_SEAT_PATH := "res://assets/audio/sfx/first_rest_seat.tres"
 const LEVEL_AUDIO := preload("res://scripts/level_audio.gd")
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Activating levers and shortcuts, save points, chapter exits and boss gates, and moving to the next chapter.
@@ -84,7 +84,7 @@ static func activate_save_point(level: Node, area: Area2D) -> void:
     # 钟龛安坐（音频规格 §4.5 env_shrine_wrap/env_shrine_rest）：
     # 第一钟龛只播一次低声的石座落定，不叠原缠线和长钟；其它钟龛保留原声。
     if String(area.name) == "save_first_bell" and String(level.config.get("id", "")) == "demo_ch01_moss_bell_court":
-        LEVEL_AUDIO.play_sfx(level, level._shrine_rest_audio_key(), -13.0, FIRST_REST_SEAT)
+        LEVEL_AUDIO.play_sfx(level, level._shrine_rest_audio_key(), -13.0, FIRST_REST_SEAT_PATH)
     else:
         level._play_sfx("shrine_wrap", -9.0)
         level._play_sfx(level._shrine_rest_audio_key(), -6.0)
