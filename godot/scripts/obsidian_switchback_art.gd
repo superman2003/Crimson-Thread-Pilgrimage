@@ -5,8 +5,8 @@ const STONE_RECORDS := [&"terrain_lower_scree_0_1", &"terrain_lower_scree_0_2"]
 const DARK_JOINT := Color(0.105, 0.095, 0.15, 0.78)
 const LIT_FACET := Color(0.35, 0.32, 0.40, 0.64)
 const SLATE := Color(0.20, 0.18, 0.25, 0.73)
-var faces: Array[PackedVector2Array] = []
-var resting_ledge := Rect2()
+var faces: Array[Dictionary] = []
+var far_buttress := false
 
 
 static func attach(terrain: Node2D, backdrop: Node2D, chapter: Dictionary) -> void:
@@ -20,24 +20,23 @@ static func attach(terrain: Node2D, backdrop: Node2D, chapter: Dictionary) -> vo
         var points := PackedVector2Array()
         for point in form.get("surface", []):
             points.append(Vector2(point[0], point[1]))
-        if points.size() >= 2: cut_stone.faces.append(points)
-    for platform in chapter.get("platforms", []):
-        if platform.get("id") != "lower_switchback_rest": continue
-        var rect: Array = platform.get("rect", [])
-        if rect.size() == 4:
-            cut_stone.resting_ledge = Rect2(rect[0], rect[1], rect[2], rect[3])
+        var depth := float(form.get("depth", 0))
+        if points.size() >= 2 and depth >= 12.0:
+            cut_stone.faces.append({"surface": points, "depth": depth})
     terrain.add_child(cut_stone)
     var west := new()
     west.name = "SwitchbackDistantButtress"
     west.z_index = -83
+    west.far_buttress = true
     backdrop.add_child(west)
 
 
 func _draw() -> void:
-    if faces.is_empty():
+    if far_buttress:
         _draw_buttress()
         return
-    for surface in faces:
+    for face in faces:
+        var surface: PackedVector2Array = face.surface
         for i in range(1, surface.size()):
             var a := surface[i - 1]
             var b := surface[i]
@@ -50,17 +49,26 @@ func _draw() -> void:
                 var t1 := (column + 0.80) / amount
                 var top := a.lerp(b, t0) + Vector2(0, 9)
                 var edge := a.lerp(b, t1) + Vector2(0, 10)
-                var depth := 21.0 + posmod(i * 11 + column * 17, 23)
+                var depth := minf(21.0 + posmod(i * 11 + column * 17, 23), float(face.depth) - 12.0)
                 var bottom := top.lerp(edge, 0.75) + Vector2(0, depth)
                 draw_colored_polygon(PackedVector2Array([top, edge, bottom]), SLATE)
                 draw_polyline(PackedVector2Array([top, edge, bottom]), DARK_JOINT, 2.4, true)
-                draw_line(top + Vector2(1, 2), top + Vector2(6, depth * 0.70), LIT_FACET, 1.5, true)
-    # Retain the small existing red, cloth-covered tread. Dull diagonal ties
-    # attach to its real underside without extending the usable surface.
-    if resting_ledge.has_area():
-        for x in [resting_ledge.position.x + 16, resting_ledge.end.x - 16]:
-            var p := Vector2(x, resting_ledge.position.y + 7)
-            draw_line(p, p + Vector2(7, 13), Color(0.48, 0.35, 0.32, 0.77), 3.0, true)
+                draw_line(top.lerp(edge, 0.12) + Vector2(0, 1), top.lerp(edge, 0.72) + Vector2(0, depth * 0.70), LIT_FACET, 1.5, true)
+static func attach_tread(parent: Node2D, region: String, dimensions: Vector2) -> void:
+    if region != REGION or parent.name != &"lower_switchback_rest":
+        return
+    var ties := Node2D.new()
+    ties.name = "SwitchbackTreadTies"
+    ties.z_index = -1
+    for x in [-dimensions.x * 0.5 + 16, dimensions.x * 0.5 - 16]:
+        var p := Vector2(x, -dimensions.y * 0.5 + 7)
+        var tie := Line2D.new()
+        tie.points = PackedVector2Array([p, p + Vector2(7, 13)])
+        tie.default_color = Color(0.48, 0.35, 0.32, 0.77)
+        tie.width = 3.0
+        tie.antialiased = true
+        ties.add_child(tie)
+    parent.add_child(ties)
 
 
 func _draw_buttress() -> void:

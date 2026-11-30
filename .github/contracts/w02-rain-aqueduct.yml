@@ -4,6 +4,8 @@ on:
     paths:
       - 'godot/data/demo_ch02_rain_foundry_canal.json'
       - 'godot/scripts/chapter_terrain.gd'
+      - 'godot/scripts/level_scenery.gd'
+      - 'godot/scripts/rain_foundry_service_art.gd'
       - 'godot/scripts/ch02_demo_validation.gd'
       - 'godot/scripts/rain_foundry_experience_validation.gd'
       - '.github/contracts/w02-rain-aqueduct.yml'

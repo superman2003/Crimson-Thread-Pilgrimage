@@ -10,6 +10,8 @@
 
 正式 World，Godot 4.6.1。从 `[2120,2496]` 安放一次后，以普通移动与跳跃经 `[2025,2442]`、`[1935,2390]` 到达 `[1530,2286]`。不解锁移动能力或途中移动坐标，使用与六区路线一致的测试无敌来隔离击退，不作为战斗验收。
 
+先在原版工作树中放入与本 PR 同一版本的探针：`git show <本PR提交>:godot/scripts/obsidian_lower_road_probe.gd > "$BASE/godot/scripts/obsidian_lower_road_probe.gd"`。分别在原版和改版工作树中运行，使用独立用户目录。
+
 两版均使用本段独立探针 `obsidian_lower_road_probe.gd`，分别用独立的用户目录。原版执行 `godot --path godot --fixed-fps 60 --script res://scripts/obsidian_lower_road_probe.gd -- --out=/tmp/obsidian-base.json`。改版传入 `--replay=/tmp/obsidian-base.json` 并更换 `--out` 路径。记录角色位置、速度、接地与撞顶、生命、资源、房间和检查点。
 
 - 184 帧图形回放的状态和位置逐帧一致，三处落点的角色与脚下均未被镜头裁掉。黑曜夹具 200 项（原 197），地形流式碰撞 2,596 项，实际玩家角色驱动的镜头夹具 86 项。

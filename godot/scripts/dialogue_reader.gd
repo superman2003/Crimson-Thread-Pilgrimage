@@ -45,6 +45,11 @@ func refresh() -> void:
     reveal_button.disabled=visible_count>=length or not reveal_action.is_valid()
     var bar:=scroll.get_v_scroll_bar()
     var maximum:=maxf(0.0,bar.max_value-bar.page)
+    var can_scroll:=maximum>1.0
+    # Keep all reading actions when the text overflows (including larger subtitles).
+    previous_button.visible=can_scroll
+    next_button.visible=can_scroll
+    progress.visible=can_scroll
     previous_button.disabled=scroll.scroll_vertical<=0
     next_button.disabled=float(scroll.scroll_vertical)>=maximum-1.0
     var read_percent:=100 if maximum<=0.0 else int(round(clampf(float(scroll.scroll_vertical)/maximum,0.0,1.0)*100.0))

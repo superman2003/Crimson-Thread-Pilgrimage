@@ -156,6 +156,41 @@ func run(tree: SceneTree, level: Node, check: Callable) -> void:
     await tree.process_frame
     var ui: Control=level.ui_shell
     var button:=ui.bag.get_node("ResourcePurposeButton") as Button
+    var more:=ui.bag.get_node("BagMoreButton") as Button
+    var mark:=ui.bag.get_node("JournalMarkButton") as Button
+    # Use a wallet with no visible relic entries, independent of built-in
+    # starter relics. Exercise the real tab and grid click handlers.
+    var original_entries: Array[String]=level.backpack_entry_ids.duplicate()
+    level.backpack_entry_ids.assign(original_entries.filter(func(id: String):return level._item_data(id).get("category","")!="Relics"))
+    var details:=ui.bag.get_node("BagItemDetails") as Button
+    ui.bag_category="全部"
+    level.backpack_selection=level.backpack_entry_ids.find("currency")
+    ui.refresh_inventory()
+    check.call(details.visible and ui.bag_description.text=="用来买东西。","currency starts with its short authored use")
+    details.pressed.emit()
+    check.call(details.get_meta("expanded",false) and ui.bag_pin.position.x==868.0 and ui.bag_pin.size.x==200.0,"expanded currency keeps room for both actions")
+    ui.bag_tabs[2].pressed.emit()
+    check.call(ui.bag_category=="遗物" and ui.inventory_build_selection.is_empty(),"actual relic tab is empty in this save")
+    check.call(not details.visible and details.get_meta("item_id","")==""
+        and not details.get_meta("expanded",true) and ui.bag_pin.disabled
+        and ui.bag_pin.position.x==738.0 and ui.bag_pin.size.x==330.0,"empty bag tab resets details state and restores full-width pin")
+    ui.bag_tabs[0].pressed.emit()
+    for row in ui.bag_grid.get_children():
+        if row.get_meta("item_id","")=="currency":
+            row.pressed.emit()
+            break
+    check.call(ui.inventory_build_selection=="currency" and details.visible and not details.get_meta("expanded",true)
+        and ui.bag_description.text=="用来买东西。","revisiting currency after empty tab starts collapsed")
+    level.backpack_entry_ids.assign(original_entries)
+    ui.refresh_inventory()
+    var bag := preload("res://scripts/interface_bag.gd")
+    check.call(bag.short_item_use(ui,"double_thread_jump")=="空中再按一次跳跃。"
+        and bag.short_item_use(ui,"damp_knot")=="提高地面移动速度，不增加跳高。"
+        and not bag.short_item_use(ui,"lantern_phase").is_empty(),"shared item and permanent ability data provide short action copy")
+    check.call(more.is_visible_in_tree() and not button.visible,"resource explanation is hidden by default but More is available")
+    more.button_pressed=true
+    more.pressed.emit()
+    check.call(button.is_visible_in_tree() and not mark.visible,"More reveals the intact resource entry without showing the journal bookmark in the item grid")
     var dialog:=ui.get_node("ResourcePurposeWindow") as AcceptDialog
     var state_before:=var_to_str([level.build_system.serialize(),level.inventory_counts,level.story_flags,level.currency_count,level.player.energy,level.player.hp,level.world_state.data])
     var disk_before:=FileAccess.get_file_as_bytes(level.world_save_path)

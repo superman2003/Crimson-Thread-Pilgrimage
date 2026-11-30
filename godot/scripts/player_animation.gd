@@ -58,9 +58,11 @@ static func sync_sprite_pose_anchor(player: Node) -> void:
         player.layered_idle.sync_pose()
     if is_instance_valid(player.grounded_run):
         var floor_normal = player.get_floor_normal() if player.is_on_floor() else Vector2.UP
-        # Pressed into a wall at a ledge corner the floor normal can lean 45°;
-        # the leg rig only reaches on the gentle slopes it was authored for.
-        var slope := clampf(-floor_normal.x / minf(floor_normal.y, -0.01), -player.RUN_RIG_MAX_SLOPE, player.RUN_RIG_MAX_SLOPE)
+        # At production doll scale the fixed leg lengths can follow authored
+        # ramps up to rise/run .65 (Moss Court has .625). Preserve the old
+        # reach limit at smaller art scales and bound steep corner normals.
+        var limit := 0.65 if absf(player.sprite.scale.x) >= 0.64 else float(player.RUN_RIG_MAX_SLOPE)
+        var slope := clampf(-floor_normal.x / minf(floor_normal.y, -0.01), -limit, limit)
         player.grounded_run.sync(player.run_cycle_phase, slope * (-1.0 if player.sprite.flip_h else 1.0))
 
 

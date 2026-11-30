@@ -39,6 +39,9 @@ func run(main: Node, check: Callable) -> void:
     system.select_tool("mine", 0)
     system.state.tool_counts.mine = 0
     check.call(not main.get_tool_readiness("mine").available and main.get_tool_readiness("mine").text == "已用尽", "zero stock outside practice is unavailable")
+    ui._process(0.0)
+    check.call(ui.tactical_cards[2].is_visible_in_tree() and ui.tactical_values[2].text == "已用尽",
+        "equipped zero-stock tool remains visible with its exhausted status")
     main.toast_label.text = ""
     var result: Dictionary = main.perform_build_action("use_tool")
     check.call(not result.ok and main.toast_label.text == "战具已用尽，请在钟龛补给" and system.state.tool_counts.mine == 0, "using an exhausted tool shows the resupply toast without spending stock")
@@ -115,6 +118,8 @@ func _thread_thresholds(main: Node, player: Node, ui: Node, system: RefCounted, 
     ui._process(0.0)
     check.call(marks.heal_cost == player.heal_energy_cost and marks.maximum == player.max_energy and marks.energy == player.energy, "the HUD frame copies the real heal cost and thread into the meter marks")
     check.call(not marks.threshold_state().heal_lit, "one thread short of a heal leaves the heal mark dim")
+    check.call(ui.healing_status.is_visible_in_tree() and String(ui.healing_status.text).contains("缺 1 绯线"),
+        "compact tactical cards do not hide the life and one-thread heal shortfall")
     check.call(absf(float(marks.threshold_state().heal_x) - marks.size.x * float(player.heal_energy_cost) / float(player.max_energy)) < 0.01, "the heal mark sits at the heal cost along the meter")
     player.energy = player.heal_energy_cost
     ui._process(0.0)
