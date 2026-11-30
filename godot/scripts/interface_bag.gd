@@ -4,8 +4,12 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const ART := preload("res://scripts/hand_drawn_assets.gd")
 const SPACING := preload("res://scripts/ui_spacing_scale.gd")
+const CONTROLS := preload("res://scripts/authored_control_hints.gd")
+const ABILITY_ROLES := preload("res://scripts/permanent_ability_roles.gd")
+const ITEM_USE_PATH := "res://data/item_use_summaries.json"
 
 const TYPE := preload("res://scripts/ui_type_scale.gd")
+const TOOL_LAUNCHERS := ["ResourcePurposeButton","GoalDeskButton","CombatDeskButton","JournalMarkButton"]
 
 static func build_bag(ui: Node) -> void:
     build_bag_frame(ui)
@@ -18,9 +22,16 @@ static func build_bag(ui: Node) -> void:
 static func build_bag_frame(ui: Node) -> void:
     ui.bag=ui._panel(ui,"巡礼行囊",Vector2(85,54),Vector2(1110,600))
     ui.bag.name="BackpackOverlay"
+    var more: Button=ui._button(ui.bag,"更多",Vector2(34,98),Vector2(118,32),func():refresh_tool_launchers(ui))
+    more.name="BagMoreButton"
+    more.toggle_mode=true
+    more.add_theme_font_size_override("font_size",TYPE.CONTROL)
+    ui.bag.visibility_changed.connect(func():
+        if not ui.bag.visible:
+            more.set_pressed_no_signal(false)
+            refresh_tool_launchers(ui))
     ui._well(ui.bag,Vector2(724,136),Vector2(356,444))
     ui._well(ui.bag,Vector2(26,186),Vector2(665,354))
-    ui._label(ui.bag,"器物有用途，旧物有来处。",Vector2(34,101),Vector2(260,26),16,ui.MUTED)
     ui._icon(ui.bag,ART.item("currency"),Vector2(848,31),Vector2(28,28))
     ui.bag_currency=ui._label(ui.bag,"",Vector2(883,32),Vector2(120,30),20,ui.GOLD)
     var bag_settings: Button = ui._button(ui.bag,"设置",Vector2(604,24),Vector2(104,34),func():
@@ -141,6 +152,18 @@ static func build_bag_detail(ui: Node) -> void:
     ui.bag_description.add_theme_color_override("default_color",ui.IVORY)
     ui.bag_description.scroll_active=true
     ui.bag.add_child(ui.bag_description)
+    var details: Button=ui._button(ui.bag,"详情",Vector2(738,533),Vector2(118,35),func():
+        var button: Button=ui.bag.get_node("BagItemDetails")
+        var selected: String=String(button.get_meta("item_id",""))
+        if not selected.is_empty():
+            button.set_meta("expanded",not bool(button.get_meta("expanded",false)))
+            show_inventory_detail(ui,selected)
+            ui.bag_description.get_v_scroll_bar().value=0)
+    details.name="BagItemDetails"
+    details.visible=false
+    ui.bag.visibility_changed.connect(func():
+        if not ui.bag.visible:
+            reset_item_detail_layout(ui))
     ui.bag.visibility_changed.connect(ui._journal_bag_visibility_changed)
     ui.bag_pin=ui._button(ui.bag,"钉在旅记",Vector2(738,533),Vector2(330,35),ui._pin_item)
     ui.journal_mark_button=ui._button(ui.bag,"标为已读",Vector2(738,571),Vector2(160,27),ui._toggle_journal_read)
@@ -169,10 +192,22 @@ static func matches(ui: Node, category: String) -> bool:
     return true
 
 
+static func refresh_tool_launchers(ui: Node) -> void:
+    var more := ui.bag.get_node_or_null("BagMoreButton") as Button
+    if more==null:return
+    more.text="收起工具" if more.button_pressed else "更多"
+    for node_name in TOOL_LAUNCHERS:
+        var launcher := ui.bag.get_node_or_null(node_name) as Button
+        if launcher!=null:
+            launcher.visible=more.button_pressed and (node_name!="JournalMarkButton" or ui.bag_category=="旅记")
+
+
 static func refresh_inventory(ui: Node) -> void:
     if ui.bag_grid==null:return
+    refresh_tool_launchers(ui)
     if ui.has_node("JournalMarkDesk"):ui.get_node("JournalMarkDesk").refresh_launcher()
     if ui.bag_category=="旅记":
+        reset_item_detail_layout(ui)
         var sources = preload("res://scripts/journal_sources.gd").links(String(ui.journal_current_document.get("key","")),ui.level.inventory_counts,ui.level.story_flags)
         ui.bag_pin.disabled=sources.is_empty()
         ui.bag_pin.text="回看来源 · %d条" % sources.size() if not sources.is_empty() else "PgUp/PgDn · LB/RB 翻页"
@@ -192,7 +227,7 @@ static func refresh_inventory(ui: Node) -> void:
     for item_id in ui._visible_inventory_ids():
         ui.append_inventory_item(item_id)
     ui.finish_inventory_refresh()
-    if not focused_before.is_empty():
+    if not focused_before.is_empty() and is_instance_valid(ui.level) and ui.level.active_overlay == "backpack" and not ui.has_modal_window():
         # An explicit selection moves its GUI focus. Passive rebuilding keeps
         # the tile the player is browsing even before they activate it.
         var preferred: String = focused_before if ui.inventory_build_selection == selected_before else ui.inventory_build_selection
@@ -258,12 +293,22 @@ static func append_inventory_item(ui: Node, item_id: String) -> void:
     ui._label(button,str(count),Vector2(59,48),Vector2(30,23),TYPE.CAPTION,ui.GOLD)
 
 
+static func reset_item_detail_layout(ui: Node) -> void:
+    var details: Button=ui.bag.get_node("BagItemDetails")
+    details.hide()
+    details.set_meta("item_id","")
+    details.set_meta("expanded",false)
+    ui.bag_pin.position.x=738
+    ui.bag_pin.size.x=330
+
+
 static func finish_inventory_refresh(ui: Node) -> void:
     var selected = ui.inventory_build_selection
     for tab in ui.bag_tabs:
         tab.add_theme_stylebox_override("normal",ui._tab_style(tab.text==ui.bag_category))
     ui.bag_pin.disabled=selected.is_empty()
     if selected.is_empty():
+        reset_item_detail_layout(ui)
         ui.bag_icon.texture=null
         ui.bag_name.text="这一分类暂无物品"
         ui.bag_category_label.text=ui.bag_category
@@ -277,12 +322,40 @@ static func show_inventory_detail(ui: Node, selected: String) -> void:
     ui.bag_icon.texture=ART.item(selected)
     ui.bag_name.text=ui.level._item_display_name(selected)
     ui.bag_category_label.text=category_name(ui, String(ui.level._item_data(selected).get("category","Currency")))+"  ·  "+str(ui.level.currency_count if selected=="currency" else ui.level.inventory_counts.get(selected,0))
-    ui.bag_description.text=ui.level._item_display_description(selected)
-    if ui.bag_description.text.is_empty():ui.bag_description.text="一路拾得的松脂碎片，可用来兑换巡礼所需。"
+    var summary: String=short_item_use(ui,selected)
+    var full: String=ui.level._item_display_description(selected)
+    var details: Button=ui.bag.get_node("BagItemDetails")
+    if String(details.get_meta("item_id",""))!=selected:
+        details.set_meta("item_id",selected)
+        details.set_meta("expanded",false)
+        ui.bag_description.get_v_scroll_bar().value=0
+    details.visible=not summary.is_empty() and not full.is_empty() and summary!=full
+    var expanded: bool=details.visible and bool(details.get_meta("expanded",false))
+    details.text="收起" if expanded else "详情"
+    ui.bag_description.text=full if expanded or summary.is_empty() else summary
+    ui.bag_pin.position.x=868 if details.visible else 738
+    ui.bag_pin.size.x=200 if details.visible else 330
     ui.bag_pin.text="取消旅记标记" if bool(ui.level.story_flags.get("ui_pin_"+selected,false)) else "钉在旅记"
     for i in ui.bag_tabs.size():
         ui.bag_tabs[i].add_theme_stylebox_override("normal",ui._tab_style(ui.bag_tabs[i].text==ui.bag_category))
 
+
+static func short_item_use(ui: Node, item_id: String) -> String:
+    # Chapter inventory rows may supply a contextual first line. Shared
+    # display data handles campaign-wide items, including pseudo-items.
+    var item: Dictionary=ui.level._item_data(item_id)
+    var purpose:=String(item.get("short_use","")).strip_edges()
+    if purpose.is_empty():
+        var items: Dictionary=ART.manifest(ITEM_USE_PATH).get("items",{})
+        purpose=String(items.get(item_id,{}).get("short_use","")).strip_edges()
+    if purpose.is_empty():
+        var catalog: Variant=ui.level.get("item_lore")
+        if catalog is Dictionary:
+            purpose=String(catalog.get(item_id,{}).get("function","")).strip_edges()
+    if purpose.is_empty() and item_id in ABILITY_ROLES.IDS:
+        var abilities: Dictionary=ABILITY_ROLES.catalog().get("abilities",{})
+        purpose=String(abilities.get(item_id,{}).get("role","")).strip_edges()
+    return CONTROLS.render(purpose)
 
 static func category_name(ui: Node, category: String) -> String:
     return {"Tools":"织具","Abilities":"能力","Charms":"铭饰","Upgrades":"强化","Relics":"遗物","Quest":"要物","Materials":"材料","Combat":"印记","Currency":"碎钱"}.get(category,category)

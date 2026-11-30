@@ -2,6 +2,8 @@ extends SceneTree
 ## Production Player acceptance + real helper transforms + simulated hardware.
 ## This validates routing/timing contracts; it cannot assess physical pad feel.
 const MELEE := preload("res://scripts/player_melee_feedback.gd")
+const CONTACT_ART := preload("res://scripts/player_contact_art.gd")
+const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
 
 class RecordingFeel extends "res://scripts/feel_kit.gd":
     var devices: Array[int] = [3, 7]
@@ -34,6 +36,18 @@ class HitTarget extends Node2D:
             hp -= amount
     func get_hurtbox_rect() -> Rect2:
         return Rect2(global_position - Vector2(20, 30), Vector2(40, 60))
+
+class BellReceiver extends HitTarget:
+    var is_boss := false
+    var combat_visuals_paused := false
+    func contact_visual_call_serial() -> int:
+        return int(get_meta(CONTACT_ART.CALL_META,0))
+    func take_hit(amount: int, hit_direction: int) -> void:
+        var serial := CONTACT_ART.begin_receiver_call(self)
+        if accepts:
+            CONTACT_ART.receiver_hit(self, hit_direction, serial)
+        super.take_hit(amount, hit_direction)
+
 
 var checks := 0
 var failures: Array[String] = []
@@ -332,6 +346,8 @@ func _run() -> void:
     _check(target.hp == hp_before - player.attack_damage and feel.starts.size() == 1, "Per-target hit deduplication remains unchanged")
     _check(combat_before == [player.attack_duration, player.attack_windup, player.attack_active_time, player.attack_damage, player.attack_range, player.attack_height], "Feedback does not alter timings, damage, or attack geometry")
     _check(arena.get_node_or_null("HitConfirmVfx") != null, "Accepted production hit creates the compact contact mark")
+    target.remove_from_group("enemy")
+    _check_bell_contact(arena, player, feel)
     feel.cancel_rumble()
     arena.queue_free()
     feel.queue_free()
@@ -343,3 +359,34 @@ func _run() -> void:
     else:
         print("PLAYER_MELEE_FEEDBACK_FAIL checks=%d failures=%s" % [checks, failures])
         quit(1)
+
+func _check_bell_contact(arena: Node2D, player: ProbePlayer, feel: RecordingFeel) -> void:
+    for direction: int in [-1, 1]:
+        var enemy := BellReceiver.new()
+        arena.add_child(enemy)
+        enemy.add_to_group("enemy")
+        enemy.position = player.position + Vector2(100 * direction, -40)
+        player.facing = direction
+        player.build_profile = {"crest_id": "bell"}
+        player.energy = 0
+        feel.stop_requests.clear()
+        player._start_attack(&"attack_1", true, Vector2(direction, 0))
+        player._update_attack(player.attack_windup + 0.001)
+        var marks := get_nodes_in_group(VISUAL_POLICY.CONTACT_GROUP).filter(
+            func(mark: Node): return mark.get_meta("receiver_id", 0) == enemy.get_instance_id())
+        var overlap := Rect2(player.global_position + player._attack_center_offset() - player._attack_size() * 0.5,
+            player._attack_size()).intersection(enemy.get_hurtbox_rect())
+        var expected_x := overlap.position.x + 5.0 if direction > 0 else overlap.end.x - 5.0
+        var expected := Vector2(expected_x, overlap.get_center().y)
+        _check(marks.size() == 1 and marks[0].global_position.is_equal_approx(expected),
+            "Horizontal Bell repositions exactly one token to the incoming overlap edge: %d" % direction)
+        _check(enemy.hit_calls == 1 and enemy.hp == 20 - player.attack_damage and player.energy == player.energy_per_hit,
+            "Bell contact does not change damage or energy")
+        _check(feel.stop_requests == [75.0], "Nonlethal Bell contact retains its existing hitstop tier")
+        enemy.free()
+    var backup := Vector2(-1.0,-2.0)
+    _check(MELEE.bell_contact_point(Rect2(0,0,10,10), Rect2(10,3,20,10), 1.0, backup) == backup,
+        "Nonoverlapping or edge-touching boxes keep the existing fallback")
+    for direction: float in [-1.0, 1.0]:
+        _check(MELEE.bell_contact_point(Rect2(0,0,10,10), Rect2(8,3,20,10), direction, backup) == Vector2(9,6.5),
+            "Tight overlap insets safely in both directions")

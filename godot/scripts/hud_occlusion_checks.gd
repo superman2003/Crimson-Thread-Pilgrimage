@@ -15,19 +15,31 @@ func world_under(main: Node, screen_point: Vector2) -> Vector2:
 func run(main: Node, check: Callable) -> void:
     main._close_overlays()
     var ui: Node = main.ui_shell
-    # One HUD frame re-shows the cards an overlay had hidden.
+    var system: RefCounted = main.build_system
+    var saved: Dictionary = system.serialize()
+    # Choose the sole real tool in logical slot two; it may legitimately be
+    # dormant, which must not make an occupied slot disappear.
+    system.state.skills = ["",""]
+    system.state.tools = ["","shard"]
     ui._process(0.0)
     var groups: Dictionary = ui._hud_groups()
     var top_rect := OCCLUSION.group_rect(groups.top)
     var tool_rect := OCCLUSION.group_rect(groups.tactical)
-    check.call(top_rect.size.x > 100.0 and tool_rect.size.x > 100.0, "both HUD groups have real on-screen bounds")
+    var populated: Control = ui.tactical_cards[3]
+    var visible: Array = groups.tactical.filter(func(card): return card.is_visible_in_tree())
+    var card_rect := populated.get_global_transform_with_canvas() * Rect2(Vector2.ZERO,populated.size)
+    check.call(top_rect.has_area() and visible == [populated] and tool_rect == card_rect and populated.position.x == 28,
+        "the sole equipped tool packs left, retains its logical index, and provides the actual tactical bounds")
     var enemy: Area2D
     for node in main.get_tree().get_nodes_in_group("enemy"):
         if node.has_method("world_residency_active") and node.world_residency_active() and not node.is_boss:
             enemy = node
             break
     check.call(enemy != null, "fixture finds a resident ordinary enemy")
-    if enemy == null: return
+    if enemy == null:
+        system.restore(saved)
+        settle(ui)
+        return
     var home: Vector2 = enemy.global_position
     # Park every resident enemy off screen first so only the probe can cover a group.
     var parked := {}
@@ -56,10 +68,11 @@ func run(main: Node, check: Callable) -> void:
     bolt.global_position = world_under(main, tool_rect.get_center())
     enemy.owned_attack_effects.append(bolt)
     settle(ui)
-    check.call(is_equal_approx(ui.hud_group_alpha.tactical, OCCLUSION.FADED_ALPHA) and is_equal_approx(ui.tactical_cards[0].modulate.a, OCCLUSION.FADED_ALPHA), "a live enemy attack behind the tool cards fades them even while its owner is away")
+    check.call(is_equal_approx(ui.hud_group_alpha.tactical, OCCLUSION.FADED_ALPHA) and is_equal_approx(populated.modulate.a, OCCLUSION.FADED_ALPHA), "a live enemy attack behind the tool cards fades them even while its owner is away")
     main._toggle_map()
     settle(ui)
-    check.call(ui.hud_group_alpha.tactical == 1.0, "an open overlay restores the HUD it covers")
+    check.call(ui.hud_group_alpha.tactical == 1.0 and not populated.is_visible_in_tree(),
+        "an open overlay hides the populated card and restores fade state")
     main._close_overlays()
     # An owner can still list an effect after it was freed (CI hit this in
     # tool_practice and world_route_walk); the HUD must skip it without error.
@@ -69,6 +82,10 @@ func run(main: Node, check: Callable) -> void:
     enemy.owned_attack_effects.clear()
     settle(ui)
     check.call(ui.hud_group_alpha.tactical == 1.0, "a removed attack effect no longer fades the cards")
+    system.state.tools = ["",""]
+    settle(ui)
+    check.call(not OCCLUSION.group_rect(groups.tactical).has_area() and ui.hud_group_alpha.tactical == 1.0,
+        "no occupied slots leaves no tactical hit area")
     var beam: Node2D = EFFECT.new()
     beam.set_physics_process(false)
     beam.set_process(false)
@@ -84,4 +101,5 @@ func run(main: Node, check: Callable) -> void:
     for node in parked: if is_instance_valid(node): (node as Node2D).global_position = parked[node]
     enemy.global_position = home
     main.player.global_position = player_home
+    system.restore(saved)
     settle(ui)

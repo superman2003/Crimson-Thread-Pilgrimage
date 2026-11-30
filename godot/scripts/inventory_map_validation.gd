@@ -110,6 +110,27 @@ func _bag_focus_flow(scene: Node) -> void:
             await process_frame
             await process_frame
         _assert(_focused_item() == next_id and ui.inventory_build_selection == next_id, "joypad confirm updates details once and keeps its focus")
+    await _bag_tab()
+    _assert(scene.active_overlay.is_empty(), "real Tab closes the bag from its last item")
+    await _bag_tab()
+    _assert(scene.active_overlay == "backpack" and _focused_item() == next_id, "real Tab reopening restores last tile, not the next GUI control")
+
+    var inspected: Control = root.gui_get_focus_owner()
+    _assert(is_instance_valid(inspected) and inspected.has_meta("item_id"), "modal refresh starts with a focused real item")
+    if is_instance_valid(inspected) and inspected.has_meta("item_id"):
+        var memory: Variant = ui.overlay_focus_memory.get("backpack")
+        var modal := Window.new()
+        modal.name = "InventoryRefreshTestModal"
+        modal.size = Vector2i(160, 100)
+        ui.bag.add_child(modal)
+        ui.register_text_entry_window(modal)
+        modal.popup_centered()
+        _assert(ui.has_modal_window(), "a visible bag modal guards the refresh")
+        ui.refresh_inventory()
+        _assert(ui.overlay_focus_memory.get("backpack") == memory, "refresh under a modal does not replace the saved focus with Return")
+        modal.hide()
+        modal.queue_free()
+
     var settings: Button = ui.bag.get_node("BagSettingsButton")
     settings.grab_focus()
     await process_frame
@@ -155,3 +176,14 @@ func _assert(condition: bool, label: String) -> void:
         return
     push_error("FAIL: " + label)
     failures += 1
+
+
+func _bag_tab() -> void:
+    for held in [true, false]:
+        var event := InputEventKey.new()
+        event.keycode = KEY_TAB
+        event.physical_keycode = KEY_TAB
+        event.pressed = held
+        Input.parse_input_event(event)
+        await process_frame
+        await process_frame

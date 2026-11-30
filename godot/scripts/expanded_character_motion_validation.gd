@@ -348,7 +348,12 @@ func _check_production_attack_cels(stage: Node2D) -> void:
             enemy._pose_sprite("active", command)
             check(sprite.animation == (StringName(id) if mine else &"attack"), kind+"/"+id+" strike matches its wind-up")
             enemy._pose_sprite("recover", command)
-            check(sprite.animation == (StringName(id + "_recover") if mine else &"recover"), kind+"/"+id+" recovery matches its wind-up")
+            # The kept root-line move still uses shared wind-up and strike,
+            # but reuses existing cels in a separate, full-length recovery.
+            var rootline := kind == "echo_thorn_sentinel" and id == "echo_thorn_roots"
+            check(sprite.animation == (StringName(id + "_recover") if mine or rootline else &"recover"), kind+"/"+id+" plays its expected recovery")
+            if rootline:
+                check(not mine and enemy.pose_loop_animation.is_empty(), kind+"/"+id+" retains shared attack phases and one continuous recovery")
             if mine: own += 1
         check(own == enemy.ai_commands.size() - 1, kind+" draws every attack but the kept one")
         own_total += own

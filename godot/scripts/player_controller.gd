@@ -1040,7 +1040,13 @@ func _spawn_skill_slash_vfx() -> void:
 
 
 func _spawn_hit_confirm_vfx(world_position: Vector2, animation: StringName, receiver: Node2D = null, contact_call: int = -1) -> void:
-    MELEE_FEEDBACK.spawn_hit(get_parent() as Node2D, world_position + Vector2(0.0, -28.0), current_attack_direction, animation, _accessibility(), receiver, contact_call, self)
+    var contact := world_position + Vector2(0.0, -28.0)
+    if contact_call >= 0 and animation == &"attack_2" and active_skill.is_empty() and _crest() == "bell" \
+            and absf(current_attack_direction.y) <= 0.5 and is_instance_valid(receiver) and receiver.has_method("get_hurtbox_rect"):
+        var size := _attack_size()
+        var attack_rect := Rect2(global_position + _attack_center_offset() - size * 0.5, size)
+        contact = MELEE_FEEDBACK.bell_contact_point(attack_rect, receiver.get_hurtbox_rect(), current_attack_direction.x, contact)
+    MELEE_FEEDBACK.spawn_hit(get_parent() as Node2D, contact, current_attack_direction, animation, _accessibility(), receiver, contact_call, self)
 
 
 func _spawn_land_vfx() -> void:

@@ -482,6 +482,11 @@ static func input(ui: Node, event: InputEvent) -> void:
             ui._scroll_journal(step)
             ui.get_viewport().set_input_as_handled()
             return
+    if ui.bag.visible and event is InputEventKey and event.is_action_pressed("inventory", true):
+        # The bag polls inventory; don't also give the same event to GUI
+        # navigation (default Tab) or confirmation (e.g. remapped Enter).
+        ui.get_viewport().set_input_as_handled()
+        return
     if ui.bag.visible and event is InputEventKey and event.pressed and event.physical_keycode in [KEY_UP,KEY_DOWN]:
         # Main polls these keys to move bag selection; consume GUI navigation
         # so one key never advances both the gameplay selection and focus.
