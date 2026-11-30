@@ -28,6 +28,7 @@ func _run() -> void:
     _assert(scene.backpack_panel.visible, "Tab/I backpack opens overlay")
     _assert(String(scene.backpack_text.text).contains("绯线爆裂"), "backpack lists skill tool")
     _assert(String(scene.backpack_text.text).contains("苔光镜"), "backpack lists map relic")
+    await _bag_focus_flow(scene)
 
     scene._toggle_map()
     _assert(not scene.backpack_panel.visible, "map hides backpack overlay")
@@ -64,6 +65,65 @@ func _run() -> void:
         return
     print("INVENTORY_MAP_VALIDATION_PASS backpack=true map=true visited=%d currency=%d" % [scene.visited_rooms.size(), scene.currency_count])
     quit(0)
+
+
+func _bag_focus_flow(scene: Node) -> void:
+    await process_frame
+    await process_frame
+    var ui: Node = scene.ui_shell
+    _assert(_focused_item() == "currency", "first inventory open focuses its displayed item")
+    var row: Control = ui.bag_grid.get_child(1)
+    var selected: String = row.get_meta("item_id")
+    var click_at := row.get_global_transform_with_canvas() * (row.size * 0.5)
+    for held in [true, false]:
+        var event := InputEventMouseButton.new()
+        event.position = click_at
+        event.global_position = click_at
+        event.button_index = MOUSE_BUTTON_LEFT
+        event.pressed = held
+        Input.parse_input_event(event)
+        await process_frame
+        await process_frame
+    _assert(ui.inventory_build_selection == selected and _focused_item() == selected, "activating a tile retains GUI focus on the item whose details are displayed")
+    scene._move_backpack_selection(1)
+    await process_frame
+    _assert(ui.inventory_build_selection != selected and _focused_item() == ui.inventory_build_selection, "moving the item selection retains focus on its rebuilt tile")
+    selected = ui.inventory_build_selection
+    scene._close_overlays()
+    await process_frame
+    scene._toggle_backpack()
+    await process_frame
+    await process_frame
+    _assert(_focused_item() == selected, "closing and reopening the bag remembers the item, not a released control")
+    var next: Control = ui.bag_grid.get_child(ui.bag_grid.get_child_count() - 1)
+    var next_id: String = next.get_meta("item_id")
+    next.grab_focus()
+    ui.refresh_inventory()
+    await process_frame
+    _assert(_focused_item() == next_id and ui.inventory_build_selection == selected, "passive refresh preserves a browsed item without selecting it")
+    if _focused_item() == next_id:
+        for held in [true, false]:
+            var accept := InputEventJoypadButton.new()
+            accept.button_index = JOY_BUTTON_A
+            accept.pressed = held
+            Input.parse_input_event(accept)
+            await process_frame
+            await process_frame
+        _assert(_focused_item() == next_id and ui.inventory_build_selection == next_id, "joypad confirm updates details once and keeps its focus")
+    var settings: Button = ui.bag.get_node("BagSettingsButton")
+    settings.grab_focus()
+    await process_frame
+    scene._close_overlays()
+    await process_frame
+    scene._toggle_backpack()
+    await process_frame
+    await process_frame
+    _assert(root.gui_get_focus_owner() == settings, "reopening still restores a deliberately focused bag command")
+
+
+func _focused_item() -> String:
+    var focused := root.gui_get_focus_owner()
+    return String(focused.get_meta("item_id", "")) if is_instance_valid(focused) else ""
 
 
 func _room_center(config: Dictionary, room_id: String) -> Vector2:

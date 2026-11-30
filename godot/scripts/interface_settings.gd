@@ -4,6 +4,7 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const BINDING_POLICY = preload("res://scripts/input_binding_policy.gd")
 const PROMPT_BINDINGS := preload("res://scripts/input_prompt_bindings.gd")
+const BAG := preload("res://scripts/interface_bag.gd")
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 
 static func build_settings(ui: Node) -> void:
@@ -216,7 +217,12 @@ static func remember_gui_focus(ui: Node, _focused: Control) -> void:
         var controls: Array[Control] = overlay_controls(ui, overlay)
         for control in controls:
             if control==focused or control.is_ancestor_of(focused):
-                ui.overlay_focus_memory[overlay]=weakref(focused)
+                # Bag item controls are recreated on selection/reopen. Remember
+                # the grid as an intent rather than a dead instance reference.
+                if overlay == "backpack" and not BAG.item_focus_id(ui).is_empty():
+                    ui.overlay_focus_memory[overlay] = "selected_item"
+                else:
+                    ui.overlay_focus_memory[overlay] = weakref(focused)
                 return
     var overlay:=String(ui.level.active_overlay)
     if not overlay.is_empty():ui.overlay_focus_memory[overlay]=weakref(focused)
@@ -255,10 +261,14 @@ static func focus_overlay(ui: Node, overlay: String, restore: bool=true) -> void
     if controls.is_empty():return
     if restore and ui.overlay_focus_memory.has(overlay):
         var reference: Variant=ui.overlay_focus_memory[overlay]
+        if overlay == "backpack" and reference is String and reference == "selected_item" and BAG.focus_selected_item(ui):
+            return
         var remembered:=reference.get_ref() as Control if reference is WeakRef else null
         if controls.has(remembered) and ui._is_navigable_focus(remembered):
             remembered.grab_focus()
             return
+    if overlay == "backpack" and BAG.focus_selected_item(ui):
+        return
     controls[0].grab_focus()
 
 
