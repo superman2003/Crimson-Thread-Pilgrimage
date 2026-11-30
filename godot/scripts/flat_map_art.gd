@@ -5,6 +5,7 @@ const ROCK := preload("res://scripts/world_rock_material.gd")
 const ARCHIVE_ATRIUM := preload("res://scripts/archive_atrium_art.gd")
 const ROOT := "res://assets/sprites/flat_maps/"
 const INKS := {"moss_cavern": "173c3f", "rain_foundry": "183744", "salt_archive": "564c62", "string_greenhouse": "224939", "obsidian_pilgrim": "382f46", "silent_crown": "303953"}
+const OBSIDIAN_SWITCHBACK := preload("res://scripts/obsidian_switchback_art.gd")
 ## V03: per theme, the atlas slices that read as the same ordinary ground ledge
 ## (chosen by eye per atlas; slot numbers do not mean the same thing across themes).
 ## Bridges, bronze sluices and boss floors keep their single slice.
@@ -314,6 +315,7 @@ func add_platform_visual(parent: Node2D, dimensions: Vector2, material_name: Str
         var half := dimensions * 0.5
         var fill := ROCK.face(parent,PackedVector2Array([Vector2(-half.x,-half.y+14),Vector2(half.x,-half.y+14),Vector2(half.x,half.y),Vector2(-half.x,half.y)]),theme)
         fill.z_index = -5
+    OBSIDIAN_SWITCHBACK.attach_tread(parent, region_id, dimensions)
     if family_variant == 2 and not material_name.contains("gate") and not material_name.contains("wall"):
         var half := dimensions*0.5
         var body := ROCK.face(parent,PackedVector2Array([Vector2(-half.x,-half.y+minf(12,half.y)),Vector2(half.x,-half.y+minf(12,half.y)),Vector2(half.x,half.y-minf(12,half.y)),Vector2(-half.x,half.y-minf(12,half.y))]),theme)
