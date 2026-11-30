@@ -398,7 +398,9 @@
       "echo_wheel_wave_windup": [5,1,5,1,1,1,4,1,1,1,2,1,2,1,4,6,2,6,1,6,1,6,1,3],
       "echo_wheel_wave": [1,1,1,5,1,5,5,5,1,5,5,1,5,5,5,1,5,1,5,1,1,1,1,5],
       "echo_wheel_wave_recover": [1,1,1,1,3,5,1,1,1,1,5,5,5,5,5,5,4,5,4,5,4,5,0,0],
-      "echo_wheel_wave_charge": [1,2,1,3]
+      "echo_wheel_wave_charge": [1,2,1,3],
+      "turn": [0,0,2,6,0,6,7],
+      "brake": [0,0,7,7,7,0,2]
     },
     "walk": {
       "count": 16,
@@ -416,7 +418,9 @@
       "echo_wheel_wave_windup": [1,5,15,5,11,9,11,9,6,5,6,6,6,6,6,6,6,7,6,7,6,9,15,6],
       "echo_wheel_wave": [7,5,15,15,15,15,15,15,15,15,15,15,15,15,11,15,15,15,15,5,11,1,11,15],
       "echo_wheel_wave_recover": [11,15,15,5,5,1,5,1,5,5,5,5,1,1,15,1,1,1,1,15,1,6,0,6],
-      "echo_wheel_wave_charge": [6,8,15,6]
+      "echo_wheel_wave_charge": [6,8,15,6],
+      "turn": [0,3,3,8,2,3,3],
+      "brake": [0,14,14,3,1,1,3]
     }
   },
   "res://assets/sprites/original_creatures/erasure_bailiff/motion_redraw_manifest.json": {

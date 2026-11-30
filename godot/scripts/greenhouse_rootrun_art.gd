@@ -90,7 +90,7 @@ func _draw_opening() -> void:
     var stem := PackedVector2Array([Vector2(4090, 1980), Vector2(4112, 2086),
         Vector2(4148, 2160), Vector2(4130, 2216)])
     draw_polyline(stem, Color(0.14, 0.22, 0.17, 0.75), 6, true)
-    draw_colored_polygon(PackedVector2Array([Vector2(4132, 2131), Vector2(4098, 2095),
-        Vector2(4077, 2103), Vector2(4107, 2130)]), Color(0.29, 0.38, 0.24, 0.56))
+    draw_colored_polygon(PackedVector2Array([Vector2(4143, 2179), Vector2(4107, 2148),
+        Vector2(4087, 2155), Vector2(4116, 2181)]), Color(0.29, 0.38, 0.24, 0.56))
     draw_colored_polygon(PackedVector2Array([Vector2(4140, 2168), Vector2(4178, 2137),
         Vector2(4193, 2147), Vector2(4173, 2171)]), Color(0.39, 0.45, 0.28, 0.56))

@@ -115,6 +115,11 @@ func _run() -> void:
                 passage.try_walk_entry()
                 check(not passage.active and scene.ui_canvas.visible,"Obsidian outpost return stays closed to walking; guide and HUD remain available")
                 release()
+            if String(mouth.portal)=="upgrade_greenhouse_crown_branch_b":
+                Input.action_press("move_right" if direction>0 else "move_left")
+                passage.try_walk_entry()
+                check(not passage.active and scene.ui_canvas.visible,"Crown entrance stays in the chapter when walking left from the return sign")
+                release()
             if bool(area.get_meta("world_portal_data", {}).get("interact_to_enter", false)):
                 scene._try_interact()
             else:

@@ -58,9 +58,27 @@ func run() -> void:
             push_error("Invalid Greenhouse replay")
             quit(1)
             return
-        for row in data.frames:
+        for i in data.frames.size():
+            var row: Variant = data.frames[i]
+            if not row is Array or row.size() != 10 or not row[0] is float or row[0] != int(row[0]) or int(row[0]) < 0 or int(row[0]) >= (1 << ACTIONS.size()):
+                push_error("Invalid replay row %d" % i)
+                ok = false
+                break
             await tick(int(row[0]))
-        reached = data.get("landings", [])
+            # Fields 0–8 are input and gameplay state. Field 9 is viewport
+            # visibility, checked at the landings for each viewport separately.
+            if not same_gameplay_frame(trace[i], row):
+                push_error("Replay diverged at frame %d: expected %s; got %s" % [i, row, trace[i]])
+                ok = false
+                break
+        var baseline_landings: Variant = data.get("landings")
+        if ok and baseline_landings is Array:
+            for sample in baseline_landings:
+                if not sample is float or sample != int(sample) or int(sample) < 0 or int(sample) >= trace.size():
+                    push_error("Invalid replay landing index")
+                    ok = false
+                    break
+                reached.append(int(sample))
     tracing = false
     var unclipped := 0
     for i in reached:
@@ -94,6 +112,17 @@ func tick(mask: int) -> void:
         trace.append([mask, coords(player.position), coords(player.velocity), player.is_on_floor(),
             player.is_on_ceiling(), player.hp, player.energy, world.current_room_id, world.active_save_point_id,
             screen.has_point(transform * Vector2(0, -60)) and screen.has_point(transform * Vector2(0, 5))])
+
+
+func same_gameplay_frame(actual: Array, expected: Array) -> bool:
+    # Sloped support resolution jitters by hundredths of a game pixel across
+    # launches. Allow 0.05 px in coordinates only, never in gameplay state.
+    var position: Variant = expected[1]
+    if not position is Array or position.size() != 2 or not position[0] is float or not position[1] is float:
+        return false
+    if Vector2(actual[1][0], actual[1][1]).distance_to(Vector2(position[0], position[1])) > 0.05:
+        return false
+    return int(actual[0]) == int(expected[0]) and JSON.parse_string(JSON.stringify(actual.slice(2, 9))) == expected.slice(2, 9)
 
 
 func coords(point: Vector2) -> Array:

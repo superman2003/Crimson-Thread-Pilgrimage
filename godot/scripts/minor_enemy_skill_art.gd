@@ -92,11 +92,11 @@ static func source_rect(entry: Dictionary, frame: int) -> Rect2:
     var r: Array = frames[clampi(frame, 0, frames.size() - 1)].atlas_rect
     return Rect2(r[0], r[1], r[2], r[3])
 
-static func paint(host: Node2D, texture: Texture2D, entry: Dictionary, frame: int, center: Vector2, footprint: Vector2, direction: int, opacity: float = 1.0) -> void:
+static func paint(host: Node2D, texture: Texture2D, entry: Dictionary, frame: int, center: Vector2, footprint: Vector2, direction: int, opacity: float = 1.0, angle: float = 0.0) -> void:
     var source := source_rect(entry, frame)
     if source.size == Vector2.ZERO or footprint.x <= 0 or footprint.y <= 0: return
     var size := footprint * (192.0 / 160.0)
-    host.draw_set_transform(center, 0, Vector2(-1 if direction < 0 else 1, 1))
+    host.draw_set_transform(center, angle, Vector2(-1 if direction < 0 else 1, 1))
     host.draw_texture_rect_region(texture, Rect2(-size * .5, size), source, Color(1, 1, 1, opacity))
     host.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 
@@ -221,6 +221,19 @@ class SkillVisual extends Node2D:
             return
         queue_redraw()
 
+    func source_warning_placement(actor: Node) -> Transform2D:
+        var fallback := Transform2D(0.0, Vector2(direction * 24, -28))
+        if mode != "warning" or String(command.get("id", "")) != "moth_dive":
+            return fallback
+        # The copper cel points down-forward. The dive commits a led target,
+        # which can be across the moth from its current facing.
+        var delta: Vector2 = actor.attack_target - actor.attack_start_position
+        if not delta.is_finite() or delta.length_squared() < 1.0:
+            return fallback
+        var heading := delta.normalized()
+        var authored := Vector2(direction, 1.0)
+        return Transform2D(authored.angle_to(heading), Vector2(0, -28) + heading * 24.0)
+
     func _draw() -> void:
         var actor: Node = actor_ref.get_ref()
         if not _valid(actor): return
@@ -234,17 +247,20 @@ class SkillVisual extends Node2D:
         var strike: Rect2 = actor.contact_attack_rect(command)
         var footprint := strike.size
         var center: Vector2 = to_local(strike.get_center())
+        var angle := 0.0
         if String(entry.get("topology", "")) == "source":
             # Local charge/displacement cues do not promise a projectile path,
             # a future landing target or an arena-sized damaging area.
             var size: float = clampf(float(actor.get_meta("spawn_visual_height",70)) * .6,34,62)
             footprint = Vector2(size,size)
-            center = Vector2(direction*24,-28)
+            var placement := source_warning_placement(actor)
+            center = placement.origin
+            angle = placement.get_rotation()
         var reduced := false
         var player := get_tree().get_first_node_in_group("player")
         if player != null: reduced = not bool(player.get_meta("accessibility",{}).get("flash_enabled",true))
         if reduced and mode == "warning": frame = mini(1,entry.frames.size()-1)
-        paint.call(self,texture,entry,frame,center,footprint,direction,.8 if reduced else 1.0)
+        paint.call(self,texture,entry,frame,center,footprint,direction,.8 if reduced else 1.0,angle)
 
 class SupportVisual extends Node2D:
     var actor_ref: WeakRef

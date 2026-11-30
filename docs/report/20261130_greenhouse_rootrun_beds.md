@@ -11,6 +11,8 @@
 ## 复验
 
 - Godot 4.6.1 正式 World，从根须南廊 `[990,2420]` 开始，以实际左右输入连续通过六处目标，至 `[4450,2432]` 附近。双方使用隔离档和一致的测试无敌，仅隔离敌人击退，没解锁移动能力或途中重设位置。此测试不是攻击或难度验证。
-- 用同一份 `greenhouse_south_root_probe.gd`：`godot --path godot --fixed-fps 60 --script res://scripts/greenhouse_south_root_probe.gd -- --out=/tmp/rootrun-base.json`。在改版加入 `--replay=/tmp/rootrun-base.json` 并把 `--out` 写到另一文件。每帧核对位置、速度、着地/撞顶、生命、绯线、房间和检查点。
+- 先在原版工作树中放入与本 PR 同一版本的探针：`git show <本PR提交>:godot/scripts/greenhouse_south_root_probe.gd > "$BASE/godot/scripts/greenhouse_south_root_probe.gd"`。分别在原版和改版工作树中运行，使用独立用户目录。
+
+- 用同一份 `greenhouse_south_root_probe.gd`：`godot --path godot --fixed-fps 60 --script res://scripts/greenhouse_south_root_probe.gd -- --out=/tmp/rootrun-base.json`。在改版加入 `--replay=/tmp/rootrun-base.json` 并把 `--out` 写到另一文件。每帧核对位置、速度、着地/撞顶、生命、绯线、房间和检查点；仅坐标允许 0.05 游戏像素内的坡面接触浮动，其他状态必须完全一致。
 - 750 帧和六处经过点的输入、速度、接地状态、生命、资源和房间一致；位置最大差 0.017 游戏像素。温室夹具 178 项（原 175），地形流式碰撞 2,596 项，带角色镜头 86 项，六区路线 1,294 项通过。
 - 本次只覆盖虚拟桌面的画面与碰撞，不代替实体硬件体验、首次寻路或实听。

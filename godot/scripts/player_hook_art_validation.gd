@@ -64,7 +64,28 @@ func run() -> void:
         await frames()
     check(enemy.hp<before and player.hook_latch_played,"actual hook Input gets production EnemyActor accepted hit")
     check(hookwork("combat").size()==1 and not hookwork("latch").is_empty(),"combat active head/cord and latch require actual accepted hit")
+    if hookwork("combat").size() == 1 and hookwork("latch").size() == 1:
+        var live: Node2D = hookwork("combat")[0]
+        var burst: Node2D = hookwork("latch")[0]
+        check(live.to_global(live.local_tip(player)).is_equal_approx(burst.global_position),
+            "accepted hook cord and head end at the existing latch burst")
+        var contact := burst.global_position
+        await frames(3)
+        check(is_instance_valid(live) and live.to_global(live.local_tip(player)).is_equal_approx(contact),
+            "accepted hook keeps the actual world contact while visible")
     await capture("actual_hook_accepted_hit");enemy.queue_free();await frames(30)
+    await hook_setup();anchor.visible=false;await pulse_hook()
+    for i in 12:
+        if hookwork("combat").size() == 1:break
+        await frames()
+    check(hookwork("combat").size() == 1 and hookwork("latch").is_empty(),
+        "empty casting keeps its own silhouette and emits no latch")
+    if hookwork("combat").size() == 1:
+        var empty: Node2D = hookwork("combat")[0]
+        check(empty.local_tip(player).is_equal_approx(Vector2(150 * empty.direction, -38)),
+            "empty cast cannot inherit a prior contact")
+    await frames(25)
+    check(hookwork().is_empty(), "empty cast releases its original cosmetic unit")
     await hook_setup();anchor.visible=true;anchor.position=Vector2(720,250);player.set_meta("accessibility",{"flash_enabled":false});await pulse_hook()
     check(hookwork().size()==2 and hookwork().all(func(n):return n.frame==3 and n.opacity<=.35),"low-flash active and latch bounded from creation")
     await capture("reduced_hook_first");player._reset_traversal_state();check(hookwork().is_empty(),"reset removes anchored latch and body cosmetics without replay")
