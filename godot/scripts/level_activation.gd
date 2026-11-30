@@ -185,6 +185,11 @@ static func activate_boss_gate(level: Node) -> void:
         else:
             level._toast("钟门未应 · 先接通捷径")
         return
-    level._spawn_boss()
+    if level.boss_spawned and is_instance_valid(level.boss_arena_lock_body):
+        return
+    # Legacy chapters can respawn a boss actor before the player reaches
+    # its gate. Keep that actor and reapply only the missing seal.
+    if not level.boss_spawned:
+        level._spawn_boss()
     if level.boss_spawned and not level.demo_complete:
         level._set_boss_arena_locked(true)
