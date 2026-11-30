@@ -748,8 +748,6 @@ func _sync_overlay_visibility_and_focus(delta: float) -> void:
     currency.visible = hud_visible
     currency_emblem.visible = hud_visible
     mechanism_status.visible = hud_visible
-    for card in tactical_cards:
-        card.visible = hud_visible
     for button in quick_actions:
         button.visible = hud_visible
     if applied_player != level.player:
