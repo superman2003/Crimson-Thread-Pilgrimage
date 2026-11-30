@@ -222,6 +222,7 @@ func run() -> void:
     check(signatures.size()==6,"each Boss owns a distinct tactical graph")
     check_shears_landing(stage,target)
     check_moss_pulse_recovery(stage,target)
+    check_archive_thrust_settle(stage,target)
     RETIRE.retire_tree(stage)
     stage.queue_free()
     await process_frame
@@ -318,5 +319,42 @@ func check_moss_pulse_recovery(stage: Stage, target: Target) -> void:
     check(turn_tick>=19 and turn_tick<=22,"crossed target gets a deliberate facing after the heavy plant")
     check(recovery_ticks>=57 and recovery_ticks<=58 and velocities==projectiles.map(func(wave): return wave.velocity),
         "full Moss recovery and both originally released velocities stay unchanged")
+    RETIRE.retire_tree(actor)
+    actor.queue_free()
+
+func check_archive_thrust_settle(stage: Stage, target: Target) -> void:
+    var actor := NativeSoundBoss.new()
+    actor.configure({"id":"archive_thrust_observation","kind":"saltwhite_contract_judge","hp":22},"",true)
+    actor.position=Vector2(630,300)
+    stage.add_child(actor)
+    actor.set_physics_process(false)
+    actor.arena_min_x=100; actor.arena_max_x=1100
+    var move:Dictionary={}
+    for command:Dictionary in actor.ai_commands:
+        if command.id=="boss_mantis_lunge":move=command
+    check(not move.is_empty() and is_equal_approx(float(move.get("recover",0.0)),.82),"archive thrust keeps the full authored punish window")
+    if move.is_empty():actor.queue_free();return
+    target.position=Vector2(815,340)
+    actor.direction=-1
+    actor._begin_attack(move)
+    actor._update_windup(float(move.windup)+.01)
+    var active_ticks:=0
+    while actor.state=="active" and active_ticks<25:
+        actor._update_active(1.0/60.0)
+        active_ticks+=1
+    check(active_ticks==21 and actor.attack_direction==-1,"archive blade preserves its committed 21 active ticks")
+    var turns:=0
+    var reface_frame:=-1
+    var recover_frames:=0
+    while actor.state=="recover" and recover_frames<55:
+        actor._update_recover(1.0/60.0)
+        recover_frames+=1
+        if actor.state=="recover" and actor.direction==1 and reface_frame<0:
+            reface_frame=recover_frames
+            turns+=1
+            check(actor.attack_direction==-1 and actor.animated_sprite.animation==&"ready_settle" and absf(actor.recovery_velocity_x)<3.0,
+                "blade stays committed and guard reface happens after deliberate braking")
+    check(turns==1 and reface_frame>=17 and reface_frame<=21,"visibly responds exactly once after clearly crossed")
+    check(recover_frames>=49 and recover_frames<=51,"thrust does not start another threat before full recovery")
     RETIRE.retire_tree(actor)
     actor.queue_free()
