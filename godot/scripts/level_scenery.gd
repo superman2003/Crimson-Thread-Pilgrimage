@@ -9,6 +9,7 @@ const FLAT_MAP_ART_SCRIPT := preload("res://scripts/flat_map_art.gd")
 const ORIGINAL_ART := preload("res://scripts/hand_drawn_assets.gd")
 const PLATFORM_BODY := preload("res://scripts/world_platform_body.gd")
 const TERRAIN_SCRIPT := preload("res://scripts/chapter_terrain.gd")
+const FOUNDRY_SERVICE_ART := preload("res://scripts/rain_foundry_service_art.gd")
 
 static func background(level: Node) -> void:
     for job in level._background_jobs():
@@ -52,6 +53,8 @@ static func background_terrain_metadata(level: Node) -> void:
     level.chapter_terrain.prefetch = level.world_prefetch if level.world_mode else null
     level.chapter_terrain.region_id = String(level.config.get("id", ""))
     level.chapter_terrain.prepare_config(level.config, level._art_theme_id(), level.world_mode, level.world_mode)
+    if level.world_mode and is_instance_valid(level.flat_map_art):
+        FOUNDRY_SERVICE_ART.attach(level.flat_map_art, level.config)
 
 
 static func background_landform(level: Node, data: Dictionary) -> void:
@@ -64,6 +67,8 @@ static func background_terrain_warm(level: Node) -> void:
 
 
 static func background_cave(level: Node) -> void:
+    if level.world_mode and is_instance_valid(level.flat_map_art):
+        preload("res://scripts/crown_runback_art.gd").attach(level.flat_map_art, level.config)
     if not level.config.get("cave_world", {}).is_empty():
         level.cave_world = CAVE_WORLD_SCRIPT.new()
         LEVEL_HOST.region_parent(level).add_child(level.cave_world)

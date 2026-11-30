@@ -5,7 +5,6 @@ extends RefCounted
 const REGION := "demo_ch01_moss_bell_court"
 const ROOMS := ["entry_bell", "moss_descent", "first_bell_shrine"]
 const SHRINE := "save_first_bell"
-const MIN_LANDING_SPEED := 120.0
 const PLAYER_META := &"first_court_presentation"
 const ROUTE_SURFACES := ["terrain_root_road_0_0", "terrain_root_road_0_1",
     "terrain_root_road_0_2", "terrain_root_road_0_3"]
@@ -96,22 +95,6 @@ static func warm_light_texture() -> Texture2D:
     _warm_light.fill_to = Vector2(1.0, 0.5)
     _warm_light.gradient = gradient
     return _warm_light
-
-
-static func attack_contact(attack_rect: Rect2, hurtbox: Rect2, direction: Vector2) -> Vector2:
-    var overlap := attack_rect.intersection(hurtbox)
-    if not overlap.has_area():
-        return hurtbox.get_center()
-    var p := overlap.get_center()
-    # Use the incoming edge of actual overlap; a small inset avoids placing
-    # the mark on the wrong side of very narrow contacts.
-    if absf(direction.y) > absf(direction.x):
-        var inset := minf(overlap.size.y * 0.5, 5.0)
-        p.y = overlap.position.y + inset if direction.y > 0.0 else overlap.end.y - inset
-    else:
-        var inset := minf(overlap.size.x * 0.5, 5.0)
-        p.x = overlap.position.x + inset if direction.x >= 0.0 else overlap.end.x - inset
-    return p
 
 
 class PathLamp extends Node2D:

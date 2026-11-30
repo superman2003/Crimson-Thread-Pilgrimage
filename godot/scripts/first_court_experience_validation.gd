@@ -47,17 +47,6 @@ func _opening_presentation_math() -> void:
     check(not PRESENTATION.applies("demo_ch02_rain_foundry_canal", "entry_bell"), "Other regions cannot accidentally enter the pilot")
     check(PRESENTATION.edge_color(PRESENTATION.REGION, "terrain_root_road_0_1").a > PRESENTATION.BASE_EDGE.a, "Existing opening support edge gains contrast")
     check(PRESENTATION.edge_color(PRESENTATION.REGION, "terrain_root_road_0_4") == PRESENTATION.BASE_EDGE, "Nearby unrelated surface retains old rim")
-    var attack := Rect2(100, 60, 48, 30)
-    var enemy := Rect2(127, 53, 50, 65)
-    var right := PRESENTATION.attack_contact(attack, enemy, Vector2.RIGHT)
-    var left := PRESENTATION.attack_contact(attack, enemy, Vector2.LEFT)
-    var down := PRESENTATION.attack_contact(attack, enemy, Vector2.DOWN)
-    var up := PRESENTATION.attack_contact(attack, enemy, Vector2.UP)
-    var overlap := attack.intersection(enemy)
-    check(overlap.has_point(right) and overlap.has_point(left) and right.x < left.x, "Both horizontal marks use the incoming edge of the accepted overlap")
-    check(overlap.has_point(down) and overlap.has_point(up) and down.y < up.y, "Up and down marks use the same directional rule")
-    var narrow := Rect2(147, 60, 30, 4)
-    check(attack.intersection(narrow).has_point(PRESENTATION.attack_contact(attack, narrow, Vector2.LEFT)), "Narrow overlap does not place the mark outside the target")
 
 
 func _zone_rules() -> void:
@@ -111,12 +100,6 @@ func _healing_and_duel() -> void:
     player.heal_state_changed.connect(func(state: String): healing_events.append(state))
     await frames(15)
     check(player.is_on_floor(),"Healing fixture uses actual floor contact")
-    var dust_point := Vector2(1000, 3612)
-    var dust := MOVEMENT_ART.land_at_contact(player, 380, dust_point)
-    check(is_instance_valid(dust) and dust.global_position.is_equal_approx(dust_point), "Landing dust attaches at the sampled support")
-    player.global_position.x += 20
-    check(is_instance_valid(dust) and dust.global_position.is_equal_approx(dust_point), "Landing dust does not follow the player")
-    check(MOVEMENT_ART.land_at_contact(player, 45, dust_point) == null, "Small contact does not emit an unnecessary landing mark")
     player.hp = player.max_hp - 2
     player.energy = player.max_energy
     Input.action_press("move_right")
@@ -271,7 +254,7 @@ func _first_court() -> void:
                 check(world.ui_shell.tactical_cards[i].visible == occupied, String(view[0])+" keeps occupied slot and omits empty placeholder "+str(i))
             check(not world.ui_shell.tutorial_hint.visible, "Opening leaves room for the contextual lesson")
         else:
-            check(world.ui_shell.tactical_cards[3].visible, "Default HUD is restored beyond the pilot")
+            check(not world.ui_shell.tactical_cards[3].visible, "Empty slots stay hidden beyond the pilot")
         check(absf(camera.get_screen_center_position().y-world.player.global_position.y)<270,String(view[0])+" player footing stays in view")
         if String(view[0]) == "entry":
             for child in LEVEL_HOST.children(world):
@@ -283,6 +266,34 @@ func _first_court() -> void:
             await RenderingServer.frame_post_draw
             DirAccess.make_dir_recursive_absolute("res://../artifacts/first_court")
             root.get_texture().get_image().save_png("res://../artifacts/first_court/"+String(view[0])+".png")
+    var player: Node = world.player
+    player.global_position = Vector2(1810, 3752)
+    world._update_room_visit()
+    await frames(25)
+    var gap_backdrop: CanvasItem = world.flat_map_art.get_node("PaintedBackdrop")
+    var dimmed: Color = gap_backdrop.modulate
+    for point in [Vector2(1910, 3752), Vector2(1500, 3410)]:
+        player.global_position = point
+        check(world._room_for_position(point).is_empty(), "Authored seam or jump apex is outside a room")
+        world._update_room_visit()
+        await frames(25)
+        check(world.current_room_id == "first_bell_shrine" and PRESENTATION.hud_active(world) and bool(player.get_meta(PRESENTATION.PLAYER_META, false)),
+            "HUD and camera presentation retain the last valid room across a seam")
+        check(gap_backdrop.modulate.is_equal_approx(dimmed), "Backdrop does not flash brighter across a seam")
+    player.prepare_region_handoff()
+    check(not player.has_meta(PRESENTATION.PLAYER_META), "Region handoff clears opening presentation metadata")
+    var ui: Node = world.ui_shell
+    world.player = null
+    world.active_overlay = "map"
+    ui.mechanism_status.show()
+    for card in ui.tactical_cards:
+        card.show()
+    ui._sync_overlay_visibility_and_focus(0.0)
+    ui._refresh_player_vitals_hud(0.0)
+    check(not ui.mechanism_status.visible and ui.tactical_cards.all(func(card): return not card.visible),
+        "Overlay hides mechanism and tactical cards even if no player is attached")
+    world.player = player
+    world.active_overlay = ""
     var route_art: Node = world.flat_map_art.get_node_or_null("OpeningRouteLamps")
     check(route_art != null and route_art.get_child_count() == 4, "Four non-colliding lamps mark the designed main route")
     var shrine: Area2D = LEVEL_HOST.find(world, "save_first_bell") as Area2D
@@ -341,7 +352,13 @@ func _first_court() -> void:
     world.ui_shell.toast_age=6
     world._update_first_journey_hint()
     check(bool(world.story_flags.get("tutorial_action_seen_tool",false)),"Safe shrine introduces the equipped tool once")
-    check(world.toast_label.text.contains(world.ui_shell._short_binding("tool_cast")),"Tool lesson follows current remapping")
+    var lesson: String = world.toast_label.text
+    check(lesson.contains(world.ui_shell._short_binding("tool_cast")),"Tool lesson follows current remapping")
+    check(lesson.contains(world.ui_shell._short_binding("build_menu")) and lesson.contains("付费补给") and not lesson.contains("休息可补"),"First tool lesson directs players to paid Build resupply instead of promising free charges")
+    var language := preload("res://scripts/ui_language.gd")
+    var previous_locale := TranslationServer.get_locale()
+    check(language.apply("en") and String(world.toast_label.atr(lesson)).contains("open Build and buy charges"),"English tool lesson also distinguishes rest from buying charges")
+    language.apply("en" if previous_locale == "en" else "zh_CN")
     world.toast_label.text="sentinel"
     world.ui_shell.toast_age=6
     world._update_first_journey_hint()

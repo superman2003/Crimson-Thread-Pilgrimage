@@ -109,6 +109,7 @@ func run() -> void:
         check(motion.end.x<=wall.position.x-10+.6 if direction>0 else motion.position.x>=wall.position.x+10-.6,"recoil sweep stops at terrain in both directions")
         RETIRE.retire_tree(actor);actor.queue_free();wall.queue_free()
         await process_frame;await process_frame
+    await check_reduced_flash(stage)
     check(kinds==46,"all production characters rendered")
     RETIRE.retire_tree(root)
     preload("res://scripts/audio_director.gd")._stream_cache.clear()
@@ -117,3 +118,41 @@ func run() -> void:
     check(await RETIRE.drain(self),"feedback retires audio")
     print("ENEMY_HIT_FEEDBACK checks=%d failures=%d characters=%d" % [checks,failures,kinds])
     quit(0 if failures==0 else 1)
+
+func check_reduced_flash(stage: Node2D) -> void:
+    var preferences_owner := Node2D.new()
+    preferences_owner.add_to_group("player")
+    stage.add_child(preferences_owner)
+    const POLICY = preload("res://scripts/combat_visual_policy.gd")
+    for specimen: Dictionary in [{"kind":"moss_larva","boss":false},{"kind":"silent_crown_core","boss":true}]:
+        preferences_owner.set_meta("accessibility",{"flash_enabled":false})
+        var kind := String(specimen.kind)
+        var actor := ENEMY.new()
+        actor.configure({"id":"reduced_"+kind,"kind":kind,"hp":100},"",bool(specimen.boss))
+        stage.add_child(actor)
+        actor.position=Vector2(400,360)
+        actor.set_physics_process(false)
+        actor.take_hit(1,1)
+        check(actor.hp==99 and actor.flash_timer>0 and actor.knockback_velocity>0,kind+" reduced flash preserves accepted damage, timer and recoil")
+        var receiver_contacts: Array = []
+        for token in get_nodes_in_group(POLICY.CONTACT_GROUP):
+            if int(token.get_meta("receiver_id",0))==actor.get_instance_id():
+                receiver_contacts.append(token)
+        check(receiver_contacts.size()==1 and bool(receiver_contacts[0].reduced_flash),kind+" reduced flash retains one local contact mark")
+        await draw_frame()
+        await draw_frame()
+        for value in actor.flash_materials:
+            check(is_zero_approx(float(value.get_shader_parameter("flash_amount"))),kind+" reduced flash suppresses white body in every material")
+        actor._tick_timers(.04)
+        for value in actor.flash_materials:
+            check(is_zero_approx(float(value.get_shader_parameter("flash_amount"))),kind+" next recoil tick cannot restore white while disabled")
+        preferences_owner.set_meta("accessibility",{"flash_enabled":true})
+        actor.take_hit(100,1)
+        check(actor.hp<=0 and actor.dying,kind+" lethal hit still enters dissolution")
+        for value in actor.flash_materials:
+            check(is_equal_approx(float(value.get_shader_parameter("flash_amount")),1.0),kind+" player can restore original flash")
+        RETIRE.retire_tree(actor)
+        actor.queue_free()
+        await process_frame
+        await process_frame
+    preferences_owner.queue_free()

@@ -30,11 +30,11 @@ static func update_room_visit(level: Node) -> void:
     if level.player == null or not is_instance_valid(level.player):
         return
     var room: Dictionary = level._room_for_position(level.player.global_position)
-    FIRST_COURT.update_room(level, String(room.get("id", "")))
     if room.is_empty():
         return
     var previous_room_id = level.current_room_id
     level.current_room_id = String(room.get("id", ""))
+    FIRST_COURT.update_room(level, level.current_room_id)
     if not level.current_room_id.is_empty():
         var first_visit = not bool(level.visited_rooms.get(level.current_room_id, false))
         level.visited_rooms[level.current_room_id] = true
