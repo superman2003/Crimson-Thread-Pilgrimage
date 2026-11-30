@@ -15,7 +15,7 @@ static func describe(cache: Variant, flags: Dictionary, configs: Dictionary, cur
     var amount:=int(cache.currency)
     var region:=String(cache.region_id)
     var point:=Vector2(cache.position[0],cache.position[1])
-    var lines: Array[String]=["遗留碎钱：%d枚；亲自触及归途结可全数收回。" % amount]
+    var lines: Array[String]=["遗留碎钱：%d枚。靠近归途结，按「找回」显示的按键，即可全部取回。" % amount]
     result.present=true
     result.fingerprint=var_to_str(cache).sha256_text()
     if configs.get(region) is Dictionary:
