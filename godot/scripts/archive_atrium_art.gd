@@ -72,7 +72,7 @@ func _draw() -> void:
 func _draw_bays() -> void:
     # A horizontal reading room would say “gallery”; these two vertical
     # recesses let the same dark negative space read as an archive shaft.
-    var tint := Color(0.13, 0.12, 0.19, 0.34)
+    var tint := Color(0.13, 0.12, 0.19, 0.14)
     _back_vellum(Vector2(446, 545), Vector2(510, 635), tint)
     _back_vellum(Vector2(784, 327), Vector2(465, 480), Color(tint, 0.24))
 
