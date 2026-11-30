@@ -53,7 +53,7 @@ func _draw() -> void:
         var y := floor_y
         if stone:
             # Gallery landings keep stone lips with an inset corner key.
-            draw_line(Vector2(x - 14, y + 4), Vector2(x + 14, y + 4), BRASS, 2.5, true)
+            draw_line(Vector2(x - 10, y + 4), Vector2(x + 10, y + 4), BRASS, 2.5, true)
             draw_polyline(PackedVector2Array([Vector2(x - 4, y + 6), Vector2(x, y + 11),
                 Vector2(x + 4, y + 6)]), PAPER, 1.3, true)
         else:

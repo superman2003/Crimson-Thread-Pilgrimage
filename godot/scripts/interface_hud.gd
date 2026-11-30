@@ -96,6 +96,7 @@ static func build_hud(ui: Node) -> void:
     ui.pinned.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     for index in 4:
         var card:=Panel.new()
+        card.hide()
         card.position=Vector2(28+index*105,610)
         card.size=Vector2(96,78)
         card.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -195,6 +196,7 @@ static func refresh_combat_status(ui: Node, player: Node) -> void:
     if ui.healing_bar.visible:ui.combat_status.text+=" · 治疗中"
     ui.combat_status.visible=false
     ui._refresh_tactical_cards(snapshot,build_state,system)
+    layout_populated_tactical_cards(ui)
 
 
 static func ending_status_label(ui: Node, entry: Dictionary) -> String:
@@ -310,3 +312,17 @@ static func refresh_tactical_cards(ui: Node, snapshot: Dictionary, build_state: 
             ui.tactical_cards[index].tooltip_text = next_tooltip
         if ui.tactical_icons[index].modulate != next_modulate:
             ui.tactical_icons[index].modulate = next_modulate
+
+
+## Layout only, after card contents and before occlusion. Occupancy is not
+## readiness: keep equipped dormant/exhausted tools and do not renumber slots.
+static func layout_populated_tactical_cards(ui: Node) -> void:
+    var gameplay := String(ui.level.active_overlay).is_empty()
+    var next_card := 0
+    for index in ui.tactical_cards.size():
+        var card: Control = ui.tactical_cards[index]
+        var populated := not String(ui.tactical_icons[index].get_meta("asset_id", "")).is_empty()
+        card.visible = gameplay and populated
+        if populated:
+            card.position.x = 28 + next_card * 105
+            next_card += 1

@@ -4,6 +4,8 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const ORIGINAL_ART := preload("res://scripts/hand_drawn_assets.gd")
 const POSE_TIMING := preload("res://scripts/enemy_animation_timing.gd")
+const RECOVERIES := preload("res://scripts/enemy_recovery_sequences.gd")
+
 
 static func build_shape(actor: Node) -> void:
     var shape := CollisionShape2D.new()
@@ -25,7 +27,11 @@ static func build_sprite(actor: Node) -> void:
         actor.authored_combat_sequences = ORIGINAL_ART.manifest(actor.asset_path).get("authored_combat_sequences", []).duplicate()
         actor.animated_sprite = AnimatedSprite2D.new()
         actor.animated_sprite.name = "EnemyAnimatedSprite"
-        actor.animated_sprite.sprite_frames = load_enemy_sprite_frames(actor, actor.asset_path)
+        var source_frames := load_enemy_sprite_frames(actor, actor.asset_path)
+        var frames := RECOVERIES.with_profiles(actor.asset_path, source_frames)
+        actor.animated_sprite.sprite_frames = frames
+        # Move-local clips use the same authored clock handling as manifest art.
+        actor.authored_combat_sequences.append_array(RECOVERIES.maps_for(frames).keys())
         actor.frame_fit = ORIGINAL_ART.frame_fit(actor.asset_path) if actor.asset_path.contains("original_creatures") else {}
         if not actor.frame_fit.is_empty():
             actor.animated_sprite.frame_changed.connect(actor._apply_frame_fit)
@@ -68,10 +74,19 @@ static func apply_frame_fit(actor: Node) -> void:
     var fit := 1.0
     var pivot := Vector2.ZERO
     var animation = actor.animated_sprite.animation
-    var rows: Array = actor.frame_fit.get(String(animation), [])
-    var index = actor.animated_sprite.frame
-    if index < rows.size() and rows.size() == actor.animated_sprite.sprite_frames.get_frame_count(animation):
-        var row: Array = rows[index]
+    var source_animation := String(animation)
+    var source_index: int = actor.animated_sprite.frame
+    var maps := RECOVERIES.maps_for(actor.animated_sprite.sprite_frames)
+    if maps.has(source_animation):
+        var mapped: Array = maps[source_animation]
+        if source_index < mapped.size():
+            var cel: Array = mapped[source_index]
+            source_animation = String(cel[0])
+            source_index = int(cel[1])
+    var rows: Array = actor.frame_fit.get(source_animation, [])
+    var index: int = actor.animated_sprite.frame
+    if source_index < rows.size() and rows.size() == actor.animated_sprite.sprite_frames.get_frame_count(source_animation):
+        var row: Array = rows[source_index]
         fit = float(row[0])
         pivot = Vector2(-float(row[1]) if actor.animated_sprite.flip_h else float(row[1]), float(row[2]))
     if not actor.motion_transitions.active.is_empty() and actor.motion_transitions.has_start_texture and index == 0:
@@ -403,7 +418,11 @@ static func pose_sprite(actor: Node, pose_name: String, command: Dictionary = {}
             animation_name=requested if actor._has_enemy_animation(requested) else "attack"
             loop_name=requested+"_travel" if animation_name!="attack" else "travel"
         elif pose_name=="recover":
-            animation_name=requested+"_recover" if actor._has_enemy_animation(requested+"_recover") else ("recover" if actor._has_enemy_animation("recover") else "idle")
+            var own_recovery := String(command.get("id", "")) + "_recover"
+            if actor.animated_sprite != null and RECOVERIES.maps_for(actor.animated_sprite.sprite_frames).has(own_recovery):
+                animation_name = own_recovery
+            else:
+                animation_name=requested+"_recover" if actor._has_enemy_animation(requested+"_recover") else ("recover" if actor._has_enemy_animation("recover") else "idle")
             # A move whose last strike cel is far from the shared recovery draws a
             # short bridge into it; a bridge already ending upright settles into idle.
             if animation_name=="recover" and actor._has_enemy_animation(requested+"_bridge"):

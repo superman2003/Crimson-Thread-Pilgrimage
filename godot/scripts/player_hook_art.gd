@@ -18,6 +18,17 @@ static func _active(player:Node2D,traversal:bool) -> Node2D:
     var node:=HookVisual.new();node.name="PlayerHookActive";node.kind="traversal" if traversal else "combat";node.owner_ref=weakref(player);node.z_index=59
     node.set_meta("player_hook_art",true);node.prepare(player)
     return node if POLICY.attach_secondary(player,node,&"motion",player) else null
+## Keep the combat head and cord on the same confirmed point as the original
+## latch burst. Traversal uses the anchor's independent lifecycle.
+static func combat_latch(player: Node2D, point: Vector2) -> Node2D:
+    if point.is_finite():
+        for child in player.get_children():
+            if child is HookVisual and child.kind == "combat" and not child.is_queued_for_deletion():
+                child.confirmed_contact = point
+                child.queue_redraw()
+                break
+    return latch(player, point)
+
 static func latch(player:Node2D,point:Vector2) -> Node2D:
     if not player.is_inside_tree() or player.hp<=0 or player.death_timer>0:return null
     var node:=HookVisual.new();node.name="PlayerHookLatch";node.kind="latch";node.owner_ref=weakref(player);node.z_index=59;node.set_meta("player_hook_art",true);node.prepare(player)
@@ -28,6 +39,7 @@ class HookVisual extends Node2D:
     var kind:="combat"
     var age:=0.0
     var sampled:=false
+    var confirmed_contact := Vector2.INF
     var frame:=0
     var direction:=1
     var reduced:=false
@@ -45,12 +57,19 @@ class HookVisual extends Node2D:
         reduced=not bool(player.get_meta("accessibility",{}).get("flash_enabled",true));frame=3 if reduced else (int(age*24)%6 if kind=="traversal" else mini(5,int(age*6/.22)));opacity=(.35 if reduced else .8)*(clampf((.22-age)/.05,0,1) if kind!="traversal" else 1)
         queue_redraw()
     func cel(row:int,index:int,rect:Rect2) -> void:draw_texture_rect_region(ATLAS,rect,Rect2(index*192,row*192,192,192),Color(1,1,1,opacity))
+    func local_tip(player: Node) -> Vector2:
+        if kind == "traversal" and is_instance_valid(player.grapple_anchor):
+            return to_local(player.grapple_anchor.global_position)
+        if kind == "combat" and confirmed_contact.is_finite():
+            return to_local(confirmed_contact)
+        return Vector2(150 * direction, -38)
+
     func _draw() -> void:
         var player:Node=owner_ref.get_ref()
         if not is_instance_valid(player):return
         if kind=="latch":cel(2,frame,Rect2(-36,-36,72,72));return
         var origin:Vector2=player.thread_origin_offset()
-        var tip:Vector2=to_local(player.grapple_anchor.global_position) if kind=="traversal" and is_instance_valid(player.grapple_anchor) else Vector2(150*direction,-38)
+        var tip := local_tip(player)
         var offset:=tip-origin;var distance:=offset.length();var angle:=offset.angle();var count:=clampi(int(ceil(distance/32)),1,16)
         draw_set_transform(origin,angle)
         for i in count:
