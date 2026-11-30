@@ -312,5 +312,37 @@ func _first_court() -> void:
     world.player.respawn_at(Vector2(350,3400))
     check(world.player.camera_focus.active_lock=="exploration_room" and world.player.room_camera.current.id=="entry_bell","Actual respawn signal clears Boss event and selects the recovery room")
     check(camera.get_screen_center_position().distance_to(world.player.global_position)<240,"Respawn visible center is correct immediately, before a render tick")
+    await _boss_gate_prompt(world)
     world.queue_free()
     await frames(4)
+
+
+func _boss_gate_prompt(world: Node) -> void:
+    var approach := Vector2(5740, 3980)
+    world.player.global_position = approach
+    world.player.set_physics_process(false)
+    world._warm_arrival_cave()
+    world._warm_arrival_terrain()
+    world._warm_arrival_platforms()
+    world.world_gameplay_residency.warm_arrival(world, approach)
+    await frames(3)
+    var gate: Area2D = LEVEL_HOST.find(world, "boss_gate")
+    check(is_instance_valid(gate), "production first-court bell gate exists")
+    if gate == null:
+        return
+    var marker: Node = gate.get_node("Wayfinding")
+    marker._process(0)
+    check(world.interaction_target() == gate and marker.nearby and not marker.interaction_caption.is_empty(), "first boss entry still exposes its real nearby gate prompt")
+    world.boss_unlocked = true
+    world._try_interact()
+    check(world.boss_spawned and is_instance_valid(world.boss_arena_lock_body), "normal gate dispatch still starts the encounter and seals the real arena")
+    if not world.boss_spawned:
+        return
+    marker._process(0)
+    check(world.interaction_target() != gate and not marker.nearby and marker.interaction_caption.is_empty(), "sealed gate retires its misleading entry prompt during the boss fight")
+    var actor: Node = world.boss_actor
+    var lock: Node = world.boss_arena_lock_body
+    world.toast_label.text = "keep live encounter notice"
+    world._try_interact()
+    world._activate_boss_gate()
+    check(world.boss_actor == actor and world.boss_arena_lock_body == lock and world.toast_label.text == "keep live encounter notice", "neither repeated dispatch nor the direct gate callback restarts a sealed encounter")

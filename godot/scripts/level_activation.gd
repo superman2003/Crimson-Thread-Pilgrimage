@@ -175,6 +175,8 @@ static func activate_boss_gate(level: Node) -> void:
         else:
             level._toast("钟门未应 · 先接通捷径")
         return
+    if level.boss_spawned:
+        return
     level._spawn_boss()
     if level.boss_spawned and not level.demo_complete:
         level._set_boss_arena_locked(true)
