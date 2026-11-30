@@ -42,6 +42,7 @@ func _drop_preview(check: Callable, rooms: RefCounted, focus: RefCounted, requir
         var id: String = room.id
         var path := "res://data/%s.json" % fixture[0]
         var source_rooms: Array = [room]
+        var landing_y := float(fixture[4])
         var has_campaign_data := FileAccess.file_exists(path)
         if require_campaign_data:
             check.call(has_campaign_data, "%s full camera run reads authored campaign data" % id)
@@ -53,6 +54,17 @@ func _drop_preview(check: Callable, rooms: RefCounted, focus: RefCounted, requir
                 check.call(false, "%s campaign room data is readable" % id)
                 continue
             source_rooms = cfg.map_rooms
+            if id == "flume_crawl":
+                var tread: Dictionary = {}
+                for platform in cfg.get("platforms", []):
+                    if platform.get("id") == "pt01":
+                        tread = platform
+                        break
+                var rect: Array = tread.get("rect", [])
+                check.call(rect.size() == 4, "%s full camera run reads the physical pt01 tread" % id)
+                if rect.size() != 4:
+                    continue
+                landing_y = float(rect[1])
             room = {}
             for entry in source_rooms:
                 if entry.id == id:
@@ -70,7 +82,7 @@ func _drop_preview(check: Callable, rooms: RefCounted, focus: RefCounted, requir
         check.call(rooms.current.get("id","") == id and rooms.display_bounds.end.y > ordinary.end.y and rooms.display_bounds.end.y < ordinary.end.y + 24.0,"%s preview is eased without changing room ownership" % id)
         for tick in 60:
             rooms.update(focus,fixture[3],1.0/60)
-        check.call(rooms.display_bounds.end.y >= float(fixture[4]) + 48.0 and rooms.display_bounds.position == ordinary.position and rooms.display_bounds.size.x == ordinary.size.x,"%s reveals the physical landing edge plus bottom margin, not the other edges" % id)
+        check.call(rooms.display_bounds.end.y >= landing_y + 48.0 and rooms.display_bounds.position == ordinary.position and rooms.display_bounds.size.x == ordinary.size.x,"%s reveals the physical landing edge plus bottom margin, not the other edges" % id)
         if id == "bellbone_station":
             rooms.update(focus, Vector2(2404, 3268))
             var before_edge: float = rooms.display_bounds.end.y
