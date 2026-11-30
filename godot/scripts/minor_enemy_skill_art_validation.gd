@@ -136,6 +136,7 @@ func run() -> void:
                 var warnings := live_marks(actor,"warning")
                 check(actor.telegraph == null and actor.windup_vfx == null,cid + " authored warning replaces generic line and polygon")
                 check(warnings.is_empty() if hazards else warnings.size()==1,cid + " warning belongs to the actual actor or independent hazard")
+                var censer_axis := Vector2.ZERO
                 for mark in warnings:
                     check(mark.direction == facing and mark.z_index == POLICY.WARNING_Z,cid + " primary cue retains committed facing and danger layer")
                     if cid == "moth_dive":
@@ -152,6 +153,14 @@ func run() -> void:
                         check(mark.source_warning_placement(actor) == Transform2D(0.0, Vector2(facing * 24,-28)),
                             "Degenerate dive keeps the existing local warning")
                         actor.attack_target = previous_aim
+                    if cid == "censer_rain":
+                        var muzzle: Vector2 = actor.global_position + Vector2(facing * 18, -22)
+                        actor.attack_target = muzzle + Vector2(-facing * 99, 117)
+                        check(mark.has_method("censer_warning_heading"),"rain-censer has an actual led-direction cue")
+                        if mark.has_method("censer_warning_heading"):
+                            censer_axis=mark.censer_warning_heading(actor)
+                            check(censer_axis.is_equal_approx(Vector2(-facing * 99,117).normalized()),
+                                "rain-censer fan points where the committed shot will go, across the old facing")
                 check(is_equal_approx(actor.state_timer,float(command.windup)),cid + " preserves configured windup")
                 if hazards:
                     check(actor.owned_attack_effects.size()==int(command.get("shot_count",1)),cid + " creates exactly the authored hazard count")
@@ -179,6 +188,15 @@ func run() -> void:
                 freeze_effects(actor)
                 check(actor.state=="active" and live_marks(actor,"warning").is_empty(),cid + " warning switches at release")
                 check(is_equal_approx(actor.state_timer,float(command.active)),cid + " preserves configured active time")
+                if cid == "censer_rain" and not censer_axis.is_zero_approx():
+                    var launches: Array = actor.owned_attack_effects
+                    check(launches.size()==4, "rain-censer still emits all four original shots")
+                    if launches.size()==4:
+                        var mean := Vector2.ZERO
+                        for shot in launches:
+                            mean += shot.velocity
+                        check(mean.normalized().is_equal_approx(censer_axis),
+                            "painted fan center matches the actual first projectile headings")
                 if EXECUTION_TYPES.has(String(command.type)):
                     check(not live_marks(actor,"execution").is_empty(),cid + " release shows dedicated active material")
                 for effect in actor.owned_attack_effects:

@@ -234,6 +234,34 @@ class SkillVisual extends Node2D:
         var authored := Vector2(direction, 1.0)
         return Transform2D(authored.angle_to(heading), Vector2(0, -28) + heading * 24.0)
 
+    func censer_warning_heading(actor: Node) -> Vector2:
+        if mode != "warning" or String(command.get("id", "")) != "censer_rain":
+            return Vector2.ZERO
+        # Match the real fan muzzle and precommitted led target, not the sprite.
+        # Nominal starting heading only: gravity or terrain can bend/stop a shot.
+        var muzzle: Vector2 = actor.global_position + Vector2(direction * 18, -22)
+        var aim: Vector2 = actor.attack_target - muzzle
+        if not aim.is_finite() or aim.length_squared() < 1.0:
+            return Vector2.ZERO
+        return aim.normalized()
+
+    func _draw_censer_warning(actor: Node, reduced: bool) -> void:
+        var heading := censer_warning_heading(actor)
+        if heading.is_zero_approx():
+            return
+        var muzzle := Vector2(direction * 18, -22)
+        var spread := float(command.get("spread", .64))
+        var pigment := Color("#f2bd73")
+        pigment.a = .87 if reduced else .73
+        # Keep the original charge cel. Three short strokes indicate the
+        # direction from the muzzle, not a ray or a guaranteed landing spot.
+        for angle: float in [-spread * .5, 0.0, spread * .5]:
+            var strand := heading.rotated(angle)
+            var begin := muzzle + strand * 24.0
+            var end := muzzle + strand * (60.0 if is_zero_approx(angle) else 47.0)
+            draw_line(begin, end, Color(0.08, 0.04, 0.03, .65), 4.0, true)
+            draw_line(begin, end, pigment, 2.0, true)
+
     func _draw() -> void:
         var actor: Node = actor_ref.get_ref()
         if not _valid(actor): return
@@ -261,6 +289,7 @@ class SkillVisual extends Node2D:
         if player != null: reduced = not bool(player.get_meta("accessibility",{}).get("flash_enabled",true))
         if reduced and mode == "warning": frame = mini(1,entry.frames.size()-1)
         paint.call(self,texture,entry,frame,center,footprint,direction,.8 if reduced else 1.0,angle)
+        _draw_censer_warning(actor, reduced)
 
 class SupportVisual extends Node2D:
     var actor_ref: WeakRef
