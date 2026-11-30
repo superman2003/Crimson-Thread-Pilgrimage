@@ -242,7 +242,7 @@ static func render(level: Node) -> void:
         notice.add_theme_color_override("font_color",SURFACE.INK)
         notice.add_theme_font_size_override("font_size",21)
         host.add_child(notice)
-        level.map_text.text="%s / %s 返回 · %s 世界总览" % [level.ui_shell._short_binding("map"),level.ui_shell._short_binding("close_overlay"),level.ui_shell._short_binding("inventory")]
+        level.map_text.text="%s / %s 返回" % [level.ui_shell._short_binding("map"),level.ui_shell._short_binding("close_overlay")]
         return
     var rooms: Array=[]
     var ids := {}

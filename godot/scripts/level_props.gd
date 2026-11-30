@@ -1,4 +1,5 @@
 extends RefCounted
+const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Builders for placed world props: collectibles, levers, boss doors, chapter exits, save points and NPCs.
 ## Moved out of main_level.gd unchanged in behaviour; the level keeps one-line
@@ -52,6 +53,77 @@ static func collectible(level: Node, data: Dictionary) -> void:
         level.metsys_bridge.register_object(area, String(area.get_meta("object_id")), String(room.get("id", "")))
 
 
+## The wheel controller remains the authored lever; its clutch makes the
+## real persisted shortcut readable without a toast, key legend or sound.
+class WaterwheelControl extends Node2D:
+    const MOTION := preload("res://scripts/decorative_motion.gd")
+    const DURATION := 0.24
+    const IRON := Color("#172326")
+    const BRONZE := Color("#927b55")
+    const EDGE := Color("#d1b47b")
+    const SHADOW := Color("#403f34")
+    const OPEN_INK := Color("#bce0c4")
+    var engaged := false
+    var travel := 0.0
+    var clock := MOTION.new()
+
+    func _ready() -> void:
+        set_process(false)
+
+    func set_engaged(value: bool, animate: bool = false) -> void:
+        if value == engaged and (animate or travel == (1.0 if value else 0.0)):
+            return
+        engaged = value
+        if engaged and animate and clock.active(self):
+            set_process(true)
+        else:
+            travel = 1.0 if engaged else 0.0
+            set_process(false)
+        queue_redraw()
+
+    func _process(delta: float) -> void:
+        if not clock.active(self):
+            travel = 1.0
+            set_process(false)
+        else:
+            travel = move_toward(travel, 1.0, delta / DURATION)
+            if travel == 1.0:
+                set_process(false)
+        queue_redraw()
+
+    func _draw() -> void:
+        var hub := Vector2(49, -48)
+        # Short copper return and feet make the dial part of the lever,
+        # rather than another proximity prompt.
+        var return_pipe := PackedVector2Array([Vector2(14, 25), Vector2(49, 25), hub])
+        draw_polyline(return_pipe, IRON, 13.0, true)
+        draw_polyline(return_pipe, BRONZE, 6.0, true)
+        draw_line(Vector2(30, 35), Vector2(67, 35), IRON, 7.0, true)
+        draw_line(Vector2(33, 34), Vector2(64, 34), BRONZE, 2.0, true)
+        draw_circle(hub, 32.0, IRON, true, -1.0, true)
+        draw_arc(hub, 29.0, 0.0, TAU, 48, BRONZE, 2.2, true)
+        draw_arc(hub, 24.0, 0.0, TAU, 40, SHADOW, 2.0, true)
+        draw_arc(hub + Vector2(0, 1), 27.0, -2.72, -0.78, 16, EDGE, 1.2, true)
+        draw_arc(hub + Vector2(1, 0), 27.0, 0.15, 2.16, 16, SHADOW, 2.0, true)
+        for index in 8:
+            var spoke := Vector2.RIGHT.rotated(TAU * index / 8.0)
+            draw_line(hub + spoke * 30.0, hub + spoke * 35.0, BRONZE, 4.0, true)
+            draw_line(hub + spoke * 31.0, hub + spoke * 34.0, SHADOW, 1.0, true)
+        for bolt in [Vector2(-18, -18), Vector2(18, -18), Vector2(-18, 18), Vector2(18, 18)]:
+            draw_circle(hub + bolt, 2.0, EDGE, true, -1.0, true)
+        # Upright stop vs. horizontal passage: different silhouettes even
+        # in greyscale. The momentary quarter-turn never gates the route.
+        var shaft := Vector2.DOWN.rotated(smoothstep(0.0, 1.0, travel) * PI * 0.5)
+        var ink := OPEN_INK if engaged else EDGE
+        draw_line(hub - shaft * 19.0, hub + shaft * 19.0, SHADOW, 10.0, true)
+        draw_line(hub - shaft * 18.0, hub + shaft * 18.0, ink, 5.0, true)
+        if engaged:
+            draw_polyline(PackedVector2Array([hub + Vector2(10, -8), hub + Vector2(19, 0), hub + Vector2(10, 8)]), OPEN_INK, 3.0, true)
+        else:
+            draw_line(hub + Vector2(-10, -12), hub + Vector2(10, -12), EDGE, 4.0, true)
+            draw_line(hub + Vector2(-10, 12), hub + Vector2(10, 12), EDGE, 4.0, true)
+
+
 static func make_lever(level: Node, data: Dictionary) -> Area2D:
     var area := Area2D.new()
     area.name = String(data.get("id", "shortcut_lever"))
@@ -75,6 +147,11 @@ static func make_lever(level: Node, data: Dictionary) -> Area2D:
     sprite.name="LeverSprite"
     level._apply_original_prop(sprite,"lever_closed",83)
     area.add_child(sprite)
+    if level.world_mode and String(level.config.get("id", "")) == "demo_ch02_rain_foundry_canal" and area.name == &"waterwheel_shortcut_lever":
+        var clutch := WaterwheelControl.new()
+        clutch.name = "WaterwheelControl"
+        clutch.z_index = 2
+        area.add_child(clutch)
     return area
 
 
@@ -86,8 +163,12 @@ static func lever(level: Node, data: Dictionary) -> void:
     area.set_meta("requires_keys", int(data.get("requires_keys", level.max_bells)))
     area.set_meta("label", String(data.get("label", "守门者通路机关" if level._combat_progression_enabled() else "捷径拉杆")))
     var lever_sprite = area.get_node_or_null("LeverSprite") as Sprite2D
-    if lever_sprite != null and level._is_shortcut_open(String(data.get("shortcut_id", ""))):
+    var opened: bool = level._is_shortcut_open(String(data.get("shortcut_id", "")))
+    if lever_sprite != null and opened:
         level._apply_original_prop(lever_sprite, "lever_open", 52)
+    var clutch := area.get_node_or_null("WaterwheelControl") as WaterwheelControl
+    if clutch != null:
+        clutch.set_engaged(opened)
     level._add_wayfinding(area)
     area.body_entered.connect(level._on_interactable_entered.bind(area))
     area.body_exited.connect(level._on_interactable_exited.bind(area))
@@ -238,6 +319,8 @@ static func make_save_point(level: Node, data: Dictionary) -> Area2D:
         Vector2(-24, 8), Vector2(-10, -13), Vector2(12, -15), Vector2(27, 7), Vector2(10, 24), Vector2(-14, 22)
     ])
     area.add_child(ring)
+    if level.world_mode and String(level.config.get("id", "")) == FIRST_COURT.REGION and String(area.name) == FIRST_COURT.SHRINE:
+        FIRST_COURT.configure_shrine(area)
 
     return area
 
@@ -247,6 +330,8 @@ static func save_point(level: Node, data: Dictionary) -> void:
         return
     var area: Area2D = level._take_gameplay_prefab("save_point", data)
     if area == null: area = level._make_save_point(data)
+    if level.world_mode and String(level.config.get("id", "")) == FIRST_COURT.REGION and String(area.name) == FIRST_COURT.SHRINE and not area.has_node("FirstBellWarmth"):
+        FIRST_COURT.configure_shrine(area)
     level._add_wayfinding(area)
     area.body_entered.connect(level._on_interactable_entered.bind(area))
     area.body_exited.connect(level._on_interactable_exited.bind(area))
@@ -260,6 +345,7 @@ static func save_point(level: Node, data: Dictionary) -> void:
         var ring = area.get_node_or_null("SavePointHalo") as Line2D
         if marker != null: marker.modulate = Color(1.0, 0.94, 0.78, 1.0)
         if ring != null: ring.default_color = Color(0.90, 1.0, 0.58, 0.95)
+        FIRST_COURT.set_shrine_lit(area, true)
     if level.world_mode and level.world_gameplay_residency != null:
         level.world_gameplay_residency.adopt("save_point", String(data.get("id", "")), area)
     area.set_meta("residency_tweens", animate_save_point(level, area, area.get_node("SavePointSprite"), area.get_node("SavePointHalo")))
@@ -269,6 +355,8 @@ static func save_point(level: Node, data: Dictionary) -> void:
 
 
 static func animate_save_point(level: Node, area: Area2D, marker: Sprite2D, ring: Line2D) -> Array:
+    if area.has_node("FirstBellWarmth"):
+        return []
     # Bind looping visuals to the shrine itself so any external/tree teardown
     # also retires them, even when the residency owner cannot inspect freed meta.
     var pulse: Tween = level._region_tween()
@@ -291,6 +379,13 @@ static func play_save_point_activation(level: Node, area: Area2D) -> void:
     area.set_meta("activated", true)
     var sprite := area.get_node_or_null("SavePointSprite") as Sprite2D
     var ring := area.get_node_or_null("SavePointHalo") as Line2D
+    if area.has_node("FirstBellWarmth"):
+        # A readable steady state, without three expanding rings or a looping
+        # flash. The original save, recovery and shrine chime stay authoritative.
+        if sprite != null:
+            sprite.modulate = Color(1.0, 0.94, 0.78, 1.0)
+        FIRST_COURT.set_shrine_lit(area, true)
+        return
     if sprite != null:
         sprite.modulate = Color(1.0, 0.94, 0.78, 1.0)
         var base_scale := sprite.scale

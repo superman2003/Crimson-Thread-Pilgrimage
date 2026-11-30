@@ -3,6 +3,16 @@ extends RefCounted
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const KNOWLEDGE := preload("res://scripts/survey_map_knowledge.gd")
 const ATLAS_FOCUS := &"atlas_room_focus"
+const RESTORE_PENDING := &"atlas_focus_restore_pending"
+
+
+static func remember_toolbar_focus(level: Node, focused: Control) -> void:
+    if level.active_overlay != "map" or not level.world_map_view or not is_instance_valid(level.map_panel) or not level.map_panel.is_ancestor_of(focused):
+        return
+    if is_atlas_room(level, focused) or (is_instance_valid(level.ui_shell) and level.ui_shell.has_modal_window()):
+        return
+    level.remove_meta(ATLAS_FOCUS)
+    level.remove_meta(RESTORE_PENDING)
 
 static func setup(level: Node) -> void:
     var caption:=level.map_panel.get_node_or_null("MapRoomContext") as Label

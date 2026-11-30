@@ -212,6 +212,8 @@ static func remember_gui_focus(ui: Node, _focused: Control) -> void:
     if ui.level==null or not is_instance_valid(ui.level):return
     var focused = ui.get_viewport().gui_get_focus_owner()
     if not ui._is_navigable_focus(focused):return
+    if ui.level.active_overlay == "map":
+        preload("res://scripts/map_room_context.gd").remember_toolbar_focus(ui.level, focused)
     for overlay in ["settings","backpack","map","dialogue","build"]:
         var controls: Array[Control] = overlay_controls(ui, overlay)
         for control in controls:
@@ -238,7 +240,15 @@ static func overlay_controls(ui: Node, overlay: String) -> Array[Control]:
         "dialogue":root=ui.dialogue
         "build":root=ui.build_panel
     var result: Array[Control]=[]
-    if root is Control and is_instance_valid(root):collect_navigable(ui, root,result)
+    if root is Control and is_instance_valid(root):
+        collect_navigable(ui, root,result)
+        if overlay == "map":
+            # The button draws above the canvas, but is the first fallback
+            # focus on the unowned page. Do not change owned map focus order.
+            var overview := root.get_node_or_null("UnownedAtlasButton") as Control
+            if overview != null and result.has(overview):
+                result.erase(overview)
+                result.push_front(overview)
     return result
 
 
@@ -461,6 +471,11 @@ static func input(ui: Node, event: InputEvent) -> void:
         return
     if ui.has_modal_window():return
     if event is InputEventKey and ui.is_text_entry_focused():return
+    # Keep the pre-GUI input from also reaching ui_accept or ui_focus_next.
+    # Main still sees the action state and owns the one atlas transition.
+    if ui.level.world_mode and ui.level.active_overlay == "map" and event.is_action_pressed("inventory", true):
+        ui.get_viewport().set_input_as_handled()
+        return
     if ui.bag.visible and ui.bag_category=="旅记":
         var step:=0
         if event is InputEventKey and event.pressed and not event.echo:

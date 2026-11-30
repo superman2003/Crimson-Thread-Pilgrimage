@@ -60,7 +60,10 @@ static func try_interact(level: Node) -> void:
             if lift.request(level.player.global_position):
                 level._toast(lift.last_request_text)
                 return
-        level._toast("附近没有可交互的人物或机关。")
+        # Presses on the retired arena gate should neither restart the
+        # encounter nor replace its notice with an empty-interaction toast.
+        if not sealed_fight(level):
+            level._toast("附近没有可交互的人物或机关。")
         return
     if bool(level.nearby_interactable.get_meta("manual_pickup", false)):
         level._on_collectible_body_entered(level.player, level.nearby_interactable)
@@ -106,6 +109,10 @@ static func interaction_target(level: Node, prompt_candidate: Area2D = null) -> 
     return level._nearest_interactable(level.INTERACTION_REACH)
 
 
+static func sealed_fight(level: Node) -> bool:
+    return level.boss_spawned and not level.demo_complete and is_instance_valid(level.boss_arena_lock_body)
+
+
 static func nearest_interactable(level: Node, radius: float) -> Area2D:
     if level.player == null or not is_instance_valid(level.player) or not level.player.global_position.is_finite() or not is_finite(radius) or radius < 0.0:
         return null
@@ -122,6 +129,10 @@ static func nearest_interactable(level: Node, radius: float) -> Area2D:
         if not ["lever", "boss_gate", "npc", "save_point", "chapter_exit", "ending_exit", "ending_gate", "world_portal", "item", "death_cache", "history", "challenge_shrine", "hunt_track"].has(kind) and not manual_pickup:
             continue
         if kind in ["item","currency","bell_key"] and not manual_pickup:
+            continue
+        # The closed combat gate is scenery until this encounter has ended.
+        # Actual dispatch and the world-space prompt share this decision.
+        if kind == "boss_gate" and sealed_fight(level):
             continue
         var distance: float = level.player.global_position.distance_squared_to(area.global_position)
         if not is_finite(distance) or distance > radius * radius:

@@ -3,6 +3,10 @@ extends RefCounted
 ## Moved out of main_level.gd unchanged in behaviour; the level keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const CARTOGRAPHY_UI := preload("res://scripts/cartography_runtime.gd")
+const MAP_LANGUAGE := preload("res://scripts/ui_language.gd")
+const JOURNAL := preload("res://scripts/pilgrimage_cartography.gd")
+const ATLAS_BUTTON := "UnownedAtlasButton"
+const ROOM_CONTEXT := preload("res://scripts/map_room_context.gd")
 const MAP_PLAYER_PINS := preload("res://scripts/map_player_pins_runtime.gd")
 
 const PILGRIMAGE_UI_SCRIPT := preload("res://scripts/pilgrimage_interface.gd")
@@ -79,6 +83,12 @@ static func build_map_overlay(level: Node) -> void:
     level.map_text.add_theme_font_size_override("font_size", 14)
     level.map_text.add_theme_color_override("font_color", PILGRIMAGE_UI_SCRIPT.IVORY)
     level.map_panel.add_child(level.map_text)
+    if level.world_mode:
+        # A fixed panel sibling above the survey Input area, so clicking does
+        # not start a pan. First focus is assigned by the overlay focus router.
+        var overview: Button = level.ui_shell._button(level.map_panel, "", Vector2(134,230), Vector2(260,40), func():switch_world_view(level, false))
+        overview.name = ATLAS_BUTTON
+        overview.hide()
     level._build_wish_board_overlay()
 
 
@@ -105,6 +115,38 @@ static func toggle_map(level: Node) -> void:
     level._sync_ui_input_lock()
     level._update_room_visit()
     level._refresh_map_overlay()
+
+
+static func switch_world_view(level: Node, restore_room: bool = true) -> void:
+    if not level.world_mode or level.active_overlay != "map" or level.world_loading:
+        return
+    var viewport := level.get_viewport() as Viewport
+    var focused := viewport.gui_get_focus_owner() if viewport != null else null
+    var overview: Control = level.map_panel.get_node_or_null(ATLAS_BUTTON)
+    level.world_map_view = not level.world_map_view
+    level.remove_meta(ROOM_CONTEXT.RESTORE_PENDING)
+    if level.world_map_view and restore_room and (focused == null or focused != overview) and level.has_meta(ROOM_CONTEXT.ATLAS_FOCUS):
+        level.set_meta(ROOM_CONTEXT.RESTORE_PENDING, true)
+    level._refresh_map_overlay()
+
+
+static func refresh_overview_action(level: Node) -> void:
+    var button := level.map_panel.get_node_or_null(ATLAS_BUTTON) as Button
+    if button == null:
+        return
+    var journals: Variant = level.story_flags.get(JOURNAL.KEY)
+    var region: Variant = journals.get(String(level.config.id)) if journals is Dictionary else null
+    if region is Dictionary and region.get("owned") == true:
+        button.hide()
+        return
+    var atlas: bool = level.world_map_view
+    var source := "区域地图 · %s" if atlas else "世界总览 · %s"
+    var binding: String = level.ui_shell._short_binding("inventory")
+    # Translate the template first so custom binding names are never lookup keys.
+    button.text = MAP_LANGUAGE.text(source) % binding
+    button.position = Vector2(520,18) if atlas else Vector2(134,230)
+    button.size = Vector2(260,34) if atlas else Vector2(260,40)
+    button.show()
 
 
 static func room_map_rect(level: Node, room_data: Dictionary) -> Rect2:
@@ -148,13 +190,15 @@ static func display_state(level: Node) -> Array:
 static func refresh_map_overlay(level: Node, restore_atlas_focus: bool = true) -> void:
     if level.map_draw_root == null or level.map_text == null:
         return
-    var keep_atlas_focus := false
-    if restore_atlas_focus and level.world_mode and level.world_map_view and is_instance_valid(level.survey_map_view):
-        var focus: Control = level.get_viewport().gui_get_focus_owner()
-        var context := preload("res://scripts/map_room_context.gd")
-        keep_atlas_focus = level.survey_map_view.view != 1 or context.is_atlas_room(level, focus)
+    if not restore_atlas_focus or not level.world_map_view:
+        level.remove_meta(ROOM_CONTEXT.RESTORE_PENDING)
+    elif level.world_mode:
+        var viewport := level.get_viewport() as Viewport
+        if viewport != null and ROOM_CONTEXT.is_atlas_room(level, viewport.gui_get_focus_owner()):
+            level.set_meta(ROOM_CONTEXT.RESTORE_PENDING, true)
     level.map_rendered_state = display_state(level)
     if level.survey_map_view != null: level.survey_map_view.set_view(1 if level.world_map_view else 0)
+    if level.world_mode: refresh_overview_action(level)
     var title: Label = level.map_panel.get_node_or_null("SurveyMapTitle")
     if title != null:
         title.text = ("世界地图" if level.world_map_view else String(level.config.get("chapter_name", "区域地图"))) if level.world_mode else level._theme_map_title()
@@ -172,11 +216,15 @@ static func refresh_map_overlay(level: Node, restore_atlas_focus: bool = true) -
         level.wish_panel.visible = not (level.world_mode and level.world_map_view)
     if level.world_mode and level.world_map_view:
         CARTOGRAPHY_UI.paper(level, true)
+        level.map_draw_root.remove_meta("world_atlas_frame")
         level._draw_world_atlas()
         MAP_PLAYER_PINS.refresh(level)
         preload("res://scripts/death_recovery_map.gd").render(level)
-        if keep_atlas_focus:
-            preload("res://scripts/map_room_context.gd").restore_atlas_focus(level)
+        # The first paint may wait for the async routes manifest. Restore
+        # only after an atlas actually exists, without forcing a synchronous load.
+        if level.has_meta(ROOM_CONTEXT.RESTORE_PENDING) and level.map_draw_root.has_meta("world_atlas_frame"):
+            level.remove_meta(ROOM_CONTEXT.RESTORE_PENDING)
+            ROOM_CONTEXT.restore_atlas_focus(level)
         return
     if level.world_mode:
         CARTOGRAPHY_UI.render(level)

@@ -146,6 +146,30 @@ func room_views() -> void:
     pause_world(world)
     await frames(4)
     check(world.config.id == "demo_ch05_obsidian_pilgrim_road", "Production World loads the pilgrim road")
+    var basalt: Node2D = world.chapter_terrain.get_node_or_null("SwitchbackBasaltFaces")
+    var buttress: Node2D = world.flat_map_art.get_node_or_null("SwitchbackDistantButtress")
+    check(basalt != null and basalt.get_child_count() == 0 and basalt.faces.size() == 2,
+        "Basalt decoration follows both existing support records without adding collision")
+    check(basalt != null and not basalt.far_buttress and float(basalt.faces[1].depth) == 18.0,
+        "Thin basalt uses its authored 18 px depth, not the standard face depth")
+    var residency: RefCounted = world.world_platforms
+    var previous_position: Vector2 = world.player.global_position
+    var tread_point := Vector2(2022, 2454)
+    world.player.global_position = tread_point
+    residency.warm(world, tread_point)
+    var tread: Node = residency.resident.get("lower_switchback_rest")
+    var ties: Node2D = tread.get_node_or_null("SwitchbackTreadTies") if is_instance_valid(tread) else null
+    check(is_instance_valid(ties) and ties.z_index == -1 and ties.get_child_count() == 2,
+        "Visible tread ties are owned by the resident platform and drawn above its sprite")
+    var far_look := Vector2(5800, 650)
+    world.player.global_position = far_look
+    residency.update(world, far_look, Vector2.ZERO, 0.0, true)
+    check(not residency.resident.has("lower_switchback_rest") and (not is_instance_valid(ties) or tread.is_queued_for_deletion()),
+        "Tread ties leave when the real platform is streamed out")
+    world.player.global_position = previous_position
+    residency.warm(world, previous_position)
+    check(buttress != null and buttress.z_index < -65 and buttress.get_child_count() == 0,
+        "Western buttress sits in the depth plane and can't obstruct the route")
     check(world.config.chapter_name == "黑曜巡礼道" and String(world.config.map_title).begins_with("黑曜巡礼道"), "HUD and map use the campaign region name")
     check(not world.win_label.visible, "Arrival never occupies the persistent ending banner")
     world._show_chapter_entry_message()

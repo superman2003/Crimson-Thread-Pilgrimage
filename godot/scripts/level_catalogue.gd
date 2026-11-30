@@ -2,6 +2,7 @@ extends RefCounted
 ## Theme, item, NPC, chapter and shortcut lookups, and adding items and currency to the inventory.
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
+const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const WORLD_STATE_SCRIPT := preload("res://scripts/world_state.gd")
 
 static func art_theme_id(level: Node) -> String:
@@ -296,6 +297,14 @@ static func show_chapter_entry_message(level: Node) -> void:
     if message.is_empty() and not level.entered_from_config_id.is_empty():
         message = "进入" + String(level.config.get("name", "下一章"))
     if message.is_empty():
+        # Let the authored action lesson lead at the safe arrival. The longer
+        # objective stays available in the map and through subsequent visits.
+        if level.world_mode and is_instance_valid(level.player) and not level.world_resumed_journey:
+            var room: Dictionary = level._room_for_position(level.player.global_position)
+            if FIRST_COURT.applies(String(level.config.get("id", "")), String(room.get("id", ""))):
+                if is_instance_valid(level.ui_shell) and is_instance_valid(level.toast_label) and level.toast_label.text.is_empty():
+                    level.ui_shell.toast_age = 5.5
+                return
         level._toast(level._chapter_objective_text())
         return
     # Arrival is a short notification. The persistent label belongs to

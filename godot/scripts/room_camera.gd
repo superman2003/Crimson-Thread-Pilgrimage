@@ -2,6 +2,7 @@ extends RefCounted
 ## Authored vertical exploration framing; horizontal motion follows the player.
 const LOCK_ID := "exploration_room"
 const EDGE_MARGIN := 24.0
+const PREVIEW_FEATHER := 96.0
 var zones: Array[Dictionary] = []
 var current: Dictionary = {}
 var display_bounds := Rect2()
@@ -35,7 +36,8 @@ func configure(rooms: Array, focus: RefCounted) -> void:
             var rect := _rect(value)
             if rect.has_area(): triggers.append(rect)
         if bounds.has_area() and not triggers.is_empty():
-            zones.append({"id": id, "bounds": bounds, "triggers": triggers})
+            zones.append({"id": id, "bounds": bounds, "triggers": triggers,
+                "drop_preview": _rect(room.get("camera_drop_preview", []))})
             ids[id] = true
 
 func _area_at(zone: Dictionary, point: Vector2, padding: float = 0.0) -> float:
@@ -52,6 +54,20 @@ func _inside_entry(zone: Dictionary, point: Vector2) -> bool:
         if Rect2(rect.position + inset, rect.size - inset * 2.0).has_point(point):
             return true
     return false
+
+func _framing_bounds(zone: Dictionary, point: Vector2) -> Rect2:
+    var bounds: Rect2 = zone.bounds
+    var preview: Rect2 = zone.drop_preview
+    # Anticipate a known exit only while near it. Room ownership and hysteresis
+    # still use the authored visit rects; event locks still outrank this lock.
+    if not preview.has_point(point) or preview.end.y <= bounds.end.y:
+        return bounds
+    var near := point - preview.position
+    var far := preview.end - point
+    var inset := minf(minf(near.x, near.y), minf(far.x, far.y))
+    bounds.end.y = lerpf(bounds.end.y, preview.end.y, smoothstep(0.0, PREVIEW_FEATHER, inset))
+    return bounds
+
 
 func update(focus: RefCounted, point: Vector2, delta: float = 0.0) -> void:
     if not is_instance_valid(focus) or not point.is_finite():return
@@ -73,7 +89,7 @@ func update(focus: RefCounted, point: Vector2, delta: float = 0.0) -> void:
         focus.remove_lock(LOCK_ID)
         display_bounds = Rect2()
         return
-    var target: Rect2 = current.bounds
+    var target := _framing_bounds(current, point)
     if delta <= 0.0 or not display_bounds.has_area():
         display_bounds = target
     else:

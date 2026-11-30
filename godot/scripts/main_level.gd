@@ -836,8 +836,7 @@ func _poll_overlay_and_action_shortcuts() -> void:
                 _open_pause_menu()
     elif Input.is_action_just_pressed("inventory"):
         if world_mode and active_overlay == "map":
-            world_map_view = not world_map_view
-            _refresh_map_overlay()
+            MAP_OVERLAY.switch_world_view(self)
         else:
             _toggle_backpack()
     elif Input.is_action_just_pressed("map"):

@@ -30,5 +30,5 @@ jobs:
           cd godot
           cp --parents scripts/room_camera.gd scripts/camera_focus.gd scripts/room_camera_doorway_validation.gd tests/reliability_room_framing.gd "$stage/"
           "$RUNNER_TEMP/engine/Godot_v4.6.1-stable_linux.x86_64" --headless --path "$stage" --script res://tests/reliability_room_framing.gd 2>&1 | tee "$RUNNER_TEMP/result.log"
-          ! grep -E '^(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/result.log"
-          grep -E 'RELIABILITY_.*checks=[0-9]+ failures=0' "$RUNNER_TEMP/result.log"
+          if grep -E '^(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/result.log"; then exit 1; fi
+          grep -E '^RELIABILITY_ROOM_FRAMING checks=(4[7-9]|[5-9][0-9]|[1-9][0-9]{2,}) failures=0$' "$RUNNER_TEMP/result.log"

@@ -112,11 +112,11 @@ static func focus_group(level: Node, request: Dictionary) -> Dictionary:
     var old_mode: bool=level.world_map_view
     if use_world!=old_mode:
         level.world_map_view=use_world
-        level._refresh_map_overlay()
+        level._refresh_map_overlay(false)
     if not level.survey_map_view.frame_bounds(framed.bounds):
         if level.world_map_view!=old_mode:
             level.world_map_view=old_mode
-            level._refresh_map_overlay()
+            level._refresh_map_overlay(false)
         return {"ok":false,"reason":"当前地图视野尚未准备完成。"}
     _mark_exit(level.map_draw_root)
     PIN_VIEW._notify(level,"正在查看当前筛选的 %d 处已知地点；角色与旅途进度不变。" % public_rows.size())

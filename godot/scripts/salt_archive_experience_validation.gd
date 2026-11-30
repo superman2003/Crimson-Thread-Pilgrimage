@@ -123,6 +123,7 @@ func room_views() -> void:
     pause_world(world)
     await frames(4)
     check(world.config.id == "demo_ch03_saltwhite_archive", "Production World loads the archive")
+    check_atrium_art(world)
     check(world.config.chapter_name == "盐白书库" and String(world.config.map_title).begins_with("盐白书库"), "HUD and map use the campaign's region name")
     check(not world.win_label.visible, "Region arrival never occupies the persistent ending banner")
     world._show_chapter_entry_message() # Inspect the actual adapter before nearby signs replace the toast.
@@ -255,6 +256,27 @@ func crest_jump(world: Node,target: Vector2) -> bool:
     for action in ["jump","move_left","move_right"]:Input.action_release(action)
     check(false,"Production crest jump blocked at %s toward %s" % [world.player.position,target])
     return false
+
+
+func check_atrium_art(world: Node) -> void:
+    var art: Node2D = world.flat_map_art.get_node_or_null("ArchiveAtriumDepth")
+    check(art != null and art.z_index < -65 and art.position == Vector2(2440, 1250)
+        and art.get_child_count() == 0, "Archive recesses occupy the authored atrium depth plane only")
+    var supports: Dictionary = world.world_platforms.resident
+    for id in ["atrium_shelf_a", "atrium_shelf_b", "atrium_shelf_c", "atrium_shelf_d",
+            "atrium_shelf_e", "atrium_f2_landing", "atrium_f3_landing", "atrium_mezz_west"]:
+        world.world_platforms.hold(world, id)
+        var body: StaticBody2D = supports.get(id)
+        check(body != null, id + " retains its resident platform")
+        if body == null: continue
+        var cue: Node2D = body.get_node_or_null("ArchiveAtriumBinding")
+        if id == "atrium_mezz_west":
+            check(cue == null, "Unauthored atlas platforms retain their original art")
+            continue
+        var bounds: Rect2 = world.world_platforms.records[id].bounds
+        check(cue != null and cue.get_child_count() == 0 and cue.z_index == -1
+            and is_equal_approx(cue.floor_y, -bounds.size.y * 0.5)
+            and is_equal_approx(cue.width, bounds.size.x), id + " cue matches its actual surface")
 
 func crest_capture(world: Node,label: String) -> void:
     if not "--crest-capture" in OS.get_cmdline_user_args():return
