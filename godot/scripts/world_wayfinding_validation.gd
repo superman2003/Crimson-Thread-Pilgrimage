@@ -129,6 +129,18 @@ func run() -> void:
     check(mounts.has("stone") and mounts.has("lantern"), "pipe mixes grounded and hanging signs with same semantic glyphs")
     check(endpoint_count == 2, "both pipe directions have physical signs")
     scene.world_passage._return_to_source(true)
+    var authored: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/world_routes.json"))
+    var crown_return: Dictionary = {}
+    for route in authored.chapters["demo_ch06_silent_crown_core"].portals:
+        if route.id == "world_6_5_back":
+            crown_return = route
+            break
+    var entrance_point: Array = crown_return.get("position", [])
+    check(entrance_point.size() == 2
+        and Vector2(float(entrance_point[0]), float(entrance_point[1])) == Vector2(2870, 660)
+        and is_equal_approx(float(crown_return.get("sign_caption_lift", 0.0)), 144.0)
+        and String(crown_return.get("required_ability", "")) == "lantern_phase",
+        "Crown entrance moves only the return caption, not its ability lock or trigger")
     scene.free()
     await process_frame
     for suffix in ["", ".bak", ".tmp"]:
