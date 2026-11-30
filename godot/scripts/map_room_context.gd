@@ -7,12 +7,17 @@ const RESTORE_PENDING := &"atlas_focus_restore_pending"
 
 
 static func remember_toolbar_focus(level: Node, focused: Control) -> void:
-    if level.active_overlay != "map" or not level.world_map_view or not is_instance_valid(level.map_panel) or not level.map_panel.is_ancestor_of(focused):
+    if level.active_overlay != "map" or not ("world_map_view" in level and level.world_map_view) or not is_instance_valid(level.map_panel) or not level.map_panel.is_ancestor_of(focused):
         return
     if is_atlas_room(level, focused) or (is_instance_valid(level.ui_shell) and level.ui_shell.has_modal_window()):
         return
+    clear_atlas_focus(level)
+
+
+static func clear_atlas_focus(level: Node) -> void:
     level.remove_meta(ATLAS_FOCUS)
     level.remove_meta(RESTORE_PENDING)
+
 
 static func setup(level: Node) -> void:
     var caption:=level.map_panel.get_node_or_null("MapRoomContext") as Label

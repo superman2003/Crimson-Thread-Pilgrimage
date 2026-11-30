@@ -403,11 +403,14 @@ static func locate_selected(level: Node) -> Dictionary:
     var selected:=list.get_selected_id()
     for record in PINS.visible(level.story_flags,configurations(level)):
         if int(record.id)!=selected:continue
-        if not level.world_map_view and record.region_id!=String(level.config.id):
+        var entered_atlas: bool = not level.world_map_view and record.region_id != String(level.config.id)
+        if entered_atlas:
             level.world_map_view=true
             level._refresh_map_overlay(false)
         var point:=project(level,record.region_id,Vector2(record.position[0],record.position[1]))
         if not level.survey_map_view.center_on(point):return {"ok":false,"reason":"图钉位置无法显示。"}
+        if entered_atlas:
+            preload("res://scripts/map_room_context.gd").clear_atlas_focus(level)
         _notify(level,"正在查看图钉 %d；角色与旅途进度不变。" % selected)
         return {"ok":true,"id":selected}
     return {"ok":false,"reason":"请选择一个已知图钉。"}

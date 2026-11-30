@@ -262,14 +262,39 @@ func _world() -> void:
     _check(_count() == 3 and _records()[2].region_id == B and Vector2(_records()[2].position[0], _records()[2].position[1]).distance_to(point_b) < 1.0, "world overview right click inverts world origin plus zoom and pan to the correct region")
     marker = level.map_draw_root.get_node_or_null("PlayerMapPin_3")
     _check(marker != null and (marker.get_meta("map_anchor") as Vector2).distance_to(UI.project(level, B, point_b)) < 0.01 and (marker.position + Vector2(8, 12)).distance_to(marker.get_meta("map_anchor")) < 64.0, "world pin uses the same fixed projection as the atlas")
+    var focus_context := preload("res://scripts/map_room_context.gd")
+    var old_room: Control
+    for child in level.map_draw_root.get_children():
+        if child is Control and focus_context.is_atlas_room(level, child) and child.get_meta("region_id") == A and child.focus_mode == Control.FOCUS_ALL:
+            old_room = child
+            break
+    _check(is_instance_valid(old_room), "remote pin case starts with an actually visible local-region atlas room")
+    if is_instance_valid(old_room):
+        old_room.grab_focus()
+    _check(level.has_meta(focus_context.ATLAS_FOCUS), "focusing a real atlas room remembers its identity")
     level.world_map_view=false
     level._refresh_map_overlay()
     locate_list=toolbar.get_node("PinList")
     for index in locate_list.item_count:
         if locate_list.get_item_id(index)==3:locate_list.select(index)
     unchanged_flags=level.story_flags.duplicate(true)
+    var locate: Button = toolbar.get_node("PinLocate")
+    locate.disabled = false
+    locate.grab_focus()
+    _check(locate.has_focus(), "remote pin case starts from focused PinLocate on the local map")
     _check(UI.locate_selected(level).ok and level.world_map_view and level.config.id==A,"viewing a remote pin opens only the atlas and keeps the current region")
     _check(level.story_flags==unchanged_flags,"cross-region pin viewing never grants map knowledge")
+    var pin_pan: Vector2 = level.map_draw_root.position
+    var pin_zoom: float = level.survey_map_view.zoom
+    _check(locate.has_focus(), "remote locate preserves its initiating toolbar focus")
+    _check(not level.has_meta(focus_context.ATLAS_FOCUS), "successful remote locate retires old room focus")
+    level.set_process(true)
+    await _tab_map()
+    _check(not level.world_map_view and locate.has_focus(), "first real Tab returns to the local map without moving toolbar focus")
+    await _tab_map()
+    level.set_process(false)
+    _check(level.world_map_view and locate.has_focus(), "second real Tab cannot restore the stale atlas room")
+    _check(level.map_draw_root.position.is_equal_approx(pin_pan) and is_equal_approx(level.survey_map_view.zoom, pin_zoom), "Tab round trip keeps the pin-centered atlas camera")
     for record in _records():
         var displayed: Label = level.map_draw_root.get_node("PlayerMapPin_" + str(record.id))
         var item_text := ""
@@ -516,3 +541,12 @@ func _capture() -> void:
     handle.store_string(JSON.stringify({"sources_sha256": hashes, "screenshots": rows, "region": String(level.config.id), "input_samples": input_samples, "check_results_at_capture": check_results, "fixture": true, "natural_exploration": false, "physical_controller": false}, "  "))
     handle.close()
     layer.free()
+
+func _tab_map() -> void:
+    for held in [true, false]:
+        var event := InputEventKey.new()
+        event.keycode = KEY_TAB
+        event.physical_keycode = KEY_TAB
+        event.pressed = held
+        Input.parse_input_event(event)
+        await _frames()
