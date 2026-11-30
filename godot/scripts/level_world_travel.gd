@@ -26,6 +26,8 @@ static func add_wayfinding(level: Node, area: Area2D) -> void:
     else:
         marker.visible = false
         marker.mount = "lantern" if kind == "save_point" else "wall" if kind == "npc" else "stone"
+        if kind == "save_point":
+            marker.caption_lift = clampf(float(area.get_meta("sign_caption_lift", 0.0)), 0.0, 240.0)
         marker.z_index = 20
     area.add_child(marker)
 

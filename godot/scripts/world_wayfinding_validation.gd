@@ -37,6 +37,10 @@ func run() -> void:
         scene.player.global_position = rest.global_position
         marker._process(0)
         check(marker.visible and marker.nearby, "approaching rest shows object pictogram")
+        await process_frame
+        var rest_caption := marker.get_node_or_null("Caption") as Node2D
+        var expected_lift := -48.0 if String(rest.name) == "save_first_bell" else 0.0
+        check(rest_caption != null and is_equal_approx(rest_caption.position.y,expected_lift), "only the first shrine caption has jump clearance")
         if first_rest:
             check(String(scene.toast_label.text).contains("休息"), "first rest encounter teaches interaction once")
             first_rest = false
