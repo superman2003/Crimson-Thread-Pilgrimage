@@ -3,7 +3,7 @@ extends RefCounted
 const ROOMS := preload("res://scripts/room_camera.gd")
 const FOCUS := preload("res://scripts/camera_focus.gd")
 
-func run(check: Callable) -> void:
+func run(check: Callable, require_campaign_data := false) -> void:
     var focus := FOCUS.new()
     focus.region_bounds = Rect2(0,0,5000,3000)
     var rooms := ROOMS.new()
@@ -27,10 +27,10 @@ func run(check: Callable) -> void:
     rooms.configure([],focus)
     check.call(rooms.current.is_empty() and not focus.locks.has(ROOMS.LOCK_ID),"Narrow room state is cleared on region reset")
 
-    _drop_preview(check, rooms, focus)
+    _drop_preview(check, rooms, focus, require_campaign_data)
 
 
-func _drop_preview(check: Callable, rooms: RefCounted, focus: RefCounted) -> void:
+func _drop_preview(check: Callable, rooms: RefCounted, focus: RefCounted, require_campaign_data: bool) -> void:
     focus.region_bounds = Rect2(0,0,7000,7000)
     # The isolated contract has no campaign assets. Run the same geometry
     # assertions there, and use the actual authored rooms in a full checkout.
@@ -42,7 +42,12 @@ func _drop_preview(check: Callable, rooms: RefCounted, focus: RefCounted) -> voi
         var id: String = room.id
         var path := "res://data/%s.json" % fixture[0]
         var source_rooms: Array = [room]
-        if FileAccess.file_exists(path):
+        var has_campaign_data := FileAccess.file_exists(path)
+        if require_campaign_data:
+            check.call(has_campaign_data, "%s full camera run reads authored campaign data" % id)
+            if not has_campaign_data:
+                continue
+        if has_campaign_data:
             var cfg: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
             if not cfg is Dictionary or not cfg.get("map_rooms") is Array:
                 check.call(false, "%s campaign room data is readable" % id)
