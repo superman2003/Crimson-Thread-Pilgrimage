@@ -45,6 +45,7 @@ static func open_shortcut(level: Node, shortcut_id: String = "") -> void:
         if child is Area2D and String(child.get_meta("kind",""))=="lever" and level._shortcut_id_for_area(child)==shortcut_id:
             var sprite := child.get_node_or_null("LeverSprite") as Sprite2D
             if sprite!=null:level._apply_original_prop(sprite,"lever_open",52)
+            _sync_wheel_clutch(child, true)
     level.shortcut_open = true
     if bool(level.config.get("boss_route_via_exploration", false)) or not level._combat_progression_enabled() or level._combat_goal_met():
         level._unlock_boss_route()
@@ -56,10 +57,19 @@ static func open_shortcut(level: Node, shortcut_id: String = "") -> void:
     level._save_world()
 
 
+static func _sync_wheel_clutch(lever: Area2D, animate: bool) -> void:
+    var clutch: Node = lever.get_node_or_null("WaterwheelControl")
+    if clutch != null:
+        clutch.set_engaged(true, animate)
+
+
 static func open_all_shortcuts(level: Node, show_toast: bool = true) -> void:
     var ids: Array = level._shortcut_ids()
     for shortcut_id in ids:
         level.opened_shortcuts[String(shortcut_id)] = true
+    for child in LEVEL_HOST.children(level):
+        if child is Area2D and child.get_meta("kind", "") == "lever" and ids.has(level._shortcut_id_for_area(child)):
+            _sync_wheel_clutch(child, false)
     level.shortcut_open = true
     level._unlock_boss_route()
     if show_toast:

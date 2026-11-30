@@ -53,6 +53,77 @@ static func collectible(level: Node, data: Dictionary) -> void:
         level.metsys_bridge.register_object(area, String(area.get_meta("object_id")), String(room.get("id", "")))
 
 
+## The wheel controller remains the authored lever; its clutch makes the
+## real persisted shortcut readable without a toast, key legend or sound.
+class WaterwheelControl extends Node2D:
+    const MOTION := preload("res://scripts/decorative_motion.gd")
+    const DURATION := 0.24
+    const IRON := Color("#172326")
+    const BRONZE := Color("#927b55")
+    const EDGE := Color("#d1b47b")
+    const SHADOW := Color("#403f34")
+    const OPEN_INK := Color("#bce0c4")
+    var engaged := false
+    var travel := 0.0
+    var clock := MOTION.new()
+
+    func _ready() -> void:
+        set_process(false)
+
+    func set_engaged(value: bool, animate: bool = false) -> void:
+        if value == engaged and (animate or travel == (1.0 if value else 0.0)):
+            return
+        engaged = value
+        if engaged and animate and clock.active(self):
+            set_process(true)
+        else:
+            travel = 1.0 if engaged else 0.0
+            set_process(false)
+        queue_redraw()
+
+    func _process(delta: float) -> void:
+        if not clock.active(self):
+            travel = 1.0
+            set_process(false)
+        else:
+            travel = move_toward(travel, 1.0, delta / DURATION)
+            if travel == 1.0:
+                set_process(false)
+        queue_redraw()
+
+    func _draw() -> void:
+        var hub := Vector2(49, -48)
+        # Short copper return and feet make the dial part of the lever,
+        # rather than another proximity prompt.
+        var return_pipe := PackedVector2Array([Vector2(14, 25), Vector2(49, 25), hub])
+        draw_polyline(return_pipe, IRON, 13.0, true)
+        draw_polyline(return_pipe, BRONZE, 6.0, true)
+        draw_line(Vector2(30, 35), Vector2(67, 35), IRON, 7.0, true)
+        draw_line(Vector2(33, 34), Vector2(64, 34), BRONZE, 2.0, true)
+        draw_circle(hub, 32.0, IRON, true, -1.0, true)
+        draw_arc(hub, 29.0, 0.0, TAU, 48, BRONZE, 2.2, true)
+        draw_arc(hub, 24.0, 0.0, TAU, 40, SHADOW, 2.0, true)
+        draw_arc(hub + Vector2(0, 1), 27.0, -2.72, -0.78, 16, EDGE, 1.2, true)
+        draw_arc(hub + Vector2(1, 0), 27.0, 0.15, 2.16, 16, SHADOW, 2.0, true)
+        for index in 8:
+            var spoke := Vector2.RIGHT.rotated(TAU * index / 8.0)
+            draw_line(hub + spoke * 30.0, hub + spoke * 35.0, BRONZE, 4.0, true)
+            draw_line(hub + spoke * 31.0, hub + spoke * 34.0, SHADOW, 1.0, true)
+        for bolt in [Vector2(-18, -18), Vector2(18, -18), Vector2(-18, 18), Vector2(18, 18)]:
+            draw_circle(hub + bolt, 2.0, EDGE, true, -1.0, true)
+        # Upright stop vs. horizontal passage: different silhouettes even
+        # in greyscale. The momentary quarter-turn never gates the route.
+        var shaft := Vector2.DOWN.rotated(smoothstep(0.0, 1.0, travel) * PI * 0.5)
+        var ink := OPEN_INK if engaged else EDGE
+        draw_line(hub - shaft * 19.0, hub + shaft * 19.0, SHADOW, 10.0, true)
+        draw_line(hub - shaft * 18.0, hub + shaft * 18.0, ink, 5.0, true)
+        if engaged:
+            draw_polyline(PackedVector2Array([hub + Vector2(10, -8), hub + Vector2(19, 0), hub + Vector2(10, 8)]), OPEN_INK, 3.0, true)
+        else:
+            draw_line(hub + Vector2(-10, -12), hub + Vector2(10, -12), EDGE, 4.0, true)
+            draw_line(hub + Vector2(-10, 12), hub + Vector2(10, 12), EDGE, 4.0, true)
+
+
 static func make_lever(level: Node, data: Dictionary) -> Area2D:
     var area := Area2D.new()
     area.name = String(data.get("id", "shortcut_lever"))
@@ -76,6 +147,11 @@ static func make_lever(level: Node, data: Dictionary) -> Area2D:
     sprite.name="LeverSprite"
     level._apply_original_prop(sprite,"lever_closed",83)
     area.add_child(sprite)
+    if level.world_mode and String(level.config.get("id", "")) == "demo_ch02_rain_foundry_canal" and area.name == &"waterwheel_shortcut_lever":
+        var clutch := WaterwheelControl.new()
+        clutch.name = "WaterwheelControl"
+        clutch.z_index = 2
+        area.add_child(clutch)
     return area
 
 
@@ -87,8 +163,12 @@ static func lever(level: Node, data: Dictionary) -> void:
     area.set_meta("requires_keys", int(data.get("requires_keys", level.max_bells)))
     area.set_meta("label", String(data.get("label", "守门者通路机关" if level._combat_progression_enabled() else "捷径拉杆")))
     var lever_sprite = area.get_node_or_null("LeverSprite") as Sprite2D
-    if lever_sprite != null and level._is_shortcut_open(String(data.get("shortcut_id", ""))):
+    var opened: bool = level._is_shortcut_open(String(data.get("shortcut_id", "")))
+    if lever_sprite != null and opened:
         level._apply_original_prop(lever_sprite, "lever_open", 52)
+    var clutch := area.get_node_or_null("WaterwheelControl") as WaterwheelControl
+    if clutch != null:
+        clutch.set_engaged(opened)
     level._add_wayfinding(area)
     area.body_entered.connect(level._on_interactable_entered.bind(area))
     area.body_exited.connect(level._on_interactable_exited.bind(area))
