@@ -306,7 +306,7 @@ static func update_first_journey_hint(level: Node) -> void:
         if tool_id.is_empty() or int(level.build_system.state.get("tool_counts", {}).get(tool_id, 0)) <= 0 or not first_journey_heal_safe(level):
             return
         lesson = "tool"
-        text = "按 %s 使用战具；在钟龛休息可补满次数。" % level.ui_shell._short_binding("tool_cast")
+        text = "按 %s 使用战具；在钟龛旁按 %s 打开构筑，付费补给。" % [level.ui_shell._short_binding("tool_cast"), level.ui_shell._short_binding("build_menu")]
     if lesson.is_empty():
         return
     level.story_flags["tutorial_action_seen_" + lesson] = true
