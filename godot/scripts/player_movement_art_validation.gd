@@ -97,6 +97,45 @@ func run() -> void:
             check(artwork("land").size()==1 and artwork("land")[0].get_instance_id()==id,"standing contact cannot retrigger land")
         await frames(2);await capture("land_heavy" if heavy else "land_soft")
         await frames(20);check(artwork("land").is_empty(),"landing tail expires")
+    await setup(220)
+    Input.action_press("move_left")
+    await jump(3)
+    await land()
+    var moving_cues := artwork("land")
+    check(moving_cues.size()==1,"running landing produces one marker")
+    if moving_cues.size()==1:
+        var moving_cue := moving_cues[0] as Node2D
+        var origin := moving_cue.global_position
+        check(origin.distance_to(player.global_position)<.1 and moving_cue.get_parent()==player,
+            "marker starts at actual landing origin while retaining player ownership")
+        await frames(5)
+        check(player.global_position.distance_to(origin)>10.0 and is_instance_valid(moving_cue) and moving_cue.global_position.distance_to(origin)<.01,
+            "running away leaves landing marker on stationary ground")
+        ART.clear(player)
+        check(artwork("land").is_empty(),"anchored marker still retires with player art")
+    Input.action_release("move_left")
+    var lift := AnimatableBody2D.new()
+    lift.position = Vector2(-1000,460)
+    var lift_shape := CollisionShape2D.new()
+    var lift_deck := RectangleShape2D.new()
+    lift_deck.size = Vector2(280,36)
+    lift_shape.shape = lift_deck
+    lift.add_child(lift_shape)
+    stage.add_child(lift)
+    await setup(-1000)
+    await jump(3)
+    await land()
+    var lift_cues := artwork("land")
+    check(lift_cues.size()==1,"actual landing on an animatable deck emits a marker")
+    if lift_cues.size()==1:
+        var lift_cue := lift_cues[0] as Node2D
+        var local_mark := lift.to_local(lift_cue.global_position)
+        lift.position += Vector2(13,-4)
+        await frames(3)
+        check(is_instance_valid(lift_cue) and lift_cue.global_position.distance_to(lift.to_global(local_mark))<.01,
+            "marker follows the actual support rather than the actor")
+        ART.clear(player)
+    lift.queue_free()
     for side in [-1,1]:
         await contact(side)
         check(artwork("wall_grip").size()==1,"actual sliding edge owns one contact tuft")
