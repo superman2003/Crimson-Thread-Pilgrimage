@@ -154,7 +154,7 @@ static func play_footstep(player: Node) -> void:
     var voice_ticket = player._request_voice("player_footstep", 2, 90, 2)
     if voice_ticket == 0:
         return
-    var material_key := String(player.FOOTSTEP_MATERIAL_REMAP.get(player.footstep_material, player.footstep_material))
+    var material_key := footstep_material_key(player)
     var variants: Array = player.FOOTSTEP_VARIANTS.get(material_key, player.FOOTSTEP_VARIANTS["moss"])
     if variants.is_empty():
         player._release_voice(voice_ticket)
@@ -176,3 +176,30 @@ static func play_footstep(player: Node) -> void:
     player.add_child(player_node)
     player_node.finished.connect(Callable(player_node, "queue_free"))
     player._start_voice(voice_ticket,player_node)
+
+## Read the ground on the admitted contact only. Sounds, cadence, and movement
+## do not depend on terrain names, map visits, or artist platform material tags.
+static func footstep_material_key(player: CharacterBody2D) -> String:
+    var theme: String = player.footstep_material
+    var fallback := String(player.FOOTSTEP_MATERIAL_REMAP.get(theme, theme))
+    if theme != "copper" or not player.is_on_floor():
+        return fallback
+    var floor_dot := cos(player.floor_max_angle)
+    for i in range(player.get_slide_collision_count() - 1, -1, -1):
+        var contact := player.get_slide_collision(i)
+        if contact.get_normal().dot(player.up_direction) >= floor_dot:
+            return _footstep_support_key(contact.get_collider(), fallback)
+    # Godot can retain is_on_floor via floor snap without reporting a slide
+    # collision. Query that one short span without moving the player or using
+    # the previous surface (which could already be on the other side of a seam).
+    if player.floor_snap_length <= 0.0:
+        return fallback
+    var snap := KinematicCollision2D.new()
+    if player.test_move(player.global_transform, -player.up_direction * player.floor_snap_length, snap, player.safe_margin) \
+            and snap.get_normal().dot(player.up_direction) >= floor_dot:
+        return _footstep_support_key(snap.get_collider(), fallback)
+    return fallback
+
+
+static func _footstep_support_key(body: Object, fallback: String) -> String:
+    return "copper" if is_instance_valid(body) and body.get_meta("footstep_surface", "") == "rain_stone" else fallback

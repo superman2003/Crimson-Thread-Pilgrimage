@@ -469,6 +469,11 @@ static func input(ui: Node, event: InputEvent) -> void:
         return
     if ui.has_modal_window():return
     if event is InputEventKey and ui.is_text_entry_focused():return
+    # Keep the pre-GUI input from also reaching ui_accept or ui_focus_next.
+    # Main still sees the action state and owns the one atlas transition.
+    if ui.level.world_mode and ui.level.active_overlay == "map" and event.is_action_pressed("inventory", true):
+        ui.get_viewport().set_input_as_handled()
+        return
     if ui.bag.visible and ui.bag_category=="旅记":
         var step:=0
         if event is InputEventKey and event.pressed and not event.echo:

@@ -285,7 +285,13 @@ func _first_court() -> void:
     world.ui_shell.toast_age=6
     world._update_first_journey_hint()
     check(bool(world.story_flags.get("tutorial_action_seen_tool",false)),"Safe shrine introduces the equipped tool once")
-    check(world.toast_label.text.contains(world.ui_shell._short_binding("tool_cast")),"Tool lesson follows current remapping")
+    var lesson: String = world.toast_label.text
+    check(lesson.contains(world.ui_shell._short_binding("tool_cast")),"Tool lesson follows current remapping")
+    check(lesson.contains(world.ui_shell._short_binding("build_menu")) and lesson.contains("付费补给") and not lesson.contains("休息可补"),"First tool lesson directs players to paid Build resupply instead of promising free charges")
+    var language := preload("res://scripts/ui_language.gd")
+    var previous_locale := TranslationServer.get_locale()
+    check(language.apply("en") and String(world.toast_label.atr(lesson)).contains("open Build and buy charges"),"English tool lesson also distinguishes rest from buying charges")
+    language.apply("en" if previous_locale == "en" else "zh_CN")
     world.toast_label.text="sentinel"
     world.ui_shell.toast_age=6
     world._update_first_journey_hint()

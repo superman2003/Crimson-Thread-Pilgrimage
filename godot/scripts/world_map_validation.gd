@@ -62,6 +62,24 @@ func _run() -> void:
     var font := overview.get_theme_font("font")
     var label_width := font.get_string_size(overview.text, HORIZONTAL_ALIGNMENT_LEFT, -1, overview.get_theme_font_size("font_size")).x
     _check(label_width < overview.size.x - 32.0, "English binding fits without touching button decoration")
+    # Exercise the actual key pipeline, not just the button signal.
+    scene.set_process(true)
+    InputMap.action_erase_events("inventory")
+    for original in original_bindings: InputMap.action_add_event("inventory", original)
+    for key in [KEY_TAB, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+        if key != KEY_TAB:
+            InputMap.action_erase_events("inventory")
+            var binding := InputEventKey.new()
+            binding.physical_keycode = key
+            InputMap.action_add_event("inventory", binding)
+        await _atlas_key(key)
+        _check(scene.world_map_view and overview.has_focus(), "one real key opens atlas and retains focus: %s" % key)
+        await _atlas_key(key)
+        _check(not scene.world_map_view and overview.has_focus(), "one real key returns to local map and retains focus: %s" % key)
+    scene.set_process(false)
+    InputMap.action_erase_events("inventory")
+    InputMap.action_add_event("inventory", alternate)
+    scene._refresh_map_overlay()
     var loaded_regions := ATLAS.configurations.keys()
     overview.pressed.emit()
     _check(scene.world_map_view and overview.has_focus() and overview.text == "Region Map · F8",
@@ -227,3 +245,14 @@ func _run() -> void:
             DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
     print("WORLD_MAP checks=%d failures=%d" % [checks, failures])
     quit(1 if failures > 0 else 0)
+
+
+func _atlas_key(key: Key) -> void:
+    for held in [true, false]:
+        var event := InputEventKey.new()
+        event.keycode = key
+        event.physical_keycode = key
+        event.pressed = held
+        Input.parse_input_event(event)
+        await process_frame
+        await process_frame

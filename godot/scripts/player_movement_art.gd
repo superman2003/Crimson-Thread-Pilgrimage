@@ -21,7 +21,25 @@ static func clear_wall(player: Node) -> void:
         if node.has_meta("player_movement_art") and node.family=="wall_grip" and node.held:
             node.visible=false; node.queue_free()
 static func double_jump(player: Node2D) -> Node2D: return _attach(player,"double_jump",player.facing,false,false,0)
-static func land(player: Node2D, fall_speed: float) -> Node2D: return _attach(player,"land",player.facing,false,fall_speed>=620,fall_speed)
+static func land(player: CharacterBody2D, fall_speed: float) -> Node2D:
+    var node := _attach(player,"land",player.facing,false,fall_speed>=620,fall_speed) as MotionVisual
+    if node == null:
+        return null
+    # The marker belongs to a contact, not the player who is already moving
+    # away. Keep the existing player-owned budget and cleanup, but not its transform.
+    node.top_level = true
+    node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+    node.global_position = player.global_position
+    for index in range(player.get_slide_collision_count() - 1, -1, -1):
+        var hit := player.get_slide_collision(index)
+        if hit.get_normal().dot(player.up_direction) < cos(player.floor_max_angle):
+            continue
+        var floor_body := hit.get_collider() as Node2D
+        if is_instance_valid(floor_body):
+            node.support = weakref(floor_body)
+            node.support_point = floor_body.to_local(node.global_position)
+        break
+    return node
 static func wall_jump(player: Node2D, contact_side: int) -> Node2D:
     clear_wall(player); player.set_meta(SIDE_META,0)
     return _attach(player,"wall_grip",contact_side,false,false,0)
@@ -52,6 +70,8 @@ static func _attach(player: Node2D, family: String, direction: int, held: bool, 
     return node if POLICY.attach_secondary(player,node,&"state" if held else &"motion",player) else null
 class MotionVisual extends Node2D:
     var owner_ref: WeakRef
+    var support: WeakRef
+    var support_point := Vector2.ZERO
     var family:="double_jump"
     var direction:=1
     var held:=false
@@ -73,6 +93,10 @@ class MotionVisual extends Node2D:
         if not valid_owner(player):
             if held and is_instance_valid(player) and int(player.get_meta(SIDE_META,0))==direction:player.set_meta(SIDE_META,0)
             visible=false;queue_free();return
+        if support != null:
+            var floor_body := support.get_ref() as Node2D
+            if is_instance_valid(floor_body) and not floor_body.is_queued_for_deletion():
+                global_position = floor_body.to_global(support_point)
         if sampled:age+=maxf(0,delta)
         else:sampled=true
         reduced=not bool(player.get_meta("accessibility",{}).get("flash_enabled",true))

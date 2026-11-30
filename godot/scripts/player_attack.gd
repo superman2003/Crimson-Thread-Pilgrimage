@@ -157,7 +157,7 @@ static func apply_attack_hits(player: Node) -> void:
                 # 钩索"挂住"=钩击命中确认（与 hitstop 同拍）；每次挥钩仅播一次。
                 player.hook_latch_played = true
                 player._play_sfx("hook_latch", -6.0)
-                HOOK_ART.latch(player, hurtbox.get_center())
+                HOOK_ART.combat_latch(player, hurtbox.get_center())
                 # ch2 beat `echo_hook`（manifest ch02_beat_02）：雨铸运河钩击命中后
                 # 叠一拍水声回响（金属声后接水面回声，采样内已含节拍延迟）。
                 if player.footstep_material == "copper":

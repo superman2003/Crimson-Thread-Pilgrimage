@@ -7,9 +7,11 @@ const SAVE_PATH := "user://obsidian_experience.json"
 var checks := 0
 var failures: Array[String] = []
 var capture := false
+var route_ui_only := false
 
 func _initialize() -> void:
     capture = "--capture" in OS.get_cmdline_user_args()
+    route_ui_only = "--route-ui-only" in OS.get_cmdline_user_args()
     call_deferred("run")
 
 func check(ok: bool, label: String) -> void:
@@ -36,13 +38,15 @@ func clear_damage_guards(player: Node) -> void:
 
 func run() -> void:
     root.size = Vector2i(1280, 720)
-    await encounters()
+    if not route_ui_only:
+        await encounters()
     await room_views()
     for action in ["attack", "move_left", "move_right", "heal"]:
         Input.action_release(action)
     await frames()
     for failure in failures: push_error(failure)
-    print("OBSIDIAN_EXPERIENCE checks=%d failures=%d fixture_scope=positioned_camera_and_live_local_combat" % [checks, failures.size()])
+    var scope := "guide_route_ui_only" if route_ui_only else "positioned_camera_and_live_local_combat"
+    print("OBSIDIAN_EXPERIENCE checks=%d failures=%d fixture_scope=%s" % [checks, failures.size(), scope])
     call_deferred("quit", 0 if failures.is_empty() else 1)
 
 func encounters() -> void:
@@ -149,6 +153,13 @@ func room_views() -> void:
     check(world.player.get_instance_id() == player_id and camera.get_instance_id() == camera_id, "Arrival preserves Player and Camera instances")
     check(preload("res://scripts/world_ready_validation_helper.gd").original_camera_zones(world) == 14, "All 14 original pilgrim rooms have authored camera ranges")
     check(not world.player.debug_invulnerable, "Production waiting fixtures keep ordinary damage rules")
+    await guide_route_details(world)
+    if route_ui_only:
+        AUDIO.retire_tree(world)
+        world.queue_free()
+        await frames(6)
+        check(await AUDIO.drain(self), "Guide route fixture releases playback")
+        return
     for encounter in [["E07", Vector2(510, 1870)], ["E07", Vector2(190, 1870)], ["E13", Vector2(4150, 578)], ["E10", Vector2(3350, 650)], ["E12", Vector2(230, 1352)]]:
         var actor: Area2D = null
         for candidate in get_nodes_in_group("enemy"):
@@ -233,3 +244,31 @@ func room_views() -> void:
     await workshop_validation.run(self, Callable(self, "check"))
     for suffix in ["", ".bak", ".tmp"]:
         DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH + suffix))
+
+
+func guide_route_details(world: Node) -> void:
+    var guide := LEVEL_HOST.find(world,"npc_obsidian_guide") as Area2D
+    check(guide!=null,"Actual Obsidian guide is available at arrival")
+    if guide==null:return
+    var ui: Control=world.ui_shell
+    var details:=ui.dialogue.get_node("DialogueRouteDetails") as Button
+    var topics: Dictionary=guide.get_meta("dialogue_topics",{})
+    var short:=String(topics.get("route_short",""))
+    var full:=String(topics.get("route",""))
+    world._show_dialogue(guide,"...")
+    var default_width: float=ui.dialogue_name.size.x
+    check(not details.visible,"ordinary speaker introduction has no route-details action")
+    ui.dialogue_route_button.pressed.emit()
+    await frames()
+    check(not short.is_empty() and short!=full and ui.dialogue_body.text==short and details.visible,"actual Guide Route button opens the authored short directions")
+    var title_rect:=Rect2(ui.dialogue_name.position,ui.dialogue_name.size)
+    check(not title_rect.intersects(Rect2(details.position,details.size))
+        and ui.dialogue_name.text_overrun_behavior==TextServer.OVERRUN_TRIM_ELLIPSIS,"long speaker names clip before, not under, route details")
+    details.grab_focus()
+    details.pressed.emit()
+    check(ui.dialogue_body.text==full and details.has_focus(),"route details preserves original directions and keyboard focus")
+    details.pressed.emit()
+    check(ui.dialogue_body.text==short and details.has_focus(),"route can be collapsed from the same focused button")
+    world._show_dialogue(guide,"...")
+    check(not details.visible and ui.dialogue_name.size.x==default_width,"leaving the route restores ordinary title width")
+    world._close_overlays()
