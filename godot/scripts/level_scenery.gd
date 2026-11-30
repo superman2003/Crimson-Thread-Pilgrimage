@@ -80,6 +80,8 @@ static func background_cave(level: Node) -> void:
 static func background_cave_surface(level: Node) -> void:
     if level.cave_world != null and is_instance_valid(level.cave_world):
         level.cave_world.finish_surface()
+    if level.world_mode and is_instance_valid(level.chapter_terrain) and is_instance_valid(level.flat_map_art):
+        preload("res://scripts/greenhouse_rootrun_art.gd").attach(level.chapter_terrain, level.flat_map_art, level.config)
 
 
 static func background_shade(level: Node) -> void:

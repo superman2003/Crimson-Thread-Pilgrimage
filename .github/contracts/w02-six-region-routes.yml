@@ -13,7 +13,11 @@ on:
       - 'godot/scripts/chapter_terrain.gd'
       - 'godot/scripts/world_platform_body.gd'
       - 'godot/scripts/cave_world.gd'
+      - 'godot/scripts/level_scenery.gd'
       - 'godot/scripts/level_region_build.gd'
+      - 'godot/scripts/greenhouse_rootrun_art.gd'
+      - 'godot/scripts/greenhouse_south_root_probe.gd'
+      - 'godot/scripts/greenhouse_experience_validation.gd'
       - 'godot/scripts/ability_gate_sign*.gd'
       - 'godot/scripts/world_passage.gd'
       - 'godot/scripts/world_wayfinding.gd'
@@ -69,7 +73,7 @@ jobs:
         run: |
           engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
           python3 tools/run_godot_regressions.py --engine "$engine" --software-gl \
-            --suite six_region_route_redesign --suite cave_route_walk --suite chapter_route_regression \
+            --suite six_region_route_redesign --suite greenhouse_experience --suite cave_route_walk --suite chapter_route_regression \
             --suite ch01_room_reconstruction --suite shrine_exit_routes --suite ability_gate_signs --suite silent_crown_experience \
             --suite world_passage_network --suite world_wayfinding --suite world_resume_regression --suite scene_history --suite salt_archive_experience \
             --log-dir "$RUNNER_TEMP/route-logs/regressions"
