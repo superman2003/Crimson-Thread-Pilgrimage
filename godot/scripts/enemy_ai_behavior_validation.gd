@@ -34,6 +34,72 @@ func command(enemy: Area2D, attack_id: String) -> Dictionary:
             return item
     return {}
 
+class FacingProbe extends "res://scripts/enemy_actor.gd":
+    var flip_requests: Array[bool] = []
+
+    func _set_sprite_flip(flip_value: bool) -> void:
+        flip_requests.append(flip_value)
+        super._set_sprite_flip(flip_value)
+
+
+func clip_base(sprite: AnimatedSprite2D) -> String:
+    return String(sprite.animation).trim_suffix("_left").trim_suffix("_right")
+
+
+func check_regular_flight_hover() -> void:
+    var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_creature_combat.json"))
+    var observed: Array[String] = []
+    for kind: String in catalog:
+        if String(catalog[kind].get("locomotion", "")) != "flight":
+            continue
+        observed.append(kind)
+        var flyer := FacingProbe.new()
+        flyer.configure({"id":"hover_"+kind, "kind":kind, "hp":6}, "")
+        flyer.position=Vector2(280,230)
+        stage.add_child(flyer)
+        flyer.set_physics_process(false)
+        var sprite: AnimatedSprite2D = flyer.animated_sprite
+        check(flyer.locomotion=="flight" and sprite!=null and sprite.sprite_frames.has_animation(&"idle"),kind+" binds its real flight profile and hover art")
+        if sprite==null or not sprite.sprite_frames.has_animation(&"idle"):
+            flyer.free()
+            continue
+        var preferred := float(flyer.ai_profile.get("preferred_range",135.0))
+        for side: int in [-1,1]:
+            flyer.position.x=280.0
+            flyer.platform_min_x=230.0;flyer.platform_max_x=330.0
+            target.position=flyer.position+Vector2(side*(preferred-40.0),0)
+            var old_x: float=flyer.position.x
+            flyer.flip_requests.clear()
+            flyer._move_in_combat(1.0/60.0,target)
+            check(flyer.last_ai_decision=="space" and (flyer.position.x-old_x)*side<0.0,kind+" retreats at its existing preferred range")
+            check(clip_base(sprite)=="idle" and flyer.direction==side and bool(sprite.flip_h)==((side<0)!=flyer.sprite_faces_left),kind+" faces the player logically and visually during hover")
+            check(flyer.flip_requests==[side<0],kind+" does not request a reverse flip during normal spacing")
+            var frame := mini(3,sprite.sprite_frames.get_frame_count(sprite.animation)-1)
+            sprite.set_frame_and_progress(frame,.25)
+            target.position=flyer.position+Vector2(side*(preferred-10.0),0)
+            flyer._move_in_combat(1.0/60.0,target)
+            check(flyer.last_ai_decision=="threaten" and clip_base(sprite)=="idle" and sprite.frame==frame
+                and is_equal_approx(sprite.frame_progress,.25),kind+" retains the hover clock between spacing and holding range")
+            var edge := flyer.platform_max_x if side<0 else flyer.platform_min_x
+            flyer.position.x=edge
+            target.position=flyer.position+Vector2(side*(preferred-40.0),0)
+            flyer.flip_requests.clear()
+            flyer._move_in_combat(1.0/60.0,target)
+            check(is_equal_approx(flyer.position.x,edge) and flyer.direction==side and clip_base(sprite)=="idle"
+                and flyer.flip_requests==[side<0],kind+" retains hover on the territory edge with no intermediary flip")
+        flyer.platform_min_x=-INF;flyer.platform_max_x=INF
+        target.position=flyer.position+Vector2(-(preferred+45.0),0)
+        var before: float=flyer.position.x
+        flyer._move_in_combat(1.0/60.0,target)
+        check(flyer.position.x<before and flyer.direction==-1 and clip_base(sprite)=="walk",kind+" keeps real approach travel art")
+        var attack: Dictionary=flyer.ai_commands[0]
+        flyer._begin_attack(attack)
+        check(flyer.state=="windup" and flyer.attack_direction==-1 and clip_base(sprite)!="idle"
+            and is_equal_approx(flyer.state_timer,float(attack.windup)),kind+" windup leaves hover without changing aim or timing")
+        flyer.free()
+    check(observed.size()==11,"all eleven authored flight species were exercised: "+str(observed))
+
+
 func run() -> void:
     stage = Node2D.new()
     root.add_child(stage)
@@ -42,6 +108,8 @@ func run() -> void:
     target.position = Vector2(400, 300)
     stage.add_child(target)
     await process_frame
+
+    check_regular_flight_hover()
 
     # Situational scoring.
     var moth := spawn("bronze_moth", "ai_moth", 300)

@@ -358,13 +358,16 @@ static func move_in_combat(actor: Node, delta: float, target: CharacterBody2D) -
         actor.last_ai_decision = "space"
     else:
         actor.last_ai_decision = "threaten"
-    if moved and movement_direction != 0.0:
+    # A regular flyer can retreat while hovering. Its movement vector is
+    # independent of aim: set the shared logical/visual facing only once.
+    var hover_strafe: bool = not actor.is_boss and actor.locomotion == "flight" and actor.last_ai_decision == "space"
+    if moved and movement_direction != 0.0 and not hover_strafe:
         actor.direction = -1 if movement_direction < 0.0 else 1
         actor._set_sprite_flip(actor.direction < 0)
     elif target != null:
         actor._face_target(target)
     actor._clamp_movement_bounds()
-    actor._set_enemy_animation("walk" if moved else "idle")
+    actor._set_enemy_animation("walk" if moved and not hover_strafe else "idle")
 
 
 static func ally_queue_offset(actor: Node, target: CharacterBody2D) -> float:
