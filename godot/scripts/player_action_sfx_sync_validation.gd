@@ -19,6 +19,8 @@ var failures: Array[String] = []
 var player: ProbePlayer
 var fixture: Node2D
 var report := {}
+const AUDIO_RETIREMENT := preload("res://scripts/audio_retirement.gd")
+const AUDIO_DIRECTOR := preload("res://scripts/audio_director.gd")
 const ACTIONS := ["move_left", "move_right", "jump", "attack", "heal", "bell_guard", "dash", "lantern_phase"]
 
 func _initialize() -> void:
@@ -190,7 +192,17 @@ func _run() -> void:
     _check(is_instance_valid(player.bind_channel_audio) and not player.bind_channel_audio.playing, "an interrupted heal stops the bind channel loop")
 
     _release()
+    # The fixture is not a World and does not run its audio teardown. Use
+    # the same retirement barrier, without keeping either auditioned stream.
+    takeoff = null
+    wall = null
+    player.played.clear()
+    AUDIO_RETIREMENT.retire_tree(fixture)
     fixture.queue_free()
+    await process_frame
+    AUDIO_DIRECTOR._stream_cache.clear()
+    AUDIO_DIRECTOR._npc_voice_cache.clear()
+    _check(await AUDIO_RETIREMENT.drain(self), "the test fixture releases all action voices")
     print("PLAYER_ACTION_SFX_SYNC_REPORT ", JSON.stringify(report))
     if failures.is_empty():
         print("PLAYER_ACTION_SFX_SYNC_PASS checks=%d" % checks)
