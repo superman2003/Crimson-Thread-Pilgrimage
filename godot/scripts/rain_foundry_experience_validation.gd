@@ -335,6 +335,7 @@ func aqueduct_route() -> void:
         "Aqueduct bank and tower lookout use the starting move set")
     check(world.locked_gate_bodies.has("gate_wall_tower"), "The tower service door is closed on initial arrival")
     await walk_aqueduct(world)
+    await pump_gallery_drop(world)
     var retirement := preload("res://scripts/audio_retirement.gd")
     retirement.retire_tree(world)
     world.queue_free()
@@ -342,6 +343,39 @@ func aqueduct_route() -> void:
     check(await retirement.drain(self), "Aqueduct World releases its playback")
     for suffix in ["", ".bak", ".tmp"]:
         DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH + suffix))
+
+
+# The upper service ladder is a physical drop route, not a jump puzzle
+# after landing. On the old tread, an 84 px standing body hit the Wish
+# Board floor on the west and cave rock on the east before it could drop.
+func pump_gallery_drop(world: Node) -> void:
+    var player: CharacterBody2D = world.player
+    for direction in ["move_left", "move_right"]:
+        player.respawn_at(Vector2(3375, 1804))
+        world._warm_arrival_cave()
+        world._warm_arrival_terrain()
+        world._warm_arrival_platforms()
+        await frames(20)
+        check(player.is_on_floor() and player.position.y > 1800 and player.position.y < 1890,
+            "The intermediate pump tread catches an actual falling player")
+        Input.action_press(direction)
+        var escaped := false
+        for tick in 72:
+            await frames(1)
+            escaped = player.position.y > 1900 and (player.position.x < 3310 if direction == "move_left" else player.position.x > 3460)
+            if escaped:
+                break
+        Input.action_release(direction)
+        check(escaped, "Walking %s off the pump tread drops instead of wedging: %s" % [direction, player.position])
+
+    player.respawn_at(Vector2(3240, 1890))
+    await frames(16)
+    check(player.is_on_floor(), "The lower west tread physically supports the return")
+    # Take off near the lower tread edge to clear the Wish Board overhang.
+    if not await walk_to(world, Vector2(3300, 1908), "lower west tread takeoff", 45, 7):
+        return
+    if await jump_to(world, Vector2(3375, 1866), "return from the lower west tread"):
+        await jump_to(world, Vector2(3278, 1740), "return to the Wish Board landing")
 
 
 func walk_aqueduct(world: Node) -> bool:
