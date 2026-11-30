@@ -126,6 +126,25 @@ func _run() -> void:
     for tick in 4:
         scene._process(1.0 / 60.0)
     _check(is_instance_valid(focus_room) and focus_room.has_focus(), "inspecting a stationary atlas keeps the focused room between frames")
+    var focused_room_name: String = focus_room.name
+    scene.world_map_view = false
+    scene._refresh_map_overlay()
+    _check(not is_instance_valid(focus_room), "the local view really releases the old atlas control")
+    scene.world_map_view = true
+    scene._refresh_map_overlay()
+    var restored_room := scene.map_draw_root.get_node_or_null(focused_room_name) as Control
+    _check(is_instance_valid(restored_room) and restored_room.has_focus(), "returning to atlas restores the still-visible room by identity")
+    if is_instance_valid(restored_room):
+        var known_region: String = restored_room.get_meta("region_id")
+        var ownership: Dictionary = preload("res://scripts/pilgrimage_cartography.gd").region(scene.story_flags, known_region)
+        ownership.owned = false
+        scene.world_map_view = false
+        scene._refresh_map_overlay()
+        scene.world_map_view = true
+        scene._refresh_map_overlay()
+        _check(not scene.map_draw_root.has_node(focused_room_name) and scene.map_panel.get_node("MapRoomContext").text == "选择房间查看邻室", "remembered focus never exposes a room absent from current atlas knowledge")
+        ownership.owned = true
+        scene._refresh_map_overlay()
     var original_position: Vector2 = scene.player.global_position
     var marker_before: Vector2 = scene.map_draw_root.get_node("WorldSurveyPlayer").position
     scene.player.global_position += Vector2(24, 0)

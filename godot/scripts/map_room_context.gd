@@ -2,6 +2,7 @@ extends RefCounted
 ## One fixed caption for mouse hover and controller/keyboard room focus.
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const KNOWLEDGE := preload("res://scripts/survey_map_knowledge.gd")
+const ATLAS_FOCUS := &"atlas_room_focus"
 
 static func setup(level: Node) -> void:
     var caption:=level.map_panel.get_node_or_null("MapRoomContext") as Label
@@ -27,7 +28,29 @@ static func bind_room(level: Node, outline: Control, config: Dictionary, region:
     preload("res://scripts/map_room_navigation.gd").bind(outline)
     var reference: WeakRef=weakref(level.map_panel.get_node_or_null("MapRoomContext"))
     outline.mouse_entered.connect(func():show_context(reference,description))
-    outline.focus_entered.connect(func():show_context(reference,description))
+    outline.focus_entered.connect(func():
+        show_context(reference, description)
+        # A draw rebuild destroys the Control, but not the room it represents.
+        if level.world_map_view and is_atlas_room(level, outline):
+            level.set_meta(ATLAS_FOCUS, [region, room]))
+
+static func is_atlas_room(level: Node, control: Control) -> bool:
+    return is_instance_valid(control) and control.get_parent() == level.map_draw_root and String(control.name).begins_with("WorldSurvey_") and control.has_meta("region_id") and control.has_meta("room_id")
+
+static func restore_atlas_focus(level: Node) -> void:
+    if level.active_overlay != "map" or not level.world_map_view or not level.map_panel.is_visible_in_tree() or (is_instance_valid(level.ui_shell) and level.ui_shell.has_modal_window()):
+        return
+    var remembered: Array = level.get_meta(ATLAS_FOCUS, [])
+    if remembered.size() != 2:
+        return
+    # Consult only what the current atlas actually exposes, never old knowledge.
+    for control in level.map_draw_root.get_children():
+        if not control is Control or not is_atlas_room(level, control) or not control.is_visible_in_tree():
+            continue
+        if control.focus_mode != Control.FOCUS_ALL or control.get_meta("region_id") != remembered[0] or control.get_meta("room_id") != remembered[1]:
+            continue
+        control.grab_focus()
+        return
 
 static func show_context(reference: WeakRef, description: String) -> void:
     var caption:=reference.get_ref() as Label
