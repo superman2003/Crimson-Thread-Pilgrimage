@@ -685,6 +685,8 @@
   },
   "bell_mote": {
     "locomotion": "flight",
+    "recovery_face_moves": {"mote_peck": 0.29},
+    "recovery_face_min_dx": 32.0,
     "combat_identity": "慢速追踪钟珠，与短距离扑击交替",
     "tactical_role": "aerial",
     "move_speed": 62,

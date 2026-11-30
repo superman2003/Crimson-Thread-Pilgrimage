@@ -61,6 +61,7 @@ func run() -> void:
     node.free(); stage.free()
     _check_diver_landing_facing()
     _check_moth_dust_facing()
+    _check_bell_mote_dive_facing()
     _check_authored_ray_edges()
     _check_combo_manifests()
     _check_reflected_projectile_keeps_its_heading()
@@ -206,4 +207,41 @@ func _check_combo_manifests() -> void:
             check(not actor.authored_combat_sequences.is_empty(),"production expanded manifest retains its choreography")
             check(actor.active_attack.has("combo_beats") and not command.has("combo_beats"),"expanded combo uses authored beats without mutating the catalog command")
         actor.free()
+    stage.free()
+
+func _check_bell_mote_dive_facing() -> void:
+    var stage := MotionStage.new()
+    root.add_child(stage)
+    var target := Target.new()
+    stage.add_child(target)
+    target.add_to_group("player")
+    target.position=Vector2(-38,65)
+    var mote := Enemy.new()
+    mote.configure({"id":"bell_mote_recovery_facing","kind":"bell_mote","hp":3},"")
+    stage.add_child(mote)
+    var command: Dictionary = mote.ai_commands[1]
+    check(command.id=="mote_peck" and is_equal_approx(float(command.active),.50) and is_equal_approx(float(command.recover),.70),
+        "bell mote keeps its original dive and recovery lengths")
+    check(not mote.ai_profile.get("recovery_face_moves",{}).has("mote_seek"),"the independent seeking cast is not re-aimed")
+    mote.active_attack=command
+    mote.attack_direction=1; mote.direction=1
+    mote.state="recover"; mote.attack_recovery=true; mote.state_timer=.70
+    for i in range(17): mote._update_recover(1.0/60.0)
+    check(mote.direction==1,"the committed dive keeps its full follow-through")
+    target.position.x=-25.0
+    for i in range(2): mote._update_recover(1.0/60.0)
+    check(mote.direction==1,"mote dive does not flip for a near-centre crossing")
+    target.position.x=-39.0
+    mote.recovery_velocity_x=29.0
+    mote._update_recover(1.0/60.0)
+    check(mote.direction==1,"mote dive does not flip against a significant late glide")
+    mote._update_recover(1.0/60.0)
+    mote._update_recover(1.0/60.0)
+    check(mote.state=="recover" and mote.direction==-1 and mote.attack_direction==1,
+        "the mote faces the crossed player once settled, without changing the committed direction")
+    target.position.x=95.0
+    for i in range(19): mote._update_recover(1.0/60.0)
+    check(mote.direction==-1 and mote.state=="recover" and target.hits==0,"a second crossing cannot add a hit or shorten recovery")
+    mote._update_recover(1.0/60.0)
+    check(mote.state!="recover" and mote.completed_attack_count==1 and target.hits==0,"full dive recovery still ends on the original frame")
     stage.free()
