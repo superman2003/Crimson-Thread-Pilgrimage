@@ -218,6 +218,8 @@ static func refresh_inventory(ui: Node) -> void:
         ui.bag_scroll.position.y=279 if ui.journal_filters.visible else 194
         ui.bag_scroll.size.y=252 if ui.journal_filters.visible else 337
         for control in [ui.journal_tools,ui.journal_count,ui.journal_mark_button,ui.journal_star_button,ui.journal_batch_button]:control.visible=ui.journal_filters.visible
+    var selected_before: String = ui.inventory_build_selection
+    var focused_before := item_focus_id(ui)
     ui.begin_inventory_refresh()
     if ui.bag_category=="旅记":
         ui._refresh_journal()
@@ -225,6 +227,35 @@ static func refresh_inventory(ui: Node) -> void:
     for item_id in ui._visible_inventory_ids():
         ui.append_inventory_item(item_id)
     ui.finish_inventory_refresh()
+    if not focused_before.is_empty() and is_instance_valid(ui.level) and ui.level.active_overlay == "backpack" and not ui.has_modal_window():
+        # An explicit selection moves its GUI focus. Passive rebuilding keeps
+        # the tile the player is browsing even before they activate it.
+        var preferred: String = focused_before if ui.inventory_build_selection == selected_before else ui.inventory_build_selection
+        if not focus_item(ui, preferred):
+            ui._focus_overlay("backpack", false)
+
+
+static func item_focus_id(ui: Node) -> String:
+    var viewport: Viewport = ui.get_viewport()
+    var control: Control = viewport.gui_get_focus_owner() if viewport != null else null
+    if is_instance_valid(control) and control.get_parent() == ui.bag_grid:
+        return String(control.get_meta("item_id", ""))
+    return ""
+
+
+static func focus_selected_item(ui: Node) -> bool:
+    return focus_item(ui, ui.inventory_build_selection)
+
+
+static func focus_item(ui: Node, item_id: String) -> bool:
+    if not is_instance_valid(ui.level) or item_id.is_empty() or ui.bag_grid == null or ui.bag_category == "旅记" or ui.level.active_overlay != "backpack" or ui.has_modal_window():
+        return false
+    for control in ui.bag_grid.get_children():
+        if String(control.get_meta("item_id", "")) == item_id and ui._is_navigable_focus(control):
+            control.grab_focus()
+            # PilgrimageButton reveals the focus in its scroll container.
+            return true
+    return false
 
 
 static func begin_inventory_refresh(ui: Node) -> void:
