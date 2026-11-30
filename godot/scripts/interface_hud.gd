@@ -206,6 +206,18 @@ static func ending_status_label(ui: Node, entry: Dictionary) -> String:
     return "准备中"
 
 
+## Keep all equipped slots and shortcuts, but stop spending canvas on empty
+## placeholders, duplicate full-resource numbers, and the idle crest message.
+static func apply_opening_hud(ui: Node, opening: bool) -> void:
+    var visible_gameplay: bool = String(ui.level.active_overlay).is_empty()
+    var player: Node = ui.level.player
+    ui.hearts.visible = not opening or int(player.hp) < int(player.max_hp)
+    ui.energy_status.visible = not opening or int(player.energy) < int(player.max_energy)
+    ui.mechanism_status.visible = visible_gameplay and (not opening or not String(ui.mechanism_status.text).ends_with("尚未修复"))
+    for button: Button in ui.quick_actions:
+        button.self_modulate.a = 0.70 if opening and not button.is_hovered() and not button.has_focus() else 1.0
+
+
 static func hud_groups(ui: Node) -> Dictionary:
     return {"top":[ui.hud_card,ui.mechanism_status,ui.healing_status,ui.healing_bar,ui.healing_payment,ui.healing_payment_track,ui.pinned],"tactical":ui.tactical_cards}
 

@@ -118,6 +118,15 @@ func room_views() -> void:
     pause_world(world)
     await frames(4)
     check(world.config.id == "demo_ch04_broken_string_greenhouse", "Production World loads the greenhouse")
+    var roots: Node2D = world.chapter_terrain.get_node_or_null("SouthRootBeds")
+    var canopy: Node2D = world.flat_map_art.get_node_or_null("SouthRootCanopyBreak")
+    check(roots != null and roots.z_index < 0 and roots.get_child_count() == 0, "Root beds are decoration only below actor layer")
+    check(canopy != null and canopy.z_index < -65 and canopy.get_child_count() == 0, "East canopy break stays behind obstacles and actors")
+    var authored := PackedVector2Array()
+    for landform in world.config.terrain:
+        if landform.id == "terrain_garden_floor_0_0":
+            for point in landform.surface: authored.append(Vector2(point[0], point[1]))
+    check(roots != null and not authored.is_empty() and roots.surface == authored, "Beds derive placement from the real South Rootrun floor")
     check(world.config.chapter_name == "断弦温室" and String(world.config.map_title).begins_with("断弦温室"), "HUD and map use the campaign's region name")
     check(not world.win_label.visible, "Region arrival never occupies the persistent ending banner")
     world._show_chapter_entry_message() # Inspect the actual adapter before nearby signs replace the toast.

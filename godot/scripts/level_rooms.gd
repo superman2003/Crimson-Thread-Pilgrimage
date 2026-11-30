@@ -2,6 +2,7 @@ extends RefCounted
 ## Which room a position is in, its name and visited state, and recording room visits.
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
+const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const CARTOGRAPHY := preload("res://scripts/pilgrimage_cartography.gd")
 const CH06_ECHO_ROOMS := ["echo_moss", "echo_rain", "echo_salt", "echo_string", "echo_obsidian"]
 
@@ -33,6 +34,7 @@ static func update_room_visit(level: Node) -> void:
         return
     var previous_room_id = level.current_room_id
     level.current_room_id = String(room.get("id", ""))
+    FIRST_COURT.update_room(level, level.current_room_id)
     if not level.current_room_id.is_empty():
         var first_visit = not bool(level.visited_rooms.get(level.current_room_id, false))
         level.visited_rooms[level.current_room_id] = true

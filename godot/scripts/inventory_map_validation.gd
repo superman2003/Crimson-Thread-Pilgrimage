@@ -115,6 +115,43 @@ func _bag_focus_flow(scene: Node) -> void:
     await _bag_tab()
     _assert(scene.active_overlay == "backpack" and _focused_item() == next_id, "real Tab reopening restores last tile, not the next GUI control")
 
+    var bindings := InputMap.action_get_events("inventory")
+    var last_tile: Control = root.gui_get_focus_owner()
+    var rebound_settings: Button = ui.bag.get_node("BagSettingsButton")
+    last_tile.focus_neighbor_bottom = last_tile.get_path_to(rebound_settings)
+    var leaked: Array[int] = []
+    last_tile.gui_input.connect(func(event: InputEvent):
+        if event is InputEventJoypadButton and event.pressed:
+            leaked.append(event.button_index))
+    _replace_inventory_joy_binding(JOY_BUTTON_DPAD_DOWN)
+    _assert(InputMap.action_has_event("ui_down", _joy_event(JOY_BUTTON_DPAD_DOWN, true)), "D-pad down also maps to GUI navigation")
+    await _bag_joy(JOY_BUTTON_DPAD_DOWN)
+    _assert(scene.active_overlay.is_empty(), "rebound D-pad Down closes the bag from the last tile")
+    await _bag_joy(JOY_BUTTON_DPAD_DOWN)
+    _assert(scene.active_overlay == "backpack" and _focused_item() == next_id, "D-pad reopening restores the tile, not its downward GUI neighbor")
+    rebound_settings.grab_focus()
+    rebound_settings.gui_input.connect(func(event: InputEvent):
+        if event is InputEventJoypadButton and event.pressed:
+            leaked.append(event.button_index))
+    var former_mode := rebound_settings.action_mode
+    rebound_settings.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+    _replace_inventory_joy_binding(JOY_BUTTON_A)
+    _assert(InputMap.action_has_event("ui_accept", _joy_event(JOY_BUTTON_A, true)), "A also maps to GUI confirmation")
+    await _bag_joy(JOY_BUTTON_A)
+    _assert(scene.active_overlay.is_empty() and not ui.settings.visible, "rebound A closes the bag rather than activating Settings")
+    _assert(leaked.is_empty(), "inventory joypad presses never reach the focused GUI controls")
+    rebound_settings.action_mode = former_mode
+    InputMap.action_erase_events("inventory")
+    for binding in bindings:
+        InputMap.action_add_event("inventory", binding)
+    if scene.active_overlay != "backpack":
+        scene._toggle_backpack()
+        await process_frame
+    for item in ui.bag_grid.get_children():
+        if item.get_meta("item_id", "") == next_id:
+            item.grab_focus()
+            break
+
     var inspected: Control = root.gui_get_focus_owner()
     _assert(is_instance_valid(inspected) and inspected.has_meta("item_id"), "modal refresh starts with a focused real item")
     if is_instance_valid(inspected) and inspected.has_meta("item_id"):
@@ -185,5 +222,25 @@ func _bag_tab() -> void:
         event.physical_keycode = KEY_TAB
         event.pressed = held
         Input.parse_input_event(event)
+        await process_frame
+        await process_frame
+
+func _replace_inventory_joy_binding(button: JoyButton) -> void:
+    for event in InputMap.action_get_events("inventory"):
+        if event is InputEventJoypadButton:
+            InputMap.action_erase_event("inventory", event)
+    InputMap.action_add_event("inventory", _joy_event(button, false))
+
+
+func _joy_event(button: JoyButton, held: bool) -> InputEventJoypadButton:
+    var event := InputEventJoypadButton.new()
+    event.button_index = button
+    event.pressed = held
+    return event
+
+
+func _bag_joy(button: JoyButton) -> void:
+    for held in [true, false]:
+        Input.parse_input_event(_joy_event(button, held))
         await process_frame
         await process_frame

@@ -340,8 +340,8 @@ static func clamp_movement_bounds(actor: Node) -> void:
         var next_position = actor.global_position
         next_position.x = clamped_x
         actor.global_position = next_position
-        actor.direction *= -1
-        actor._set_sprite_flip(actor.direction < 0)
+        # Position correction is shared by patrol, pursuit, attacks and
+        # knockback. Only the patrol planner may schedule a boundary turn.
 
 
 static func movement_limits(actor: Node) -> Vector2:

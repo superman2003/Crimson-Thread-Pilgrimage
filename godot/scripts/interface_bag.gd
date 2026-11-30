@@ -248,7 +248,7 @@ static func focus_selected_item(ui: Node) -> bool:
 
 
 static func focus_item(ui: Node, item_id: String) -> bool:
-    if item_id.is_empty() or ui.bag_grid == null or ui.bag_category == "旅记" or ui.level.active_overlay != "backpack" or ui.has_modal_window():
+    if not is_instance_valid(ui.level) or item_id.is_empty() or ui.bag_grid == null or ui.bag_category == "旅记" or ui.level.active_overlay != "backpack" or ui.has_modal_window():
         return false
     for control in ui.bag_grid.get_children():
         if String(control.get_meta("item_id", "")) == item_id and ui._is_navigable_focus(control):

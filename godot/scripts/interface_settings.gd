@@ -244,7 +244,15 @@ static func overlay_controls(ui: Node, overlay: String) -> Array[Control]:
         "dialogue":root=ui.dialogue
         "build":root=ui.build_panel
     var result: Array[Control]=[]
-    if root is Control and is_instance_valid(root):collect_navigable(ui, root,result)
+    if root is Control and is_instance_valid(root):
+        collect_navigable(ui, root,result)
+        if overlay == "map":
+            # The button draws above the canvas, but is the first fallback
+            # focus on the unowned page. Do not change owned map focus order.
+            var overview := root.get_node_or_null("UnownedAtlasButton") as Control
+            if overview != null and result.has(overview):
+                result.erase(overview)
+                result.push_front(overview)
     return result
 
 
@@ -471,6 +479,16 @@ static func input(ui: Node, event: InputEvent) -> void:
         return
     if ui.has_modal_window():return
     if event is InputEventKey and ui.is_text_entry_focused():return
+    # Keep the pre-GUI input from also reaching ui_accept or ui_focus_next.
+    # Main still sees the action state and owns the one atlas transition.
+    if ui.level.world_mode and ui.level.active_overlay == "map" and event.is_action_pressed("inventory", true):
+        ui.get_viewport().set_input_as_handled()
+        return
+    if ui.bag.visible and not ui.is_text_entry_focused() and event.is_action_pressed("inventory", true):
+        # The bag polls inventory; don't also give the same event to GUI
+        # navigation (e.g. Tab or D-pad Down) or confirmation (e.g. A).
+        ui.get_viewport().set_input_as_handled()
+        return
     if ui.bag.visible and ui.bag_category=="旅记":
         var step:=0
         if event is InputEventKey and event.pressed and not event.echo:
@@ -482,11 +500,6 @@ static func input(ui: Node, event: InputEvent) -> void:
             ui._scroll_journal(step)
             ui.get_viewport().set_input_as_handled()
             return
-    if ui.bag.visible and event is InputEventKey and event.is_action_pressed("inventory", true):
-        # The bag polls inventory; don't also give the same event to GUI
-        # navigation (default Tab) or confirmation (e.g. remapped Enter).
-        ui.get_viewport().set_input_as_handled()
-        return
     if ui.bag.visible and event is InputEventKey and event.pressed and event.physical_keycode in [KEY_UP,KEY_DOWN]:
         # Main polls these keys to move bag selection; consume GUI navigation
         # so one key never advances both the gameplay selection and focus.
