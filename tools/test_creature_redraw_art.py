@@ -340,5 +340,29 @@ class DeliveryContracts(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'legs barely move'):
                 art.build('moss_larva',check=True)
 
+class CrownAuthoredTransitions(unittest.TestCase):
+    kind = 'echo_waterwheel_knight'
+
+    def test_crown_clips_survive_strict_redraw_reconstruction(self):
+        manifest = art.build(self.kind, check=True)
+        clips = {clip['name']: clip for clip in manifest['animations']}
+        for name, entry in [('turn', 'idle'), ('brake', 'walk')]:
+            with self.subTest(name=name):
+                self.assertEqual(clips[name]['frames'][0], clips[entry]['frames'][0])
+                self.assertFalse(clips[name]['loop'])
+                self.assertEqual(len(clips[name]['frames']), 7)
+
+    def test_crown_transitions_reject_changed_atlas_and_invalid_cel(self):
+        folder = art.fit.CREATURES / self.kind
+        registered = art.read(art.REQUEST / 'jobs' / (self.kind + '.json'))['authored_transitions']
+        manifest = art.read(folder / art.LAYER)
+        manifest['animations'] = [c for c in manifest['animations'] if c['name'] not in {'turn', 'brake'}]
+        with self.assertRaisesRegex(ValueError, 'atlas changed'):
+            art.append_authored_transitions(manifest, dict(registered, sha256='0'*64), folder)
+        registered['clips'][0]['cels'][0]['region'][0] = -1
+        with self.assertRaisesRegex(ValueError, 'cel outside atlas or rig'):
+            art.append_authored_transitions(manifest, registered, folder)
+
+
 if __name__ == '__main__':
     unittest.main()

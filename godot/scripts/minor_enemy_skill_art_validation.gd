@@ -138,6 +138,20 @@ func run() -> void:
                 check(warnings.is_empty() if hazards else warnings.size()==1,cid + " warning belongs to the actual actor or independent hazard")
                 for mark in warnings:
                     check(mark.direction == facing and mark.z_index == POLICY.WARNING_Z,cid + " primary cue retains committed facing and danger layer")
+                    if cid == "moth_dive":
+                        var previous_aim: Vector2 = actor.attack_target
+                        # Aim intentionally crosses the displayed facing, as can happen with leading.
+                        actor.attack_target = actor.attack_start_position + Vector2(-facing * 100, 68)
+                        var placement: Transform2D = mark.source_warning_placement(actor)
+                        var axis: Vector2 = actor.attack_start_position.direction_to(actor.attack_target)
+                        var cel_tip := placement.basis_xform(Vector2(facing, 1).normalized())
+                        check(cel_tip.is_equal_approx(axis), "Moth dive's existing copper tip follows committed aim, even across facing")
+                        check(placement.origin.is_equal_approx(Vector2(0, -28) + axis * 24),
+                            "Moth dive remains a near-body tell rather than promising a clear path")
+                        actor.attack_target = actor.attack_start_position
+                        check(mark.source_warning_placement(actor) == Transform2D(0.0, Vector2(facing * 24,-28)),
+                            "Degenerate dive keeps the existing local warning")
+                        actor.attack_target = previous_aim
                 check(is_equal_approx(actor.state_timer,float(command.windup)),cid + " preserves configured windup")
                 if hazards:
                     check(actor.owned_attack_effects.size()==int(command.get("shot_count",1)),cid + " creates exactly the authored hazard count")
