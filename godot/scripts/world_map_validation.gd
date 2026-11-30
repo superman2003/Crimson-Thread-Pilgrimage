@@ -5,6 +5,7 @@ const COORD := preload("res://scripts/world_coordinates.gd")
 const SURVEY := preload("res://scripts/cartography_runtime.gd")
 const JOURNAL := preload("res://scripts/pilgrimage_cartography.gd")
 const SURFACE := preload("res://scripts/survey_map_surface.gd")
+const MAP_LANGUAGE := preload("res://scripts/ui_language.gd")
 const TERRAIN := preload("res://scripts/chapter_terrain.gd")
 
 var failures := 0
@@ -41,9 +42,62 @@ func _run() -> void:
     scene._toggle_map()
     _check(scene.active_overlay == "map" and scene.player.ui_input_locked, "map locks player movement")
     _check(scene.map_draw_root.get_node_or_null("WorldRegion_demo_ch01_moss_bell_court") == null, "local map remains initial view")
-    scene.world_map_view = true
-    var loaded_regions := ATLAS.configurations.keys()
+    var overview := scene.map_panel.get_node_or_null("UnownedAtlasButton") as Button
+    await process_frame
+    await process_frame
+    _check(overview != null and overview.is_visible_in_tree() and overview.has_focus(),
+        "unowned page offers a visible world overview action first in focus order")
+    if overview == null:
+        quit(1)
+        return
+    var region_before: Dictionary = JOURNAL.region(scene.story_flags, String(scene.config.id)).duplicate(true)
+    var original_bindings := InputMap.action_get_events("inventory")
+    var alternate := InputEventKey.new()
+    alternate.physical_keycode = KEY_F8
+    InputMap.action_erase_events("inventory")
+    InputMap.action_add_event("inventory", alternate)
+    MAP_LANGUAGE.apply("en")
     scene._refresh_map_overlay()
+    _check(overview.text == "World Overview · F8", "English action uses the current custom keyboard binding")
+    var font := overview.get_theme_font("font")
+    var label_width := font.get_string_size(overview.text, HORIZONTAL_ALIGNMENT_LEFT, -1, overview.get_theme_font_size("font_size")).x
+    _check(label_width < overview.size.x - 32.0, "English binding fits without touching button decoration")
+    # Exercise the actual key pipeline, not just the button signal.
+    scene.set_process(true)
+    InputMap.action_erase_events("inventory")
+    for original in original_bindings: InputMap.action_add_event("inventory", original)
+    for key in [KEY_TAB, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+        if key != KEY_TAB:
+            InputMap.action_erase_events("inventory")
+            var binding := InputEventKey.new()
+            binding.physical_keycode = key
+            InputMap.action_add_event("inventory", binding)
+        await _atlas_key(key)
+        _check(scene.world_map_view and overview.has_focus(), "one real key opens atlas and retains focus: %s" % key)
+        await _atlas_key(key)
+        _check(not scene.world_map_view and overview.has_focus(), "one real key returns to local map and retains focus: %s" % key)
+    scene.set_process(false)
+    InputMap.action_erase_events("inventory")
+    InputMap.action_add_event("inventory", alternate)
+    scene._refresh_map_overlay()
+    var loaded_regions := ATLAS.configurations.keys()
+    overview.pressed.emit()
+    _check(scene.world_map_view and overview.has_focus() and overview.text == "Region Map · F8",
+        "the same focused action opens the atlas and offers the reverse action")
+    for control in scene.map_panel.get_children():
+        if control is Button and control != overview and control.visible:
+            _check(not overview.get_global_rect().intersects(control.get_global_rect()),
+                "atlas button does not overlap the adjacent control " + control.text)
+    _check(ATLAS.configurations.keys() == loaded_regions, "button path avoids loading unknown regional drawing data")
+    overview.pressed.emit()
+    _check(not scene.world_map_view and overview.has_focus() and scene.map_draw_root.has_node("MapNotPurchased"),
+        "the focused action returns to the local notice")
+    _check(JOURNAL.region(scene.story_flags, String(scene.config.id)) == region_before,
+        "toggling by visible button neither buys nor charts the map")
+    InputMap.action_erase_events("inventory")
+    for original in original_bindings: InputMap.action_add_event("inventory", original)
+    MAP_LANGUAGE.apply("zh_CN")
+    overview.pressed.emit()
     _check(ATLAS.configurations.keys() == loaded_regions, "a new journey opens the atlas without loading unowned regional drawing data")
     _check(scene.map_panel.get_node("SurveyMapTitle").text == "世界地图", "world atlas has a concise title")
     var panels := 0
@@ -68,6 +122,7 @@ func _run() -> void:
         var journal := JOURNAL.region(scene.story_flags, id)
         journal.owned = true
     scene._refresh_map_overlay()
+    _check(not overview.visible, "the first-map action does not change the owned atlas layout")
     var frames: Dictionary = {}
     var hidden: Array[String] = []
     for id in COORD.manifest().regions:
@@ -190,3 +245,14 @@ func _run() -> void:
             DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
     print("WORLD_MAP checks=%d failures=%d" % [checks, failures])
     quit(1 if failures > 0 else 0)
+
+
+func _atlas_key(key: Key) -> void:
+    for held in [true, false]:
+        var event := InputEventKey.new()
+        event.keycode = key
+        event.physical_keycode = key
+        event.pressed = held
+        Input.parse_input_event(event)
+        await process_frame
+        await process_frame

@@ -96,6 +96,7 @@ static func build_hud(ui: Node) -> void:
     ui.pinned.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     for index in 4:
         var card:=Panel.new()
+        card.hide()
         card.position=Vector2(28+index*105,610)
         card.size=Vector2(96,78)
         card.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -195,6 +196,7 @@ static func refresh_combat_status(ui: Node, player: Node) -> void:
     if ui.healing_bar.visible:ui.combat_status.text+=" · 治疗中"
     ui.combat_status.visible=false
     ui._refresh_tactical_cards(snapshot,build_state,system)
+    layout_populated_tactical_cards(ui)
 
 
 static func ending_status_label(ui: Node, entry: Dictionary) -> String:
@@ -202,6 +204,18 @@ static func ending_status_label(ui: Node, entry: Dictionary) -> String:
     if bool(entry.get("available",false)):return "可以选择"
     if String(entry.get("status",""))=="closed":return "已关闭"
     return "准备中"
+
+
+## Keep all equipped slots and shortcuts, but stop spending canvas on empty
+## placeholders, duplicate full-resource numbers, and the idle crest message.
+static func apply_opening_hud(ui: Node, opening: bool) -> void:
+    var visible_gameplay: bool = String(ui.level.active_overlay).is_empty()
+    var player: Node = ui.level.player
+    ui.hearts.visible = not opening or int(player.hp) < int(player.max_hp)
+    ui.energy_status.visible = not opening or int(player.energy) < int(player.max_energy)
+    ui.mechanism_status.visible = visible_gameplay and (not opening or not String(ui.mechanism_status.text).ends_with("尚未修复"))
+    for button: Button in ui.quick_actions:
+        button.self_modulate.a = 0.70 if opening and not button.is_hovered() and not button.has_focus() else 1.0
 
 
 static func hud_groups(ui: Node) -> Dictionary:
@@ -310,3 +324,17 @@ static func refresh_tactical_cards(ui: Node, snapshot: Dictionary, build_state: 
             ui.tactical_cards[index].tooltip_text = next_tooltip
         if ui.tactical_icons[index].modulate != next_modulate:
             ui.tactical_icons[index].modulate = next_modulate
+
+
+## Layout only, after card contents and before occlusion. Occupancy is not
+## readiness: keep equipped dormant/exhausted tools and do not renumber slots.
+static func layout_populated_tactical_cards(ui: Node) -> void:
+    var gameplay := String(ui.level.active_overlay).is_empty()
+    var next_card := 0
+    for index in ui.tactical_cards.size():
+        var card: Control = ui.tactical_cards[index]
+        var populated := not String(ui.tactical_icons[index].get_meta("asset_id", "")).is_empty()
+        card.visible = gameplay and populated
+        if populated:
+            card.position.x = 28 + next_card * 105
+            next_card += 1

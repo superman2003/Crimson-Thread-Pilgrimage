@@ -4,6 +4,8 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const ART := preload("res://scripts/hand_drawn_assets.gd")
 const TYPE := preload("res://scripts/ui_type_scale.gd")
+const SPEAKER_TITLE_WIDTH := 740.0
+const TITLE_CONTROL_GAP := 12.0
 
 static func build_dialogue(ui: Node) -> void:
     ui.dialogue=ui._panel(ui,"",Vector2(72,374),Vector2(1136,300))
@@ -17,7 +19,8 @@ static func build_dialogue(ui: Node) -> void:
     ui.dialogue_portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     ui.dialogue_portrait.mouse_filter=Control.MOUSE_FILTER_IGNORE
     ui.dialogue.add_child(ui.dialogue_portrait)
-    ui.dialogue_name=ui._label(ui.dialogue,"",Vector2(221,19),Vector2(740,37),TYPE.DISPLAY,ui.GOLD)
+    ui.dialogue_name=ui._label(ui.dialogue,"",Vector2(221,19),Vector2(SPEAKER_TITLE_WIDTH,37),TYPE.DISPLAY,ui.GOLD)
+    ui.dialogue_name.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
     ui.dialogue_identity=ui._label(ui.dialogue,"",Vector2(221,57),Vector2(770,28),14,ui.MUTED)
     ui.dialogue_scroll=ScrollContainer.new()
     ui.dialogue_scroll.position=Vector2(221,93)
@@ -40,6 +43,12 @@ static func build_dialogue(ui: Node) -> void:
     ui.dialogue_route_button=ui._button(ui.dialogue,"问问道路",Vector2(380,250),Vector2(147,34),func():ui._topic("route"))
     ui.dialogue_quest_button=ui._button(ui.dialogue,"询问心愿",Vector2(540,250),Vector2(147,34),func():ui._topic("wish"))
     ui.dialogue_inquiry_button=ui._button(ui.dialogue,"追问线索",Vector2(990,20),Vector2(125,30),ui._open_narrative_inquiries)
+    var route_details: Button=ui._button(ui.dialogue,"详细路线",Vector2(820,20),Vector2(156,30),func():
+        if not is_instance_valid(ui.dialogue_area):return
+        var button: Button=ui.dialogue.get_node("DialogueRouteDetails")
+        show_route_details(ui,not bool(button.get_meta("expanded",false))))
+    route_details.name="DialogueRouteDetails"
+    route_details.hide()
     var reader:=preload("res://scripts/dialogue_reader.gd").new()
     reader.name="DialogueReader"
     reader.position=Vector2(696,250)
@@ -54,6 +63,7 @@ static func show_speaker(ui: Node, area: Area2D) -> void:
     if is_instance_valid(ui.dialogue_area) and ui.dialogue_area != area:
         speaker_motion(ui, ui.dialogue_area,false)
     ui.dialogue_area=area
+    set_route_details_visible(ui,false)
     ui.dialogue_scroll.scroll_vertical=0
     ui.dialogue_reading_key=dialogue_reading_key(ui, area,ui.dialogue_body.text)
     var reading = ui.dialogue_reading.restore(ui.dialogue_reading_key)
@@ -144,9 +154,33 @@ static func topic(ui: Node, key: String) -> void:
                 line=String(quest.get("thanks","我会记住你带回的消息。"))
             else:
                 ui.level._set_story_flag(String(quest.get("accept_flag","")))
-    ui.level._show_dialogue(ui.dialogue_area,line)
+    if key!="route" or not show_route_details(ui,false):
+        ui.level._show_dialogue(ui.dialogue_area,line)
     if ui.level.world_mode:ui.level._save_world()
 
+
+static func show_route_details(ui: Node, expanded: bool) -> bool:
+    var area: Area2D=ui.dialogue_area
+    if not is_instance_valid(area):return false
+    var topics: Dictionary=area.get_meta("dialogue_topics",{})
+    var full:=String(topics.get("route",""))
+    var short:=String(topics.get("route_short","")).strip_edges()
+    if full.strip_edges().is_empty() or short.is_empty() or short==full.strip_edges():return false
+    var button: Button=ui.dialogue.get_node("DialogueRouteDetails")
+    var keep_focus:=button.has_focus()
+    ui.level._show_dialogue(area,full if expanded else short)
+    button.text="简要路线" if expanded else "详细路线"
+    button.set_meta("expanded",expanded)
+    set_route_details_visible(ui,true)
+    if keep_focus:button.grab_focus()
+    return true
+
+
+static func set_route_details_visible(ui: Node, visible: bool) -> void:
+    var button: Button=ui.dialogue.get_node("DialogueRouteDetails")
+    ui.dialogue_name.size.x=button.position.x-ui.dialogue_name.position.x-TITLE_CONTROL_GAP if visible else SPEAKER_TITLE_WIDTH
+    button.visible=visible
+    if not visible:button.set_meta("expanded",false)
 
 static func commit_wish_topic(ui: Node, quest: Dictionary, area: Area2D) -> bool:
     if not is_instance_valid(area) or ui.dialogue_area != area:return false

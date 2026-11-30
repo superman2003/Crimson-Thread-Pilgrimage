@@ -1,5 +1,7 @@
 extends SceneTree
 ## Real production camera/actors with positioned fixtures; not a natural chapter clear.
+const MOTION := preload("res://scripts/decorative_motion.gd")
+const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const PATH := "res://data/demo_ch02_rain_foundry_canal.json"
 const SAVE_PATH := "user://rain_foundry_experience.json"
 var checks := 0
@@ -118,6 +120,7 @@ func room_views() -> void:
     pause_world(world)
     await frames(4)
     check(world.config.id == "demo_ch02_rain_foundry_canal", "Production World loads the foundry")
+    check_service_art(world)
     check(not world.win_label.visible, "Region arrival never occupies the persistent ending banner")
     world._show_chapter_entry_message() # Inspect the actual adapter before nearby signs replace the toast.
     check(world.toast_label.text == "铸雨渠", "Foundry arrival uses its player-facing region name")
@@ -167,6 +170,7 @@ func room_views() -> void:
     check(world.player.camera_focus.active_lock == "exploration_room" and world.player.room_camera.current.id == "forge_shrine", "Actual respawn signal restores the forge shrine before rendering")
     check(camera.get_screen_center_position().distance_to(world.player.global_position) < 250, "Respawn visible center is immediately near the shrine")
     await spillway_crossing(world)
+    await wheel_state(world)
     world._travel_world("res://data/demo_ch03_saltwhite_archive.json", Vector2(300, 2580))
     pause_world(world)
     check(preload("res://scripts/world_ready_validation_helper.gd").original_camera_zones(world) == 15 and world.player.room_camera.current.id == "salt_gatehouse" and not world.player.camera_focus.locks.has("boss_arena"), "Leaving foundry replaces its room limits with archive framing")
@@ -177,6 +181,42 @@ func room_views() -> void:
     await frames(6)
     for suffix in ["", ".bak", ".tmp"]:
         DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH + suffix))
+
+func wheel_state(world: Node) -> void:
+    var p: Vector2 = Vector2(5050, 4569)
+    world.player.global_position = p
+    world._warm_arrival_cave()
+    world._warm_arrival_terrain()
+    world._warm_arrival_platforms()
+    world.world_gameplay_residency.warm_arrival(world, p)
+    await frames(3)
+    var lever: Node = LEVEL_HOST.find(world, "waterwheel_shortcut_lever")
+    var clutch: Node = lever.get_node_or_null("WaterwheelControl") if is_instance_valid(lever) else null
+    check(is_instance_valid(clutch) and not clutch.engaged and not clutch.is_processing(), "authored wheel control has a distinct static blocked clutch before use")
+    if clutch == null:
+        return
+    var motion_before := MOTION.enabled
+    MOTION.enabled = false
+    world._try_interact()
+    check(world.opened_shortcuts.get("ch02_wheel_hub_shortcut", false) and clutch.engaged and clutch.travel == 1.0 and not clutch.is_processing(), "real interaction opens and settles immediately when decorative motion is off")
+    var data: Dictionary = {}
+    for item in world.config.get("interactives", []):
+        if item.get("id", "") == "waterwheel_shortcut_lever":
+            data = item
+            break
+    lever.free()
+    world._lever(data)
+    var rebuilt: Node = LEVEL_HOST.find(world, "waterwheel_shortcut_lever")
+    var restored: Node = rebuilt.get_node_or_null("WaterwheelControl") if is_instance_valid(rebuilt) else null
+    check(is_instance_valid(restored) and restored.engaged and restored.travel == 1.0 and not restored.is_processing(), "resident rebuild renders the existing opened shortcut with no animation")
+    if is_instance_valid(restored):
+        world.opened_shortcuts.erase("ch02_wheel_hub_shortcut")
+        restored.set_engaged(false)
+        world._open_all_shortcuts(false)
+        check(world.opened_shortcuts.get("ch02_wheel_hub_shortcut", false) and restored.engaged and restored.travel == 1.0 and not restored.is_processing(),
+            "silent bulk opening also settles an already resident clutch")
+    MOTION.enabled = motion_before
+
 
 ## Positioned production-World fixture; the full earned-checkpoint circuit is
 ## recorded separately. This return must also work without the later air jump.
@@ -238,6 +278,36 @@ func jump_to(world: Node, target: Vector2, location: String) -> bool:
     Input.action_release("move_right")
     check(false, "Production single jump to %s blocked at %s toward %s" % [location, world.player.position, target])
     return false
+
+
+func check_service_art(world: Node) -> void:
+    var flat: Node2D = world.flat_map_art
+    var depth := flat.get_node_or_null("FoundryServiceBackground") as Node2D
+    var trim := flat.get_node_or_null("FoundryServiceTreads") as Node2D
+    check(depth != null and trim != null, "Foundry service art is attached to the production backdrop")
+    if depth == null or trim == null:
+        return
+    check(depth.z_index < -60 and trim.z_index < 0, "Dial is in the depth plane; foot trim is below the player")
+    check(depth.get_child_count() == 0 and trim.get_child_count() == 0,
+        "Depth decoration and foot trim do not add any colliders or interaction nodes")
+    var authored: Array[PackedVector2Array] = []
+    for terrain_id in ["terrain_pipe_tunnel_0_0", "terrain_flume_return",
+            "terrain_pump_west_bank_0_0", "terrain_pump_east_bank_0_0"]:
+        for terrain in world.config.terrain:
+            if terrain.id == terrain_id:
+                var points := PackedVector2Array()
+                for point in terrain.surface:
+                    points.append(Vector2(point[0], point[1]))
+                authored.append(points)
+                break
+    check(authored.size() == 4 and trim.surfaces == authored,
+        "Rim lines track the four authored support records and don't bridge the pump opening")
+    var neighbour_art := Node2D.new()
+    preload("res://scripts/rain_foundry_service_art.gd").attach(neighbour_art,
+        {"id": "demo_ch03_saltwhite_archive"})
+    check(neighbour_art.get_child_count() == 0, "Service art doesn't attach to neighboring chapters")
+    neighbour_art.free()
+
 
 func spillway_capture(world: Node, label: String) -> void:
     if not "--spillway-capture" in OS.get_cmdline_user_args(): return

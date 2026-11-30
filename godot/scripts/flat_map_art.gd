@@ -2,8 +2,10 @@ extends Node2D
 ## Original side-view sprites, independent parallax and preserved platform caps.
 
 const ROCK := preload("res://scripts/world_rock_material.gd")
+const ARCHIVE_ATRIUM := preload("res://scripts/archive_atrium_art.gd")
 const ROOT := "res://assets/sprites/flat_maps/"
 const INKS := {"moss_cavern": "173c3f", "rain_foundry": "183744", "salt_archive": "564c62", "string_greenhouse": "224939", "obsidian_pilgrim": "382f46", "silent_crown": "303953"}
+const OBSIDIAN_SWITCHBACK := preload("res://scripts/obsidian_switchback_art.gd")
 ## V03: per theme, the atlas slices that read as the same ordinary ground ledge
 ## (chosen by eye per atlas; slot numbers do not mean the same thing across themes).
 ## Bridges, bronze sluices and boss floors keep their single slice.
@@ -25,6 +27,9 @@ var manifest: Dictionary = {}
 var platform_styles: Dictionary = {}
 var texture_cache: Dictionary = {}
 var ornament_materials: Dictionary = {}
+var _opening_backdrop := false
+var _opening_tween: Tween
+var _backdrop_layers: Array[CanvasItem] = []
 ## Shared by every region build so a rebuild never recompiles it.
 static var ornament_shader: Shader
 
@@ -44,6 +49,7 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
         platform_styles[String(platform.get("id", ""))] = platform.get("art", {})
     _background_layers()
     _room_landmarks(chapter)
+    ARCHIVE_ATRIUM.attach_depth(self, chapter)
 
 
 ## Layer-local rect a Parallax2D layer shows while the camera roams the whole
@@ -123,6 +129,7 @@ func _background_layers() -> void:
         sprite.material = shader_material
         layer.add_child(sprite)
     add_child(layer)
+    _backdrop_layers.append(layer)
     for i in range(2):
         var ornaments := Parallax2D.new()
         ornaments.name = "FlatMiddleDistance" if i == 0 else "FlatNearEdges"
@@ -132,6 +139,22 @@ func _background_layers() -> void:
         ornaments.z_index = -109 if i == 0 else -101
         _scatter_ornaments(ornaments, i, 0.21 if i == 0 else 0.33)
         add_child(ornaments)
+        _backdrop_layers.append(ornaments)
+
+
+## Change only the backdrop recipients. Terrain, silhouettes, hazards and
+## gameplay objects keep their original material and brightness.
+func set_opening_backdrop(active: bool) -> void:
+    if active == _opening_backdrop or _backdrop_layers.size() != 3:
+        return
+    _opening_backdrop = active
+    if _opening_tween != null and _opening_tween.is_valid():
+        _opening_tween.kill()
+    var targets := [Color(0.73, 0.82, 0.86), Color(0.90, 0.93, 0.96, 0.68),
+        Color(0.80, 0.86, 0.89, 0.62)]
+    _opening_tween = create_tween().set_parallel()
+    for i in _backdrop_layers.size():
+        _opening_tween.tween_property(_backdrop_layers[i], "modulate", targets[i] if active else Color.WHITE, 0.33)
 
 
 ## V03: the layers used to repeat four evenly spaced ornaments every 2560x1440,
@@ -292,6 +315,7 @@ func add_platform_visual(parent: Node2D, dimensions: Vector2, material_name: Str
         var half := dimensions * 0.5
         var fill := ROCK.face(parent,PackedVector2Array([Vector2(-half.x,-half.y+14),Vector2(half.x,-half.y+14),Vector2(half.x,half.y),Vector2(-half.x,half.y)]),theme)
         fill.z_index = -5
+    OBSIDIAN_SWITCHBACK.attach_tread(parent, region_id, dimensions)
     if family_variant == 2 and not material_name.contains("gate") and not material_name.contains("wall"):
         var half := dimensions*0.5
         var body := ROCK.face(parent,PackedVector2Array([Vector2(-half.x,-half.y+minf(12,half.y)),Vector2(half.x,-half.y+minf(12,half.y)),Vector2(half.x,half.y-minf(12,half.y)),Vector2(-half.x,half.y-minf(12,half.y))]),theme)
@@ -308,6 +332,7 @@ func add_platform_visual(parent: Node2D, dimensions: Vector2, material_name: Str
     edge.antialiased = true
     edge.z_index = -2
     parent.add_child(edge)
+    ARCHIVE_ATRIUM.attach_tread(parent, region_id, dimensions)
     return true
 
 

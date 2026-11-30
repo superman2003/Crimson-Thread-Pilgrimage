@@ -3,19 +3,34 @@ name: W02 Six-region routes
 on:
   pull_request:
     paths:
+      - 'godot/scripts/salt_archive_experience_validation.gd'
+      - 'godot/scripts/archive_atrium_quality_probe.gd'
+      - 'godot/scripts/archive_atrium_art.gd'
+      - 'godot/scripts/flat_map_art.gd'
       - 'godot/data/demo_ch0[1-6]_*.json'
       - 'godot/data/world_routes.json'
       - 'godot/data/scene_history.json'
       - 'godot/scripts/chapter_terrain.gd'
       - 'godot/scripts/world_platform_body.gd'
+      - 'godot/scripts/flat_map_*.gd'
       - 'godot/scripts/cave_world.gd'
+      - 'godot/scripts/level_scenery.gd'
       - 'godot/scripts/level_region_build.gd'
+      - 'godot/scripts/greenhouse_rootrun_art.gd'
+      - 'godot/scripts/greenhouse_south_root_probe.gd'
+      - 'godot/scripts/greenhouse_experience_validation.gd'
       - 'godot/scripts/ability_gate_sign*.gd'
       - 'godot/scripts/world_passage.gd'
       - 'godot/scripts/world_wayfinding.gd'
       - 'godot/scripts/level_world_start.gd'
       - 'godot/scripts/level_world_travel.gd'
+      - 'godot/scripts/crown_runback_art.gd'
+      - 'godot/scripts/crown_runback_quality_probe.gd'
+      - 'godot/scripts/silent_crown_experience_validation.gd'
       - 'tools/audit_platform_geometry.py'
+      - 'godot/scripts/obsidian_switchback_art.gd'
+      - 'godot/scripts/obsidian_lower_road_probe.gd'
+      - 'godot/scripts/obsidian_experience_validation.gd'
       - 'tools/test_map_audits.py'
       - 'godot/scripts/six_region_route_redesign_validation.gd'
       - 'godot/scripts/ch01_room_reconstruction_validation.gd'
@@ -62,9 +77,11 @@ jobs:
         run: |
           engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
           python3 tools/run_godot_regressions.py --engine "$engine" --software-gl \
-            --suite six_region_route_redesign --suite cave_route_walk --suite chapter_route_regression \
-            --suite ch01_room_reconstruction --suite shrine_exit_routes --suite ability_gate_signs \
-            --suite world_passage_network --suite world_wayfinding --suite world_resume_regression --suite scene_history \
+            --suite six_region_route_redesign --suite greenhouse_experience --suite cave_route_walk --suite chapter_route_regression \
+            --suite ch01_room_reconstruction --suite shrine_exit_routes --suite ability_gate_signs --suite silent_crown_experience \
+            --suite world_passage_network --suite world_wayfinding --suite world_resume_regression --suite scene_history --suite salt_archive_experience \
+            --log-dir "$RUNNER_TEMP/route-logs/regressions"
+          python3 tools/run_godot_regressions.py --engine "$engine" --software-gl --suite obsidian_experience \
             --log-dir "$RUNNER_TEMP/route-logs/regressions"
       - name: Preserve Godot diagnostics
         if: always()

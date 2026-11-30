@@ -37,7 +37,7 @@ func _run() -> void:
     focus.configure(camera, Rect2(0, 0, 8000, 6000))
     _follow_rules(focus, camera, body)
     _room_and_event_rules(focus, camera, body)
-    DOORWAYS.new().run(_check)
+    DOORWAYS.new().run(_check, "--player" in OS.get_cmdline_user_args())
     body.queue_free()
     await _frames()
     if "--player" in OS.get_cmdline_user_args():

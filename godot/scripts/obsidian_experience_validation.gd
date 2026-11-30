@@ -7,9 +7,11 @@ const SAVE_PATH := "user://obsidian_experience.json"
 var checks := 0
 var failures: Array[String] = []
 var capture := false
+var route_ui_only := false
 
 func _initialize() -> void:
     capture = "--capture" in OS.get_cmdline_user_args()
+    route_ui_only = "--route-ui-only" in OS.get_cmdline_user_args()
     call_deferred("run")
 
 func check(ok: bool, label: String) -> void:
@@ -36,13 +38,15 @@ func clear_damage_guards(player: Node) -> void:
 
 func run() -> void:
     root.size = Vector2i(1280, 720)
-    await encounters()
+    if not route_ui_only:
+        await encounters()
     await room_views()
     for action in ["attack", "move_left", "move_right", "heal"]:
         Input.action_release(action)
     await frames()
     for failure in failures: push_error(failure)
-    print("OBSIDIAN_EXPERIENCE checks=%d failures=%d fixture_scope=positioned_camera_and_live_local_combat" % [checks, failures.size()])
+    var scope := "guide_route_ui_only" if route_ui_only else "positioned_camera_and_live_local_combat"
+    print("OBSIDIAN_EXPERIENCE checks=%d failures=%d fixture_scope=%s" % [checks, failures.size(), scope])
     call_deferred("quit", 0 if failures.is_empty() else 1)
 
 func encounters() -> void:
@@ -142,6 +146,30 @@ func room_views() -> void:
     pause_world(world)
     await frames(4)
     check(world.config.id == "demo_ch05_obsidian_pilgrim_road", "Production World loads the pilgrim road")
+    var basalt: Node2D = world.chapter_terrain.get_node_or_null("SwitchbackBasaltFaces")
+    var buttress: Node2D = world.flat_map_art.get_node_or_null("SwitchbackDistantButtress")
+    check(basalt != null and basalt.get_child_count() == 0 and basalt.faces.size() == 2,
+        "Basalt decoration follows both existing support records without adding collision")
+    check(basalt != null and not basalt.far_buttress and float(basalt.faces[1].depth) == 18.0,
+        "Thin basalt uses its authored 18 px depth, not the standard face depth")
+    var residency: RefCounted = world.world_platforms
+    var previous_position: Vector2 = world.player.global_position
+    var tread_point := Vector2(2022, 2454)
+    world.player.global_position = tread_point
+    residency.warm(world, tread_point)
+    var tread: Node = residency.resident.get("lower_switchback_rest")
+    var ties: Node2D = tread.get_node_or_null("SwitchbackTreadTies") if is_instance_valid(tread) else null
+    check(is_instance_valid(ties) and ties.z_index == -1 and ties.get_child_count() == 2,
+        "Visible tread ties are owned by the resident platform and drawn above its sprite")
+    var far_look := Vector2(5800, 650)
+    world.player.global_position = far_look
+    residency.update(world, far_look, Vector2.ZERO, 0.0, true)
+    check(not residency.resident.has("lower_switchback_rest") and (not is_instance_valid(ties) or tread.is_queued_for_deletion()),
+        "Tread ties leave when the real platform is streamed out")
+    world.player.global_position = previous_position
+    residency.warm(world, previous_position)
+    check(buttress != null and buttress.z_index < -65 and buttress.get_child_count() == 0,
+        "Western buttress sits in the depth plane and can't obstruct the route")
     check(world.config.chapter_name == "黑曜巡礼道" and String(world.config.map_title).begins_with("黑曜巡礼道"), "HUD and map use the campaign region name")
     check(not world.win_label.visible, "Arrival never occupies the persistent ending banner")
     world._show_chapter_entry_message()
@@ -149,6 +177,13 @@ func room_views() -> void:
     check(world.player.get_instance_id() == player_id and camera.get_instance_id() == camera_id, "Arrival preserves Player and Camera instances")
     check(preload("res://scripts/world_ready_validation_helper.gd").original_camera_zones(world) == 14, "All 14 original pilgrim rooms have authored camera ranges")
     check(not world.player.debug_invulnerable, "Production waiting fixtures keep ordinary damage rules")
+    await guide_route_details(world)
+    if route_ui_only:
+        AUDIO.retire_tree(world)
+        world.queue_free()
+        await frames(6)
+        check(await AUDIO.drain(self), "Guide route fixture releases playback")
+        return
     for encounter in [["E07", Vector2(510, 1870)], ["E07", Vector2(190, 1870)], ["E13", Vector2(4150, 578)], ["E10", Vector2(3350, 650)], ["E12", Vector2(230, 1352)]]:
         var actor: Area2D = null
         for candidate in get_nodes_in_group("enemy"):
@@ -233,3 +268,31 @@ func room_views() -> void:
     await workshop_validation.run(self, Callable(self, "check"))
     for suffix in ["", ".bak", ".tmp"]:
         DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH + suffix))
+
+
+func guide_route_details(world: Node) -> void:
+    var guide := LEVEL_HOST.find(world,"npc_obsidian_guide") as Area2D
+    check(guide!=null,"Actual Obsidian guide is available at arrival")
+    if guide==null:return
+    var ui: Control=world.ui_shell
+    var details:=ui.dialogue.get_node("DialogueRouteDetails") as Button
+    var topics: Dictionary=guide.get_meta("dialogue_topics",{})
+    var short:=String(topics.get("route_short",""))
+    var full:=String(topics.get("route",""))
+    world._show_dialogue(guide,"...")
+    var default_width: float=ui.dialogue_name.size.x
+    check(not details.visible,"ordinary speaker introduction has no route-details action")
+    ui.dialogue_route_button.pressed.emit()
+    await frames()
+    check(not short.is_empty() and short!=full and ui.dialogue_body.text==short and details.visible,"actual Guide Route button opens the authored short directions")
+    var title_rect:=Rect2(ui.dialogue_name.position,ui.dialogue_name.size)
+    check(not title_rect.intersects(Rect2(details.position,details.size))
+        and ui.dialogue_name.text_overrun_behavior==TextServer.OVERRUN_TRIM_ELLIPSIS,"long speaker names clip before, not under, route details")
+    details.grab_focus()
+    details.pressed.emit()
+    check(ui.dialogue_body.text==full and details.has_focus(),"route details preserves original directions and keyboard focus")
+    details.pressed.emit()
+    check(ui.dialogue_body.text==short and details.has_focus(),"route can be collapsed from the same focused button")
+    world._show_dialogue(guide,"...")
+    check(not details.visible and ui.dialogue_name.size.x==default_width,"leaving the route restores ordinary title width")
+    world._close_overlays()

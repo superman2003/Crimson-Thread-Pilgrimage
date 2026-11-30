@@ -2,6 +2,7 @@ extends RefCounted
 ## Theme, item, NPC, chapter and shortcut lookups, and adding items and currency to the inventory.
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
+const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const WORLD_STATE_SCRIPT := preload("res://scripts/world_state.gd")
 
 static func art_theme_id(level: Node) -> String:
@@ -296,11 +297,13 @@ static func show_chapter_entry_message(level: Node) -> void:
     if message.is_empty() and not level.entered_from_config_id.is_empty():
         message = "进入" + String(level.config.get("name", "下一章"))
     if message.is_empty():
-        # The first grounded lesson owns a fresh teaching spawn. Long route
-        # directions remain at their source (map, journal and blocked doors).
-        if level.world_mode and not level.world_resumed_journey and bool(level.config.get("first_journey_teaching", false)) and is_instance_valid(level.player):
-            var room: String = String(level._room_for_position(level.player.global_position).get("id", ""))
-            if room in ["entry_bell", "moss_descent", "first_bell_shrine"]:
+        # At a fresh teaching spawn, leave the long objective to the map.
+        if is_instance_valid(level.player) and not level.world_resumed_journey:
+            var room: Dictionary = level._room_for_position(level.player.global_position)
+            var room_id := String(room.get("id", ""))
+            var teaching_room: bool = FIRST_COURT.applies(String(level.config.get("id", "")), room_id) if level.world_mode \
+                else bool(level.config.get("first_journey_teaching", false)) and room_id in FIRST_COURT.ROOMS
+            if teaching_room:
                 if is_instance_valid(level.ui_shell) and is_instance_valid(level.toast_label) and level.toast_label.text.is_empty():
                     level.ui_shell.toast_age = 5.5
                 return

@@ -302,7 +302,8 @@ static func update_first_journey_hint(level: Node) -> void:
         return
     # The first enemy is already relevant on the descent into its room,
     # before landing or committing the first strike. Other lessons wait.
-    if stage != "attack" and (not level.player.is_on_floor() or not level.player._can_start_action() or level.player.land_timer > 0.0):
+    var unseen_attack: bool = stage == "attack" and not bool(level.story_flags.get("tutorial_action_seen_attack", false))
+    if not unseen_attack and (not level.player.is_on_floor() or not level.player._can_start_action() or level.player.land_timer > 0.0):
         return
     var lesson := ""
     var text := ""
@@ -312,7 +313,7 @@ static func update_first_journey_hint(level: Node) -> void:
     elif stage == "jump" and not bool(level.story_flags.get("tutorial_action_seen_jump", false)):
         lesson = "jump"
         text = "按 %s 跳跃；提前松开可跳得更低。" % ui._short_binding("jump")
-    elif stage == "attack" and not bool(level.story_flags.get("tutorial_action_seen_attack", false)):
+    elif unseen_attack:
         lesson = "attack"
         text = "按 %s 挥刃，命中敌人可回充绯线。" % ui._short_binding("attack")
     elif level.player.hp < level.player.max_hp and level.player.energy >= level.player.heal_energy_cost and absf(level.player._move_axis()) < 0.1 and not bool(level.story_flags.get("tutorial_action_seen_heal", false)):
@@ -333,7 +334,7 @@ static func update_first_journey_hint(level: Node) -> void:
         if tool_id.is_empty() or int(level.build_system.state.get("tool_counts", {}).get(tool_id, 0)) <= 0 or not first_journey_heal_safe(level):
             return
         lesson = "tool"
-        text = "按 %s 使用战具；在钟龛休息可补满次数。" % level.ui_shell._short_binding("tool_cast")
+        text = "按 %s 使用战具；在钟龛旁按 %s 打开构筑，付费补给。" % [level.ui_shell._short_binding("tool_cast"), level.ui_shell._short_binding("build_menu")]
     if lesson.is_empty():
         return
     level.story_flags["tutorial_action_seen_" + lesson] = true

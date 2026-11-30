@@ -308,6 +308,10 @@ static func tick_hit_flash(actor: Node, delta: float) -> void:
 
 
 static func set_flash_amount(actor: Node, amount: float) -> void:
+    # Use the same preference as the receiver's contact mark. Keep every
+    # hit/recovery timer intact; only suppress the white silhouette.
+    if amount > 0.0 and actor.is_inside_tree() and CONTACT_ART.reduced_for(actor.get_tree()):
+        amount = 0.0
     for material_value in actor.flash_materials:
         var material := material_value as ShaderMaterial
         if material != null:
@@ -336,8 +340,8 @@ static func clamp_movement_bounds(actor: Node) -> void:
         var next_position = actor.global_position
         next_position.x = clamped_x
         actor.global_position = next_position
-        actor.direction *= -1
-        actor._set_sprite_flip(actor.direction < 0)
+        # Position correction is shared by patrol, pursuit, attacks and
+        # knockback. Only the patrol planner may schedule a boundary turn.
 
 
 static func movement_limits(actor: Node) -> Vector2:

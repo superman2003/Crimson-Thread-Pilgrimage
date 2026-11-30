@@ -3,6 +3,9 @@ extends RefCounted
 ## Moved out of main_level.gd unchanged in behaviour; the level keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const CARTOGRAPHY_UI := preload("res://scripts/cartography_runtime.gd")
+const MAP_LANGUAGE := preload("res://scripts/ui_language.gd")
+const JOURNAL := preload("res://scripts/pilgrimage_cartography.gd")
+const ATLAS_BUTTON := "UnownedAtlasButton"
 const MAP_PLAYER_PINS := preload("res://scripts/map_player_pins_runtime.gd")
 
 const PILGRIMAGE_UI_SCRIPT := preload("res://scripts/pilgrimage_interface.gd")
@@ -79,6 +82,12 @@ static func build_map_overlay(level: Node) -> void:
     level.map_text.add_theme_font_size_override("font_size", 14)
     level.map_text.add_theme_color_override("font_color", PILGRIMAGE_UI_SCRIPT.IVORY)
     level.map_panel.add_child(level.map_text)
+    if level.world_mode:
+        # A fixed panel sibling above the survey Input area, so clicking does
+        # not start a pan. First focus is assigned by the overlay focus router.
+        var overview: Button = level.ui_shell._button(level.map_panel, "", Vector2(134,230), Vector2(260,40), func():switch_world_view(level))
+        overview.name = ATLAS_BUTTON
+        overview.hide()
     level._build_wish_board_overlay()
 
 
@@ -105,6 +114,32 @@ static func toggle_map(level: Node) -> void:
     level._sync_ui_input_lock()
     level._update_room_visit()
     level._refresh_map_overlay()
+
+
+static func switch_world_view(level: Node) -> void:
+    if not level.world_mode or level.active_overlay != "map" or level.world_loading:
+        return
+    level.world_map_view = not level.world_map_view
+    level._refresh_map_overlay()
+
+
+static func refresh_overview_action(level: Node) -> void:
+    var button := level.map_panel.get_node_or_null(ATLAS_BUTTON) as Button
+    if button == null:
+        return
+    var journals: Variant = level.story_flags.get(JOURNAL.KEY)
+    var region: Variant = journals.get(String(level.config.id)) if journals is Dictionary else null
+    if region is Dictionary and region.get("owned") == true:
+        button.hide()
+        return
+    var atlas: bool = level.world_map_view
+    var source := "区域地图 · %s" if atlas else "世界总览 · %s"
+    var binding: String = level.ui_shell._short_binding("inventory")
+    # Translate the template first so custom binding names are never lookup keys.
+    button.text = MAP_LANGUAGE.text(source) % binding
+    button.position = Vector2(520,18) if atlas else Vector2(134,230)
+    button.size = Vector2(260,34) if atlas else Vector2(260,40)
+    button.show()
 
 
 static func room_map_rect(level: Node, room_data: Dictionary) -> Rect2:
@@ -150,6 +185,7 @@ static func refresh_map_overlay(level: Node) -> void:
         return
     level.map_rendered_state = display_state(level)
     if level.survey_map_view != null: level.survey_map_view.set_view(1 if level.world_map_view else 0)
+    if level.world_mode: refresh_overview_action(level)
     var title: Label = level.map_panel.get_node_or_null("SurveyMapTitle")
     if title != null:
         title.text = ("世界地图" if level.world_map_view else String(level.config.get("chapter_name", "区域地图"))) if level.world_mode else level._theme_map_title()
