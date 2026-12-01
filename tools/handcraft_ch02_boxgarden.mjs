@@ -121,7 +121,8 @@ add("wbd2",           2870, 3800, 150, 26, "well_b", { oneway: true });
 add("wbd3",           3080, 4040, 150, 26, "well_b", { oneway: true });
 add("oc_upper",       2980, 4260, 780, 40, "overflow_court", {});
 add("oc_w_step",      2800, 4410, 150, 26, "overflow_court", { oneway: true });
-add("oc_lower",       2850, 4550, 820, 46, "overflow_court", {});
+// Leave the archive-pod approach opening clear at the east edge.
+add("oc_lower",       2850, 4550, 730, 46, "overflow_court", {});
 add("uw_a",           2450, 4630, 300, 38, "undercanal", {});
 add("uw_b",           2080, 4700, 260, 36, "undercanal", {});
 add("uc_end",         1700, 4760, 290, 38, "undercanal", {});
