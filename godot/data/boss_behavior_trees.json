@@ -8,6 +8,22 @@
       "reaction_seconds": 0.24,
       "branches": [
         {
+          "id": "root_crown_opening",
+          "when": "always",
+          "phase": 2,
+          "first_attack_in_phase": true,
+          "opening": [
+            "boss_moss_roots"
+          ],
+          "steps": [
+            {
+              "moves": [
+                "boss_moss_roots"
+              ]
+            }
+          ]
+        },
+        {
           "id": "canopy_air_denial",
           "when": "airborne",
           "opening": [

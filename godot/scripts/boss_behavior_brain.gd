@@ -132,6 +132,11 @@ func intent_allowed(id: String) -> bool:
     var gate := String(branch.get("when", "always"))
     if int(branch.get("phase", 1)) > actor.battle_phase:
         return false
+    # Authored phase openers use the ordinary eligible-command checks;
+    # an out-of-range or cooling-down move does not reserve the boss.
+    var phase_opener := bool(branch.get("first_attack_in_phase", false))
+    if phase_opener and attack_count != 0:
+        return false
     var allowed := gate == "always" or response_matches(gate)
     # A neglected *eligible* action takes precedence over favoured branches.
     var overdue := overdue_command()
@@ -140,7 +145,7 @@ func intent_allowed(id: String) -> bool:
     if not allowed:
         return false
     var available := select_command(branch.get("opening", []))
-    if available.is_empty() and gate != "always":
+    if available.is_empty() and (gate != "always" or phase_opener):
         return false
     intent = id
     last_branch = id
