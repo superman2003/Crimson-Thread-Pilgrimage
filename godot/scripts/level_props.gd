@@ -275,6 +275,8 @@ static func make_save_point(level: Node, data: Dictionary) -> Area2D:
     area.name = String(data.get("id", "save_point"))
     area.position = level._vec2(data.get("position", level.active_spawn))
     area.set_meta("kind", "save_point")
+    if data.has("sign_caption_lift"):
+        area.set_meta("sign_caption_lift", data.sign_caption_lift)
     area.set_meta("label", String(data.get("label", "钟龛")))
     area.set_meta("hidden", bool(data.get("hidden", false)))
     area.set_meta("object_id", "save_point/" + area.name)

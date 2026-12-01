@@ -99,6 +99,7 @@ def apply(routes, bases):
             overlay['portals'].append(dict(id=rid + suffix, kind='world_portal', position=point,
                 interaction_size=[90, 100], target_config_id=region, target_portal_id=rid + target_suffix,
                 target_spawn=peer, room_id=room, label=title + (' · 回程' if suffix == '_far' else ' · 返访'),
+                **({'sign_caption_lift': 216} if (rid, suffix) == ('a01_court_sleeping_bell', '_home') else {}),
                 required_ability=ability, required_ability_name=name, requires_shortcut=rid,
                 hint=action_hint if suffix == '_far' else '须先在另一端唤醒旧机关。', requires_demo_complete=False))
         override = next((o for o in overlay['map_room_overrides'] if o['id'] == far_room), None)

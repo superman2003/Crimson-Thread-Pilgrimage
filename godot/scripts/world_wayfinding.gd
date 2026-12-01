@@ -16,6 +16,7 @@ var gate_state := "open"
 var key_hint := ""
 var mount := "post"
 var interaction_caption := ""
+var caption_lift := 0.0
 var _last_state: Array = []
 var _prompt_box: StyleBoxFlat
 const FONT := preload("res://assets/fonts/GlobalTypeface.otf")
@@ -53,6 +54,9 @@ func configure_portal(data: Dictionary, region: String) -> void:
     symbol = region_symbol(String(data.get("target_config_id", "")))
     physical_sign = true
     interact_to_enter = bool(data.get("interact_to_enter", false))
+    # Authored clearance for a caption that crosses a nearby playable route.
+    # Move only the caption, never the bronze mounting or interaction point.
+    caption_lift = clampf(float(data.get("sign_caption_lift", 0.0)), 0.0, 240.0)
     mount = String(data.get("sign_mount", ["stone", "wall", "lantern"][posmod(String(data.get("id", "")).hash(), 3)]))
     var start := COORD.to_world(region, Vector2(data.position[0], data.position[1]))
     var spawn: Array = data.get("target_spawn", [0, 0])
@@ -160,6 +164,7 @@ func _caption_layer() -> Node2D:
         layer.z_as_relative = false
         layer.z_index = CAPTION_Z
         add_child(layer)
+    layer.position.y = -caption_lift
     return layer
 
 func _draw_caption(canvas: Node2D) -> void:

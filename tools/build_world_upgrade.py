@@ -138,6 +138,8 @@ def build():
         p = next(p for p in chapters[r]['portals'] if p['id'] in ['world_5_6_out', 'world_6_5_back'])
         p.update(required_ability='lantern_phase', required_ability_name='灯影相位',
                  hint='冠脊索道穿过影闩，先在黑曜营地获得灯影相位。')
+        if p['id'] == 'world_6_5_back':
+            p['sign_caption_lift'] = 144  # Keep the return plaque out of the entrance jump lane.
 
     # Obtain missing abilities on existing floors, without a gate requiring itself.
     obtains = {
