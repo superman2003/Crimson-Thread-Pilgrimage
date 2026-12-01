@@ -47,7 +47,7 @@
 | --- | --- | --- | --- |
 | 苔钟庭 · 锈冠前庭 (4240, 3860) | `E13` `corridor_heavy` | 连环震地 `heavy_elite_quake` | 待专门实跑 |
 | 苔钟庭 · 齿轮平台 (5010, 3840) | `E14` `gear_sentinel` | 齿轮旋矛 `gear_elite_spin` | 待专门实跑 |
-| 铸雨渠 · 水轮竖井 (4900, 4530) | `E11` `waterwheel_knight` | 轮盾滚袭 `wheel_elite_ride` | 待专门实跑 |
+| 铸雨渠 · 水轮竖井 (4900, 4530) | `E11` `waterwheel_knight` | 轮盾滚袭 `wheel_elite_ride` | 原房间复现重复扣血；[修正 #773](https://github.com/superman2003/Crimson-Thread-Pilgrimage/pull/773) 已按同一套输入实跑，尚未合入 |
 | 盐白书库 · 盐门步道 (3700, 2708) | `E13` `erasure_bailiff` | 断契回斩 `bailiff_elite_sweep` | 待专门实跑 |
 | 盐白书库 · 二层阅览廊／秘阁暗格 (1665, 1678) | `E14` `page_duelist` | ★ 千页连刺 `page_elite_flurry` | 待专门实跑 |
 | 断弦温室 · 根须南廊 (2290, 2418) | `E02` `root_cage_hunter` | 根笼囚网 `cage_elite_snare` | 待专门实跑 |
@@ -57,6 +57,10 @@
 | 无声王冠 · 黑曜回声室 (1715, 2212) | `E08` `echo_pilgrim_commander_minor` | ★ 号令枪阵 `minor_elite_rally` | 待专门实跑 |
 
 野战动作矩阵每种敌人只保留一个运行实例；如果选中普通版，会跳过精英专属招式。矩阵通过不能替代这十处的记录。对照时看逐招日志或另外采一条实际精英路线，记录起手、有效段、收招和换边。
+
+[精英独立回归 #772](https://github.com/superman2003/Crimson-Thread-Pilgrimage/pull/772) 已按章节、出场 ID 和专属招式分别验证六区 10 招，本地 102 项通过。在该分支可运行 `python3 tools/run_godot_regressions.py --suite enemy_move_matrix_elite`。它在标准试验场测试，不替代对 10 个原房间的实跑、换边空间或镜头验收。
+
+- 铸雨渠 E11：从正常取得的渡槽钟龛进入实际水轮竖井，旧版同一次滚袭的招式与身体接触分别扣两格。修正候选用同一套输入从四格降为两格，首轮前摇、出手、收招开始仍在同一帧，下一次独立滚袭仍扣两格。此结果只覆盖实际主线 E11，不算下方猎物 `CH02_H1` 已实跑。
 
 ## 可选挑战：9 场、14 个额外精英出场位
 
