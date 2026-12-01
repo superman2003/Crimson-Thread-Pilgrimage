@@ -223,6 +223,7 @@ func run() -> void:
     check_shears_landing(stage,target)
     check_moss_pulse_recovery(stage,target)
     check_archive_thrust_settle(stage,target)
+    check_crown_cleave_settle(stage,target)
     RETIRE.retire_tree(stage)
     stage.queue_free()
     await process_frame
@@ -356,5 +357,50 @@ func check_archive_thrust_settle(stage: Stage, target: Target) -> void:
                 "blade stays committed and guard reface happens after deliberate braking")
     check(turns==1 and reface_frame>=17 and reface_frame<=21,"visibly responds exactly once after clearly crossed")
     check(recover_frames>=49 and recover_frames<=51,"thrust does not start another threat before full recovery")
+    RETIRE.retire_tree(actor)
+    actor.queue_free()
+
+func check_crown_cleave_settle(stage: Stage, target: Target) -> void:
+    var actor := NativeSoundBoss.new()
+    actor.configure({"id":"crown_cleave_observation","kind":"silent_crown_core","hp":28},"",true)
+    actor.position=Vector2(630,300)
+    stage.add_child(actor)
+    actor.set_physics_process(false)
+    actor.arena_min_x=100; actor.arena_max_x=1100
+    var move:Dictionary={}
+    var returning:Dictionary={}
+    for command:Dictionary in actor.ai_commands:
+        if command.id=="boss_key_cleave":move=command
+        if command.id=="boss_key_return":returning=command
+    check(not move.is_empty() and is_equal_approx(float(move.get("recover",0.0)),1.04),"Crown cleave retains its full authored punish window")
+    check(bool(returning.get("returning",false)) and not returning.has("face_after_plant"),"returning key cast keeps its original stance")
+    if move.is_empty():actor.queue_free();return
+    target.position=Vector2(515,340)
+    actor.direction=-1
+    actor._begin_attack(move)
+    actor._update_windup(float(move.windup)+.01)
+    target.position=Vector2(754,340)
+    var active_ticks:=0
+    var kept_lock:=true
+    while actor.state=="active" and active_ticks<25:
+        actor._update_active(1.0/60.0)
+        active_ticks+=1
+        kept_lock=kept_lock and actor.attack_direction==-1 and actor.direction==-1
+    print("CROWN_CLEAVE_PHASES ",JSON.stringify({"active":active_ticks,"locked":kept_lock}))
+    check(active_ticks>=18 and active_ticks<=19 and kept_lock,"Crown cleave holds its original active duration and facing after a real cross")
+    var reface_frame:=-1
+    var recover_frames:=0
+    while actor.state=="recover" and recover_frames<70:
+        actor._update_recover(1.0/60.0)
+        recover_frames+=1
+        if actor.state=="recover" and actor.direction==1 and reface_frame<0:
+            reface_frame=recover_frames
+            check(actor.attack_direction==-1 and actor.animated_sprite.animation==&"ready_settle","Crown cleave uses a planted pose without re-aiming")
+            # A second player crossing must not make a spent attack flap.
+            target.position=Vector2(515,340)
+        if reface_frame>0 and actor.state=="recover":
+            kept_lock=kept_lock and actor.direction==1 and actor.attack_direction==-1
+    check(kept_lock and reface_frame>=19 and reface_frame<=22,"Crown cleave refaces once after follow-through")
+    check(recover_frames==63,"Crown cleave cannot start another attack before full recovery")
     RETIRE.retire_tree(actor)
     actor.queue_free()
