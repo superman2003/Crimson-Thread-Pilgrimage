@@ -12,7 +12,9 @@ class Stage extends Node2D:
 class Target extends CharacterBody2D:
     var hp:=100
     var ui_input_locked:=false
+    var reject_damage:=false
     func take_damage(amount: int,_source: Vector2,_blockable: bool=true) -> bool:
+        if reject_damage:return false
         hp-=amount;return true
 
 class ProbeEnemy extends "res://scripts/enemy_actor.gd":
@@ -84,6 +86,8 @@ func run() -> void:
     check(shears.emissions.size()==3,"shears lay three forward knots")
     check(shears.emissions[0].point.x>shears.global_position.x and shears.emissions[2].point.x>shears.emissions[0].point.x,"shear knots seal a forward row rather than copying player-centered pools")
 
+    check_scissor_row_contact(stage,target,profiles["sunken_hammer_smith"])
+
     var crown: Node=actors.silent_crown_core
     crown.attack_target=target.global_position-Vector2(0,42);crown.attack_direction=1
     crown._spawn_command_effects(command(crown,"boss_key_gate"),true)
@@ -148,3 +152,58 @@ func run() -> void:
     check(await RETIRE.drain(self),"identity fixture retires native audio")
     print("BOSS_COMBAT_IDENTITY checks=%d failures=%d bosses=6 patterns=24" % [checks,failures])
     quit(0 if failures==0 else 1)
+
+func check_scissor_row_contact(stage: Stage, target: Target, profile: Dictionary) -> void:
+    var boss := ENEMY.new()
+    boss.configure({"kind":"sunken_hammer_smith","id":"live_knots","hp":26},"",true,profile)
+    boss.position=Vector2(350,350)
+    stage.add_child(boss)
+    boss.set_physics_process(false)
+    boss.attack_direction=1
+    var move := command(boss,"boss_shears_knots")
+    var saved_pos := target.position
+    var initial_hp := target.hp
+
+    boss._spawn_command_effects(move,true)
+    var first_cast: Array=boss.owned_attack_effects.duplicate()
+    check(first_cast.size()==3,"live knot cast keeps all three hazards")
+    if first_cast.size()!=3:return
+    for i in range(first_cast.size()):
+        var knot: Node2D=first_cast[i]
+        knot.set_physics_process(false)
+        target.position=knot.position+Vector2(0,42)
+        var before_warning := target.hp
+        knot._physics_process(float(knot.arm_delay)-0.01)
+        check(not knot.hit_player and target.hp==before_warning,"the authored warning cannot add damage")
+        knot._physics_process(.02)
+    check(first_cast[0].hit_player and target.hp==initial_hp-int(move.damage),"three sibling hazards charge only one wound")
+    check(not first_cast[1].hit_player and not first_cast[2].hit_player,"a first wound does not make sibling knots cause a second")
+
+    boss._spawn_command_effects(move,true)
+    var second_cast: Array=boss.owned_attack_effects.slice(3)
+    check(second_cast.size()==3,"next knot cast is independently armed")
+    if second_cast.size()!=3:return
+    var pre_second := target.hp
+    target.reject_damage=true
+    for i in range(second_cast.size()):
+        var knot: Node2D=second_cast[i]
+        knot.set_physics_process(false)
+        target.position=knot.position+Vector2(0,42)
+        knot._physics_process(float(knot.arm_delay)+0.01)
+        if i==0:
+            check(not knot.hit_player and target.hp==pre_second,"rejected damage does not spend the cast's wound")
+            target.reject_damage=false
+    check(second_cast[1].hit_player and target.hp==pre_second-int(move.damage),"a fresh cast can still wound once after a rejection")
+
+    var pre_independent := target.hp
+    for i in 2:
+        var other: Node2D=boss._effect("pool",Vector2(850+i*70,350),Vector2.ZERO,move,0.0,1.0)
+        other.set_physics_process(false)
+        target.position=other.position+Vector2(0,42)
+        other._physics_process(.02)
+    check(target.hp==pre_independent-2*int(move.damage),"independent pool effects outside the scissor row keep their contacts")
+    target.hp=initial_hp
+    target.position=saved_pos
+    for effect in boss.owned_attack_effects:
+        effect.queue_free()
+    boss.queue_free()
