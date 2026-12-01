@@ -59,11 +59,50 @@ func run() -> void:
     node = enemy(stage, "lunge"); node._update_active(NAN); node._update_active(-1)
     check(node.position == Vector2.ZERO and node.state_timer == 1, "invalid motion leaves attack state intact")
     node.free(); stage.free()
+    _check_diver_landing_facing()
     _check_authored_ray_edges()
     _check_combo_manifests()
     _check_reflected_projectile_keeps_its_heading()
     print("ENEMY_ATTACK_MOTION checks=%d failures=%d" % [checks, failures])
     quit(0 if failures == 0 else 1)
+
+func _check_diver_landing_facing() -> void:
+    var stage := MotionStage.new()
+    root.add_child(stage)
+    var target := Target.new()
+    stage.add_child(target)
+    target.add_to_group("player")
+    var node := Enemy.new()
+    node.configure({"id":"diver_landing_probe","kind":"rust_diver","hp":10},"")
+    stage.add_child(node)
+    var vault: Dictionary = node.ai_commands[0]
+    check(vault.id == "diver_vault" and is_equal_approx(float(vault.recover),.85),
+        "rust diver uses its authored vault and original full punish window")
+    node.state="recover"; node.attack_recovery=true
+    node.active_attack=vault
+    node.direction=1; node.attack_direction=1
+    node.state_timer=float(vault.recover)
+    target.position=Vector2(-18,40)
+    for i in 14: node._update_recover(1.0/60.0)
+    check(node.direction==1, "rust diver keeps its landing plant")
+    target.position.x=-13.0
+    for i in 4: node._update_recover(1.0/60.0)
+    check(node.direction==1, "rust diver does not flip in the centre-line dead zone")
+    target.position.x=18.0
+    node._update_recover(1.0/60.0)
+    check(node.direction==1, "rust diver does not flip for a player already in front")
+    target.position.x=-18.0
+    node._update_recover(1.0/60.0)
+    check(node.state=="recover" and node.direction==-1 and node.attack_direction==1,
+        "rust diver visually turns toward the crossed player without retargeting its committed swing")
+    target.position.x=25.0
+    for i in 30: node._update_recover(1.0/60.0)
+    check(node.direction==-1 and node.state=="recover" and target.hits==0,
+        "no flip spam, damage or premature follow-up inside the punish window")
+    node._update_recover(1.0/60.0)
+    check(node.state!="recover" and node.completed_attack_count==1 and target.hits==0,
+        "original recovery ends once without adding a hit")
+    stage.free()
 
 func _check_reflected_projectile_keeps_its_heading() -> void:
     var arena := Node2D.new()

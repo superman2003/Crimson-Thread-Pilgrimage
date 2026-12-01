@@ -263,7 +263,7 @@ static func face_after_landing(actor: Node) -> void:
     if target==null:
         return
     var dx: float=target.global_position.x-actor.global_position.x
-    var behind: bool=absf(dx)>=52.0 and signi(dx)!=actor.attack_direction
+    var behind: bool=absf(dx)>=float(command.get("face_after_landing_min_dx",52.0)) and signi(dx)!=actor.attack_direction
     if not behind or not actor._target_inside_leash(target) or not actor._has_line_of_sight(target):
         return
     actor._face_target(target)
