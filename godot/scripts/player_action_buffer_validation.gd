@@ -303,6 +303,43 @@ func _run() -> void:
     _check(player.dash_count == 0 and player.buffered_action == &"", "Earlier press still expires; grace cannot queue across long recovery")
 
     await _reset()
+    var authored_catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/build_catalog.json"))
+    var quick_ward: Dictionary = authored_catalog.skills.ward.duplicate(true)
+    var quick_modifiers: Dictionary = quick_ward.branches.b.modifiers
+    quick_ward.id = "ward"
+    for property: String in ["duration", "recovery"]:
+        quick_ward[property] = float(quick_ward[property]) + float(quick_modifiers[property])
+    player.configure_selected_skill(quick_ward)
+    player.energy = 100
+    player.skill_cooldown = 0.0
+    _check(player.cast_selected_skill(), "Authored quick ward starts")
+    for i in range(25):
+        if player.guard_timer > 0.0:
+            break
+        await _frames(1)
+    _check(player.guard_timer > 0.0, "Authored ward reached the guard window")
+    var guard_hp: int = player.hp
+    player.take_damage(1, player.global_position + Vector2(80.0 * player.facing, 0), true)
+    _check(player.hp == guard_hp and player.guard_contact_grace and player.hurt_timer > player.attack_timer,
+        "Normal guard block shortens the skill while a longer action lock remains")
+    Input.action_press("move_left")
+    Input.action_press("dash")
+    await _frames(1)
+    Input.action_release("dash")
+    Input.action_release("move_left")
+    Input.action_press("move_right")
+    _check(player.dash_count == 0 and player.hurt_timer > 0.0, "A press cannot cancel guard-hit recovery")
+    for i in range(12):
+        if player.hurt_timer <= 0.0:
+            break
+        _check(player.dash_count == 0, "No dash during an active guard-hit lock")
+        await _frames(1)
+    _check(player.hurt_timer <= 0.0 and player.dash_count == 1 and player.facing == -1,
+        "Quick-ward dash fires at the first legal tick facing the pressed direction")
+    await _frames(20)
+    _check(player.dash_count == 1, "Guard-hit dash is single use")
+
+    await _reset()
     player.action_buffer_time = 0.0
     Input.action_press("attack")
     await _frames(1)
