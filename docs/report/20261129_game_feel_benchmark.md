@@ -112,6 +112,8 @@
 
 ## 实施入口
 
+- B4/C7 扩展：[全敌人动作节奏待升级与验收清单](20261130_enemy_combat_tempo_backlog.md)。区分已复现的执剪者和还要逐个走查的六区首领、精英、普通怪与复刻变体。
+
 - 画面、地形和背景：[场景分层与平台可读性](../../godot/scripts/level_scenery.gd)、[苔钟庭房间配置](../../godot/data/demo_ch01_moss_bell_court.json)、[正式图册复现脚本](../../godot/scripts/capture_readme_current.gd)。
 - 对帧与输入：[角色动作呈现](../../godot/scripts/player_animation.gd)、[玩家攻击窗口](../../godot/scripts/player_attack.gd)、[命中停顿及减弱效果](../../godot/scripts/feel_kit.gd)、[房间镜头](../../godot/scripts/room_camera.gd)。
 - UI 与声音：[战斗 HUD](../../godot/scripts/interface_hud.gd)、[关卡 HUD 粘合](../../godot/scripts/level_hud.gd)、[声音导演](../../godot/scripts/audio_director.gd)、[项目验证范围](../VALIDATION.md)。
