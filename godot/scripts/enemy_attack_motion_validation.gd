@@ -63,6 +63,7 @@ func run() -> void:
     _check_moth_dust_facing()
     _check_bell_mote_dive_facing()
     _check_authored_ray_edges()
+    _check_elite_quake_trailing_wave()
     _check_combo_manifests()
     _check_reflected_projectile_keeps_its_heading()
     print("ENEMY_ATTACK_MOTION checks=%d failures=%d" % [checks, failures])
@@ -245,3 +246,33 @@ func _check_bell_mote_dive_facing() -> void:
     mote._update_recover(1.0/60.0)
     check(mote.state!="recover" and mote.completed_attack_count==1 and target.hits==0,"full dive recovery still ends on the original frame")
     stage.free()
+
+func _check_elite_quake_trailing_wave() -> void:
+    var arena := Node2D.new()
+    root.add_child(arena)
+    var actor := enemy(arena, "wave")
+    var profiles: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_creature_combat.json"))
+    var quake: Dictionary = {}
+    for move: Dictionary in profiles.get("corridor_heavy", {}).get("elite", {}).get("attacks", []):
+        if move.get("id") == "heavy_elite_quake":
+            quake = move
+            break
+    check(not quake.is_empty(), "real elite corridor quake command")
+    if quake.is_empty():
+        arena.free()
+        return
+    actor._spawn_command_effects(quake, false)
+    var waves: Array[Node] = []
+    for effect in get_nodes_in_group("hostile_attack"):
+        if effect.owner_actor == actor:
+            waves.append(effect)
+    check(waves.size() == 3, "the elite quake retains three physical waves")
+    if waves.size() == 3:
+        check(waves[0].velocity == Vector2(-210, 0) and waves[1].velocity == Vector2(210, 0),
+            "original left and right fronts retain speed and direction")
+        check(waves[2].velocity == Vector2(-150, 0), "the trailing wave follows at its authored slower speed rather than overlapping")
+        check(waves[0].position == waves[2].position and waves[0].arm_delay == waves[2].arm_delay,
+            "the wave origin and release timing remain shared")
+        check(waves[0].damage == 2 and waves[1].damage == 2 and waves[2].damage == 2,
+            "per-wave damage remains unchanged")
+    arena.free()
