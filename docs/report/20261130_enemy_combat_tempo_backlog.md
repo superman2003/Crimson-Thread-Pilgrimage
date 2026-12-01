@@ -39,6 +39,25 @@
 | 黑曜巡礼道 | 14 | `obsidian_spearman`、`phase_censor`、`pilgrim_chariot`、`silent_bugbler`、`kneeling_crossbowman`、`ash_banner_imp`、`obsidian_bellwheel` |
 | 无声王冠 | 14 | `echo_waterwheel_knight`、`echo_moss_larva`、`echo_thorn_sentinel`、`echo_contract_scribe`、`falling_clapper`、`delayed_shadow`、`echo_pilgrim_commander_minor`、`isotope_lumen` |
 
+## 主线地图精英：85 处出场中的 10 个独立验收点
+
+这 10 处已经包含在上面的 85 个主线布置中，不计为额外出场。用 Godot 4.6.1 的生产初始化核对：每个精英都是 4 HP，且各有一个额外的不可格挡招式。带星号的四招不在下方可选遇敌清单中；同种普通怪或可选房间不代替这里的路线和地形。
+
+| 章节、房间与配置坐标 | 出场 ID / 类型 | 精英额外招式（不可格挡） | 当前状态 |
+| --- | --- | --- | --- |
+| 苔钟庭 · 锈冠前庭 (4240, 3860) | `E13` `corridor_heavy` | 连环震地 `heavy_elite_quake` | 待专门实跑 |
+| 苔钟庭 · 齿轮平台 (5010, 3840) | `E14` `gear_sentinel` | 齿轮旋矛 `gear_elite_spin` | 待专门实跑 |
+| 铸雨渠 · 水轮竖井 (4900, 4530) | `E11` `waterwheel_knight` | 轮盾滚袭 `wheel_elite_ride` | 待专门实跑 |
+| 盐白书库 · 盐门步道 (3700, 2708) | `E13` `erasure_bailiff` | 断契回斩 `bailiff_elite_sweep` | 待专门实跑 |
+| 盐白书库 · 二层阅览廊／秘阁暗格 (1665, 1678) | `E14` `page_duelist` | ★ 千页连刺 `page_elite_flurry` | 待专门实跑 |
+| 断弦温室 · 根须南廊 (2290, 2418) | `E02` `root_cage_hunter` | 根笼囚网 `cage_elite_snare` | 待专门实跑 |
+| 黑曜巡礼道 · 山根古道 (1990, 2732) | `E02` `pilgrim_chariot` | ★ 回转战车 `chariot_elite_drift` | 待专门实跑 |
+| 黑曜巡礼道 · 旗桥 (2110, 686) | `E12` `obsidian_spearman` | 跃空贯地 `obsidian_elite_impale` | 待专门实跑 |
+| 无声王冠 · 雨渠回声室 (4780, 1140) | `E01` `echo_waterwheel_knight` | ★ 回响双轮 `echo_wheel_elite` | 待专门实跑 |
+| 无声王冠 · 黑曜回声室 (1715, 2212) | `E08` `echo_pilgrim_commander_minor` | ★ 号令枪阵 `minor_elite_rally` | 待专门实跑 |
+
+野战动作矩阵每种敌人只保留一个运行实例；如果选中普通版，会跳过精英专属招式。矩阵通过不能替代这十处的记录。对照时看逐招日志或另外采一条实际精英路线，记录起手、有效段、收招和换边。
+
 ## 可选挑战：9 场、14 个额外精英出场位
 
 这 14 个出场位来自六区正式配置的 `optional_challenges[*].enemies`，由[可选挑战运行时](../../godot/scripts/optional_challenges.gd)在启动挑战时生成，不包含在上面的 85 个主线出场位中。两份清单合计 99 个出场位，不含另列的六位主线 Boss。相同敌人 ID 类型不代表相同遭遇：精英双怪、猎物血量覆盖和可选 Boss 分开验，不用普通版通过替代。
@@ -53,7 +72,7 @@
 | 断弦温室 · 根网追踪 | `ch04_root_cage_hunt` / `root_vault` | `CH04_H1` `root_cage_hunter`（实战 16 HP，配置 9 HP） | 确认追踪触发后，验证不可格挡根笼囚网 `cage_elite_snare` 的空隙与近身反击 | 待实跑 |
 | 黑曜巡礼道 · 军墓试炼 | `ch05_war_graves_trial` / `war_graves` | `CH05_N1` `obsidian_spearman`（实战 4 HP）；`CH05_N2` `ash_banner_imp`（实战 4 HP） | 近战进逼与灰旗叠加；单独验证不可格挡跃空贯地 `obsidian_elite_impale` | 待实跑 |
 | 黑曜巡礼道 · 灰旗追踪 | `ch05_ash_banner_hunt` / `ash_pit` | `CH05_H1` `ash_banner_imp`（实战 16 HP，配置 9 HP） | 使用默认精英配置，无额外专属招；区别于军墓成对遭遇，单独测追击、绕背与收招 | 待实跑 |
-| 无声王冠 · 钟舌试炼 | `ch06_bell_tongue_trial` / `bell_tongue_vault` | `CH06_N1` `falling_clapper`（实战 4 HP）；`CH06_N2` `echo_moss_larva`（实战 4 HP） | 坠落与地面扑击重叠时，首伤与危险来源是否可读 | 待实跑 |
+| 无声王冠 · 钟舌试炼 | `ch06_bell_tongue_trial` / `bell_tongue_vault` | `CH06_N1` `falling_clapper`（实战 4 HP）；`CH06_N2` `echo_moss_larva`（实战 4 HP） | 坠落与地面扑击重叠时，首伤与危险来源是否可读 | 实跑首清并入档 |
 
 实战血量按[敌人精英初始化](../../godot/scripts/enemy_lifecycle.gd)计算；这批取配置血量（未覆写时默认为 2）× 1.75 并向上取整。已用 Godot 4.6.1 加载正式配置，对全部 14 个敌人执行生产初始化，核对精英身份、血量和额外招式。这仅验证生成属性，不替代进场、受击、反击、重试和奖励的实跑。
 
@@ -63,10 +82,11 @@
 
 - 从正常取得的盐白存档进封蜡库，按 F 唤出 18 HP 执达官，观察其断契回斩起手并用普通攻击首清；此次未死亡。实得 60 碎钱和一份封蜡账册证据，清关与奖励已落盘；起手被打断，不能拿这次首清当作不可格挡命中窗口的完整验收。
 - 蜂蜡试炼第一次败退。用当次死亡后保存的文件重进，正常再敲钟、打倒地面哨卫和飞蜂，取得 30 碎钱和一份蜂蜡余响证据；重试未再次死亡。记录了地面环刺/刺墙以及飞蜂扑击/飞针的动作切换，不等于每一方向的命中都已覆盖。
+- 从正常取得的王座前廊存档绕到钟舌库，按 F 启动坠钟与回声苔虫。实际打过震波与潜掘阶段，首清零死亡；实得 30 碎钱和一份钟舌余响证据，重进后仍保留。尚不等于全方向命中或每招都完整执行。
 - 铸雨渠沿正常路径在同一份已获得冲刺的存档里取得两条残迹；已进入档案舱上层，未触发猎物战。另有 354 项可选挑战机制回归（定位夹具）通过；它覆盖清关奖励、持久化与禁止重复领取，不能替代进场和实战。
 
 ## 怎么关项
 
 - 单条使用「敌人 ID / 区域+房间 / 关键动作 / 旧版落地→可见转向、前摇→首伤、末击→下一可行动 / 修改 / 对照输入和版本 / 回归 / 状态」。状态用：待测、已复现、已修待实玩、技术通过、真人及设备通过；不要用一个总勾覆盖它们。
 - 每次只挑同一类有证据的几条改，缩或延每招各自的拍点。录正常速度和慢放同输入 A/B；核心用关闭音效、紧凑画面、减弱闪光再看一次。原来使用的碰撞、窗口或移动若改变，应在差异中列明、用无误判的旧版负例做对照。
-- 覆盖旧 [Boss 状态/选招测试](../../godot/scripts/boss_behavior_validation.gd)、[前三区 Boss 命中窗口](../../godot/scripts/boss_move_matrix_validation.gd)、[后三区 Boss 命中窗口](../../godot/scripts/boss_move_matrix_late_validation.gd) 和[小怪动作衔接](../../godot/scripts/enemy_motion_transitions_validation.gd) 相关回归。在仓库根目录运行 `python3 tools/run_godot_regressions.py --suite enemy_motion_transitions` 验证小怪动作衔接；六位主线 Boss 运行 `python3 tools/run_godot_regressions.py --suite boss_move_matrix --suite boss_move_matrix_late`，封蜡库精英另行走查。真人首次识读先看能否说清攻击方向、躲法和反击点；实际设备再测帧节奏、操作与声音，不用云回放替代。无人或无设备时明示未过。
+- 覆盖旧 [Boss 状态/选招测试](../../godot/scripts/boss_behavior_validation.gd)、[前三区 Boss 命中窗口](../../godot/scripts/boss_move_matrix_validation.gd)、[后三区 Boss 命中窗口](../../godot/scripts/boss_move_matrix_late_validation.gd) 和[小怪动作衔接](../../godot/scripts/enemy_motion_transitions_validation.gd) 相关回归。在仓库根目录运行 `python3 tools/run_godot_regressions.py --suite enemy_motion_transitions --suite enemy_move_matrix --suite enemy_move_matrix_mid --suite enemy_move_matrix_late`，同时检查小怪衔接与六区实际招式窗口；主线 Boss 用 `python3 tools/run_godot_regressions.py --suite boss_behavior --suite boss_move_matrix --suite boss_move_matrix_late` 检查选招、阶段与命中窗口，封蜡库精英另行走查。真人首次识读先看能否说清攻击方向、躲法和反击点；实际设备再测帧节奏、操作与声音，不用云回放替代。无人或无设备时明示未过。
