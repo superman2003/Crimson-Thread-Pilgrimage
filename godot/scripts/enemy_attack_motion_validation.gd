@@ -60,6 +60,7 @@ func run() -> void:
     check(node.position == Vector2.ZERO and node.state_timer == 1, "invalid motion leaves attack state intact")
     node.free(); stage.free()
     _check_diver_landing_facing()
+    _check_moth_dust_facing()
     _check_authored_ray_edges()
     _check_combo_manifests()
     _check_reflected_projectile_keeps_its_heading()
@@ -103,6 +104,34 @@ func _check_diver_landing_facing() -> void:
     check(node.state!="recover" and node.completed_attack_count==1 and target.hits==0,
         "original recovery ends once without adding a hit")
     stage.free()
+
+func _check_moth_dust_facing() -> void:
+    var stage := MotionStage.new()
+    root.add_child(stage)
+    var target := Target.new()
+    stage.add_child(target)
+    target.add_to_group("player")
+    target.position=Vector2(-110, 65)
+    var moth := Enemy.new()
+    moth.configure({"id":"moth_recovery_facing","kind":"bronze_moth","hp":4},"")
+    stage.add_child(moth)
+    var command: Dictionary = moth.ai_commands[1]
+    check(command.id=="moth_dust" and is_equal_approx(float(command.recover),.5),
+        "bronze moth retains its full half-second powder recovery")
+    moth.active_attack=command
+    moth.attack_direction=1; moth.direction=1
+    moth.state="recover"; moth.attack_recovery=true; moth.state_timer=.5
+    for i in range(13): moth._update_recover(1.0/60.0)
+    check(moth.direction==1, "the wing follow-through is not cut short")
+    for i in range(3): moth._update_recover(1.0/60.0)
+    check(moth.state=="recover" and moth.direction==-1 and moth.attack_direction==1,
+        "the moth tracks visually after dust release without changing committed aim")
+    target.position.x=110.0
+    for i in range(12): moth._update_recover(1.0/60.0)
+    check(moth.direction==-1 and moth.state=="recover" and target.hits==0,
+        "one visual turn cannot add a hit or end the punish window early")
+    stage.free()
+
 
 func _check_reflected_projectile_keeps_its_heading() -> void:
     var arena := Node2D.new()
