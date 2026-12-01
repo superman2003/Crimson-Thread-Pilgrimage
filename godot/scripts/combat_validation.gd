@@ -160,11 +160,59 @@ func _run() -> void:
     _assert(not String(ai_debug.get("last_attack_id", "")).is_empty(), "enemy attack desire starts an active command")
     _assert(ai_player.hp < ai_player.max_hp, "enemy command ai can damage the player")
 
+    _check_opening_larva_contact(config, player)
+
     if failures > 0:
         quit(1)
         return
     print("COMBAT_VALIDATION_PASS player_hits=true hook_hits=true skill_L=true heal_RMB=true interact_F=true ai_profiles=5 enemy_ai_damage=true enemy_reads_commands=true")
     quit(0)
+
+
+func _check_opening_larva_contact(config: Dictionary, player: CharacterBody2D) -> void:
+    var introductory: Dictionary = {}
+    for spawn: Dictionary in config["enemy_spawns"]:
+        if spawn.get("id") == "E01":
+            introductory = spawn
+            break
+    _assert(not introductory.is_empty(), "the Moss opening larva exists")
+    if introductory.is_empty():
+        return
+    var enemy := ENEMY_SCRIPT.new()
+    enemy.configure(introductory, "")
+    enemy.position = Vector2(148, 140)
+    root.add_child(enemy)
+    enemy.set_physics_process(false)
+    player.position = Vector2(100, 180)
+    player.hp = player.max_hp
+    player.hurt_timer = 0.0
+    player.mercy_timer = 0.0
+    player.attack_timer = 0.0
+    player.enemy_contact_guard_timer = 0.0
+    enemy.state = "windup"
+    enemy.direction = -1
+    enemy.attack_direction = -1
+    # Maps sometimes derive creatures from another placement's defaults.
+    # A different ID must retain normal body damage even with copied profile metadata.
+    enemy.spawn_id = "another_larva"
+    enemy._on_body_entered(player)
+    _assert(player.hp == player.max_hp - 1, "a copied first-encounter profile cannot suppress another enemy's contact")
+    player.hp = player.max_hp
+    player.hurt_timer = 0.0
+    player.mercy_timer = 0.0
+    enemy.contact_timer = 0.0
+    enemy.spawn_id = "E01"
+    enemy._on_body_entered(player)
+    _assert(player.hp == player.max_hp, "first encounter allows overlap without passive damage during the warning")
+    player.hp = player.max_hp
+    player.hurt_timer = 0.0
+    player.mercy_timer = 0.0
+    enemy.active_attack = enemy.ai_commands[1]
+    enemy.state = "active"
+    enemy.attack_has_hit = false
+    enemy._try_damage_player(enemy.active_attack)
+    _assert(player.hp == player.max_hp - 1, "first encounter still deals a real announced lunge hit")
+    enemy.queue_free()
 
 
 func _spawn_enemy(position_value: Vector2, enemy_hp: int, profile: Dictionary) -> Area2D:

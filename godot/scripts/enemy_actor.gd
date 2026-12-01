@@ -859,6 +859,10 @@ func _clear_telegraph() -> void:
 
 
 func _on_body_entered(body: Node) -> void:
+    # This authored exception belongs to one spawn, not to copied species templates.
+    var training_contact_exception := String(ai_profile.get("passive_contact_suppressed_for", ""))
+    if not training_contact_exception.is_empty() and training_contact_exception == spawn_id:
+        return
     if dying or is_queued_for_deletion() or not world_residency_active() or contact_timer > 0.0:
         return
     if not is_instance_valid(body) or body.is_queued_for_deletion() or (body.get("ui_input_locked") == true):
