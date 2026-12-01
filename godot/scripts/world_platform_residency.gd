@@ -114,7 +114,7 @@ func ensure_segment(host: Node2D, from: Vector2, to: Vector2) -> void:
             _create(host, id)
             pins[id] = Engine.get_physics_frames() + 2
 
-func ray_hit(host: Node2D, from: Vector2, to: Vector2) -> Dictionary:
+func ray_hit(host: Node2D, from: Vector2, to: Vector2, allow_underside_exit: bool = false) -> Dictionary:
     if closed or not from.is_finite() or not to.is_finite():
         return {}
     var start := host.to_local(from)
@@ -129,6 +129,11 @@ func ray_hit(host: Node2D, from: Vector2, to: Vector2) -> Dictionary:
             continue
         var role := String(record.data.get("collision_role", "")).to_lower()
         if role in ["decorative", "no_collision"]:
+            continue
+        # A hovering attacker can begin with an upper edge under a shelf.
+        # A downward step from within its lower half reduces that overlap;
+        # keep all crossings into other platforms and the default ray rule.
+        if allow_underside_exit and direction.y > 0.0 and rect.has_point(start) and start.y >= rect.get_center().y:
             continue
         var low := 0.0
         var high := 1.0

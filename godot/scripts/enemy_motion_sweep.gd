@@ -24,10 +24,15 @@ static func constrain(actor: Area2D, start: Vector2, finish: Vector2) -> Vector2
     var fractions := actor.get_world_2d().direct_space_state.cast_motion(query)
     var fraction := float(fractions[0]) if fractions.size() == 2 else 0.0
     if level.has_method("_rock_ray_hit"):
+        var ray_method: StringName = &"_rock_ray_hit"
+        if actor.get("kind") == "wax_bee" and actor.get("locomotion") == "flight" and actor.get("state") == "active":
+            var command: Dictionary = actor.get("active_attack")
+            if String(command.get("type", "")) == "dive" and level.has_method("_rock_ray_hit_for_wax_dive"):
+                ray_method = &"_rock_ray_hit_for_wax_dive"
         for y in [-0.5, 0.0, 0.5]:
             for x in [-0.5, 0.5]:
                 var edge := offset + box.size * Vector2(x, y)
-                var hit: Dictionary = level._rock_ray_hit(start + edge, finish + edge)
+                var hit: Dictionary = level.call(ray_method, start + edge, finish + edge)
                 if not hit.is_empty(): fraction = minf(fraction, preload("res://scripts/attack_sweep.gd").fraction(start + edge, finish + edge, hit.position))
     return start + motion * clampf(fraction, 0.0, 1.0)
 

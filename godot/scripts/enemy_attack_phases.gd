@@ -104,6 +104,10 @@ static func update_windup(actor: Node, delta: float) -> void:
         actor.state = "active"
         actor._stop_parade_layer()
         actor.state_timer = float(actor.active_attack.get("active", 0.16))
+        # A hovering wax bee keeps moving during the tell. Release from its
+        # current position without retargeting or bypassing terrain sweeps.
+        if actor.locomotion == "flight" and actor.kind == "wax_bee" and String(actor.active_attack.get("type", "")) == "dive":
+            actor.attack_start_position = actor.global_position
         if actor.active_attack.has("combo_beats"):
             update_authored_combo(actor, 0.0)
         else:

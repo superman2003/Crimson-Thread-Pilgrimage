@@ -62,6 +62,8 @@ func run() -> void:
     _check_diver_landing_facing()
     _check_moth_dust_facing()
     _check_bell_mote_dive_facing()
+    _check_wax_dive_release()
+    _check_wax_dive_underside_exit()
     _check_authored_ray_edges()
     _check_elite_quake_trailing_wave()
     _check_combo_manifests()
@@ -276,3 +278,55 @@ func _check_elite_quake_trailing_wave() -> void:
         check(waves[0].damage == 2 and waves[1].damage == 2 and waves[2].damage == 2,
             "per-wave damage remains unchanged")
     arena.free()
+
+
+func _check_wax_dive_release() -> void:
+    var stage := MotionStage.new()
+    root.add_child(stage)
+    var bee := Enemy.new()
+    bee.configure({"id":"wax_bee_dive_release_probe","kind":"wax_bee","hp":3},"")
+    stage.add_child(bee)
+    check(bee.locomotion == "flight", "wax bee fixture uses its authored flight style")
+    var command: Dictionary = {}
+    for entry: Dictionary in bee.ai_commands:
+        if String(entry.get("type","")) == "dive":
+            command = entry.duplicate(true)
+    check(not command.is_empty(), "wax bee fixture has its authored dive")
+    if command.is_empty():
+        stage.free()
+        return
+    bee.active_attack = command
+    bee.state = "windup"
+    bee.state_timer = .005
+    bee.attack_elapsed = 0.0
+    bee.position = Vector2.ZERO
+    bee.attack_start_position = Vector2(0,35)
+    var committed := Vector2(-160,140)
+    bee.attack_target = committed
+    var dt := 1.0/60.0
+    bee._update_windup(dt)
+    check(bee.state == "active" and is_equal_approx(bee.state_timer,float(command.active)),
+        "wax bee dive opens on the normal authored active clock")
+    check(bee.attack_target == committed, "following the hover origin does not retarget the committed dive")
+    bee._update_active(dt)
+    check(bee.position.distance_to(committed * dt/float(command.active)) < .1,
+        "wax bee first dive step follows its release position without a windup snap")
+    stage.free()
+
+
+func _check_wax_dive_underside_exit() -> void:
+    var stage := MotionStage.new()
+    root.add_child(stage)
+    var platforms := preload("res://scripts/world_platform_residency.gd").new()
+    var shelf := Rect2(5428,1796,181,24)
+    platforms.records["vine_v5"] = {"data":{"collision_role":"floor"}, "bounds":shelf}
+    var from := Vector2(5483.785,1808.633)
+    var to := from + Vector2(-10.478,2.373)
+    check(platforms.ray_hit(stage,from,to).get("position") == from, "ordinary rays preserve the inside-platform collision")
+    check(platforms.ray_hit(stage,from,to,true).is_empty(), "downward movement can clear an existing underside overlap")
+    check(not platforms.ray_hit(stage,from,from+Vector2(-1,-3),true).is_empty(), "movement back into a shelf remains blocked")
+    check(not platforms.ray_hit(stage,Vector2(5483,1792),Vector2(5483,1828),true).is_empty(), "crossing a new shelf from above remains blocked")
+    platforms.records["lower"] = {"data":{"collision_role":"floor"}, "bounds":Rect2(5428,1824,181,12)}
+    check(is_equal_approx(float(platforms.ray_hit(stage,from,Vector2(5473,1838),true).position.y),1824.0),
+        "leaving one shelf never ignores a further obstacle")
+    stage.free()
