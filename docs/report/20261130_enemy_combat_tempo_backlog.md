@@ -41,19 +41,21 @@
 
 ## 可选挑战：9 场、14 个额外精英出场位
 
-这 14 个出场位来自六区正式配置的 `optional_challenges[*].enemies`，由[可选挑战运行时](../../godot/scripts/optional_challenges.gd)在启动挑战时生成，不包含在上面的 85 个主线出场位中。两份清单合计 99 个非主线 Boss 出场位，另列六位主线 Boss。相同敌人 ID 类型不代表相同遭遇：精英双怪、猎物血量覆盖和可选 Boss 分开验，不用普通版通过替代。
+这 14 个出场位来自六区正式配置的 `optional_challenges[*].enemies`，由[可选挑战运行时](../../godot/scripts/optional_challenges.gd)在启动挑战时生成，不包含在上面的 85 个主线出场位中。两份清单合计 99 个出场位，不含另列的六位主线 Boss。相同敌人 ID 类型不代表相同遭遇：精英双怪、猎物血量覆盖和可选 Boss 分开验，不用普通版通过替代。
 
-| 区域与遭遇 | 挑战 / 房间 ID | 精英出场 ID、敌人类型与血量覆盖 | 推荐对照场景 | 状态 |
+| 区域与遭遇 | 挑战 / 房间 ID | 精英出场 ID、敌人类型与实战血量 | 推荐对照场景 | 状态 |
 | --- | --- | --- | --- | --- |
 | 苔钟庭 · 冠隙试炼 | `ch01_crown_nook_trial` / `crown_splinter_nook` | `CH01_N1` `corridor_heavy`；`CH01_N2` `gear_sentinel` | 双精英交错逼近、绕背与出招遮挡 | 待实跑 |
 | 铸雨渠 · 配重试炼 | `ch02_counterweight_trial` / `counterweight_niche` | `CH02_N1` `pipe_thrower`；`CH02_N2` `rust_diver` | 投掷预警与潜跃落地重叠、各自的反击窗 | 待实跑 |
-| 铸雨渠 · 渠影追踪 | `ch02_canal_shadow_hunt` / `drowned_archive_pod` | `CH02_H1` `waterwheel_knight`（覆盖为 9 HP） | 追踪两条线索后，单独验证 9 HP 骑士的冲锋、回旋刃与换边 | 待实跑 |
-| 盐白书库 · 封蜡库余响 | `ch03_wax_optional_boss` / `wax_seal_vault` | `CH03_OB1` `erasure_bailiff`（覆盖为 10 HP） | 额外 Boss 的独立起手、收招、反击与重试 | 待实跑 |
+| 铸雨渠 · 渠影追踪 | `ch02_canal_shadow_hunt` / `drowned_archive_pod` | `CH02_H1` `waterwheel_knight`（实战 16 HP，配置 9 HP） | 追踪两条线索后，单独验证 16 HP 骑士的冲锋、回旋刃、换边和精英专属不可格挡轮盾滚袭 `wheel_elite_ride` | 待实跑 |
+| 盐白书库 · 封蜡库余响 | `ch03_wax_optional_boss` / `wax_seal_vault` | `CH03_OB1` `erasure_bailiff`（实战 18 HP，配置 10 HP） | 用普通敌人精英分支生成，单独验证收招、重试和不可格挡断契回斩 `bailiff_elite_sweep` | 待实跑 |
 | 断弦温室 · 蜂蜡试炼 | `ch04_beeswax_nook_trial` / `beeswax_nook` | `CH04_N1` `thorn_sentinel`；`CH04_N2` `wax_bee` | 地面与空中预警能否分开，扑空后方向是否可读 | 待实跑 |
-| 断弦温室 · 根网追踪 | `ch04_root_cage_hunt` / `root_vault` | `CH04_H1` `root_cage_hunter`（覆盖为 9 HP） | 确认追踪触发后，根网交错中的空隙与近身反击 | 待实跑 |
+| 断弦温室 · 根网追踪 | `ch04_root_cage_hunt` / `root_vault` | `CH04_H1` `root_cage_hunter`（实战 16 HP，配置 9 HP） | 确认追踪触发后，验证不可格挡根笼囚网 `cage_elite_snare` 的空隙与近身反击 | 待实跑 |
 | 黑曜巡礼道 · 军墓试炼 | `ch05_war_graves_trial` / `war_graves` | `CH05_N1` `obsidian_spearman`；`CH05_N2` `ash_banner_imp` | 近战进逼和灰旗干扰叠加时是否能区分威胁 | 待实跑 |
-| 黑曜巡礼道 · 灰旗追踪 | `ch05_ash_banner_hunt` / `ash_pit` | `CH05_H1` `ash_banner_imp`（覆盖为 9 HP） | 区别于军墓成对遭遇的单独追击、绕背与收招 | 待实跑 |
+| 黑曜巡礼道 · 灰旗追踪 | `ch05_ash_banner_hunt` / `ash_pit` | `CH05_H1` `ash_banner_imp`（实战 16 HP，配置 9 HP） | 使用默认精英配置，无额外专属招；区别于军墓成对遭遇，单独测追击、绕背与收招 | 待实跑 |
 | 无声王冠 · 钟舌试炼 | `ch06_bell_tongue_trial` / `bell_tongue_vault` | `CH06_N1` `falling_clapper`；`CH06_N2` `echo_moss_larva` | 坠落与地面扑击重叠时，首伤与危险来源是否可读 | 待实跑 |
+
+标出的实战血量按[敌人精英初始化](../../godot/scripts/enemy_lifecycle.gd)向上取整：上述四个变体均为配置血量 × 1.75。此处是从配置和生产代码核对，不是实跑验收。
 
 `渠影追踪` 的实际线索分别位于 `wish_board_landing` 和 `gauge_gallery`，目标在 `drowned_archive_pod`。测试从正常发现线索开始，记录入场、失败重试与完成奖励；只改有证据的动作，不因精英血量不同就整类提速。上述 9 场是六区数据中这组可选挑战的完整清单；独立陪练或重战仍按上节另验。
 
@@ -61,4 +63,4 @@
 
 - 单条使用「敌人 ID / 区域+房间 / 关键动作 / 旧版落地→可见转向、前摇→首伤、末击→下一可行动 / 修改 / 对照输入和版本 / 回归 / 状态」。状态用：待测、已复现、已修待实玩、技术通过、真人及设备通过；不要用一个总勾覆盖它们。
 - 每次只挑同一类有证据的几条改，缩或延每招各自的拍点。录正常速度和慢放同输入 A/B；核心用关闭音效、紧凑画面、减弱闪光再看一次。原来使用的碰撞、窗口或移动若改变，应在差异中列明、用无误判的旧版负例做对照。
-- 覆盖旧 [Boss 状态/选招测试](../../godot/scripts/boss_behavior_validation.gd)、[Boss 命中窗口](../../godot/scripts/boss_move_matrix_validation.gd) 和[小怪动作衔接](../../godot/scripts/enemy_motion_transitions_validation.gd) 相关回归（小怪衔接：在仓库根目录运行 `python3 tools/run_godot_regressions.py --suite enemy_motion_transitions`）。真人首次识读先看能否说清攻击方向、躲法和反击点；实际设备再测帧节奏、操作与声音，不用云回放替代。无人或无设备时明示未过。
+- 覆盖旧 [Boss 状态/选招测试](../../godot/scripts/boss_behavior_validation.gd)、[前三区 Boss 命中窗口](../../godot/scripts/boss_move_matrix_validation.gd)、[后三区 Boss 命中窗口](../../godot/scripts/boss_move_matrix_late_validation.gd) 和[小怪动作衔接](../../godot/scripts/enemy_motion_transitions_validation.gd) 相关回归。在仓库根目录运行 `python3 tools/run_godot_regressions.py --suite enemy_motion_transitions` 验证小怪动作衔接；六位主线 Boss 运行 `python3 tools/run_godot_regressions.py --suite boss_move_matrix --suite boss_move_matrix_late`，封蜡库精英另行走查。真人首次识读先看能否说清攻击方向、躲法和反击点；实际设备再测帧节奏、操作与声音，不用云回放替代。无人或无设备时明示未过。
