@@ -252,11 +252,13 @@ static func update_recover(actor: Node, delta: float) -> void:
 
 
 static func face_after_landing(actor: Node) -> void:
-    # This opt-in can only change the settle pose after a vault's committed
-    # strike has ended. Never retarget the attack direction or its hit arc.
+    # Opt-in only after committed vaults or the Moss guardian's pulse
+    # release. Never retarget the strike or any travelling wave.
     var command: Dictionary=actor.active_attack
     var plant_seconds:=float(command.get("face_after_landing",-1.0))
-    if plant_seconds<0.0 or String(command.get("type",""))!="vault" or actor.pose_loop_role=="recovery_reface":
+    var attack_type:=String(command.get("type",""))
+    var post_canopy_pulse:bool=actor.is_boss and attack_type=="wave" and command.get("boss_pattern")=="canopy_pulses"
+    if plant_seconds<0.0 or not (attack_type=="vault" or post_canopy_pulse) or actor.pose_loop_role=="recovery_reface":
         return
     if float(command.get("recover",0.0))-actor.state_timer<plant_seconds or actor.state_timer<.16:
         return
