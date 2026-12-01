@@ -47,9 +47,9 @@
 | --- | --- | --- | --- | --- |
 | 苔钟庭 · 冠隙试炼 | `ch01_crown_nook_trial` / `crown_splinter_nook` | `CH01_N1` `corridor_heavy`（实战 4 HP）；`CH01_N2` `gear_sentinel`（实战 4 HP） | 双精英交错、绕背与出招遮挡；验证不可格挡连环震地 `heavy_elite_quake`、齿轮旋矛 `gear_elite_spin` | 待实跑 |
 | 铸雨渠 · 配重试炼 | `ch02_counterweight_trial` / `counterweight_niche` | `CH02_N1` `pipe_thrower`（实战 4 HP）；`CH02_N2` `rust_diver`（实战 4 HP） | 投掷预警与潜跃落地重叠、各自的反击窗 | 待实跑 |
-| 铸雨渠 · 渠影追踪 | `ch02_canal_shadow_hunt` / `drowned_archive_pod` | `CH02_H1` `waterwheel_knight`（实战 16 HP，配置 9 HP） | 追踪两条线索后，单独验证 16 HP 骑士的冲锋、回旋刃、换边和精英专属不可格挡轮盾滚袭 `wheel_elite_ride` | 待实跑 |
-| 盐白书库 · 封蜡库余响 | `ch03_wax_optional_boss` / `wax_seal_vault` | `CH03_OB1` `erasure_bailiff`（实战 18 HP，配置 10 HP） | 用普通敌人精英分支生成，单独验证收招、重试和不可格挡断契回斩 `bailiff_elite_sweep` | 待实跑 |
-| 断弦温室 · 蜂蜡试炼 | `ch04_beeswax_nook_trial` / `beeswax_nook` | `CH04_N1` `thorn_sentinel`（实战 4 HP）；`CH04_N2` `wax_bee`（实战 4 HP） | 地面与空中预警能否分开，扑空后方向是否可读 | 待实跑 |
+| 铸雨渠 · 渠影追踪 | `ch02_canal_shadow_hunt` / `drowned_archive_pod` | `CH02_H1` `waterwheel_knight`（实战 16 HP，配置 9 HP） | 追踪两条线索后，单独验证 16 HP 骑士的冲锋、回旋刃、换边和精英专属不可格挡轮盾滚袭 `wheel_elite_ride` | 两条线索实跑并入档；猎物未进场 |
+| 盐白书库 · 封蜡库余响 | `ch03_wax_optional_boss` / `wax_seal_vault` | `CH03_OB1` `erasure_bailiff`（实战 18 HP，配置 10 HP） | 用普通敌人精英分支生成，单独验证收招、重试和不可格挡断契回斩 `bailiff_elite_sweep` | 实跑首清并入档；主动命中窗口另验 |
+| 断弦温室 · 蜂蜡试炼 | `ch04_beeswax_nook_trial` / `beeswax_nook` | `CH04_N1` `thorn_sentinel`（实战 4 HP）；`CH04_N2` `wax_bee`（实战 4 HP） | 地面与空中预警能否分开，扑空后方向是否可读 | 实跑失败后重试首清并入档 |
 | 断弦温室 · 根网追踪 | `ch04_root_cage_hunt` / `root_vault` | `CH04_H1` `root_cage_hunter`（实战 16 HP，配置 9 HP） | 确认追踪触发后，验证不可格挡根笼囚网 `cage_elite_snare` 的空隙与近身反击 | 待实跑 |
 | 黑曜巡礼道 · 军墓试炼 | `ch05_war_graves_trial` / `war_graves` | `CH05_N1` `obsidian_spearman`（实战 4 HP）；`CH05_N2` `ash_banner_imp`（实战 4 HP） | 近战进逼与灰旗叠加；单独验证不可格挡跃空贯地 `obsidian_elite_impale` | 待实跑 |
 | 黑曜巡礼道 · 灰旗追踪 | `ch05_ash_banner_hunt` / `ash_pit` | `CH05_H1` `ash_banner_imp`（实战 16 HP，配置 9 HP） | 使用默认精英配置，无额外专属招；区别于军墓成对遭遇，单独测追击、绕背与收招 | 待实跑 |
@@ -58,6 +58,12 @@
 实战血量按[敌人精英初始化](../../godot/scripts/enemy_lifecycle.gd)计算；这批取配置血量（未覆写时默认为 2）× 1.75 并向上取整。已用 Godot 4.6.1 加载正式配置，对全部 14 个敌人执行生产初始化，核对精英身份、血量和额外招式。这仅验证生成属性，不替代进场、受击、反击、重试和奖励的实跑。
 
 `渠影追踪` 的实际线索分别位于 `wish_board_landing` 和 `gauge_gallery`，目标在 `drowned_archive_pod`。测试从正常发现线索开始，记录入场、失败重试与完成奖励；只改有证据的动作，不因精英血量不同就整类提速。上述 9 场是六区数据中这组可选挑战的完整清单；独立陪练或重战仍按上节另验。
+
+### 2026-12-01 可选遭遇实跑
+
+- 从正常取得的盐白存档进封蜡库，按 F 唤出 18 HP 执达官，观察其断契回斩起手并用普通攻击首清；此次未死亡。实得 60 碎钱和一份封蜡账册证据，清关与奖励已落盘；起手被打断，不能拿这次首清当作不可格挡命中窗口的完整验收。
+- 蜂蜡试炼第一次败退。用当次死亡后保存的文件重进，正常再敲钟、打倒地面哨卫和飞蜂，取得 30 碎钱和一份蜂蜡余响证据；重试未再次死亡。记录了地面环刺/刺墙以及飞蜂扑击/飞针的动作切换，不等于每一方向的命中都已覆盖。
+- 铸雨渠沿正常路径在同一份已获得冲刺的存档里取得两条残迹；已进入档案舱上层，未触发猎物战。另有 354 项可选挑战机制回归（定位夹具）通过；它覆盖清关奖励、持久化与禁止重复领取，不能替代进场和实战。
 
 ## 怎么关项
 
