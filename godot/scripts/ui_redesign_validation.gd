@@ -37,6 +37,7 @@ func run() -> void:
     ui._process(0.0)
     check(not ui.modal_shade.visible and ui.hud_card.visible and ui.tactical_cards[0].visible,"Closing restores combat HUD")
     check(not world.player.ui_input_locked,"Closing returns player controls")
+    await _quick_action_labels(ui)
     await _dialog_theme(world,ui)
     await _reading_resume(world,ui)
     preload("res://scripts/audio_retirement.gd").retire_tree(world)
@@ -46,6 +47,54 @@ func run() -> void:
     for suffix in ["",".tmp",".bak"]:DirAccess.remove_absolute(ProjectSettings.globalize_path("user://ui_redesign_validation.json"+suffix))
     print("UI_REDESIGN_VALIDATION_%s checks=%d failures=%d" % ["PASS" if failures==0 else "FAIL",checks,failures])
     quit(1 if failures else 0)
+
+func _quick_action_labels(ui: Control) -> void:
+    const LANGUAGE := preload("res://scripts/ui_language.gd")
+    var previous_locale := TranslationServer.get_locale()
+    var previous_catalogue: Translation = LANGUAGE.installed
+    var previous_continue := TranslationServer.translate("继续旅途")
+    var previous_window_size := root.size
+    var previous_window_title := root.title
+    root.size = Vector2i(960, 600)
+    await process_frame
+    ui._fit_viewport()
+    for locale in ["zh_CN", "en"]:
+        check(LANGUAGE.apply(locale), "Switch the production HUD to "+locale)
+        ui._refresh_quick_action_bindings()
+        await process_frame
+        var previous_right := 0.0
+        for button: Button in ui.quick_actions:
+            var style: StyleBox = button.get_theme_stylebox("normal")
+            var label := String(button.tr(button.text))
+            var width: float = button.get_theme_font("font").get_string_size(label,
+                HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x
+            var inner_width: float = button.size.x - style.get_margin(SIDE_LEFT) - style.get_margin(SIDE_RIGHT)
+            check(width <= inner_width, "Default %s quick action shows its full label: %s needs %.1f px, has %.1f" %
+                [locale, label, width, inner_width])
+            var bounds := button.get_global_rect()
+            check(bounds.position.x >= previous_right and Rect2(Vector2.ZERO, ui.get_viewport_rect().size).encloses(bounds),
+                "Quick actions stay separate and inside the viewport: "+label)
+            previous_right = bounds.end.x
+    # The engine locale is not the game's saved language. For example an
+    # English OS plus a fresh profile can have no installed game catalogue.
+    LANGUAGE.uninstall()
+    LANGUAGE.installed = previous_catalogue
+    if previous_catalogue != null:
+        TranslationServer.add_translation(previous_catalogue)
+    if TranslationServer.get_locale() == previous_locale:
+        notification(MainLoop.NOTIFICATION_TRANSLATION_CHANGED)
+    else:
+        TranslationServer.set_locale(previous_locale)
+    root.title = previous_window_title
+    root.size = previous_window_size
+    await process_frame
+    ui._fit_viewport()
+    ui._refresh_quick_action_bindings()
+    check(TranslationServer.get_locale() == previous_locale and LANGUAGE.installed == previous_catalogue
+        and TranslationServer.translate("继续旅途") == previous_continue,
+        "HUD language check leaves the previous game translation state unchanged")
+    check(root.size == previous_window_size and root.title == previous_window_title,
+        "HUD language check leaves the next dialog fixture's window unchanged")
 
 func _dialog_theme(world: Node,ui: Control) -> void:
     world._close_overlays()
