@@ -262,6 +262,47 @@ func _run() -> void:
         _check(player.strike_count == 0, boundary + " cannot replay a stale attack")
 
     await _reset()
+    player.selected_skill = {"id":"cleave","kind":"melee","energy_cost":1,"windup":0.12,"active":0.12,"recovery":0.24,"cooldown":0.0}
+    player.energy = 100
+    player.skill_cooldown = 0.0
+    _check(player.cast_selected_skill(), "A real skill can start for recovery dash")
+    for i in range(40):
+        if player.attack_timer <= 0.131:
+            break
+        await _frames(1)
+    _check(player.attack_timer > 0.1 and player.attack_timer < 0.14, "Dash press is inside the bounded grace only")
+    Input.action_press("move_left")
+    Input.action_press("dash")
+    await _frames(1)
+    _check(player.dash_count == 0 and player.attack_timer > 0.0, "Late press does not interrupt the skill")
+    Input.action_release("dash")
+    Input.action_release("move_left")
+    Input.action_press("move_right")
+    for i in range(16):
+        if player.attack_timer <= 0.0:
+            break
+        await _frames(1)
+    _check(player.attack_timer <= 0.0, "Skill recovery actually finished")
+    _check(player.dash_count == 0, "No dash before the next legal movement frame")
+    await _frames(1)
+    _check(player.dash_count == 1 and player.facing == -1, "Late skill press survives to the first legal tick in the pressed direction")
+    await _frames(26)
+    _check(player.dash_count == 1, "A resumed dash never repeats the input")
+
+    await _reset()
+    player.skill_cooldown = 0.0
+    _check(player.cast_selected_skill(), "A real second skill can start")
+    for i in range(40):
+        if player.attack_timer <= 0.201:
+            break
+        await _frames(1)
+    Input.action_press("dash")
+    await _frames(1)
+    Input.action_release("dash")
+    await _frames(28)
+    _check(player.dash_count == 0 and player.buffered_action == &"", "Earlier press still expires; grace cannot queue across long recovery")
+
+    await _reset()
     player.action_buffer_time = 0.0
     Input.action_press("attack")
     await _frames(1)

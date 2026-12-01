@@ -38,6 +38,13 @@ static func sample_action_input(player: Node, delta: float) -> void:
         return
     player.buffered_action = action
     player.action_buffer_timer = player.action_buffer_time
+    # A late skill-recovery dash should survive until the first legal tick.
+    # Do not cut the skill or extend early presses, cooldowns, or basic attacks.
+    if action == &"dash" and player.action_buffer_time > 0.0 and not player.active_skill.is_empty():
+        var remaining: float = player.attack_timer
+        var in_recovery: bool = player.attack_duration - remaining > player.attack_windup + player.attack_active_time
+        if in_recovery and remaining > 0.0 and remaining <= player.action_buffer_time + 0.04:
+            player.action_buffer_timer = maxf(player.action_buffer_timer, remaining + 2.0 * delta)
     if action == &"attack":
         player.buffered_direction = player._read_attack_direction()
     else:
