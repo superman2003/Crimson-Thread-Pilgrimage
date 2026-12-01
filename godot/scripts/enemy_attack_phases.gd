@@ -218,7 +218,7 @@ static func update_authored_combo(actor: Node, progress: float) -> bool:
 static func update_recover(actor: Node, delta: float) -> void:
     if actor.attack_recovery and not actor.active_attack.is_empty():
         prepare_recovery_action(actor, delta)
-        face_after_landing(actor)
+        face_during_settle(actor)
         face_after_fan_release(actor)
         if actor.trip_timer<=0.0 and absf(actor.recovery_velocity_x)>.1:
             var previous = actor.global_position
@@ -251,14 +251,14 @@ static func update_recover(actor: Node, delta: float) -> void:
             actor._update_patrol_or_aggro(0.0,next_target)
 
 
-static func face_after_landing(actor: Node) -> void:
-    # Opt-in only after committed vaults or the Moss guardian's pulse
-    # release. Never retarget the strike or any travelling wave.
+static func face_during_settle(actor: Node) -> void:
+    # Reface only an authored settle phase; committed attacks and their emitted effects are immutable.
     var command: Dictionary=actor.active_attack
-    var plant_seconds:=float(command.get("face_after_landing",-1.0))
+    var plant_seconds:=float(command.get("face_after_plant",command.get("face_after_landing",-1.0)))
     var attack_type:=String(command.get("type",""))
     var post_canopy_pulse:bool=actor.is_boss and attack_type=="wave" and command.get("boss_pattern")=="canopy_pulses"
-    if plant_seconds<0.0 or not (attack_type=="vault" or post_canopy_pulse) or actor.pose_loop_role=="recovery_reface":
+    var post_duel_thrust:bool=actor.is_boss and attack_type=="lunge" and command.get("boss_pattern")=="duel_thrust"
+    if plant_seconds<0.0 or not (attack_type=="vault" or post_canopy_pulse or post_duel_thrust) or actor.pose_loop_role=="recovery_reface":
         return
     if float(command.get("recover",0.0))-actor.state_timer<plant_seconds or actor.state_timer<.16:
         return
