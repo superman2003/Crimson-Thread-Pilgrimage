@@ -46,6 +46,14 @@ static func pose_ground_run(player: Node) -> void:
 
 static func sync_sprite_pose_anchor(player: Node) -> void:
     player.sprite.offset = Vector2.ZERO
+    # Differentiate the otherwise similar neutral air cels at small scale.
+    # Use speed, not timers, so the body eases through level at the apex.
+    # Attacks, wall holds and other authored poses keep their original angle.
+    var pitch := 0.0
+    if player.sprite.animation == &"jump_loop" or player.sprite.animation == &"fall":
+        var vy: float = player.velocity.y
+        pitch = signf(vy) * smoothstep(0.0, 190.0, absf(vy)) * deg_to_rad(9.0)
+    player.sprite.rotation = pitch * (-1.0 if player.sprite.flip_h else 1.0)
     if player.sprite.animation == &"idle" and player.sprite.frame < player.idle_foot_centers.size():
         var correction: float = float(player.idle_foot_centers[0]) - float(player.idle_foot_centers[player.sprite.frame])
         player.sprite.offset.x = correction * (-1.0 if player.sprite.flip_h else 1.0)

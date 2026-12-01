@@ -92,6 +92,24 @@ func run() -> void:
     check(sprite.frame == 3 and not sprite.is_playing(), "descent settles on its final pose")
     player._update_animation(0)
     check(sprite.frame == 3 and not sprite.is_playing(), "long falls never restart the leg extension")
+    for facing in [-1, 1]:
+        player.facing = facing
+        player.velocity.y = -240.0
+        player._update_animation(0)
+        check(sprite.animation == &"jump_loop" and is_equal_approx(sprite.rotation_degrees, -9.0 * facing), "rising silhouette leads upward in either facing")
+        player.velocity.y = 0.0
+        player._update_animation(0)
+        check(sprite.animation == &"fall" and is_zero_approx(sprite.rotation), "neutral apex has no pitch jump")
+        player.velocity.y = 80.0
+        player._update_animation(0)
+        check(sprite.rotation_degrees * facing > 0.0 and absf(sprite.rotation_degrees) < 9.0, "new descent visibly eases, not snaps, into its pose")
+        player.velocity.y = 300.0
+        player._update_animation(0)
+        check(is_equal_approx(sprite.rotation_degrees, 9.0 * facing), "descent pitch is mirrored and bounded")
+        player._play(&"air_attack", true)
+        check(is_zero_approx(sprite.rotation), "authored action immediately clears neutral pitch")
+    player.facing = 1
+    sprite.flip_h = false
     check(sprite.sprite_frames.get_frame_texture("skill_melee",0)!=sprite.sprite_frames.get_frame_texture("attack_2",0),"heavy slash no longer borrows attack_2")
     player.current_attack=&"attack_1"
     player.current_attack_direction=Vector2.RIGHT
