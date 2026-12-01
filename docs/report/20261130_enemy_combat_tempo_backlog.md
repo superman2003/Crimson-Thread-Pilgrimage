@@ -51,7 +51,7 @@
 | 盐白书库 · 盐门步道 (3700, 2708) | `E13` `erasure_bailiff` | 断契回斩 `bailiff_elite_sweep` | 待专门实跑 |
 | 盐白书库 · 二层阅览廊／秘阁暗格 (1665, 1678) | `E14` `page_duelist` | ★ 千页连刺 `page_elite_flurry` | 待专门实跑 |
 | 断弦温室 · 根须南廊 (2290, 2418) | `E02` `root_cage_hunter` | 根笼囚网 `cage_elite_snare` | 待专门实跑 |
-| 黑曜巡礼道 · 山根古道 (1990, 2732) | `E02` `pilgrim_chariot` | ★ 回转战车 `chariot_elite_drift` | 待专门实跑 |
+| 黑曜巡礼道 · 山根古道 (1990, 2732) | `E02` `pilgrim_chariot` | ★ 回转战车 `chariot_elite_drift` | 原房间实跑，见到精英招生效；正常闪避与反击，满血首胜 |
 | 黑曜巡礼道 · 旗桥 (2110, 686) | `E12` `obsidian_spearman` | 跃空贯地 `obsidian_elite_impale` | 待专门实跑 |
 | 无声王冠 · 雨渠回声室 (4780, 1140) | `E01` `echo_waterwheel_knight` | ★ 回响双轮 `echo_wheel_elite` | 待专门实跑 |
 | 无声王冠 · 黑曜回声室 (1715, 2212) | `E08` `echo_pilgrim_commander_minor` | ★ 号令枪阵 `minor_elite_rally` | 待专门实跑 |
@@ -61,6 +61,7 @@
 [精英独立回归 #772](https://github.com/superman2003/Crimson-Thread-Pilgrimage/pull/772) 已按章节、出场 ID 和专属招式分别验证六区 10 招，本地 102 项通过。在该分支可运行 `python3 tools/run_godot_regressions.py --suite enemy_move_matrix_elite`。它在标准试验场测试，不替代对 10 个原房间的实跑、换边空间或镜头验收。
 
 - 铸雨渠 E11：从正常取得的渡槽钟龛进入实际水轮竖井，旧版同一次滚袭的招式与身体接触分别扣两格。修正候选用同一套输入从四格降为两格，首轮前摇、出手、收招开始仍在同一帧，下一次独立滚袭仍扣两格。此结果只覆盖实际主线 E11，不算下方猎物 `CH02_H1` 已实跑。
+- 黑曜巡礼道 E02：从正常取得的温室主教胜利存档进山根古道。先有一次从右侧贴身的打法失败；另一次从左侧在前摇末段撤离，等回转战车与普通冲锋收招后反击。两次精英招都完整出手，用四次反击击倒 4 HP 战车，零受伤、零死亡，取得 8 枚普通掉落和 30 枚精英首胜。失败回合的三次受伤分别发生在不同招式轮次，未验证到水轮同类的同次生效重复扣血，未改战车数值。此结果只覆盖这一原房间，不代表手柄、新玩家或全流程验收。
 
 ## 可选挑战：9 场、14 个额外精英出场位
 
