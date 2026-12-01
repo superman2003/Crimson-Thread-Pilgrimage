@@ -1,6 +1,6 @@
 extends "res://scripts/boss_move_matrix_validation.gd"
 ## C01/B01: every authored attack of every field enemy kind spawned in a
-## chapter, sampled the same way as the Boss moves. Each kind's first live
+## chapter (not every placement or variant), sampled the same way as the Boss moves. Each kind's first live
 ## instance is moved onto its chapter's Boss-arena floor (wide and flat, the
 ## Boss is not spawned) so placement never depends on a narrow ledge; flyers
 ## hover at their usual height above it.
@@ -25,15 +25,30 @@ func _min_windup() -> float:
     return 0.25
 
 
+func _field_key(enemy: Node) -> String:
+    return String(enemy.kind)
+
+
+func _includes_move(enemy: Node, command: Dictionary) -> bool:
+    return not bool(command.get("elite_only", false)) or bool(enemy.get("is_elite"))
+
+
+func _assert_coverage(_chapter_paths: Array) -> void:
+    pass
+
+
 func _run() -> void:
     var only := ""
     for arg in OS.get_cmdline_user_args():
         if arg.begins_with("--only="):
             only = arg.trim_prefix("--only=")
+    var chapter_paths: Array = []
     for path: String in _chapters():
         if not only.is_empty() and not path.contains(only):
             continue
+        chapter_paths.append(path)
         report.append_array(await _run_field_chapter(path))
+    _assert_coverage(chapter_paths)
     await _frames(10)
     # Wait until playback has actually let go of every chapter stream, then
     # drop the cached streams, as the other World suites do before exiting
@@ -81,16 +96,16 @@ func _run_field_chapter(path: String) -> Array:
     for enemy in get_nodes_in_group("enemy"):
         if bool(enemy.get("is_boss")) or enemy.has_meta("seal_training_target") or enemy.has_meta("tool_training_target"):
             continue
-        var kind := String(enemy.kind)
-        if chosen.has(kind) or enemy.ai_profile.get("attacks", []).is_empty():
+        var key := _field_key(enemy)
+        if key.is_empty() or chosen.has(key) or enemy.ai_profile.get("attacks", []).is_empty():
             enemy._cancel_attack_effects()
             enemy.queue_free()
         else:
-            chosen[kind] = enemy
+            chosen[key] = enemy
     await _frames(2)
     var entries: Array = []
-    for kind: String in chosen:
-        var enemy: Node2D = chosen[kind]
+    for key: String in chosen:
+        var enemy: Node2D = chosen[key]
         if not is_instance_valid(enemy):
             continue
         var flyer := String(enemy.locomotion) == "flight"
@@ -108,10 +123,10 @@ func _run_field_chapter(path: String) -> Array:
         enemy.ai_commands = []
         var moves: Array = []
         for command: Dictionary in commands:
-            if bool(command.get("elite_only", false)) and not bool(enemy.get("is_elite")):
+            if not _includes_move(enemy, command):
                 continue
             moves.append(await _sample_move(scene, enemy, player, command, spot, front))
-        entries.append({"kind": kind, "chapter": path.get_file(), "locomotion": enemy.locomotion, "hp": enemy.max_hp, "moves": moves})
+        entries.append({"kind": String(enemy.kind), "spawn_id": String(enemy.spawn_id), "chapter": path.get_file(), "locomotion": enemy.locomotion, "hp": enemy.max_hp, "moves": moves})
         enemy._cancel_attack_effects()
         enemy.process_mode = Node.PROCESS_MODE_DISABLED
         enemy.global_position = home + Vector2(0, 4000)
