@@ -22,6 +22,7 @@ const ENEMY_AUDIO := preload("res://scripts/enemy_audio.gd")
 const ENEMY_ENGAGEMENT := preload("res://scripts/enemy_engagement.gd")
 const ENEMY_ATTACK_CHOICE := preload("res://scripts/enemy_attack_choice.gd")
 const ENEMY_ATTACK_PHASES := preload("res://scripts/enemy_attack_phases.gd")
+const DAMAGE_CONTACT := preload("res://scripts/damage_contact.gd")
 const ENEMY_LIFECYCLE := preload("res://scripts/enemy_lifecycle.gd")
 const ENEMY_COMMANDS := preload("res://scripts/enemy_commands.gd")
 const ENEMY_GROUND_BODY := preload("res://scripts/enemy_ground_body.gd")
@@ -217,6 +218,7 @@ var flash_started_process_frame: int = -1
 var contact_timer: float = 0.0
 var state_timer: float = 0.0
 var attack_has_hit := false
+var paid_body_or_strike_serial := -1
 var ai_profile: Dictionary = {}
 var boss_brain: Node
 var attack_execution_serial := 0
@@ -858,6 +860,10 @@ func _clear_telegraph() -> void:
     ENEMY_EFFECTS.clear_telegraph(self)
 
 
+func shares_body_and_strike_contact() -> bool:
+    return state == "active" and bool(active_attack.get("share_body_and_strike_contact", false))
+
+
 func _on_body_entered(body: Node) -> void:
     # This authored exception belongs to one spawn, not to copied species templates.
     var training_contact_exception := String(ai_profile.get("passive_contact_suppressed_for", ""))
@@ -871,6 +877,13 @@ func _on_body_entered(body: Node) -> void:
         contact_timer = 0.12
         return
     if body.has_method("take_damage"):
+        if shares_body_and_strike_contact():
+            if paid_body_or_strike_serial == attack_execution_serial:
+                return
+            contact_timer = 0.65
+            if DAMAGE_CONTACT.apply(body, damage, global_position, false):
+                paid_body_or_strike_serial = attack_execution_serial
+            return
         contact_timer = 0.65
         body.take_damage(damage, global_position, false)
 

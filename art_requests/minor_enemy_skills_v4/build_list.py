@@ -80,6 +80,8 @@ def collect():
  for kind,material in MATERIALS.items():
   p=profiles[kind];rows=[]
   for a in p['attacks']+[dict(a,_elite=True) for a in p.get('elite',{}).get('attacks',[])]:
+   # Collision bookkeeping does not change the sprite brief or its source art.
+   command={key:value for key,value in a.items() if key!='share_body_and_strike_contact'}
    t=a['type'];topology='pool' if t=='pool' else 'eruption' if t=='rootline' else 'beam' if t=='beam' else 'guard' if t=='guard' else 'source' if t in ['fan','projectile','mortar','nova','wave','blink','vault','dive'] else 'sweep'
    for mode in ['warning']+(['execution'] if t in ACTIVE else []):
     look=shape(a,mode)
@@ -88,7 +90,7 @@ def collect():
     # A vault/dive winds up locally, but the released body/weapon strike must
     # cover its contact hitbox rather than remain a small casting knot.
     row_topology='sweep' if mode=='execution' and t in ['vault','dive'] else topology
-    rows.append(dict(key=a['id']+'_'+mode,command_id=a['id'],mode=mode,type=t,topology=row_topology,command=a,look=look,plan=plan))
+    rows.append(dict(key=a['id']+'_'+mode,command_id=a['id'],mode=mode,type=t,topology=row_topology,command=command,look=look,plan=plan))
   if kind=='wax_lancer':
    for mode in ['warning','execution']:
     rows.append(dict(key='wax_trail_'+mode,extra='wax_trail',mode=mode,topology='pool',look='A small amber melted-wax ground patch with pale wax drips and dark iron grit; '+('a coiled low wax perimeter, no risen flame or active splash, fixed footprint' if mode=='warning' else 'active molten wax surges then a held viscous puddle, no fire'),plan=['Clear first material footprint.','Thicker gathered wax detail, fixed footprint.','Changed viscous wax contour, fixed footprint.']))

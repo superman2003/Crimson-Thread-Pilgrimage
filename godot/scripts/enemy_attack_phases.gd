@@ -350,6 +350,9 @@ static func contact_attack_rect(actor: Node, command: Dictionary) -> Rect2:
 static func try_damage_player(actor: Node, command: Dictionary, previous_position: Vector2 = Vector2.INF) -> void:
     if actor.attack_has_hit or actor.dying or actor.is_queued_for_deletion() or not actor.world_residency_active():
         return
+    var shares_contact: bool = actor.shares_body_and_strike_contact()
+    if shares_contact and actor.paid_body_or_strike_serial == actor.attack_execution_serial:
+        return
     var target: CharacterBody2D = actor._target_player()
     if target == null or target.is_queued_for_deletion() or (target.get("ui_input_locked") == true) or not actor._has_line_of_sight(target):
         return
@@ -359,6 +362,8 @@ static func try_damage_player(actor: Node, command: Dictionary, previous_positio
     if crossed or attack_rect.intersects(player_rect):
         actor.attack_has_hit = true
         var accepted = preload("res://scripts/damage_contact.gd").apply(target, int(command.get("damage", actor.damage)), actor.global_position, bool(command.get("blockable", true)))
+        if accepted and shares_contact:
+            actor.paid_body_or_strike_serial = actor.attack_execution_serial
         if accepted and not actor.dying and not actor.is_queued_for_deletion():actor._play_combat_material("impact",-12.0)
         if accepted and not actor.dying and not actor.is_queued_for_deletion() and bool(command.get("leech",false)):
             actor.hp=mini(actor.max_hp,actor.hp+1)
