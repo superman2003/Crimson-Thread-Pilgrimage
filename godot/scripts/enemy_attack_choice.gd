@@ -69,7 +69,9 @@ static func should_return_to_spawn(actor: Node, target: CharacterBody2D, aggro_r
         return false
     if absf(actor.global_position.x - actor.spawn_position.x) > actor.leash_radius:
         return true
-    if target == null:
+    # An unengaged enemy is already inside its territory. A player standing
+    # outside it gives that enemy no pursuit to abandon: keep ordinary patrol.
+    if target == null or actor.memory_timer <= 0.0:
         return false
     if actor._target_inside_leash(target) and target_in_any_attack_window(actor, target):
         return false
@@ -80,6 +82,15 @@ static func should_return_to_spawn(actor: Node, target: CharacterBody2D, aggro_r
 static func return_to_spawn(actor: Node, delta: float) -> void:
     var dx = actor.spawn_position.x - actor.global_position.x
     if absf(dx) <= 5.0:
+        if actor.locomotion == "flight" and actor.kind == "isotope_lumen":
+            # Settle horizontally at walk speed; the hover loop owns altitude.
+            # Keep the approach facing instead of snapping east at the end.
+            if delta > 0.0 and absf(dx) > 0.01:
+                var arrival_speed: float = actor._movement_speed()
+                actor.walk_horizontally(clampf(dx / delta, -arrival_speed, arrival_speed), delta, actor.spawn_position.x)
+                actor._clamp_movement_bounds()
+            actor._set_enemy_animation("idle")
+            return
         if not actor.ground_motion_planning:
             actor.global_position = actor.spawn_position
             actor.reset_physics_interpolation()
@@ -269,8 +280,9 @@ static func lead_target(actor: Node, target: CharacterBody2D, lead_seconds: floa
     return target.global_position + lead - Vector2(0, 42)
 
 
-static func read_player_command(actor: Node, target: CharacterBody2D) -> String:
+static func read_player_command(actor: Node, target: CharacterBody2D, facing_reference: int = 0) -> String:
     actor.command_read_count += 1
+    var direction: int = int(actor.direction) if facing_reference == 0 else facing_reference
     if float_property(actor, target, "death_timer", 0.0) > 0.0:
         return "dead"
     var attack_timer_value: float = float_property(actor, target, "attack_timer", 0.0)
@@ -288,7 +300,7 @@ static func read_player_command(actor: Node, target: CharacterBody2D) -> String:
         return "slash_forward"
     var velocity_value := target.velocity
     if float_property(actor, target, "dash_timer", 0.0) > 0.0:
-        return "dash_toward" if signf(velocity_value.x) == -float(actor.direction) else "dash_away"
+        return "dash_toward" if signf(velocity_value.x) == -float(direction) else "dash_away"
     if float_property(actor, target, "heal_timer", 0.0) > 0.0:
         return "heal"
     if velocity_value.y > 180.0 and target.global_position.y < actor.global_position.y - 26.0:
@@ -298,7 +310,7 @@ static func read_player_command(actor: Node, target: CharacterBody2D) -> String:
     if velocity_value.y > 140.0:
         return "fall"
     if absf(velocity_value.x) > 120.0:
-        return "run_toward" if signf(velocity_value.x) == -float(actor.direction) else "run_away"
+        return "run_toward" if signf(velocity_value.x) == -float(direction) else "run_away"
     return "idle"
 
 
