@@ -220,6 +220,7 @@ func run() -> void:
         await process_frame
         check(not debugger._registered_trees.has(tree_id),kind+" removal unregisters debugger references")
     check(signatures.size()==6,"each Boss owns a distinct tactical graph")
+    check_shears_landing(stage,target)
     RETIRE.retire_tree(stage)
     stage.queue_free()
     await process_frame
@@ -233,3 +234,46 @@ func run() -> void:
     print("BOSS_BEHAVIOR_REPORT "+JSON.stringify(report))
     print("BOSS_BEHAVIOR checks=%d failures=%d" % [checks,failures])
     quit(0 if failures==0 else 1)
+
+func check_shears_landing(stage: Stage, target: Target) -> void:
+    var actor := NativeSoundBoss.new()
+    actor.configure({"id":"landing_shears","kind":"sunken_hammer_smith","hp":26},"",true)
+    actor.position=Vector2(680,300)
+    stage.add_child(actor)
+    actor.set_physics_process(false)
+    actor.arena_min_x=170
+    actor.arena_max_x=1080
+    actor.battle_phase=2
+    actor.direction=-1
+    actor._set_sprite_flip(true)
+    target.position=Vector2(830,300)
+    target.velocity=Vector2.ZERO
+    var move: Dictionary={}
+    for command: Dictionary in actor.ai_commands:
+        if command.id=="boss_shears_turn":move=command
+    check(not move.is_empty(),"Scissor Apostle has its real phase-two vault")
+    if move.is_empty():return
+    actor._begin_attack(move)
+    actor._update_windup(float(move.windup)+.01)
+    var active_ticks:=0
+    var committed:=true
+    while actor.state=="active" and active_ticks<60:
+        actor._update_active(1.0/60.0)
+        active_ticks+=1
+        committed=committed and actor.attack_direction==-1
+    check(active_ticks==48 and committed and absf(actor.position.y-300.0)<.05,"vault keeps the committed direction and all 48 active ticks, then actually lands")
+    var reface_tick:=-1
+    var recovery_ticks:=0
+    var ready_settle:=false
+    while actor.state=="recover" and recovery_ticks<90:
+        actor._update_recover(1.0/60.0)
+        recovery_ticks+=1
+        if actor.direction==1 and actor.state=="recover" and reface_tick<0:
+            reface_tick=recovery_ticks
+            ready_settle=actor.animated_sprite.animation==&"ready_settle" and not actor.animated_sprite.flip_h
+            check(actor.attack_direction==-1,"grounded reorientation does not retarget the completed attack")
+    check(reface_tick>=19 and reface_tick<=22 and ready_settle,"a clearly crossed player gets the grounded ready pose after the plant, not frozen old facing")
+    check(recovery_ticks>=47 and recovery_ticks<=51 and recovery_ticks>reface_tick+26,"shorter recovery retains a committed post-landing punish window")
+    print("SHEARS_LANDING_TEST ",JSON.stringify({"active_ticks":active_ticks,"reface_tick":reface_tick,"recovery_ticks":recovery_ticks,"ready":ready_settle}))
+    RETIRE.retire_tree(actor)
+    actor.queue_free()

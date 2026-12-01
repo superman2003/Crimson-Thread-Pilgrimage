@@ -218,6 +218,7 @@ static func update_authored_combo(actor: Node, progress: float) -> bool:
 static func update_recover(actor: Node, delta: float) -> void:
     if actor.attack_recovery and not actor.active_attack.is_empty():
         prepare_recovery_action(actor, delta)
+        face_after_landing(actor)
         if actor.trip_timer<=0.0 and absf(actor.recovery_velocity_x)>.1:
             var previous = actor.global_position
             actor.global_position=preload("res://scripts/enemy_motion_sweep.gd").constrain(actor,previous,previous+Vector2(actor.recovery_velocity_x*minf(delta,maxf(0.0,actor.state_timer)),0))
@@ -247,6 +248,31 @@ static func update_recover(actor: Node, delta: float) -> void:
         var next_target: CharacterBody2D = actor._target_player()
         if next_target != null:
             actor._update_patrol_or_aggro(0.0,next_target)
+
+
+static func face_after_landing(actor: Node) -> void:
+    # This opt-in can only change the settle pose after a vault's committed
+    # strike has ended. Never retarget the attack direction or its hit arc.
+    var command: Dictionary=actor.active_attack
+    var plant_seconds:=float(command.get("face_after_landing",-1.0))
+    if plant_seconds<0.0 or String(command.get("type",""))!="vault" or actor.pose_loop_role=="recovery_reface":
+        return
+    if float(command.get("recover",0.0))-actor.state_timer<plant_seconds or actor.state_timer<.16:
+        return
+    var target: CharacterBody2D=actor._target_player()
+    if target==null:
+        return
+    var dx: float=target.global_position.x-actor.global_position.x
+    var behind: bool=absf(dx)>=52.0 and signi(dx)!=actor.attack_direction
+    if not behind or not actor._target_inside_leash(target) or not actor._has_line_of_sight(target):
+        return
+    actor._face_target(target)
+    actor.pose_loop_role="recovery_reface"
+    if actor._has_enemy_animation("ready_settle"):
+        actor.pose_loop_animation=""
+        actor.pose_loop_fit=0.0
+        actor._set_enemy_animation("ready_settle",true)
+        actor._fit_animation_duration(actor.state_timer)
 
 
 static func prepare_recovery_action(actor: Node, delta: float) -> void:
