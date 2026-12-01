@@ -59,6 +59,24 @@ func travel(region: String, at: Vector2) -> void:
 func challenge(region_challenge_id: String) -> Dictionary:
 	return scene._optional_challenge(region_challenge_id)
 
+func check_counterweight_jump_strip() -> void:
+	var ledges := {}
+	for platform in scene.config.platforms:
+		if platform.id in ["wi_floor", "wi_up", "cw_niche"]:
+			ledges[platform.id] = scene._rect2(platform.rect)
+	check(ledges.size() == 3, "counterweight keeps the interior floor, step and niche")
+	if ledges.size() != 3:
+		return
+	var body: RectangleShape2D = scene.player.get_node("CollisionShape2D").shape
+	var niche: Rect2 = ledges["cw_niche"]
+	var step: Rect2 = ledges["wi_up"]
+	var floor_rect: Rect2 = ledges["wi_floor"]
+	var gap := step.position.x - niche.end.x
+	check(gap >= body.size.x + 12.0, "counterweight vertical strip fits the real player with room to steer")
+	check(niche.end.x >= floor_rect.position.x and step.position.x <= floor_rect.end.x, "the full counterweight strip is above the actual interior floor")
+	check(step.position.y == 4230 and niche.position.y == 4140 and floor_rect.position.y == 4330, "counterweight strip preserves the landing heights")
+
+
 func free_challenge_foes() -> void:
 	for node in scene.get_tree().get_nodes_in_group("enemy"):
 		if not node.has_meta("optional_challenge_id"):
@@ -248,6 +266,7 @@ func run() -> void:
 	await tick(6)
 	check(String(scene.config.get("id", "")) == CH02, "fixture is in rain foundry canal")
 	check(scene.config.get("optional_challenges", []).size() >= 2, "ch02 authors challenge room and tracking hunt")
+	check_counterweight_jump_strip()
 	await run_challenge_clear("ch02_counterweight_trial", "evidence_counterweight_echo")
 	# Hunt tracks live across wish board / gauge gallery; travel near the quarry shrine.
 	await travel(CH02, Vector2(3200, 1740))
