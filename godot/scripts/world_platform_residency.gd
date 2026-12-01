@@ -114,12 +114,13 @@ func ensure_segment(host: Node2D, from: Vector2, to: Vector2) -> void:
             _create(host, id)
             pins[id] = Engine.get_physics_frames() + 2
 
-func ray_hit(host: Node2D, from: Vector2, to: Vector2, allow_underside_exit: bool = false) -> Dictionary:
+func ray_hit(host: Node2D, from: Vector2, to: Vector2, underside_dive_end: Vector2 = Vector2.INF) -> Dictionary:
     if closed or not from.is_finite() or not to.is_finite():
         return {}
     var start := host.to_local(from)
     var finish := host.to_local(to)
     var direction := finish - start
+    var dive_end := host.to_local(underside_dive_end) if underside_dive_end.is_finite() else Vector2.INF
     var ray_bounds := Rect2(start, Vector2.ZERO).expand(finish)
     var nearest := INF
     for id in records:
@@ -130,10 +131,7 @@ func ray_hit(host: Node2D, from: Vector2, to: Vector2, allow_underside_exit: boo
         var role := String(record.data.get("collision_role", "")).to_lower()
         if role in ["decorative", "no_collision"]:
             continue
-        # A hovering attacker can begin with an upper edge under a shelf.
-        # A downward step from within its lower half reduces that overlap;
-        # keep all crossings into other platforms and the default ray rule.
-        if allow_underside_exit and direction.y > 0.0 and rect.has_point(start) and start.y >= rect.get_center().y:
+        if _leaves_existing_underside(rect, start, direction, dive_end):
             continue
         var low := 0.0
         var high := 1.0
@@ -154,6 +152,18 @@ func ray_hit(host: Node2D, from: Vector2, to: Vector2, allow_underside_exit: boo
         if intersects and low <= high and low <= 1 and high >= 0:
             nearest = minf(nearest, maxf(0, low))
     return {} if not is_finite(nearest) else {"position": from.lerp(to, nearest), "authored_static": true}
+
+static func _leaves_existing_underside(rect: Rect2, start: Vector2, step: Vector2, dive_end: Vector2) -> bool:
+    if not dive_end.is_finite() or step.y <= 0.0 or not rect.has_point(start) or start.y < rect.get_center().y:
+        return false
+    if dive_end.y <= rect.end.y:
+        return false
+    var exit_weight := (rect.end.y - start.y) / (dive_end.y - start.y)
+    var exit_x := lerpf(start.x, dive_end.x, exit_weight)
+    # The committed trajectory must leave through the underside, quickly
+    # enough not to travel horizontally through the interior of the shelf.
+    return exit_x >= rect.position.x and exit_x <= rect.end.x and absf(exit_x - start.x) <= 3.0 * rect.size.y
+
 
 func ready() -> bool:
     return Engine.get_physics_frames() >= sync_until

@@ -322,11 +322,18 @@ func _check_wax_dive_underside_exit() -> void:
     platforms.records["vine_v5"] = {"data":{"collision_role":"floor"}, "bounds":shelf}
     var from := Vector2(5483.785,1808.633)
     var to := from + Vector2(-10.478,2.373)
+    var dive_end := from + Vector2(-10.478,2.373) * 24.0
     check(platforms.ray_hit(stage,from,to).get("position") == from, "ordinary rays preserve the inside-platform collision")
-    check(platforms.ray_hit(stage,from,to,true).is_empty(), "downward movement can clear an existing underside overlap")
-    check(not platforms.ray_hit(stage,from,from+Vector2(-1,-3),true).is_empty(), "movement back into a shelf remains blocked")
-    check(not platforms.ray_hit(stage,Vector2(5483,1792),Vector2(5483,1828),true).is_empty(), "crossing a new shelf from above remains blocked")
+    check(platforms.ray_hit(stage,from,to,dive_end).is_empty(), "downward movement can clear an existing underside overlap")
+    check(not platforms.ray_hit(stage,from,from+Vector2(-1,-3),dive_end).is_empty(), "movement back into a shelf remains blocked")
+    check(not platforms.ray_hit(stage,Vector2(5483,1792),Vector2(5483,1828),dive_end).is_empty(), "crossing a new shelf from above remains blocked")
+    check(not platforms.ray_hit(stage,from,from+Vector2(8,.14),Vector2(5590,1810)).is_empty(),
+        "a shallow dive that ends within the shelf is still blocked")
+    check(not platforms.ray_hit(stage,Vector2(5431,1809),Vector2(5436,1809.2),Vector2(5731,1827)).is_empty(),
+        "a long sideways traversal through an underside is not an escape")
+    check(not platforms.ray_hit(stage,Vector2(5430,1809),Vector2(5426,1810),Vector2(5300,1870)).is_empty(),
+        "a shallow lateral exit is not a downward escape")
     platforms.records["lower"] = {"data":{"collision_role":"floor"}, "bounds":Rect2(5428,1824,181,12)}
-    check(is_equal_approx(float(platforms.ray_hit(stage,from,Vector2(5473,1838),true).position.y),1824.0),
+    check(is_equal_approx(float(platforms.ray_hit(stage,from,Vector2(5473,1838),Vector2(5460,1870)).position.y),1824.0),
         "leaving one shelf never ignores a further obstacle")
     stage.free()
