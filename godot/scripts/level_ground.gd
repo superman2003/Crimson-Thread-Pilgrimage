@@ -118,10 +118,10 @@ static func ensure_collision_segment(level: Node, from: Vector2, to: Vector2) ->
         level.world_platforms.ensure_segment(level, from, to)
 
 
-static func rock_ray_hit(level: Node, from: Vector2, to: Vector2, underside_dive_end: Vector2 = Vector2.INF) -> Dictionary:
+static func rock_ray_hit(level: Node, from: Vector2, to: Vector2, allow_shallow_exit := false) -> Dictionary:
     var hit: Dictionary = level.cave_world.rock_ray_hit(from, to) if level.world_mode and is_instance_valid(level.cave_world) else {}
     if level.world_platforms != null:
-        var platform: Dictionary = level.world_platforms.ray_hit(level, from, to, underside_dive_end)
+        var platform: Dictionary = level.world_platforms.ray_hit(level, from, to, allow_shallow_exit)
         if not platform.is_empty() and (hit.is_empty() or from.distance_squared_to(platform.position) < from.distance_squared_to(hit.position)):
             hit = platform
     if level.world_mode and is_instance_valid(level.chapter_terrain):

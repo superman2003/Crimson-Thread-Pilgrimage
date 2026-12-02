@@ -4,6 +4,8 @@ const HALF_SIZE := Vector2(960, 768)
 const PRELOAD_MARGIN := 640.0
 const KEEP_MARGIN := 1280.0
 const BUDGET_USEC := 2000
+const UNDERSIDE_RELEASE_DEPTH := 12.0
+const UNDERSIDE_RELEASE_WIDTH := 36.0
 var records: Dictionary = {}
 var resident: Dictionary = {}
 var pins: Dictionary = {}
@@ -114,13 +116,12 @@ func ensure_segment(host: Node2D, from: Vector2, to: Vector2) -> void:
             _create(host, id)
             pins[id] = Engine.get_physics_frames() + 2
 
-func ray_hit(host: Node2D, from: Vector2, to: Vector2, underside_dive_end: Vector2 = Vector2.INF) -> Dictionary:
+func ray_hit(host: Node2D, from: Vector2, to: Vector2, allow_shallow_exit := false) -> Dictionary:
     if closed or not from.is_finite() or not to.is_finite():
         return {}
     var start := host.to_local(from)
     var finish := host.to_local(to)
     var direction := finish - start
-    var dive_end := host.to_local(underside_dive_end) if underside_dive_end.is_finite() else Vector2.INF
     var ray_bounds := Rect2(start, Vector2.ZERO).expand(finish)
     var nearest := INF
     for id in records:
@@ -131,7 +132,7 @@ func ray_hit(host: Node2D, from: Vector2, to: Vector2, underside_dive_end: Vecto
         var role := String(record.data.get("collision_role", "")).to_lower()
         if role in ["decorative", "no_collision"]:
             continue
-        if _leaves_existing_underside(rect, start, direction, dive_end):
+        if allow_shallow_exit and _leaves_shallow_underside(rect, start, direction):
             continue
         var low := 0.0
         var high := 1.0
@@ -153,16 +154,18 @@ func ray_hit(host: Node2D, from: Vector2, to: Vector2, underside_dive_end: Vecto
             nearest = minf(nearest, maxf(0, low))
     return {} if not is_finite(nearest) else {"position": from.lerp(to, nearest), "authored_static": true}
 
-static func _leaves_existing_underside(rect: Rect2, start: Vector2, step: Vector2, dive_end: Vector2) -> bool:
-    if not dive_end.is_finite() or step.y <= 0.0 or not rect.has_point(start) or start.y < rect.get_center().y:
+static func _leaves_shallow_underside(rect: Rect2, start: Vector2, step: Vector2) -> bool:
+    if step.y <= 0.0 or not rect.has_point(start):
         return false
-    if dive_end.y <= rect.end.y:
+    var depth := rect.end.y - start.y
+    if depth > minf(UNDERSIDE_RELEASE_DEPTH, rect.size.y * 0.5):
         return false
-    var exit_weight := (rect.end.y - start.y) / (dive_end.y - start.y)
-    var exit_x := lerpf(start.x, dive_end.x, exit_weight)
-    # The committed trajectory must leave through the underside, quickly
-    # enough not to travel horizontally through the interior of the shelf.
-    return exit_x >= rect.position.x and exit_x <= rect.end.x and absf(exit_x - start.x) <= 3.0 * rect.size.y
+    # Project the actual tick's vector, not the old committed endpoint.
+    # Only an existing overlap that points out through the bottom can clear.
+    var travel_x := step.x * (depth / step.y)
+    var exit_x := start.x + travel_x
+    return absf(travel_x) <= UNDERSIDE_RELEASE_WIDTH \
+        and exit_x >= rect.position.x and exit_x <= rect.end.x
 
 
 func ready() -> bool:

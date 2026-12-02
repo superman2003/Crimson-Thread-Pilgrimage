@@ -71,9 +71,12 @@ func _process(_delta: float) -> void:
         nearby=false;key_hint="";interaction_caption="";visible=false
         set_process(false)
         return
-    # Use the same chosen object/range as interaction, not a larger hint radius.
-    nearby = area.is_visible_in_tree() and host.interaction_target(area) == area
     var kind:=String(area.get_meta("kind", ""))
+    # The bell has already started this fight. Suppress only its floating
+    # decoration, leaving the bell itself, input and post-fight claim intact.
+    var active_trial_bell: bool = kind == "challenge_shrine" and not host.active_challenge_id.is_empty() and area.get_meta("challenge_id", "") == host.active_challenge_id
+    # Use the same chosen object/range as interaction, not a larger hint radius.
+    nearby = not active_trial_bell and area.is_visible_in_tree() and host.interaction_target(area) == area
     if kind == "npc":
         symbol = "map" if area.has_meta("map_seller_region") else "shop" if area.has_meta("shop_items") or area.has_meta("shop") else "talk"
     key_hint = host.ui_shell._short_binding("interact") if nearby and is_instance_valid(host.ui_shell) else ""

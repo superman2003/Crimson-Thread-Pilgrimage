@@ -1447,6 +1447,7 @@
     "attacks": [
       {
         "id": "bee_dive",
+        "shallow_underside_release": true,
         "name": "蜡蜂刺冲",
         "type": "dive",
         "range": 280,
@@ -1753,6 +1754,7 @@
           "windup": 0.7,
           "active": 0.75,
           "recover": 1.0,
+          "face_after_landing": 0.32,
           "cooldown": 3.6,
           "hit_width": 110,
           "hit_height": 70,
