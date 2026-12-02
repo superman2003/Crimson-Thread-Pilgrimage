@@ -165,6 +165,8 @@
         "boss_bishop_staff": {
           "contact_window": [0.26, 0.74],
           "boss_pattern": "garden_staff",
+          "face_after_plant": 0.32,
+          "face_after_landing_min_dx": 60,
           "windup": 0.88,
           "active": 0.28,
           "recover": 0.96,
@@ -184,6 +186,8 @@
         "boss_bishop_roots": {
           "animation": "attack",
           "boss_pattern": "garden_staggered_roots",
+          "face_after_plant": 0.32,
+          "face_after_landing_min_dx": 60,
           "windup": 1.0,
           "active": 0.28,
           "recover": 1.16,

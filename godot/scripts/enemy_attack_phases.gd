@@ -259,7 +259,9 @@ static func face_during_settle(actor: Node) -> void:
     var post_canopy_pulse:bool=actor.is_boss and attack_type=="wave" and command.get("boss_pattern")=="canopy_pulses"
     var post_duel_thrust:bool=actor.is_boss and attack_type=="lunge" and command.get("boss_pattern")=="duel_thrust"
     var post_crown_cleave:bool=actor.is_boss and attack_type=="melee" and command.get("boss_pattern")=="crown_key_cleave"
-    if plant_seconds<0.0 or not (attack_type=="vault" or post_canopy_pulse or post_duel_thrust or post_crown_cleave) or actor.pose_loop_role=="recovery_reface":
+    var post_bishop_plant:bool=actor.is_boss and ((attack_type=="melee" and command.get("boss_pattern")=="garden_staff")
+        or (attack_type=="rootline" and command.get("boss_pattern")=="garden_staggered_roots"))
+    if plant_seconds<0.0 or not (attack_type=="vault" or post_canopy_pulse or post_duel_thrust or post_crown_cleave or post_bishop_plant) or actor.pose_loop_role=="recovery_reface":
         return
     if float(command.get("recover",0.0))-actor.state_timer<plant_seconds or actor.state_timer<.16:
         return
