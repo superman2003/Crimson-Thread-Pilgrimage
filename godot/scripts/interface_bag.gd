@@ -243,6 +243,30 @@ static func item_focus_id(ui: Node) -> String:
     return ""
 
 
+static func select_after_horizontal_focus(ui: Node, before: String) -> void:
+    if not is_instance_valid(ui.level) or not ui.bag.visible or ui.level.active_overlay != "backpack" or ui.bag_category == "旅记" or ui.has_modal_window():
+        return
+    var item_id := item_focus_id(ui)
+    if item_id.is_empty() or item_id == before or item_id == ui.inventory_build_selection:
+        return
+    var index: int = ui.level.backpack_entry_ids.find(item_id)
+    if index < 0:
+        return
+    var selected_before: String = ui.inventory_build_selection
+    ui.level.backpack_selection = index
+    ui.inventory_build_selection = item_id
+    ui.level._refresh_backpack_detail()
+    # Update only the two styles and the preview. Keep tile identity,
+    # scroll position and the native focus selected by the GUI.
+    for tile in ui.bag_grid.get_children():
+        var tile_id: String = tile.get_meta("item_id", "")
+        if tile_id == selected_before:
+            tile.add_theme_stylebox_override("normal", tile.get_meta("inventory_normal_style"))
+        elif tile_id == item_id:
+            tile.add_theme_stylebox_override("normal", ui._style(Color(.2,.065,.055,.2),ui.RED,2))
+    show_inventory_detail(ui, item_id)
+
+
 static func focus_selected_item(ui: Node) -> bool:
     return focus_item(ui, ui.inventory_build_selection)
 
@@ -283,6 +307,7 @@ static func append_inventory_item(ui: Node, item_id: String) -> void:
         ui.level._refresh_backpack_detail()
         ui.refresh_inventory())
     button.set_meta("item_id",item_id)
+    button.set_meta("inventory_normal_style", button.get_theme_stylebox("normal"))
     button.custom_minimum_size=Vector2(94,98)
     if item_id==ui.inventory_build_selection:
         button.add_theme_stylebox_override("normal",ui._style(Color(.2,.065,.055,.2),ui.RED,2))

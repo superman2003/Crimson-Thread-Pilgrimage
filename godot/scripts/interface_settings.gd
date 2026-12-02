@@ -502,6 +502,10 @@ static func input(ui: Node, event: InputEvent) -> void:
             ui._scroll_journal(step)
             ui.get_viewport().set_input_as_handled()
             return
+    if ui.bag.visible and ui.bag_category != "旅记" and event is InputEventKey and (event.is_action_pressed("ui_left", true) or event.is_action_pressed("ui_right", true)):
+        # Let native GUI navigation choose the neighbor first. Only an
+        # actual horizontal key movement onto a tile previews that item.
+        BAG.select_after_horizontal_focus.call_deferred(ui, BAG.item_focus_id(ui))
     if ui.bag.visible and event is InputEventKey and event.pressed and event.physical_keycode in [KEY_UP,KEY_DOWN]:
         # Main polls these keys to move bag selection; consume GUI navigation
         # so one key never advances both the gameplay selection and focus.
