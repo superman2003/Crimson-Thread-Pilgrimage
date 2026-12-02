@@ -205,6 +205,42 @@ func run() -> void:
                 "only the intended live hover inherits the opt-in without replacing its attack range")
             placements += 1
     check(placements == 1, "exactly one live placement has the hold band")
+    var trials := 0
+    for optional: Dictionary in authored.get("optional_challenges", []):
+        for entry: Dictionary in optional.get("enemies", []):
+            var trial_profile: Dictionary = entry.get("encounter_profile", {})
+            if not trial_profile.has("home_hover_boundary_padding"):
+                continue
+            trials += 1
+            check(optional.get("id") == "ch04_beeswax_nook_trial" and entry.get("id") == "CH04_N2" \
+                and bool(trial_profile.get("keep_home_facing", false)) and float(trial_profile.home_hover_boundary_padding) == 50.0,
+                "the hover hold is scoped to the Beeswax trial bee")
+            var trial_bee := SoundEnemy.new()
+            trial_bee.configure(entry, "", false, authored["ai_profiles"]["wax_bee"])
+            trial_bee.position = Vector2(5160, 2135)
+            stage.add_child(trial_bee)
+            trial_bee.set_physics_process(false)
+            trial_bee.direction = -1
+            trial_bee._set_sprite_flip(true)
+            var trial_target := CharacterBody2D.new()
+            stage.add_child(trial_target)
+            trial_target.global_position = trial_bee.spawn_position + Vector2(-323.632, 186.68)
+            var stable := true
+            for tick in 60:
+                trial_bee._update_patrol_or_aggro(1.0/60.0, trial_target)
+                stable = stable and trial_bee.last_ai_decision == "return" and trial_bee.direction == -1 \
+                    and is_equal_approx(trial_bee.global_position.x, trial_bee.spawn_position.x)
+            check(stable, "a waiting player on the Beeswax slope cannot force rapid combat-facing changes")
+            var trial_ai := preload("res://scripts/enemy_engagement.gd")
+            trial_target.global_position = trial_bee.spawn_position + Vector2(-140, 130)
+            check(not trial_ai.hold_hover_home_at_leash_edge(trial_bee, trial_target, 300.0),
+                "the Beeswax bee still engages a nearby player")
+            trial_target.global_position = trial_bee.spawn_position + Vector2(-390, 186.68)
+            check(not trial_ai.hold_hover_home_at_leash_edge(trial_bee, trial_target, 300.0),
+                "farther than the authored patrol span, the Beeswax bee can still patrol")
+            trial_target.free()
+            trial_bee.free()
+    check(trials == 1, "exactly one optional greenhouse foe uses the hover hold")
     look_target.free()
 
     enemy._pose_sprite("idle");enemy.animated_sprite.pause();enemy._set_enemy_animation("idle")
