@@ -83,8 +83,10 @@ static func return_to_spawn(actor: Node, delta: float) -> void:
         if not actor.ground_motion_planning:
             actor.global_position = actor.spawn_position
             actor.reset_physics_interpolation()
-        actor.direction = 1
-        actor._set_sprite_flip(false)
+        # This hovering sentry holds its aim once it is back at its post.
+        if not (actor.locomotion == "flight" and bool(actor.ai_profile.get("keep_home_facing", false))):
+            actor.direction = 1
+            actor._set_sprite_flip(false)
         actor._set_enemy_animation("idle")
         return
     actor.direction = -1 if dx < 0.0 else 1

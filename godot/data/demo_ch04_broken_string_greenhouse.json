@@ -3598,7 +3598,9 @@
       "combat_identity": "花心投种，落点生刺；近处吐针",
       "encounter_role": "south_exit_bloom",
       "encounter_profile": {
-        "aggro_range": 220
+        "aggro_range": 220,
+        "keep_home_facing": true,
+        "home_hover_boundary_padding": 12
       }
     },
     {

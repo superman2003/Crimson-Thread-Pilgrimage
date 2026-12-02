@@ -85,7 +85,8 @@ static func update_patrol_or_aggro(actor: Node, delta: float, target: CharacterB
         actor.alarm_search = false
     # While answering a call, only leaving the territory sends an ally home; the
     # player's own position (outside this leash) must not cancel the search.
-    if actor._should_return_to_spawn(null if actor.alarm_search else target, aggro_range):
+    if actor._should_return_to_spawn(null if actor.alarm_search else target, aggro_range) \
+        or (not actor.alarm_search and hold_hover_home_at_leash_edge(actor, target, aggro_range)):
         if post_guard_enabled(actor):
             return_to_post(actor, delta, "hold_post")
         else:
@@ -136,6 +137,17 @@ static func update_patrol_or_aggro(actor: Node, delta: float, target: CharacterB
         return
     actor.last_ai_decision = "patrol"
     actor._patrol(delta)
+
+
+static func hold_hover_home_at_leash_edge(actor: Node, target: CharacterBody2D, aggro_range: float) -> bool:
+    var padding := float(actor.ai_profile.get("home_hover_boundary_padding", 0.0))
+    if padding <= 0.0 or actor.is_boss or actor.locomotion != "flight" or target == null or actor._target_inside_leash(target):
+        return false
+    # Measure the near side of the leash from the stable home, not from the
+    # bobbing actor. A patrol step must not immediately demand a return step.
+    var from_home: Vector2 = target.global_position - actor.spawn_position
+    var height := float(actor.ai_profile.get("aggro_vertical_tolerance", 118.0))
+    return absf(from_home.x) <= aggro_range + padding and absf(from_home.y) <= height
 
 
 static func fresh_engage_range(actor: Node, aggro_range: float) -> float:
@@ -274,7 +286,9 @@ static func investigate(actor: Node, delta: float) -> void:
         actor._set_enemy_animation("idle")
         # Fixed enemies cannot follow a last-seen point. Keep their last
         # aim instead of alternating sides while the target is out of sight.
-        if actor.locomotion != "stationary" and fposmod(actor.ai_clock, 0.9) < delta:
+        var settled_hover: bool = actor.locomotion == "flight" and bool(actor.ai_profile.get("keep_home_facing", false)) \
+            and absf(actor.global_position.x - actor.spawn_position.x) <= 5.0
+        if actor.locomotion != "stationary" and not settled_hover and fposmod(actor.ai_clock, 0.9) < delta:
             actor.direction *= -1
             actor._set_sprite_flip(actor.direction < 0)
         return
