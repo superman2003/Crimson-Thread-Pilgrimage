@@ -599,4 +599,49 @@ func run() -> void:
 	check(not root_hunt.is_empty(), "knockback fixture loads the authored root hunt")
 	await root_hunt_knockback_exit(root_hunt, true)
 	await root_hunt_knockback_exit(root_hunt, false)
+	await travel(CH03, Vector2(4665, 2660))
+	await wax_vault_knockback_exit()
 	finish()
+
+func wax_vault_knockback_exit() -> void:
+	var data := challenge("ch03_wax_optional_boss")
+	var player: CharacterBody2D = scene.player
+	var before_currency: int = scene.currency_count
+	var before_evidence: int = int(scene.inventory_counts.get("evidence_salt_ledger", 0))
+	player.debug_invulnerable = true
+	player.global_position = Vector2(4665, 2660)
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	check(scene.current_room_id == "wax_seal_vault", "wax vault knockback starts just inside the east edge")
+	scene._start_optional_challenge(data)
+	await tick(3)
+	var bailiff := challenge_enemy("CH03_OB1")
+	var seal: Node = scene.challenge_arena_lock_body
+	player.hurt_timer = 0.0
+	player.mercy_timer = 0.0
+	player.arrival_guard_timer = 0.0
+	player.hp = player.max_hp
+	player.debug_invulnerable = false
+	check(player.take_damage(2, player.global_position - Vector2(60, 0), false), "wax vault takes real nonlethal eastward knockback")
+	player.debug_invulnerable = true
+	for elapsed in 30:
+		await tick()
+		if scene.current_room_id != "wax_seal_vault":
+			break
+	check(scene.current_room_id == "index_passage" and player.hp > 0 and player.hurt_timer > 0.0,
+		"wax vault hurt player physically crosses the east edge")
+	check(scene.challenge_exit_grace_remaining > 0.0 and is_instance_valid(bailiff) and is_instance_valid(seal),
+		"east knockback grants a return window with the original bailiff and seal")
+	player.global_position = Vector2(4625, 2665)
+	player.velocity = Vector2.ZERO
+	await tick(4)
+	check(scene.current_room_id == "wax_seal_vault" and scene.challenge_exit_grace_remaining == 0.0 and challenge_enemy("CH03_OB1") == bailiff and is_instance_valid(seal) and scene.challenge_arena_lock_body == seal,
+		"re-entering wax vault keeps the same fight and clears the return deadline")
+	player.hurt_timer = 0.0
+	player.global_position = Vector2(4730, 2638)
+	player.velocity = Vector2.ZERO
+	await tick(4)
+	check(scene.current_room_id == "index_passage" and scene.challenge_exit_grace_remaining == 0.0 and scene.active_challenge_id.is_empty() and not is_instance_valid(bailiff) and not is_instance_valid(seal),
+		"a healthy voluntary exit still immediately retires the wax vault fight")
+	check(scene.currency_count == before_currency and int(scene.inventory_counts.get("evidence_salt_ledger", 0)) == before_evidence and not bool(scene.story_flags.get("challenge_clear_ch03_wax_boss", false)),
+		"entering, returning and leaving a wax vault fight cannot mint a reward")
