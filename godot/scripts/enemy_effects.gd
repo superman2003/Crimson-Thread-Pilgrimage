@@ -72,7 +72,8 @@ static func spawn_command_effects(actor: Node, command: Dictionary, warning: boo
     if type in ["projectile","fan","nova","mortar","wave"]:
         for i in range(count):
             var velocity_value = aim*projectile_speed
-            if type=="fan":
+            # Returning shots can author a spread without changing to the fan attack family.
+            if type=="fan" or (type=="projectile" and count>1 and command.has("spread")):
                 var spread := float(command.get("spread",.5))
                 velocity_value=aim.rotated((float(i)/maxi(1,count-1)-.5)*spread)*projectile_speed
             elif type=="nova":
