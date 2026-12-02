@@ -72,8 +72,11 @@ def build(path):
             # surfaces. Never interpolate across the native testimony entrance.
             west,east,grotto=(plats[pid] for pid in ids.split())
             wx,wy,ww,_=west['rect'];ex,ey,ew,_=east['rect'];gx,gy,gw,_=grotto['rect']
+            # Extend the lower stone lip, keeping a clear slot for the well.
+            # This gives ordinary jumps a wider landing in both directions.
+            west_lip=min(wx+ww+30,ex-110)
             pieces=[
-                ('terrain_well_bank_0_0',[[wx-106,wy+72],[wx,wy],[wx+ww,wy]],[(west,[wx-56,wx+ww])]),
+                ('terrain_well_bank_0_0',[[wx-106,wy+72],[wx,wy],[west_lip,wy]],[(west,[wx-56,wx+ww])]),
                 ('terrain_well_bank_0_0_east',[[ex,ey],[ex+ew,ey],[gx,gy],[gx+gw,gy]],[(east,[ex,ex+ew]),(grotto,[gx,gx+gw])]),
             ]
             for tid,surface,owners in pieces:
