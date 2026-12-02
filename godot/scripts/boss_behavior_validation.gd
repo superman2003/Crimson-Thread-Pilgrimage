@@ -26,7 +26,10 @@ class Target extends CharacterBody2D:
     var current_attack := "attack_1"
     var current_attack_direction := Vector2.LEFT
     var facing := -1
-    func take_damage(_amount: int, _from: Vector2, _blockable: bool = true) -> bool:return true
+    var probe_hits: Array = []
+    func take_damage(amount: int, _from: Vector2, blockable: bool = true) -> bool:
+        probe_hits.append([amount, blockable])
+        return true
 
 func _initialize() -> void:call_deferred("run")
 func check(ok: bool, label: String) -> void:
@@ -224,6 +227,7 @@ func run() -> void:
     check_moss_pulse_recovery(stage,target)
     check_archive_thrust_settle(stage,target)
     check_crown_cleave_settle(stage,target)
+    check_bride_low_skim(stage,target)
     RETIRE.retire_tree(stage)
     stage.queue_free()
     await process_frame
@@ -404,3 +408,96 @@ func check_crown_cleave_settle(stage: Stage, target: Target) -> void:
     check(recover_frames==63,"Crown cleave cannot start another attack before full recovery")
     RETIRE.retire_tree(actor)
     actor.queue_free()
+
+# A fixed 60 Hz contract for the two versions of the same move. Native
+# playthrough separately exercises inputs, collisions and sprites at the arena.
+func check_bride_low_skim(stage: Stage, target: Target) -> void:
+    var catalog := NativeSoundBoss.new()
+    catalog.configure({"id":"bride_low_skim_contract_catalog","kind":"silent_pilgrim_commander","hp":22},"",true)
+    catalog.position=Vector2(630,300)
+    stage.add_child(catalog)
+    catalog.set_physics_process(false)
+    var move: Dictionary={}
+    var other_scoped:=true
+    for command: Dictionary in catalog.ai_commands:
+        if command.id=="boss_bride_dash":move=command.duplicate(true)
+        else:other_scoped=other_scoped and not command.has("face_after_landing")
+    check(not move.is_empty() and other_scoped,"Mirror Bride only opts her low skim into landing refacing")
+    RETIRE.retire_tree(catalog)
+    catalog.queue_free()
+    if move.is_empty():return
+    check(is_equal_approx(float(move.get("face_after_landing",-1)),.32),
+        "Mirror Bride lands before the single response")
+    check(is_equal_approx(float(move.get("windup",0)),.72) and is_equal_approx(float(move.get("active",0)),.66) and is_equal_approx(float(move.get("recover",0)),1.08),
+        "Mirror Bride low skim keeps original tell, contact and full punish time")
+    check(float(move.get("lunge_speed",0))==460.0 and float(move.get("jump_height",0))==42.0 and int(move.get("damage",0))>0,
+        "Mirror Bride low skim keeps original displacement and damage")
+    var original:=move.duplicate(true)
+    original.erase("face_after_landing")
+    var reference:=bride_low_skim_input(stage,target,original,1)
+    var revised:=bride_low_skim_input(stage,target,move,1)
+    var front:=bride_low_skim_input(stage,target,move,-1)
+    var near:=bride_low_skim_input(stage,target,move,0)
+    check(reference.active==revised.active and reference.phases==revised.phases and reference.hits==revised.hits,
+        "identical inputs preserve every active pose position/aim/contact, durations, and hit receipts")
+    check(not reference.hits.is_empty() and reference.hits[0][0]==move.damage,
+        "old and new still apply the actual low-skim hit")
+    check(reference.landing==revised.landing and reference.settle_positions==revised.settle_positions,
+        "turning does not move the Bride's landing or footing")
+    check(reference.flip==-1 and revised.flip>=19 and revised.flip<=22 and revised.turns==1 and revised.pose,
+        "a clearly crossed player gets one ready-settle pose after the plant")
+    check(revised.lock and revised.phases[2]>=64 and revised.phases[2]-revised.flip>=42,
+        "the Bride never re-aims the dash and still offers at least 0.70s after the visual turn")
+    check(front.flip==-1 and near.flip==-1,"front-side or near-overlap movement cannot trigger the Bride reface")
+    print("BRIDE_LOW_SKIM_CONTRACT ",JSON.stringify({"phases":revised.phases,"flip":revised.flip,"front":front.flip,"near":near.flip,"hits":revised.hits,"unchanged_frames":reference.active==revised.active}))
+
+func bride_low_skim_input(stage: Stage, target: Target, move: Dictionary, side: int) -> Dictionary:
+    var actor:=NativeSoundBoss.new()
+    actor.configure({"id":"bride_fixed_input","kind":"silent_pilgrim_commander","hp":22},"",true)
+    actor.position=Vector2(630,300)
+    stage.add_child(actor)
+    actor.set_physics_process(false)
+    actor.arena_min_x=100;actor.arena_max_x=1100
+    target.position=Vector2(530,340)
+    target.facing=1
+    target.velocity=Vector2.ZERO
+    target.ui_input_locked=false
+    target.probe_hits.clear()
+    actor.direction=-1
+    actor._begin_attack(move)
+    var windup:=0
+    while actor.state=="windup" and windup<75:
+        actor._update_windup(1.0/60.0)
+        windup+=1
+    var active:Array=[]
+    target.position=Vector2(360,340)
+    while actor.state=="active" and active.size()<75:
+        actor._update_active(1.0/60.0)
+        active.append([actor.position,actor.direction,actor.attack_direction,actor.attack_has_hit])
+    var landing:=actor.position
+    target.position=Vector2(landing.x+128*side+float(24 if side==0 else 0),340)
+    var recover:=0
+    var flip:=-1
+    var turns:=0
+    var face:=-1
+    var pose:=false
+    var kept_lock:=true
+    var settle_positions:Array=[]
+    while actor.state=="recover" and recover<80:
+        actor._update_recover(1.0/60.0)
+        recover+=1
+        settle_positions.append(actor.position)
+        if actor.state!="recover":continue
+        kept_lock=kept_lock and actor.attack_direction==-1
+        if actor.direction!=face:
+            face=actor.direction
+            turns+=1
+            if flip<0:
+                flip=recover
+                pose=actor.animated_sprite.animation==&"ready_settle"
+                # A second cross cannot make one spent attack change its pose twice.
+                target.position=Vector2(landing.x-128,340)
+    RETIRE.retire_tree(actor)
+    actor.queue_free()
+    return {"active":active,"phases":[windup,active.size(),recover],"hits":target.probe_hits.duplicate(true),"landing":landing,
+        "settle_positions":settle_positions,"flip":flip,"turns":turns,"pose":pose,"lock":kept_lock}
