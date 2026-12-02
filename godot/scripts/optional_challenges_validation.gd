@@ -129,7 +129,10 @@ func run_challenge_clear(challenge_id: String, evidence_id: String) -> void:
 		var ground_point: Vector2 = enemy.global_position + Vector2(0, float(enemy.hover_height))
 		check(String(scene._room_for_position(ground_point).get("id", "")) == String(data.get("room_id", "")), challenge_id + " foe " + spawn_id + " spawns inside the trial room")
 		if String(enemy.locomotion) != "flight":
-			var ray := PhysicsRayQueryParameters2D.create(enemy.global_position + Vector2(0, -8), enemy.global_position + Vector2(0, 80), 1)
+			# Attack presentation can offset the actor anchor from the physical
+			# body. Measure floor support from the locomotion feet instead.
+			var feet: Vector2 = enemy.ground_body.global_position if is_instance_valid(enemy.ground_body) else enemy.global_position
+			var ray := PhysicsRayQueryParameters2D.create(feet + Vector2(0, -8), feet + Vector2(0, 80), 1)
 			ray.collide_with_areas = false
 			check(not enemy.get_world_2d().direct_space_state.intersect_ray(ray).is_empty(), challenge_id + " foe " + spawn_id + " stands on floor")
 		for attempt in 40:
