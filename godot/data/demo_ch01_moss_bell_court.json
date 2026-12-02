@@ -4337,7 +4337,7 @@
       "route_order": 65,
       "safe_landing": true,
       "gameplay_clearance": 232,
-      "terrain_id": "terrain_well_bank_0_0",
+      "terrain_id": "terrain_well_bank_0_0_east",
       "terrain_flat_span": [
         3164,
         3720
@@ -4376,7 +4376,7 @@
           4
         ]
       },
-      "terrain_id": "terrain_well_bank_0_0",
+      "terrain_id": "terrain_well_bank_0_0_east",
       "terrain_flat_span": [
         2740,
         3040
@@ -9820,9 +9820,25 @@
           5588
         ],
         [
-          2600,
+          2630,
           5588
-        ],
+        ]
+      ],
+      "depth": 104,
+      "texture_variants": [
+        0,
+        3,
+        1,
+        2
+      ],
+      "platform_ids": [
+        "uw_b"
+      ]
+    },
+    {
+      "id": "terrain_well_bank_0_0_east",
+      "kind": "soil",
+      "surface": [
         [
           2740,
           5500
@@ -9848,7 +9864,6 @@
         2
       ],
       "platform_ids": [
-        "uw_b",
         "uw_a",
         "fg_floor"
       ]

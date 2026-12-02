@@ -77,6 +77,7 @@ func run() -> void:
     _check_authored_ray_edges()
     _check_elite_quake_trailing_wave()
     _check_combo_manifests()
+    _check_authored_returning_projectile_spread()
     _check_reflected_projectile_keeps_its_heading()
     print("ENEMY_ATTACK_MOTION checks=%d failures=%d" % [checks, failures])
     quit(0 if failures == 0 else 1)
@@ -343,4 +344,44 @@ func _check_wheel_contact_shares_one_accepted_wound() -> void:
     wheel.state = "recover"
     wheel._on_body_entered(target)
     check(target.hp == 18, "ordinary body contact still applies outside active")
+    arena.free()
+
+
+func _check_authored_returning_projectile_spread() -> void:
+    var arena := Node2D.new()
+    root.add_child(arena)
+    var wheel := enemy(arena, "projectile")
+    var profiles: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_creature_combat.json"))
+    var authored: Dictionary = {}
+    for move: Dictionary in profiles.get("echo_waterwheel_knight", {}).get("elite", {}).get("attacks", []):
+        if move.get("id") == "echo_wheel_elite":
+            authored = move
+            break
+    check(not authored.is_empty(), "real returning twin-wheel command is available")
+    if authored.is_empty():
+        arena.free()
+        return
+    for side in [-1, 1]:
+        wheel.attack_direction = side
+        wheel.attack_target = Vector2(250 * side, -50)
+        var origin := wheel.global_position + Vector2(side * 18, -22)
+        var aim := (wheel.attack_target - origin).normalized()
+        wheel._spawn_command_effects(authored, false)
+        var shots: Array[Node] = []
+        for shot in get_nodes_in_group("hostile_attack"):
+            if shot.owner_actor == wheel:
+                shots.append(shot)
+        check(shots.size() == 2, "twin wheels release exactly two actual projectiles")
+        if shots.size() == 2:
+            var left: Vector2 = shots[0].velocity
+            var right: Vector2 = shots[1].velocity
+            var half := float(authored.get("spread")) * .5
+            var speed := float(authored.get("projectile_speed"))
+            check(left.normalized().is_equal_approx(aim.rotated(-half)) and right.normalized().is_equal_approx(aim.rotated(half)),
+                "both headings match the authored spread about the locked aim, facing %d" % side)
+            check(is_equal_approx(left.length(), speed) and is_equal_approx(right.length(), speed),
+                "authored angular spread preserves projectile speed")
+            check(shots[0].returning and shots[1].returning, "both departing projectiles still return")
+        for shot in shots:
+            shot.free()
     arena.free()
