@@ -601,6 +601,8 @@ func run() -> void:
 	await root_hunt_knockback_exit(root_hunt, false)
 	await travel(CH03, Vector2(4665, 2660))
 	await wax_vault_knockback_exit()
+	await wax_vault_damage_drift(false)
+	await wax_vault_damage_drift(true)
 	finish()
 
 func wax_vault_knockback_exit() -> void:
@@ -645,3 +647,55 @@ func wax_vault_knockback_exit() -> void:
 		"a healthy voluntary exit still immediately retires the wax vault fight")
 	check(scene.currency_count == before_currency and int(scene.inventory_counts.get("evidence_salt_ledger", 0)) == before_evidence and not bool(scene.story_flags.get("challenge_clear_ch03_wax_boss", false)),
 		"entering, returning and leaving a wax vault fight cannot mint a reward")
+
+func wax_vault_damage_drift(steering: bool) -> void:
+	var player: CharacterBody2D = scene.player
+	var before_currency: int = scene.currency_count
+	var before_evidence: int = int(scene.inventory_counts.get("evidence_salt_ledger", 0))
+	player.debug_invulnerable = true
+	player.global_position = Vector2(4645, 2670)
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	check(scene.current_room_id == "wax_seal_vault", "residual test starts inside the actual east edge")
+	scene._start_optional_challenge(challenge("ch03_wax_optional_boss"))
+	await tick(2)
+	var bailiff := challenge_enemy("CH03_OB1")
+	var seal: Node = scene.challenge_arena_lock_body
+	player.hurt_timer = 0.0
+	player.mercy_timer = 0.0
+	player.arrival_guard_timer = 0.0
+	player.hp = player.max_hp
+	player.debug_invulnerable = false
+	check(player.take_damage(1, player.global_position - Vector2(60, 0), false), "residual test receives actual nonlethal knockback")
+	player.debug_invulnerable = true
+	# End hitstun on the next real controller tick but keep its damage velocity.
+	# The native comparison covers the natural crossing threshold. Feed that
+	# already-sampled movement to the production room-exit decision here so
+	# this fixture does not depend on exact overlap geometry and settling.
+	player.hurt_timer = 0.005
+	if steering:
+		Input.action_press("move_right")
+	await tick(1)
+	Input.action_release("move_right")
+	check(player.hurt_timer == 0.0 and player.hp > 0 and player.velocity.x > 0.0,
+		"controller produces positive motion after the hurt timer ends")
+	scene.current_room_id = "index_passage"
+	scene._abort_challenge_if_left_room()
+	if steering:
+		await tick(2)
+		check(scene.active_challenge_id.is_empty() and scene.challenge_exit_grace_remaining == 0.0 and not is_instance_valid(bailiff),
+			"actively steering across the edge clears damage-drift eligibility and leaves")
+	else:
+		check(scene.active_challenge_id == "ch03_wax_optional_boss" and scene.challenge_exit_grace_remaining > 0.0 and is_instance_valid(bailiff) and is_instance_valid(seal),
+			"unsteered residual motion retains the bailiff and seal")
+		player.global_position = Vector2(4630, 2670)
+		player.velocity = Vector2.ZERO
+		await tick(4)
+		check(scene.current_room_id == "wax_seal_vault" and scene.challenge_exit_grace_remaining == 0.0 and challenge_enemy("CH03_OB1") == bailiff and scene.challenge_arena_lock_body == seal,
+			"a return from residual slip continues the original fight")
+		player.global_position = Vector2(4760, 2640)
+		await tick(4)
+		check(scene.active_challenge_id.is_empty() and not is_instance_valid(bailiff),
+			"a subsequent healthy departure gets no grace")
+	check(scene.currency_count == before_currency and int(scene.inventory_counts.get("evidence_salt_ledger", 0)) == before_evidence,
+		"neither type of boundary crossing grants reward")

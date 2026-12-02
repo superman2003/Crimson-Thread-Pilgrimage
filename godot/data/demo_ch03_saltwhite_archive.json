@@ -7121,6 +7121,7 @@
     {
       "id": "ch03_wax_optional_boss",
       "knockback_return_seconds": 0.55,
+      "knockback_drift_return": true,
       "name": "封蜡库余响",
       "kind": "optional_boss",
       "room_id": "wax_seal_vault",
