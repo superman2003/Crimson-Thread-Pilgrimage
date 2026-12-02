@@ -3598,9 +3598,7 @@
       "combat_identity": "花心投种，落点生刺；近处吐针",
       "encounter_role": "south_exit_bloom",
       "encounter_profile": {
-        "aggro_range": 220,
-        "keep_home_facing": true,
-        "home_hover_boundary_padding": 12
+        "aggro_range": 220
       }
     },
     {
@@ -7751,8 +7749,7 @@
       "kind": "tracking_hunt",
       "room_id": "root_vault",
       "clear_flag": "challenge_clear_ch04_root_hunt",
-      "knockback_return_seconds": 0.55,
-      "bypass_note": "不循残迹、不敲钟可照常取花粉蜡、与根笼囚徒对话、拉根库拉杆离开，经树心继续；主线不依赖此猎。封门只封东侧树心阶入口，西侧库底仍可主动撤离。被击退出房可在短时间内折返；主动离开或超时未归即中止试炼，封门打开、余响钟复位，可回来再敲。",
+      "bypass_note": "不循残迹、不敲钟可照常取花粉蜡、与根笼囚徒对话、拉根库拉杆离开，经树心继续；主线不依赖此猎。封门只封东侧树心阶入口，西侧库底仍可撤离。离开此房即中止本次试炼，封门打开、余响钟复位，可随时回来再敲。",
       "tracks": [
         {
           "id": "hunt_track_ch04_root_a",

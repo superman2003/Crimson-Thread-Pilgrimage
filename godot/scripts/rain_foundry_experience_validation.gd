@@ -169,7 +169,6 @@ func room_views() -> void:
     world.player.respawn_at(Vector2(4920, 3760))
     check(world.player.camera_focus.active_lock == "exploration_room" and world.player.room_camera.current.id == "forge_shrine", "Actual respawn signal restores the forge shrine before rendering")
     check(camera.get_screen_center_position().distance_to(world.player.global_position) < 250, "Respawn visible center is immediately near the shrine")
-    archive_descent(world)
     await spillway_crossing(world)
     await wheel_state(world)
     world._travel_world("res://data/demo_ch03_saltwhite_archive.json", Vector2(300, 2580))
@@ -182,36 +181,6 @@ func room_views() -> void:
     await frames(6)
     for suffix in ["", ".bak", ".tmp"]:
         DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH + suffix))
-
-func archive_descent(world: Node) -> void:
-    var step := Rect2()
-    var lip := Rect2()
-    for platform in world.config.platforms:
-        if platform.id == "dp_step":
-            step = world._rect2(platform.rect)
-        elif platform.id == "dap_lip":
-            lip = world._rect2(platform.rect)
-    check(step.position == Vector2(3681, 4688) and step.size == Vector2(90, 24), "Archive descent has its lower landing step")
-    # The production body extends 84 px up from the feet. Keep 0.5 px
-    # clearance from the support surface to exclude valid floor contact.
-    for feet in [Vector2(3842, 4636), Vector2(3786, 4660), Vector2(3712, 4688), Vector2(3662, 4704)]:
-        var body := Rect2(feet - Vector2(16.5, 83.5), Vector2(33, 83))
-        var contact := false
-        for row in world.config.cave_world.solid_rects:
-            if body.intersects(world._rect2(row)):
-                contact = true
-                break
-        check(not contact, "Archive descent rock clears the player near " + str(feet))
-    check(step.position.y - lip.end.y > 84.0, "Player can move under the upper archive lip")
-    var gate: Node = LEVEL_HOST.find(world, "gate_dash_archive")
-    check(is_instance_valid(gate) and String(gate.get_meta("required_ability", "")) == "thread_dash", "The lower archive route still has its physical Dash gate")
-    if is_instance_valid(gate):
-        for config in world.config.locked_gates:
-            if config.id == "gate_dash_archive":
-                var gate_rect: Rect2 = world._rect2(config.rect)
-                check(gate_rect == Rect2(3820, 4300, 42, 340) and 4704.0 - 84.0 < gate_rect.end.y, "Even the new lowest gate-side footing cannot pass below the locked gate")
-                break
-
 
 func wheel_state(world: Node) -> void:
     var p: Vector2 = Vector2(5050, 4569)

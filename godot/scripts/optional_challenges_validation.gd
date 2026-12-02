@@ -59,24 +59,6 @@ func travel(region: String, at: Vector2) -> void:
 func challenge(region_challenge_id: String) -> Dictionary:
 	return scene._optional_challenge(region_challenge_id)
 
-func check_counterweight_jump_strip() -> void:
-	var ledges := {}
-	for platform in scene.config.platforms:
-		if platform.id in ["wi_floor", "wi_up", "cw_niche"]:
-			ledges[platform.id] = scene._rect2(platform.rect)
-	check(ledges.size() == 3, "counterweight keeps the interior floor, step and niche")
-	if ledges.size() != 3:
-		return
-	var body: RectangleShape2D = scene.player.get_node("CollisionShape2D").shape
-	var niche: Rect2 = ledges["cw_niche"]
-	var step: Rect2 = ledges["wi_up"]
-	var floor_rect: Rect2 = ledges["wi_floor"]
-	var gap := step.position.x - niche.end.x
-	check(gap >= body.size.x + 12.0, "counterweight vertical strip fits the real player with room to steer")
-	check(niche.end.x >= floor_rect.position.x and step.position.x <= floor_rect.end.x, "the full counterweight strip is above the actual interior floor")
-	check(step.position.y == 4230 and niche.position.y == 4140 and floor_rect.position.y == 4330, "counterweight strip preserves the landing heights")
-
-
 func free_challenge_foes() -> void:
 	for node in scene.get_tree().get_nodes_in_group("enemy"):
 		if not node.has_meta("optional_challenge_id"):
@@ -187,65 +169,6 @@ func run_tracking_hunt_gate(challenge_id: String, evidence_id: String) -> void:
 	check(scene._challenge_tracks_ready(data), challenge_id + " becomes ready after all tracks")
 	await run_challenge_clear(challenge_id, evidence_id)
 
-# Production room/host fixture; position the player near the west edge,
-# then let the real nonlethal damage path and physics cross it.
-func root_hunt_knockback_exit(data: Dictionary, return_to_room: bool) -> void:
-	var player: CharacterBody2D = scene.player
-	var wallet: int = scene.currency_count
-	var evidence: int = int(scene.inventory_counts.get("evidence_root_track", 0))
-	var inner := Vector2(2348, 1878)
-	player.debug_invulnerable = true
-	player.global_position = inner
-	player.velocity = Vector2.ZERO
-	player.hurt_timer = 0.0
-	player.mercy_timer = 0.0
-	player.arrival_guard_timer = 0.0
-	player.hp = player.max_hp
-	await tick(3)
-	check(scene.current_room_id == "root_vault", "root hunt knockback starts inside the west edge")
-	scene._start_optional_challenge(data)
-	await tick(2)
-	var quarry := challenge_enemy("CH04_H1")
-	var seal: Node = scene.challenge_arena_lock_body
-	player.debug_invulnerable = false
-	var source := player.global_position + Vector2(60, 0)
-	check(player.take_damage(1, source, false), "root hunt test takes real nonlethal knockback")
-	player.debug_invulnerable = true
-	for elapsed in 50:
-		await tick()
-		if scene.current_room_id != "root_vault":
-			break
-	var outside: String = scene.current_room_id
-	check(outside != "root_vault" and player.hp > 0 and player.hurt_timer > 0.0, "live hurt player crosses the west room boundary")
-	check(scene.active_challenge_id == String(data.get("id", "")) and is_instance_valid(quarry) and is_instance_valid(seal), "knockback exit preserves the active quarry and seal")
-	player.debug_invulnerable = true
-	if return_to_room:
-		player.global_position = inner + Vector2(52, -12)
-		player.velocity = Vector2.ZERO
-		await tick(62)
-		check(scene.current_room_id == "root_vault" and scene.challenge_exit_grace_remaining == 0.0, "return resets the knockback exit deadline")
-		check(challenge_enemy("CH04_H1") == quarry and scene.challenge_arena_lock_body == seal, "re-entry keeps the same quarry and seal")
-		# A later healthy exit must not inherit the exception.
-		player.global_position = Vector2(2274, 1878)
-		player.velocity = Vector2.ZERO
-		await tick(3)
-		check(scene.active_challenge_id.is_empty(), "healthy west exit after re-entry still aborts immediately")
-	else:
-		# Hold the fixture just where it crossed so falling off the west
-		# edge cannot drive a second room/respawn event.
-		player.set_physics_process(false)
-		await tick(24)
-		player.hurt_timer = 0.0
-		await tick(46)
-		player.set_physics_process(true)
-		check(scene.current_room_id == outside and player.hurt_timer <= 0.0, "timeout is checked without a second room change")
-		check(scene.active_challenge_id.is_empty() and scene.challenge_exit_grace_remaining == 0.0, "remaining outside after knockback expires the trial")
-	check(not is_instance_valid(quarry) and not is_instance_valid(seal) and scene.challenge_alive_ids.is_empty(), "knockback exit cleanup removes quarry and seal")
-	check(scene.currency_count == wallet and int(scene.inventory_counts.get("evidence_root_track", 0)) == evidence and not bool(scene.story_flags.get("challenge_clear_ch04_root_hunt", false)), "an aborted root hunt never pays or marks a clear")
-	player.global_position = Vector2(2480, 1942)
-	player.velocity = Vector2.ZERO
-	await tick(4)
-
 func run() -> void:
 	wipe_save()
 	await boot(false)
@@ -325,7 +248,6 @@ func run() -> void:
 	await tick(6)
 	check(String(scene.config.get("id", "")) == CH02, "fixture is in rain foundry canal")
 	check(scene.config.get("optional_challenges", []).size() >= 2, "ch02 authors challenge room and tracking hunt")
-	check_counterweight_jump_strip()
 	await run_challenge_clear("ch02_counterweight_trial", "evidence_counterweight_echo")
 	# Hunt tracks live across wish board / gauge gallery; travel near the quarry shrine.
 	await travel(CH02, Vector2(3200, 1740))
@@ -584,16 +506,4 @@ func run() -> void:
 	check(scene.currency_count == before and scene.active_challenge_id.is_empty(), "reloaded clear still blocks farming")
 	# Main combat-clear total stays the authored enemy_spawns size (optional fights are extra).
 	check(scene.enemy_total == scene.config.get("enemy_spawns", []).size(), "optional challenges never change enemy_total")
-
-	# Isolate the knockback setup from the cross-chapter clear/save fixture above.
-	scene.free()
-	current_scene = null
-	await tick(4)
-	await boot(false)
-	await travel(CH04, Vector2(2480, 1942))
-	await tick(6)
-	root_hunt = challenge("ch04_root_cage_hunt")
-	check(not root_hunt.is_empty(), "knockback fixture loads the authored root hunt")
-	await root_hunt_knockback_exit(root_hunt, true)
-	await root_hunt_knockback_exit(root_hunt, false)
 	finish()

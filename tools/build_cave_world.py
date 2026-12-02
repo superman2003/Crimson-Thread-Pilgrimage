@@ -161,14 +161,6 @@ def build(path, number):
                    if other.get('collision_role')!='ceiling' and other['rect'][1]<y]
         bulk.append(box(x,y-250,x+w,y).difference(unary_union(upper_air)))
     solid=world.difference(free).union(unary_union(bulk).difference(shaft_clear))
-    if number == 2:
-        # Under the drowned archive lip, leave a player-height descent from
-        # the Dash gate to the lower step. Keep the bottom rock row at y=4704;
-        # at its floor the player's body still overlaps the gate's y=4640 base.
-        archive_descent_cuts = (box(3808, 4608, 3872, 4640),
-                                box(3776, 4640, 3872, 4672),
-                                box(3648, 4672, 3872, 4704))
-        solid = solid.difference(unary_union(archive_descent_cuts))
     # Conservative rasterisation: only fully solid cells receive a collider.
     cell=32; prepared=prep(solid); rows=[]
     for y in range(-256,d['world']['height']+256,cell):

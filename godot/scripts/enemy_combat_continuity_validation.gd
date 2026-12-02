@@ -150,61 +150,6 @@ func run() -> void:
     look_target.position=minor.global_position+Vector2(8,0)
     minor._face_target(look_target)
     check(minor.direction==1,"a mobile enemy still faces a nearby offset target")
-    for keep_home_facing in [true, false]:
-        var flyer := SoundEnemy.new()
-        flyer.configure({"id":"home_hover","kind":"thorn_bloom_mote","hp":2,
-            "locomotion":"flight","encounter_profile":{"keep_home_facing":keep_home_facing}},"",false)
-        flyer.position = Vector2(600, 300)
-        stage.add_child(flyer)
-        flyer.set_physics_process(false)
-        flyer.direction = -1
-        flyer._set_sprite_flip(true)
-        flyer._return_to_spawn(1.0/60.0)
-        check(flyer.direction==(-1 if keep_home_facing else 1) and flyer.requested_sprite_flip==keep_home_facing,
-            "only opted-in flight keeps its previous facing while holding home")
-        flyer.global_position = flyer.spawn_position - Vector2(15, 0)
-        flyer.direction = -1
-        flyer._return_to_spawn(1.0/60.0)
-        check(flyer.direction==1 and flyer.global_position.x > flyer.spawn_position.x-15.0,
-            "active travel toward home still faces and moves that way")
-        if keep_home_facing:
-            flyer.global_position = flyer.spawn_position
-            flyer.direction = -1
-            flyer._set_sprite_flip(true)
-            flyer.leash_radius = 90.0
-            flyer.ai_profile.aggro_range = 220.0
-            flyer.ai_profile.home_hover_boundary_padding = 12.0
-            var hover_target := CharacterBody2D.new()
-            stage.add_child(hover_target)
-            hover_target.global_position = flyer.spawn_position + Vector2(-225, 199)
-            var held := true
-            for step in 30:
-                flyer._update_patrol_or_aggro(1.0/60.0, hover_target)
-                held = held and flyer.last_ai_decision == "return" and flyer.direction == -1 \
-                    and is_equal_approx(flyer.global_position.x, flyer.spawn_position.x)
-            check(held, "return boundary cannot alternate tiny patrol/return moves against a fixed target")
-            var engagement := preload("res://scripts/enemy_engagement.gd")
-            hover_target.global_position = flyer.spawn_position + Vector2(-400, 199)
-            check(not engagement.hold_hover_home_at_leash_edge(flyer, hover_target, 220.0),
-                "far player leaves authored patrol unchanged")
-            hover_target.global_position = flyer.spawn_position + Vector2(-80, 55)
-            check(not engagement.hold_hover_home_at_leash_edge(flyer, hover_target, 220.0),
-                "legitimate engagement is never suppressed")
-            flyer.ai_clock = 0.0
-            flyer.last_seen_position = flyer.spawn_position
-            engagement.investigate(flyer, 1.0/60.0)
-            check(flyer.direction == -1 and flyer.requested_sprite_flip, "settled hover does not fake a turn during search")
-            hover_target.free()
-        flyer.free()
-    var authored: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch04_broken_string_greenhouse.json"))
-    var placements := 0
-    for entry: Dictionary in authored.get("enemy_spawns", []):
-        if entry.get("encounter_profile", {}).has("home_hover_boundary_padding"):
-            check(entry.get("id") == "E05" and bool(entry.encounter_profile.keep_home_facing) \
-                and float(entry.encounter_profile.aggro_range) == 220.0,
-                "only the intended live hover inherits the opt-in without replacing its attack range")
-            placements += 1
-    check(placements == 1, "exactly one live placement has the hold band")
     look_target.free()
 
     enemy._pose_sprite("idle");enemy.animated_sprite.pause();enemy._set_enemy_animation("idle")

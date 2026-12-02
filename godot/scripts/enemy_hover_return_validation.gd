@@ -1,0 +1,53 @@
+extends SceneTree
+const CHOICE := preload("res://scripts/enemy_attack_choice.gd")
+var checks := 0
+var failures := 0
+class ReturnActor extends Node2D:
+    var kind := "isotope_lumen"
+    var locomotion := "flight"
+    var spawn_position := Vector2(2100.0, 2190.0)
+    var ground_motion_planning := false
+    var direction := -1
+    var flip_writes := 0
+    var animation := ""
+    func _set_enemy_animation(value: String) -> void: animation = value
+    func _set_sprite_flip(_value: bool) -> void: flip_writes += 1
+    func _movement_speed() -> float: return 62.0
+    func _clamp_movement_bounds() -> void: pass
+    func walk_horizontally(speed: float, delay: float, _goal: float) -> void: position.x += speed * delay
+func _initialize() -> void: call_deferred("run")
+func check(ok: bool, message: String) -> void:
+    checks += 1
+    if not ok:
+        failures += 1
+        push_error(message)
+func run() -> void:
+    var actor := ReturnActor.new()
+    root.add_child(actor)
+    const STEP := 1.0/60.0
+    for flight_kind in ["isotope_lumen", "thorn_bloom_mote", "wax_bee", "bronze_moth", "falling_clapper"]:
+        actor.kind = flight_kind
+        for side in [-1, 1]:
+            actor.position = actor.spawn_position + Vector2(float(side) * 4.8, 18.0)
+            actor.direction = -side
+            actor.flip_writes = 0
+            var before := actor.position
+            CHOICE.return_to_spawn(actor, STEP)
+            check(absf(actor.position.x - before.x) <= 62.0 * STEP + 0.001, "arrival travels at most one normal movement step")
+            check(is_equal_approx(actor.position.y, before.y), "arrival leaves altitude alone")
+            check(actor.direction == -side and actor.flip_writes == 0, "arrival preserves facing")
+            for frame in 12:
+                CHOICE.return_to_spawn(actor, STEP)
+            check(is_equal_approx(actor.position.x, actor.spawn_position.x), "arrival reaches home without overshoot")
+            check(is_equal_approx(actor.position.y, before.y) and actor.flip_writes == 0 and actor.animation == "idle", "repeated arrivals preserve hover state")
+    actor.position = actor.spawn_position + Vector2(20.0, -13.0)
+    var outside := actor.position
+    CHOICE.return_to_spawn(actor, STEP)
+    check(is_equal_approx(actor.position.x, outside.x - 62.0 * STEP) and is_equal_approx(actor.position.y, outside.y), "outside arrival band still moves normally")
+    actor.locomotion = "ground"
+    actor.kind = "page_duelist"
+    actor.position = actor.spawn_position + Vector2(3.0, 2.0)
+    CHOICE.return_to_spawn(actor, STEP)
+    check(actor.position == actor.spawn_position and actor.direction == 1, "unrelated ground return stays unchanged")
+    print("HOVER_RETURN checks=%d failures=%d" % [checks, failures])
+    quit(1 if failures else 0)
