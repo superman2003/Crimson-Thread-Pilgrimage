@@ -64,10 +64,22 @@ static func sample_action_input(player: Node, delta: float) -> void:
 
 
 static func _can_queue_landed_skill(player: Node) -> bool:
-    return player.action_buffer_time > 0.0 and player.confirmed_basic_wound and player.is_on_floor() \
-        and player.current_attack == &"attack_1" and player.active_skill.is_empty() \
-        and player.attack_timer > 0.0 \
-        and player.skill_cooldown <= 0.0 and player.hurt_timer <= 0.0
+    # Floor contact is required when the wound happens, not again for every
+    # input. The selected skill still has its own floor restriction.
+    if player.action_buffer_time <= 0.0 or not player.confirmed_basic_wound \
+        or not player.active_skill.is_empty() or player.attack_timer <= 0.0 \
+        or player.skill_cooldown > 0.0 or player.hurt_timer > 0.0:
+        return false
+    # Preview without spending thread or starting a cooldown. An impossible
+    # cast must not take the pending slot away from an attack or hook.
+    var skill: Dictionary = player.selected_skill
+    if player.build_system != null and player.build_system.has_method("try_cast"):
+        skill = player.build_system.selected_skill()
+        if skill.is_empty() or float(skill.get("cooldown_remaining", 0.0)) > 0.0:
+            return false
+    if String(skill.get("id", "")) == "shockwave" and not player.is_on_floor():
+        return false
+    return player.energy >= int(skill.get("energy_cost", player.skill_energy_cost))
 
 
 static func consume_action_input(player: Node, action: StringName) -> bool:

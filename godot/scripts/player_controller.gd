@@ -366,6 +366,7 @@ var enemy_contact_guard_timer: float = 0.0
 ## Seconds a spike bounce keeps hazard contact from dealing damage.
 var hazard_pogo_guard_timer: float = 0.0
 var hit_targets: Dictionary = {}
+var attack_started_as_basic := false
 var confirmed_basic_wound := false
 var attack_pogo_paid := false
 var feel: Node = null
