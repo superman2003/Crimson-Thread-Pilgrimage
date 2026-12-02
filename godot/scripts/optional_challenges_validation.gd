@@ -700,6 +700,8 @@ func wax_vault_damage_drift(steering: bool) -> void:
 	await tick(2)
 	var bailiff := challenge_enemy("CH03_OB1")
 	var seal: Node = scene.challenge_arena_lock_body
+	# Set up and sample on consecutive physics signals, not render frames.
+	await physics_frame
 	player.hurt_timer = 0.0
 	player.mercy_timer = 0.0
 	player.arrival_guard_timer = 0.0
@@ -714,9 +716,10 @@ func wax_vault_damage_drift(steering: bool) -> void:
 	player.hurt_timer = 0.005
 	if steering:
 		Input.action_press("move_right")
-	await tick(1)
+	await physics_frame
 	Input.action_release("move_right")
-	check(player.hurt_timer == 0.0 and player.hp > 0 and player.velocity.x > 0.0,
+	check(player.hurt_timer == 0.0 and player.hp > 0 and player.velocity.x > 0.0
+		and player.get_position_delta().x > 0.01,
 		"controller produces positive motion after the hurt timer ends")
 	scene.current_room_id = "index_passage"
 	scene._abort_challenge_if_left_room()
