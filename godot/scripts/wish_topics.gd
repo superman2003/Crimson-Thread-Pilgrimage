@@ -245,8 +245,8 @@ static func quote_wish_topic(level: Node, quest: Dictionary, area: Area2D) -> Di
     var owned: Variant = level.inventory_counts.get(required,0)
     var reward_id := String(quest.get("reward", ""))
     var profile: Dictionary = next_build.profile()
-    var lines: Array[String] = [
-        "%s：%s × 1（持有 %s）" % ["交付" if quest.get("consume",false) else "出示（不消耗）",level._item_display_name(required),str(owned)]]
+    var obligation := "交付：%s × 1（持有 %s）" if quest.get("consume",false) else "出示（不消耗）：%s × 1（持有 %s）"
+    var lines: Array[String] = [obligation % [level._item_display_name(required),str(owned)]]
     if not reward_id.is_empty():
         lines.append("回礼：%s × 1" % level._item_display_name(reward_id))
     var new_max_hp := int(profile.get("max_hp",level.player.max_hp))
