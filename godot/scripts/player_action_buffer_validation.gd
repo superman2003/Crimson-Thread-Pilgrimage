@@ -360,9 +360,14 @@ func _run() -> void:
 
     for action in ["attack", "dash", "aim_up", "aim_down", "move_left", "move_right"]:
         Input.action_release(action)
+    # Native skill tests can create real voices even when _play_sfx is stubbed.
+    var retirement := preload("res://scripts/audio_retirement.gd")
+    retirement.retire_tree(player)
     player.queue_free()
     floor_body.queue_free()
     await _frames(3)
+    preload("res://scripts/audio_director.gd")._stream_cache.clear()
+    _check(await retirement.drain(self), "Input fixture releases real skill audio before exit")
     for failure in failures: push_error(failure)
     print("PLAYER_ACTION_BUFFER checks=%d failures=%d" % [checks, failures.size()])
     quit(0 if failures.is_empty() else 1)
