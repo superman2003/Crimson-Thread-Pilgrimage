@@ -198,7 +198,24 @@ static func draw_hazard_warning(host: Node2D) -> bool:
         var height: float = host.radius * 2 if host.effect_kind == "pool" else host.radius * .8
         var center := Vector2.ZERO if host.effect_kind == "pool" else Vector2(0,5-height*.5)
         paint(host, texture, entry, frame, center, Vector2(host.radius*2,height), 1)
+        if host.effect_kind == "eruption" and host.minor_command_id == "minor_elite_rally":
+            _draw_rally_spear_warning(host)
     return true
+
+# The spear line can extend over a ledge. The existing footprint shows where
+# each spear starts, but not that it rises into the space above that footprint.
+# Draw at the effect's true origin even in midair; do not snap to a lower floor.
+static func _draw_rally_spear_warning(host: Node2D) -> void:
+    var imminent := 1.0 - clampf((host.arm_delay - host.age) / 0.24, 0.0, 1.0)
+    var ink := Color(0.99, 0.74, 0.36, lerpf(0.51, 0.88, imminent))
+    var shadow := Color(0.14, 0.07, 0.06, lerpf(0.57, 0.84, imminent))
+    var tip := Vector2(0, -76)
+    var tail := Vector2(0, -7)
+    var fork := PackedVector2Array([tip + Vector2(-7, 13), tip, tip + Vector2(7, 13)])
+    host.draw_line(tail, tip, shadow, 4.0, true)
+    host.draw_polyline(fork, shadow, 4.0, true)
+    host.draw_line(tail, tip, ink, 1.8, true)
+    host.draw_polyline(fork, ink, 1.8, true)
 
 class SkillVisual extends Node2D:
     var actor_ref: WeakRef

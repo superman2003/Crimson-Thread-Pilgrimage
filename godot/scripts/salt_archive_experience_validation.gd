@@ -193,6 +193,7 @@ func room_views() -> void:
     world.player.respawn_at(Vector2(5180, 2606))
     check(world.player.camera_focus.active_lock == "exploration_room" and world.player.room_camera.current.id == "index_passage", "Actual respawn signal restores the index rest before rendering")
     check(camera.get_screen_center_position().distance_to(world.player.global_position) < 250, "Respawn visible center is immediately near the index rest")
+    await crest_first_stair(world)
     await crest_climb(world)
     await index_shrine_access(world)
     world._travel_world("res://data/demo_ch04_broken_string_greenhouse.json", Vector2(330, 1740))
@@ -205,6 +206,25 @@ func room_views() -> void:
     await frames(6)
     for suffix in ["", ".bak", ".tmp"]:
         DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH + suffix))
+
+## Start on the real cave lip below stair A; never start above its overhang.
+func crest_first_stair(world: Node) -> void:
+    pause_world(world)
+    var player: CharacterBody2D = world.player
+    player.global_position = Vector2(4880, 1214)
+    player.velocity = Vector2.ZERO
+    world._warm_arrival_cave()
+    world._warm_arrival_terrain()
+    world._warm_arrival_platforms()
+    pause_world(world)
+    world.set_physics_process(true)
+    player.set_physics_process(true)
+    await frames(12)
+    check(player.is_on_floor() and absf(player.position.y-1216)<3, "Crest starts on the actual cave lip below stair A")
+    check(not player.double_jump_unlocked and not player.wall_grip_unlocked, "Crest lip needs neither a double jump nor a wall ability")
+    if await crest_jump(world, Vector2(4930,1194)):
+        await crest_jump(world, Vector2(4815,1088))
+    pause_world(world)
 
 ## Positioned production geometry fixture, actors paused and no extra abilities.
 func crest_climb(world: Node) -> void:
