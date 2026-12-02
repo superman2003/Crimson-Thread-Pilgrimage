@@ -92,6 +92,42 @@ func challenge_enemy(spawn_id: String) -> Area2D:
 			return node as Area2D
 	return null
 
+func check_tongue_clapper_dive(data: Dictionary) -> void:
+	var player: CharacterBody2D = scene.player
+	player.global_position = Vector2(2680, 2899.925)
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	scene._start_optional_challenge(data)
+	await tick(2)
+	var clapper := challenge_enemy("CH06_N1")
+	check(clapper != null, "ch06 clapper spawns in the live tongue vault")
+	if clapper != null:
+		var dive_origin := Vector2.ZERO
+		var saw_dive := false
+		var saw_recovery := false
+		var travel := 0.0
+		for unused in range(260):
+			await tick()
+			if not is_instance_valid(clapper):
+				break
+			var attack: Dictionary = clapper.get("active_attack")
+			var phase := String(clapper.get("state"))
+			if attack.get("id") != "clapper_fall":
+				continue
+			if phase == "active" and not saw_dive:
+				saw_dive = true
+				dive_origin = clapper.get("attack_start_position")
+			if saw_dive and phase in ["active", "recover"]:
+				travel = maxf(travel, clapper.global_position.distance_to(dive_origin))
+				if phase == "recover":
+					saw_recovery = true
+					break
+		check(saw_dive and saw_recovery, "ch06 clapper completes its marked dive and starts recovery")
+		check(travel >= 60.0, "ch06 clapper can leave its hover instead of diving in place")
+	scene._clear_active_challenge(false)
+	await tick(2)
+
+
 func run_challenge_clear(challenge_id: String, evidence_id: String) -> void:
 	var data := challenge(challenge_id)
 	check(not data.is_empty(), challenge_id + " is authored on the active region")
@@ -559,6 +595,7 @@ func run() -> void:
 	check(scene.player.global_position.x > ch06_lock.position.x + ch06_lock.size.x, "ch06 seal push keeps the player inside right of the wall")
 	scene._clear_active_challenge(false)
 	await tick(2)
+	await check_tongue_clapper_dive(ch06)
 	await run_challenge_clear("ch06_bell_tongue_trial", "evidence_bell_tongue_echo")
 	check(scene._save_world(), "ch06 challenge progress saves")
 	saved = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
