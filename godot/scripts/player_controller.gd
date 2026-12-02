@@ -366,6 +366,7 @@ var enemy_contact_guard_timer: float = 0.0
 ## Seconds a spike bounce keeps hazard contact from dealing damage.
 var hazard_pogo_guard_timer: float = 0.0
 var hit_targets: Dictionary = {}
+var confirmed_basic_wound := false
 var attack_pogo_paid := false
 var feel: Node = null
 var flash_material: ShaderMaterial = null
@@ -622,7 +623,8 @@ func _step_combat_and_horizontal_motion(delta: float, input_axis: float) -> void
     if Input.is_action_just_pressed("heal"):
         _try_heal()
 
-    if PLAYER_INPUT_BUFFER.consume_action_input(self, &"attack") or PLAYER_INPUT_BUFFER.consume_action_input(self, &"hook"):
+    if PLAYER_INPUT_BUFFER.consume_action_input(self, &"attack") or PLAYER_INPUT_BUFFER.consume_action_input(self, &"hook") \
+        or PLAYER_INPUT_BUFFER.consume_action_input(self, &"skill_1"):
         pass
     elif Input.is_action_just_pressed("skill_1") and _can_start_action() and attack_cancel_lock <= 0.0:
         _try_skill_burst()

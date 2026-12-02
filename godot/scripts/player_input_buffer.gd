@@ -34,6 +34,8 @@ static func sample_action_input(player: Node, delta: float) -> void:
         # C01: a hook pressed during a swing, its owed recovery or a dash waits
         # like the nail does instead of being dropped.
         action = &"hook"
+    elif not resumed and Input.is_action_just_pressed("skill_1") and _can_queue_landed_skill(player):
+        action = &"skill_1"
     if action == &"":
         return
     player.buffered_action = action
@@ -49,18 +51,30 @@ static func sample_action_input(player: Node, delta: float) -> void:
         var action_lock := maxf(remaining, player.hurt_timer) if ward_contact else remaining
         if (in_recovery or ward_contact) and action_lock > 0.0 and action_lock <= player.action_buffer_time + 0.04:
             player.action_buffer_timer = maxf(player.action_buffer_timer, action_lock + 2.0 * delta)
-    if action == &"attack":
+    if action == &"skill_1":
+        # Hitstop may sample L at a tiny delta. Keep one normal consume
+        # window after the original strike ends, without cutting recovery.
+        player.action_buffer_timer = maxf(player.action_buffer_timer, player.attack_timer + maxf(.05, 2.0 * delta))
+        player.buffered_direction = Vector2.ZERO
+    elif action == &"attack":
         player.buffered_direction = player._read_attack_direction()
     else:
         var axis: float = player._move_axis()
         player.buffered_direction = Vector2(signf(axis) if absf(axis) > 0.1 else float(player.facing), 0.0)
 
 
+static func _can_queue_landed_skill(player: Node) -> bool:
+    return player.action_buffer_time > 0.0 and player.confirmed_basic_wound and player.is_on_floor() \
+        and player.current_attack == &"attack_1" and player.active_skill.is_empty() \
+        and player.attack_timer > 0.0 \
+        and player.skill_cooldown <= 0.0 and player.hurt_timer <= 0.0
+
+
 static func consume_action_input(player: Node, action: StringName) -> bool:
     if player.buffered_action != action:
         return false
     var dash := action == &"dash"
-    if not dash and player.attack_cancel_lock > 0.0:
+    if not dash and action != &"skill_1" and player.attack_cancel_lock > 0.0:
         # The buffered swing or hook waits out the cut recovery instead of being
         # lost, even when that recovery is longer than the input buffer and the
         # dash that cut it is still running.
@@ -77,7 +91,9 @@ static func consume_action_input(player: Node, action: StringName) -> bool:
     if absf(direction.x) > 0.1:
         player.facing = player.signi(direction.x)
         player.sprite.flip_h = player.facing < 0
-    if action == &"attack":
+    if action == &"skill_1":
+        player._try_skill_burst()
+    elif action == &"attack":
         player._start_attack(&"attack_1", true, direction)
     elif action == &"hook":
         if not player._try_start_grapple():

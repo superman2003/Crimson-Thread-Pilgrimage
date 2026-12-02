@@ -58,6 +58,7 @@ static func start_attack(player: Node, animation: StringName, allow_traversal_ac
     player.attack_timer = player.attack_duration
     player.enemy_contact_guard_timer = maxf(player.enemy_contact_guard_timer, player.enemy_contact_guard_time)
     player.hit_targets.clear()
+    player.confirmed_basic_wound = false
     player.attack_pogo_paid = false
     player.gate_strike_paid = false
     player.hook_latch_played = false
@@ -151,6 +152,9 @@ static func apply_attack_hits(player: Node) -> void:
             var accepted := is_instance_valid(node) and int(node.get("hp")) < target_hp_before
             if not accepted:
                 continue
+            if player.current_attack == &"attack_1" and player.active_skill.is_empty() and player.is_on_floor() \
+                and absf(player.current_attack_direction.y) <= 0.5:
+                player.confirmed_basic_wound = true
             if not player.active_skill.is_empty() and node.has_method("report_skill_contact"):
                 node.report_skill_contact(player,String(player.active_skill.get("id","")),player.last_skill_cast_serial)
             if player.current_attack == &"hook_throw" and not player.hook_latch_played:

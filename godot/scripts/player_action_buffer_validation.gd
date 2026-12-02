@@ -345,6 +345,30 @@ func _run() -> void:
     await _frames(1)
     _check(player.strike_count == 1, "Zero buffer keeps immediate input usable")
     player.action_buffer_time = 0.1
+    for landed in [false, true]:
+        await _reset()
+        player.selected_skill = {"id":"cleave","kind":"melee","energy_cost":1,
+            "windup":.12,"active":.12,"recovery":.24,"cooldown":0.0}
+        player.energy = 100
+        player.skill_cooldown = 0.0
+        player._start_attack(&"attack_1")
+        player.attack_timer = .211
+        player.confirmed_basic_wound = landed
+        var before := player.last_skill_cast_serial
+        player.set_physics_process(false)
+        Input.action_press("skill_1")
+        player._sample_action_input(.000833)
+        Input.action_release("skill_1")
+        await _frames(2)
+        _check((player.buffered_action == &"skill_1") == landed, "Only a confirmed ground strike queues L in hitstop")
+        player.set_physics_process(true)
+        await _frames(6)
+        _check(player.attack_timer > 0.0 and player.last_skill_cast_serial == before,
+            "The skill does not cut the original strike")
+        await _frames(12)
+        _check(player.last_skill_cast_serial == before + (1 if landed else 0),
+            "Confirmed skill fires once after recovery; a whiff never queues")
+    await _reset()
     player.set_physics_process(false)
     # Check equal simulated timeout across different physics rates.
     for rate in [30, 60, 120]:
