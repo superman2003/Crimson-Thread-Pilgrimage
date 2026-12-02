@@ -225,6 +225,7 @@ func run() -> void:
     check_moss_phase_opening(stage,target)
     check_archive_thrust_settle(stage,target)
     check_crown_cleave_settle(stage,target)
+    check_bishop_grounded_settle(stage,target)
     RETIRE.retire_tree(stage)
     stage.queue_free()
     await process_frame
@@ -324,7 +325,6 @@ func check_moss_pulse_recovery(stage: Stage, target: Target) -> void:
     RETIRE.retire_tree(actor)
     actor.queue_free()
 
-
 func check_moss_phase_opening(stage: Stage, target: Target) -> void:
     var actor := NativeSoundBoss.new()
     actor.configure({"id":"moss_phase_opener","kind":"rust_crown_guardian","hp":22},"",true)
@@ -341,6 +341,12 @@ func check_moss_phase_opening(stage: Stage, target: Target) -> void:
     brain.sensed={"position":target.position,"action":"idle"}
     check(not brain.intent_allowed("root_crown_opening"),"Moss root opener remains locked in Phase 1")
     var before: int=actor.attack_execution_serial
+    for i in 180:
+        actor._physics_process(1.0/60.0)
+        if actor.attack_execution_serial!=before:break
+    check(actor.battle_phase==1 and actor.attack_execution_serial==before+1 and actor.state=="windup",
+        "Moss Matron commits a real Phase 1 attack before crossing the threshold")
+    before=actor.attack_execution_serial
     actor.hp=11
     for i in 180:
         actor._physics_process(1.0/60.0)
@@ -349,12 +355,33 @@ func check_moss_phase_opening(stage: Stage, target: Target) -> void:
         "first eligible Phase 2 attack puts actual roots in front of a close grounded player")
     check(actor.state=="windup" and is_equal_approx(float(actor.active_attack.get("warning",0.0)),.55) and not brain.intent_allowed("root_crown_opening"),
         "roots keep the authored warning and the opener does not repeat")
+    # Let the active attack finish out of reach, without respawning or altering cooldowns.
+    target.position.y=actor.position.y-260
+    for i in 480:actor._physics_process(1.0/60.0)
+    check(actor.battle_phase==2 and brain.attack_count==0 and actor.attack_execution_serial==before+1,
+        "real vertical disengagement clears tactical memory without starting a new encounter")
+    target.position=actor.position+Vector2(100,0)
+    brain.target=target
+    brain.sensed={"position":target.position,"action":"idle"}
+    check(not brain.select_command(["boss_moss_roots"]).is_empty() and not brain.intent_allowed("root_crown_opening"),
+        "re-entry cannot reserve the forced opener again even when roots are legal")
+    for i in 180:
+        actor._physics_process(1.0/60.0)
+        if actor.attack_execution_serial>before+1:break
+    check(actor.attack_execution_serial==before+2 and brain.last_branch!="root_crown_opening",
+        "the first actual re-engagement attack comes from the ordinary graph")
     actor.reset_for_respawn()
     actor.battle_phase=2
     actor.cooldowns["boss_moss_roots"]=3.0
     brain.target=target
     brain.sensed={"position":target.position,"action":"idle"}
     check(not brain.intent_allowed("root_crown_opening"),"the Phase 2 opener honors cooldown")
+    actor.cooldowns.clear()
+    # Refresh evaluation after changing the test clock's cooldown in the same frame.
+    brain.reset_plan(false)
+    brain.target=target
+    brain.sensed={"position":target.position,"action":"idle"}
+    check(brain.intent_allowed("root_crown_opening"),"a new encounter can open Phase 2 again")
     RETIRE.retire_tree(actor)
     actor.queue_free()
 
@@ -439,3 +466,61 @@ func check_crown_cleave_settle(stage: Stage, target: Target) -> void:
     check(recover_frames==63,"Crown cleave cannot start another attack before full recovery")
     RETIRE.retire_tree(actor)
     actor.queue_free()
+
+func check_bishop_grounded_settle(stage: Stage, target: Target) -> void:
+    for attack_id: String in ["boss_bishop_staff","boss_bishop_roots"]:
+        var actor:=NativeSoundBoss.new()
+        actor.configure({"id":"bishop_settle_"+attack_id,"kind":"broken_string_gardener","hp":22},"",true)
+        actor.position=Vector2(630,300)
+        stage.add_child(actor)
+        actor.set_physics_process(false)
+        actor.arena_min_x=100; actor.arena_max_x=1100
+        var move:Dictionary={}
+        for command:Dictionary in actor.ai_commands:
+            if command.id==attack_id:move=command
+            if command.id in ["boss_bishop_seeds","boss_bishop_cage"]:
+                check(not command.has("face_after_plant"),String(command.id)+" keeps its original casting settle")
+        var staff:=attack_id=="boss_bishop_staff"
+        check(not move.is_empty() and is_equal_approx(float(move.get("recover",0.0)),0.96 if staff else 1.16)
+            and is_equal_approx(float(move.get("active",0.0)),0.28)
+            and is_equal_approx(float(move.get("windup",0.0)),0.88 if staff else 1.0)
+            and is_equal_approx(float(move.get("cooldown",0.0)),3.3 if staff else 4.5),attack_id+" keeps authored attack timings")
+        if move.is_empty():actor.queue_free();continue
+        target.position=Vector2(515,340)
+        actor.direction=-1
+        actor._begin_attack(move)
+        actor._update_windup(float(move.windup)+.01)
+        target.position=Vector2(745,340)
+        var active_frames:=0
+        var lock_preserved:=true
+        while actor.state=="active" and active_frames<25:
+            actor._update_active(1.0/60.0)
+            active_frames+=1
+            lock_preserved=lock_preserved and actor.direction==-1 and actor.attack_direction==-1
+        check(active_frames>=17 and active_frames<=18 and lock_preserved,attack_id+" cannot turn during the committed hit")
+        var original_effects: Dictionary={}
+        for effect in get_nodes_in_group("hostile_attack"):
+            if is_instance_valid(effect) and effect.owner_actor==actor:
+                original_effects[effect]=effect.global_position
+        var recover_frames:=0
+        var face_tick:=-1
+        while actor.state=="recover" and recover_frames<80:
+            actor._update_recover(1.0/60.0)
+            recover_frames+=1
+            if actor.state=="recover" and actor.direction==1 and face_tick<0:
+                face_tick=recover_frames
+                check(actor.attack_direction==-1 and actor.animated_sprite.animation==&"ready_settle",attack_id+" visibly settles without re-aiming")
+                target.position=Vector2(515,340)
+            if face_tick>0 and actor.state=="recover":
+                lock_preserved=lock_preserved and actor.direction==1 and actor.attack_direction==-1
+        check(face_tick>=19 and face_tick<=22 and lock_preserved,attack_id+" refaces once, after the follow-through")
+        check(recover_frames==(58 if staff else 70),attack_id+" keeps its full punishable recovery")
+        if not staff:check(original_effects.size()==4,"four root lanes exist when Bishop starts recovery")
+        var effect_stable:=true
+        for effect in original_effects:
+            effect_stable=effect_stable and is_instance_valid(effect) and effect.global_position==original_effects[effect]
+            if is_instance_valid(effect):effect.queue_free()
+        check(effect_stable,attack_id+" does not move or relaunch already committed effects")
+        print("BISHOP_GROUNDED_SETTLE ",attack_id," active=",active_frames," reface=",face_tick," recover=",recover_frames)
+        RETIRE.retire_tree(actor)
+        actor.queue_free()

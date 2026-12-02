@@ -20,9 +20,12 @@ var neglected: Dictionary = {}
 var intent := "observe"
 var branch_count := 0
 var attack_count := 0
+# Encounter history survives tactical resets (losing sight, distance, phase transition).
+var committed_phases: Dictionary = {}
 var last_branch := ""
 
 func setup(owner_actor: Area2D) -> void:
+    committed_phases.clear()
     actor = owner_actor
     kit = catalog.bosses[actor.kind]
     tree = TREE.new()
@@ -90,6 +93,10 @@ func step(delta: float, player: CharacterBody2D) -> void:
     tree.blackboard.set_value("intent", intent)
     tree.tick()
 
+func reset_encounter() -> void:
+    committed_phases.clear()
+    reset_plan()
+
 func reset_plan(clear_memory: bool = true) -> void:
     if tree != null:
         tree.interrupt()
@@ -135,7 +142,7 @@ func intent_allowed(id: String) -> bool:
     # Authored phase openers use the ordinary eligible-command checks;
     # an out-of-range or cooling-down move does not reserve the boss.
     var phase_opener := bool(branch.get("first_attack_in_phase", false))
-    if phase_opener and attack_count != 0:
+    if phase_opener and committed_phases.has(actor.battle_phase):
         return false
     var allowed := gate == "always" or response_matches(gate)
     # A neglected *eligible* action takes precedence over favoured branches.
@@ -222,6 +229,7 @@ func record_attack(command: Dictionary) -> void:
     history.append(command.id)
     while history.size() > 12:
         history.pop_front()
+    committed_phases[actor.battle_phase] = true
     attack_count += 1
     _tick_eval_frame = -1
     tree.blackboard.set_value("attack_history", history.duplicate())

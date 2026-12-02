@@ -121,9 +121,10 @@ static func activate_chapter_exit(level: Node, area: Area2D) -> void:
         return
     var kind := String(area.get_meta("kind", "chapter_exit"))
     if kind == "ending_exit":
-        level.win_label.text = String(level.config.get("ending_message", "结局之路已开：无声王冠有了回应。"))
+        var presentation := ending_exit_presentation(level)
+        level.win_label.text = presentation.text
         level.win_label.visible = true
-        level._toast("最后的巡礼之路已经开启。")
+        level._toast(presentation.toast)
         return
     var next_config_path := String(area.get_meta("next_config_path", ""))
     if next_config_path.is_empty():
@@ -137,6 +138,19 @@ static func activate_chapter_exit(level: Node, area: Area2D) -> void:
     level._play_sfx_persistent("chapter_transition", -7.0)
     level._toast("前往下一区域。")
     level._defer_region_call("_transition_to_next_chapter", [next_config_path])
+
+
+# The east exit reports the already-saved choice. Only the three choice gates
+# can select a branch; reading this banner must not write or resolve a choice.
+static func ending_exit_presentation(level: Node) -> Dictionary:
+    if level.world_mode and level.world_narrative != null:
+        var flags: Dictionary = level.world_narrative.restored_ending_flags(level.story_flags)
+        var chosen := String(flags.get("ending_chosen", ""))
+        if chosen.is_empty():
+            return {"text": "请回到王座前，在三道结局之门中作出选择。", "toast": "还未作出结局选择。"}
+        var result: Dictionary = level.world_narrative.evaluate_ending(chosen, level.inventory_counts, flags)
+        return {"text": String(result.get("message", "")), "toast": "结局已记录：%s" % String(result.get("title", "巡礼"))}
+    return {"text": String(level.config.get("ending_message", "结局之路已开：无声王冠有了回应。")), "toast": "最后的巡礼之路已经开启。"}
 
 
 static func chapter_exit_can_open(level: Node, area: Area2D) -> bool:
