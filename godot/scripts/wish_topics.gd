@@ -244,13 +244,22 @@ static func quote_wish_topic(level: Node, quest: Dictionary, area: Area2D) -> Di
     next_build.sync_progress(plan.counts,String(level.config.get("id","")),plan.flags)
     var owned: Variant = level.inventory_counts.get(required,0)
     var reward_id := String(quest.get("reward", ""))
-    var text: String = ""
-    if reward_id.is_empty():
-        text = "所需：%s × 1（持有 %s）\n%s\n碎钱变化：%+d\n确认后写入归途记录；不会补满当前生命或能量。" % [level._item_display_name(required),str(owned),"交付将消耗一份信物。" if quest.get("consume",false) else "只需出示信物，不消耗持有物。",int(plan.currency)-level.currency_count]
-    else:
-        text = "所需：%s × 1（持有 %s）\n%s\n回礼：%s × 1\n碎钱变化：%+d\n确认后写入归途记录；不会补满当前生命或能量。" % [level._item_display_name(required),str(owned),"交付将消耗一份信物。" if quest.get("consume",false) else "只需出示信物，不消耗持有物。",level._item_display_name(reward_id),int(plan.currency)-level.currency_count]
-    var profile: Dictionary=next_build.profile()
-    text += "\n永久容量：生命 %d → %d；能量 %d → %d" % [level.player.max_hp,int(profile.get("max_hp",level.player.max_hp)),level.player.max_energy,int(profile.get("max_energy",level.player.max_energy))]
+    var profile: Dictionary = next_build.profile()
+    var lines: Array[String] = [
+        "%s：%s × 1（持有 %s）" % ["交付" if quest.get("consume",false) else "出示（不消耗）",level._item_display_name(required),str(owned)]]
+    if not reward_id.is_empty():
+        lines.append("回礼：%s × 1" % level._item_display_name(reward_id))
+    var new_max_hp := int(profile.get("max_hp",level.player.max_hp))
+    var new_max_energy := int(profile.get("max_energy",level.player.max_energy))
+    if new_max_hp != level.player.max_hp:
+        lines.append("生命上限：%d → %d" % [level.player.max_hp,new_max_hp])
+    if new_max_energy != level.player.max_energy:
+        lines.append("绯线上限：%d → %d" % [level.player.max_energy,new_max_energy])
+    var currency_delta := int(plan.currency)-int(level.currency_count)
+    if currency_delta != 0:
+        lines.append("碎钱：%+d" % currency_delta)
+    lines.append("确认即存档，不恢复当前生命或绯线。")
+    var text := "\n".join(lines)
     var fingerprint: String = var_to_str([quest,level.inventory_counts,level.story_flags,level.currency_count,level.build_system.serialize(),plan,level.dialogue_text_label.text,level.dialogue_text_label.visible_characters]).sha256_text()
     return {"ok":true,"delivered":plan.delivered,"summary":text,"fingerprint":fingerprint}
 

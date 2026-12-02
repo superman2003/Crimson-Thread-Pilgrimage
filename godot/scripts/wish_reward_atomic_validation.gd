@@ -161,6 +161,8 @@ func run() -> void:
     check(modal.visible and modal.get_cancel_button().has_focus(),"delivery opens real native confirmation with cancellation focused")
     var quotation: Dictionary=scene.quote_wish_topic(preview_quest,area)
     check(quotation.ok and quotation.delivered and quotation.summary.contains("× 1") and snapshot()==preview_before and state.writes==0 and FileAccess.get_file_as_bytes(save_path)==preview_disk,"quote exposes exact obligation without changing memory or disk")
+    check(quotation.summary.begins_with("交付：") and quotation.summary.contains("回礼："),"delivery quote leads with the exchange")
+    check(not quotation.summary.contains("碎钱") and not quotation.summary.contains("生命上限") and not quotation.summary.contains("绯线上限"),"unchanged wallet and capacities are omitted from the quote")
     check(scene.ui_shell.has_modal_window(),"native modal suppresses shortcuts without text focus")
     modal.hide()
     check(scene.ui_shell.has_modal_window() and snapshot()==preview_before,"cancel is free and same-frame modal closure remains protected")
