@@ -29,6 +29,7 @@ func check(ok: bool,label: String) -> void:
     if not ok:failures+=1;push_error(label)
 
 func run() -> void:
+    _check_beeswax_trial_hover()
     var stage:=Node2D.new();root.add_child(stage)
     var target:=Target.new();target.position=Vector2(360,300);target.add_to_group("player");stage.add_child(target)
     var enemy:=SoundEnemy.new()
@@ -150,97 +151,6 @@ func run() -> void:
     look_target.position=minor.global_position+Vector2(8,0)
     minor._face_target(look_target)
     check(minor.direction==1,"a mobile enemy still faces a nearby offset target")
-    for keep_home_facing in [true, false]:
-        var flyer := SoundEnemy.new()
-        flyer.configure({"id":"home_hover","kind":"thorn_bloom_mote","hp":2,
-            "locomotion":"flight","encounter_profile":{"keep_home_facing":keep_home_facing}},"",false)
-        flyer.position = Vector2(600, 300)
-        stage.add_child(flyer)
-        flyer.set_physics_process(false)
-        flyer.direction = -1
-        flyer._set_sprite_flip(true)
-        flyer._return_to_spawn(1.0/60.0)
-        check(flyer.direction==(-1 if keep_home_facing else 1) and flyer.requested_sprite_flip==keep_home_facing,
-            "only opted-in flight keeps its previous facing while holding home")
-        flyer.global_position = flyer.spawn_position - Vector2(15, 0)
-        flyer.direction = -1
-        flyer._return_to_spawn(1.0/60.0)
-        check(flyer.direction==1 and flyer.global_position.x > flyer.spawn_position.x-15.0,
-            "active travel toward home still faces and moves that way")
-        if keep_home_facing:
-            flyer.global_position = flyer.spawn_position
-            flyer.direction = -1
-            flyer._set_sprite_flip(true)
-            flyer.leash_radius = 90.0
-            flyer.ai_profile.aggro_range = 220.0
-            flyer.ai_profile.home_hover_boundary_padding = 12.0
-            var hover_target := CharacterBody2D.new()
-            stage.add_child(hover_target)
-            hover_target.global_position = flyer.spawn_position + Vector2(-225, 199)
-            var held := true
-            for step in 30:
-                flyer._update_patrol_or_aggro(1.0/60.0, hover_target)
-                held = held and flyer.last_ai_decision == "return" and flyer.direction == -1 \
-                    and is_equal_approx(flyer.global_position.x, flyer.spawn_position.x)
-            check(held, "return boundary cannot alternate tiny patrol/return moves against a fixed target")
-            var engagement := preload("res://scripts/enemy_engagement.gd")
-            hover_target.global_position = flyer.spawn_position + Vector2(-400, 199)
-            check(not engagement.hold_hover_home_at_leash_edge(flyer, hover_target, 220.0),
-                "far player leaves authored patrol unchanged")
-            hover_target.global_position = flyer.spawn_position + Vector2(-80, 55)
-            check(not engagement.hold_hover_home_at_leash_edge(flyer, hover_target, 220.0),
-                "legitimate engagement is never suppressed")
-            flyer.ai_clock = 0.0
-            flyer.last_seen_position = flyer.spawn_position
-            engagement.investigate(flyer, 1.0/60.0)
-            check(flyer.direction == -1 and flyer.requested_sprite_flip, "settled hover does not fake a turn during search")
-            hover_target.free()
-        flyer.free()
-    var authored: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch04_broken_string_greenhouse.json"))
-    var placements := 0
-    for entry: Dictionary in authored.get("enemy_spawns", []):
-        if entry.get("encounter_profile", {}).has("home_hover_boundary_padding"):
-            check(entry.get("id") == "E05" and bool(entry.encounter_profile.keep_home_facing) \
-                and float(entry.encounter_profile.aggro_range) == 220.0,
-                "only the intended live hover inherits the opt-in without replacing its attack range")
-            placements += 1
-    check(placements == 1, "exactly one live placement has the hold band")
-    var trials := 0
-    for optional: Dictionary in authored.get("optional_challenges", []):
-        for entry: Dictionary in optional.get("enemies", []):
-            var trial_profile: Dictionary = entry.get("encounter_profile", {})
-            if not trial_profile.has("home_hover_boundary_padding"):
-                continue
-            trials += 1
-            check(optional.get("id") == "ch04_beeswax_nook_trial" and entry.get("id") == "CH04_N2" \
-                and bool(trial_profile.get("keep_home_facing", false)) and float(trial_profile.home_hover_boundary_padding) == 50.0,
-                "the hover hold is scoped to the Beeswax trial bee")
-            var trial_bee := SoundEnemy.new()
-            trial_bee.configure(entry, "", false, authored["ai_profiles"]["wax_bee"])
-            trial_bee.position = Vector2(5160, 2135)
-            stage.add_child(trial_bee)
-            trial_bee.set_physics_process(false)
-            trial_bee.direction = -1
-            trial_bee._set_sprite_flip(true)
-            var trial_target := CharacterBody2D.new()
-            stage.add_child(trial_target)
-            trial_target.global_position = trial_bee.spawn_position + Vector2(-323.632, 186.68)
-            var stable := true
-            for tick in 60:
-                trial_bee._update_patrol_or_aggro(1.0/60.0, trial_target)
-                stable = stable and trial_bee.last_ai_decision == "return" and trial_bee.direction == -1 \
-                    and is_equal_approx(trial_bee.global_position.x, trial_bee.spawn_position.x)
-            check(stable, "a waiting player on the Beeswax slope cannot force rapid combat-facing changes")
-            var trial_ai := preload("res://scripts/enemy_engagement.gd")
-            trial_target.global_position = trial_bee.spawn_position + Vector2(-140, 130)
-            check(not trial_ai.hold_hover_home_at_leash_edge(trial_bee, trial_target, 300.0),
-                "the Beeswax bee still engages a nearby player")
-            trial_target.global_position = trial_bee.spawn_position + Vector2(-390, 186.68)
-            check(not trial_ai.hold_hover_home_at_leash_edge(trial_bee, trial_target, 300.0),
-                "farther than the authored patrol span, the Beeswax bee can still patrol")
-            trial_target.free()
-            trial_bee.free()
-    check(trials == 1, "exactly one optional greenhouse foe uses the hover hold")
     look_target.free()
 
     enemy._pose_sprite("idle");enemy.animated_sprite.pause();enemy._set_enemy_animation("idle")
@@ -336,3 +246,48 @@ func run() -> void:
     check(await preload("res://scripts/audio_retirement.gd").drain(self),"continuity fixture retires native playback")
     print("ENEMY_COMBAT_CONTINUITY checks=%d failures=%d" % [checks,failures])
     quit(0 if failures==0 else 1)
+
+
+func _check_beeswax_trial_hover() -> void:
+    var authored: Dictionary = JSON.parse_string(
+        FileAccess.get_file_as_string("res://data/demo_ch04_broken_string_greenhouse.json"))
+    var foe: Dictionary = {}
+    for trial: Dictionary in authored.get("optional_challenges", []):
+        if trial.get("id") != "ch04_beeswax_nook_trial":
+            continue
+        for entry: Dictionary in trial.get("enemies", []):
+            if entry.get("id") == "CH04_N2":
+                foe = entry
+                break
+    check(foe.get("kind") == "wax_bee", "beeswax trial keeps its authored flying elite")
+    if foe.is_empty():
+        return
+    var arena := Node2D.new()
+    root.add_child(arena)
+    var bee := SoundEnemy.new()
+    bee.configure(foe, "", false, authored["ai_profiles"]["wax_bee"])
+    bee.position = Vector2(5160.0, 2135.0)
+    arena.add_child(bee)
+    bee.set_physics_process(false)
+    var waiting := Target.new()
+    arena.add_child(waiting)
+    waiting.position = bee.spawn_position + Vector2(-323.632, 186.68)
+    var returned := 0
+    var reversals := 0
+    var x_min := bee.position.x
+    var x_max := x_min
+    for tick in 120:
+        var prior := bee.direction
+        bee._update_patrol_or_aggro(1.0/60.0, waiting)
+        if prior != bee.direction:
+            reversals += 1
+        if bee.last_ai_decision == "return":
+            returned += 1
+        x_min = minf(x_min, bee.position.x)
+        x_max = maxf(x_max, bee.position.x)
+    check(returned == 0 and reversals <= 2, "native Beeswax waiting point does not bounce between return and patrol")
+    check(x_max - x_min >= 12.0, "the unengaged elite can still patrol instead of being pinned home")
+    waiting.position = bee.position + Vector2(-110, 100)
+    check(bee._target_in_engage_window(waiting, 300.0) and bee._has_line_of_sight(waiting),
+        "a nearby eligible target still has line of sight and attack range")
+    arena.free()

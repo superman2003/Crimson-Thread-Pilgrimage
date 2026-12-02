@@ -425,7 +425,6 @@ var skill_practice_serials: Dictionary = {}
 ## B04 optional challenge rooms / optional bosses: sealed on demand, one-time clear.
 var challenge_arena_lock_body: StaticBody2D
 var active_challenge_id := ""
-var challenge_exit_grace_remaining := 0.0
 var challenge_alive_ids: Dictionary = {}
 ## Validation-only: these spawn ids are treated as `_enemy` returning null.
 var challenge_spawn_null_ids_for_validation: Dictionary = {}
@@ -769,7 +768,7 @@ func _process(delta: float) -> void:
         return
     _tick_dialogue_and_respawns(delta)
     _poll_overlay_and_action_shortcuts()
-    _tick_player_world_state(delta)
+    _tick_player_world_state()
 
 
 func _tick_world_streaming(delta: float) -> void:
@@ -873,13 +872,12 @@ func _poll_overlay_and_action_shortcuts() -> void:
         _try_interact()
 
 
-func _tick_player_world_state(delta: float) -> void:
+func _tick_player_world_state() -> void:
     if player != null and is_instance_valid(player) and player.global_position.y > fall_y:
         _void_respawn()
     if player != null and is_instance_valid(player):
         _update_safe_ground()
         _update_room_visit()
-        OPTIONAL_CHALLENGES.tick_knockback_exit(self, delta)
         LEVEL_REGION_BUILD.notice_hidden_route_clues(self)
         ENDING_GATES.notice_ending_aftermath(self)
         _update_first_journey_hint()

@@ -222,7 +222,6 @@ static func start_optional_challenge(level: Node, challenge: Dictionary) -> void
         level._grant_optional_challenge_reward(challenge)
         return
     level.active_challenge_id = challenge_id
-    level.challenge_exit_grace_remaining = 0.0
     level.challenge_alive_ids.clear()
     var lock_rect_value = challenge.get("lock_rect", [])
     if lock_rect_value is Array and lock_rect_value.size() >= 4:
@@ -289,43 +288,15 @@ static func clear_active_challenge(level: Node, grant_if_empty: bool) -> void:
         level._grant_optional_challenge_reward(level._optional_challenge(level.active_challenge_id))
     set_challenge_arena_locked(level, false)
     level.active_challenge_id = ""
-    level.challenge_exit_grace_remaining = 0.0
     level.challenge_alive_ids.clear()
 
 
 static func abort_challenge_if_left_room(level: Node) -> void:
     if level.active_challenge_id.is_empty():
         return
-    var challenge: Dictionary = level._optional_challenge(level.active_challenge_id)
-    var room_id := String(challenge.get("room_id", ""))
-    if room_id.is_empty():
+    var room_id := String(level._optional_challenge(level.active_challenge_id).get("room_id", ""))
+    if room_id.is_empty() or level.current_room_id == room_id:
         return
-    if level.current_room_id == room_id:
-        level.challenge_exit_grace_remaining = 0.0
-        return
-    if level.challenge_exit_grace_remaining > 0.0:
-        return
-    var return_window := float(challenge.get("knockback_return_seconds", 0.0))
-    var player: Node = level.player
-    # A real damage reaction locks movement. A successful guard also sets
-    # hurt_timer, but does not give this exception to voluntary exits.
-    if return_window > 0.0 and is_instance_valid(player) and player.hp > 0 and player.hurt_timer > 0.0 and not player.guard_contact_grace:
-        level.challenge_exit_grace_remaining = player.hurt_timer + return_window
-        return
-    _abort_outside_challenge(level)
-
-
-static func tick_knockback_exit(level: Node, delta: float) -> void:
-    if level.challenge_exit_grace_remaining <= 0.0 or not is_instance_valid(level.player) or level.player.hp <= 0:
-        return
-    # Room-visit callbacks don't repeat if the player stays in the same
-    # outside room. Expire the original deadline without extending it on hits.
-    level.challenge_exit_grace_remaining = maxf(0.0, level.challenge_exit_grace_remaining - delta)
-    if level.challenge_exit_grace_remaining <= 0.0:
-        _abort_outside_challenge(level)
-
-
-static func _abort_outside_challenge(level: Node) -> void:
     for enemy_node in level.get_tree().get_nodes_in_group("enemy"):
         if String(enemy_node.get_meta("optional_challenge_id", "")) != level.active_challenge_id:
             continue
@@ -345,7 +316,6 @@ static func on_challenge_enemy_died(level: Node, spawn_id: String) -> void:
         set_challenge_arena_locked(level, false)
         level._grant_optional_challenge_reward(challenge)
         level.active_challenge_id = ""
-        level.challenge_exit_grace_remaining = 0.0
 
 
 static func challenge_pending_flag(level: Node, challenge: Dictionary) -> String:

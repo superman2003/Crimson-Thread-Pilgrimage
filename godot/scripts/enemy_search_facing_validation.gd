@@ -1,0 +1,107 @@
+extends SceneTree
+
+const PROFILE := "res://data/original_creature_combat.json"
+var failures := 0
+var checks := 0
+
+class MotionTarget extends CharacterBody2D:
+    var ui_input_locked := false
+    var death_timer := 0.0
+    var dash_timer := 0.0
+    var attack_timer := 0.0
+    var heal_timer := 0.0
+    var facing := 1
+    var current_attack := ""
+    var current_attack_direction := Vector2.RIGHT
+    var hp := 6
+    func take_damage(_amount: int, _origin: Vector2, _blockable := true) -> void:
+        pass
+
+class FacingProbe extends "res://scripts/enemy_actor.gd":
+    signal sampled
+    var sampled_target: CharacterBody2D
+    var sight := false
+    var armed := false
+    var flip_writes: Array[bool] = []
+    func _target_player() -> CharacterBody2D:
+        return sampled_target
+    func _has_line_of_sight(_target: CollisionObject2D) -> bool:
+        return sight
+    func _set_sprite_flip(value: bool) -> void:
+        flip_writes.append(value)
+        super._set_sprite_flip(value)
+    func _physics_process(delta: float) -> void:
+        if not armed:
+            return
+        armed = false
+        super._physics_process(delta)
+        sampled.emit()
+
+func _initialize() -> void:
+    call_deferred("run")
+
+func check(ok: bool, label: String) -> void:
+    checks += 1
+    if not ok:
+        failures += 1
+        push_error(label)
+
+func probe(species: Dictionary, kind: String, side: int, dash: bool, toward: bool, seen: bool) -> void:
+    var arena := Node2D.new()
+    root.add_child(arena)
+    var floor := StaticBody2D.new()
+    floor.collision_layer = 1
+    floor.position.y = 620.0
+    var shape := CollisionShape2D.new()
+    var slab := RectangleShape2D.new()
+    slab.size = Vector2(1000.0, 40.0)
+    shape.shape = slab
+    floor.add_child(shape)
+    arena.add_child(floor)
+    var player := MotionTarget.new()
+    player.position = Vector2(104.0 * side, 600.0)
+    player.facing = -side if toward else side
+    player.velocity.x = float(player.facing) * (640.0 if dash else 205.0)
+    player.dash_timer = 0.16 if dash else 0.0
+    player.add_to_group("player")
+    arena.add_child(player)
+    var enemy := FacingProbe.new()
+    enemy.configure({"id": "facing_regression", "kind": kind, "hp": 6, "damage": 1, "patrol": 80.0, "leash_radius": 220.0}, "", false, species[kind])
+    enemy.position.y = 600.0
+    enemy.sampled_target = player
+    enemy.sight = seen
+    arena.add_child(enemy)
+    enemy.memory_timer = 1.1
+    enemy.last_seen_position = enemy.global_position
+    enemy.state = "patrol"
+    enemy.ai_clock = 0.3
+    enemy.attack_desire = 0.82
+    enemy.direction = -side
+    enemy._set_sprite_flip(side > 0)
+    enemy.flip_writes.clear()
+    var reads := enemy.command_read_count
+    enemy.armed = true
+    await enemy.sampled
+    var expected := ("dash" if dash else "run") + ("_toward" if toward else "_away")
+    var label := "%s/%d/%s/%s" % [kind,side,expected,seen]
+    check(enemy.command_read_count == reads + 1, label + " one command sample")
+    check(enemy.last_player_command == expected, label + " motion classification")
+    if seen:
+        print("ENGAGED_SIGNATURE %s command=%s desire=%.6f decision=%s state=%s attack=%s direction=%d attack_direction=%d" % [label,enemy.last_player_command,enemy.attack_desire,enemy.last_ai_decision,enemy.state,enemy.active_attack.get("id",""),enemy.direction,enemy.attack_direction])
+        check(enemy.last_ai_decision != "investigate", label + " actually engages")
+    else:
+        check(enemy.last_ai_decision == "investigate", label + " actually searches")
+        check(enemy.direction == -side and enemy.flip_writes.is_empty(), label + " no live-target flip during idle search")
+    arena.queue_free()
+    await process_frame
+
+func run() -> void:
+    var species: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PROFILE))
+    for kind in ["page_duelist","vine_crawler","rust_diver","bronze_moth"]:
+        for side in [-1,1]:
+            for dash in [false,true]:
+                for toward in [false,true]:
+                    for seen in [false,true]:
+                        await probe(species,kind,side,dash,toward,seen)
+    print("SEARCH_FACING checks=%d failures=%d" % [checks,failures])
+    quit(1 if failures else 0)

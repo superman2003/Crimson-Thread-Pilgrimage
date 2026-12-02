@@ -29,13 +29,21 @@ static func target_player(actor: Node) -> CharacterBody2D:
     return nearest
 
 
-static func face_target(actor: Node, target: Node2D) -> void:
+# Zero indicates that the actor should keep its current aim.
+static func target_facing(actor: Node, target: Node2D) -> int:
     var dx: float=target.global_position.x-actor.global_position.x
     var dead_zone:=STATIONARY_TURN_DEAD_ZONE if actor.locomotion == "stationary" else 0.0
     if absf(dx)<=dead_zone:
+        return 0
+    return -1 if dx < 0.0 else 1
+
+
+static func face_target(actor: Node, target: Node2D) -> void:
+    var aim := target_facing(actor, target)
+    if aim == 0:
         return
-    actor.direction = -1 if dx < 0.0 else 1
-    actor._set_sprite_flip(actor.direction < 0)
+    actor.direction = aim
+    actor._set_sprite_flip(aim < 0)
 
 
 static func has_line_of_sight(actor: Node, target: CollisionObject2D) -> bool:
@@ -78,6 +86,8 @@ static func update_patrol_or_aggro(actor: Node, delta: float, target: CharacterB
     var tracking = actor.memory_timer > 0.0
     var engage_range = actor._fresh_engage_range(aggro_range) if not tracking else aggro_range
     var engaged = target != null and actor._target_inside_leash(target) and actor._target_in_engage_window(target, engage_range) and actor._has_line_of_sight(target)
+    if engaged and actor._search_owns_facing():
+        actor._face_target(target)
     if engaged and not actor.engage_announced:
         actor._announce_engagement()
     actor._update_attack_desire(delta, target, engaged)
@@ -85,8 +95,7 @@ static func update_patrol_or_aggro(actor: Node, delta: float, target: CharacterB
         actor.alarm_search = false
     # While answering a call, only leaving the territory sends an ally home; the
     # player's own position (outside this leash) must not cancel the search.
-    if actor._should_return_to_spawn(null if actor.alarm_search else target, aggro_range) \
-        or (not actor.alarm_search and hold_hover_home_at_leash_edge(actor, target, aggro_range)):
+    if actor._should_return_to_spawn(null if actor.alarm_search else target, aggro_range):
         if post_guard_enabled(actor):
             return_to_post(actor, delta, "hold_post")
         else:
@@ -137,17 +146,6 @@ static func update_patrol_or_aggro(actor: Node, delta: float, target: CharacterB
         return
     actor.last_ai_decision = "patrol"
     actor._patrol(delta)
-
-
-static func hold_hover_home_at_leash_edge(actor: Node, target: CharacterBody2D, aggro_range: float) -> bool:
-    var padding := float(actor.ai_profile.get("home_hover_boundary_padding", 0.0))
-    if padding <= 0.0 or actor.is_boss or actor.locomotion != "flight" or target == null or actor._target_inside_leash(target):
-        return false
-    # Measure the near side of the leash from the stable home, not from the
-    # bobbing actor. A patrol step must not immediately demand a return step.
-    var from_home: Vector2 = target.global_position - actor.spawn_position
-    var height := float(actor.ai_profile.get("aggro_vertical_tolerance", 118.0))
-    return absf(from_home.x) <= aggro_range + padding and absf(from_home.y) <= height
 
 
 static func fresh_engage_range(actor: Node, aggro_range: float) -> float:
@@ -286,9 +284,7 @@ static func investigate(actor: Node, delta: float) -> void:
         actor._set_enemy_animation("idle")
         # Fixed enemies cannot follow a last-seen point. Keep their last
         # aim instead of alternating sides while the target is out of sight.
-        var settled_hover: bool = actor.locomotion == "flight" and bool(actor.ai_profile.get("keep_home_facing", false)) \
-            and absf(actor.global_position.x - actor.spawn_position.x) <= 5.0
-        if actor.locomotion != "stationary" and not settled_hover and fposmod(actor.ai_clock, 0.9) < delta:
+        if actor.locomotion != "stationary" and fposmod(actor.ai_clock, 0.9) < delta:
             actor.direction *= -1
             actor._set_sprite_flip(actor.direction < 0)
         return

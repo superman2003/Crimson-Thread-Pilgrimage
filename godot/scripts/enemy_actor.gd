@@ -22,7 +22,6 @@ const ENEMY_AUDIO := preload("res://scripts/enemy_audio.gd")
 const ENEMY_ENGAGEMENT := preload("res://scripts/enemy_engagement.gd")
 const ENEMY_ATTACK_CHOICE := preload("res://scripts/enemy_attack_choice.gd")
 const ENEMY_ATTACK_PHASES := preload("res://scripts/enemy_attack_phases.gd")
-const DAMAGE_CONTACT := preload("res://scripts/damage_contact.gd")
 const ENEMY_LIFECYCLE := preload("res://scripts/enemy_lifecycle.gd")
 const ENEMY_COMMANDS := preload("res://scripts/enemy_commands.gd")
 const ENEMY_GROUND_BODY := preload("res://scripts/enemy_ground_body.gd")
@@ -218,7 +217,6 @@ var flash_started_process_frame: int = -1
 var contact_timer: float = 0.0
 var state_timer: float = 0.0
 var attack_has_hit := false
-var paid_body_or_strike_serial := -1
 var ai_profile: Dictionary = {}
 var boss_brain: Node
 var attack_execution_serial := 0
@@ -430,9 +428,16 @@ func _step_enemy(delta: float) -> void:
     ground_stop_x = INF
     var target := _target_player()
     BOSS_STYLE.remember(self, delta, target)
+    var command_facing := direction
     if target != null and not _is_attack_state() and _is_aware_of(target):
-        _face_target(target)
-    last_player_command = _read_player_command(target) if target != null else "none"
+        if _search_owns_facing():
+            var aim := ENEMY_ENGAGEMENT.target_facing(self, target)
+            if aim != 0:
+                command_facing = aim
+        else:
+            _face_target(target)
+            command_facing = direction
+    last_player_command = _read_player_command(target, command_facing) if target != null else "none"
     _dispatch_ai_state(delta, target)
     var walk_on_ground := ground_motion_planning and state == "patrol"
     ground_motion_planning = false
@@ -653,6 +658,13 @@ func _target_player() -> CharacterBody2D:
     return ENEMY_ENGAGEMENT.target_player(self)
 
 
+# While searching, a scan owns its facing until the next search step. Reading
+# motion relative to the actual player must not visually interrupt that scan.
+func _search_owns_facing() -> bool:
+    var has_scan := (locomotion == "ground" and kind in ["page_duelist", "vine_crawler", "rust_diver"]) or (locomotion == "flight" and kind == "bronze_moth")
+    return not is_boss and state == "patrol" and has_scan and memory_timer > 0.0 and lure_timer <= 0.0
+
+
 func _face_target(target: Node2D) -> void:
     ENEMY_ENGAGEMENT.face_target(self, target)
 
@@ -808,8 +820,8 @@ func _lead_target(target: CharacterBody2D, lead_seconds: float, max_lead: float)
     return ENEMY_ATTACK_CHOICE.lead_target(self, target, lead_seconds, max_lead)
 
 
-func _read_player_command(target: CharacterBody2D) -> String:
-    return ENEMY_ATTACK_CHOICE.read_player_command(self, target)
+func _read_player_command(target: CharacterBody2D, facing_reference: int = 0) -> String:
+    return ENEMY_ATTACK_CHOICE.read_player_command(self, target, facing_reference)
 
 
 func _try_start_attack(target: CharacterBody2D) -> bool:
@@ -860,10 +872,6 @@ func _clear_telegraph() -> void:
     ENEMY_EFFECTS.clear_telegraph(self)
 
 
-func shares_body_and_strike_contact() -> bool:
-    return state == "active" and bool(active_attack.get("share_body_and_strike_contact", false))
-
-
 func _on_body_entered(body: Node) -> void:
     # This authored exception belongs to one spawn, not to copied species templates.
     var training_contact_exception := String(ai_profile.get("passive_contact_suppressed_for", ""))
@@ -877,13 +885,6 @@ func _on_body_entered(body: Node) -> void:
         contact_timer = 0.12
         return
     if body.has_method("take_damage"):
-        if shares_body_and_strike_contact():
-            if paid_body_or_strike_serial == attack_execution_serial:
-                return
-            contact_timer = 0.65
-            if DAMAGE_CONTACT.apply(body, damage, global_position, false):
-                paid_body_or_strike_serial = attack_execution_serial
-            return
         contact_timer = 0.65
         body.take_damage(damage, global_position, false)
 
