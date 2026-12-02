@@ -1,6 +1,15 @@
 extends SceneTree
 
 const NARRATIVE := preload("res://scripts/world_narrative.gd")
+const ACTIVATION := preload("res://scripts/level_activation.gd")
+
+class ExitPresentationHost extends Node:
+	var world_mode := true
+	var world_narrative: WorldNarrative
+	var story_flags: Dictionary = {"boss_down_ch06": true}
+	var inventory_counts: Dictionary = {}
+	var config: Dictionary = {"ending_message": "Legacy exit banner"}
+
 const EVIDENCE_ORDERS := [
 	[1, 2, 3, 4, 5, 6],
 	[6, 5, 4, 3, 2, 1],
@@ -27,6 +36,7 @@ func _run() -> void:
 	_test_variable_quest_order()
 	print("NARRATIVE_GROUP variable_quest_order checks=%d failures=%d" % [checks, failures])
 	_test_ending_world_phase()
+	_test_exit_presentation()
 	print("NARRATIVE_GROUP ending_world_phase checks=%d failures=%d" % [checks, failures])
 	_test_return_journey_contract()
 	print("NARRATIVE_OUTCOMES checks=%d failures=%d" % [checks, failures])
@@ -189,6 +199,39 @@ func _test_ending_world_phase() -> void:
 	var invalid_with_legacy_flags: Dictionary = {"ending_chosen": "ending_unknown", "ending_c_done": true}
 	_check(narrative.resolve("npc_black_tide_child", [], [], invalid_with_legacy_flags).get("state", "") == "aftermath_rewritten",
 		"an invalid saved choice falls back to a unique valid legacy ending marker")
+
+func _test_exit_presentation() -> void:
+	var host := ExitPresentationHost.new()
+	host.world_narrative = narrative
+	for index in range(1, 7):
+		host.inventory_counts["testimony_%02d" % index] = 1
+	var inventory_before := host.inventory_counts.duplicate(true)
+	var flags_before := host.story_flags.duplicate(true)
+	var unchosen := ACTIVATION.ending_exit_presentation(host)
+	_check(String(unchosen.text).contains("三道结局之门") and not String(unchosen.text).contains("绯线改写"),
+		"an unchosen exit points to the decision without assuming a branch, even with six proofs")
+	_check(host.story_flags == flags_before, "looking at the unchosen exit never selects a branch")
+
+	for ending in ["ending_a", "ending_b", "ending_c"]:
+		host.story_flags = {"boss_down_ch06": true, "ending_chosen": ending}
+		flags_before = host.story_flags.duplicate(true)
+		var outcome: Dictionary = narrative.evaluate_ending(ending, host.inventory_counts, host.story_flags)
+		var presentation := ACTIVATION.ending_exit_presentation(host)
+		_check(presentation.text == outcome.message and presentation.toast == "结局已记录：%s" % outcome.title,
+			"the final exit reads the authored saved outcome for %s" % ending)
+		_check(host.story_flags == flags_before and host.inventory_counts == inventory_before,
+			"the final exit never writes flags or consumes evidence for %s" % ending)
+
+	host.story_flags = {"boss_down_ch06": true, "ending_b_done": true}
+	_check(String(ACTIVATION.ending_exit_presentation(host).toast).ends_with("断冠") and not host.story_flags.has("ending_chosen"),
+		"a unique legacy branch is readable without migrating the save in the exit")
+	host.story_flags["ending_a_done"] = true
+	_check(String(ACTIVATION.ending_exit_presentation(host).text).contains("三道结局之门"),
+		"contradictory legacy markers do not pick an ending")
+	host.world_mode = false
+	_check(ACTIVATION.ending_exit_presentation(host).text == host.config.ending_message,
+		"standalone chapter displays keep the authored legacy banner")
+	host.free()
 
 func _ending_row(rows: Array, ending_id: String) -> Dictionary:
 	for row_value in rows:
