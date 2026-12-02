@@ -64,8 +64,11 @@ static func build_hud_labels(level: Node) -> void:
     level.lore_banner_label.visible=false
     level.ui_shell.add_child(level.lore_banner_label)
     level.win_label=Label.new()
-    level.win_label.position=Vector2(350,132)
-    level.win_label.size=Vector2(600,60)
+    # Keep long localized ending lines inside the logical 1280-wide HUD.
+    level.win_label.position=Vector2(190,132)
+    level.win_label.size=Vector2(900,60)
+    level.win_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    level.win_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
     level.win_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
     level.win_label.add_theme_font_size_override("font_size",30)
     level.win_label.visible=false

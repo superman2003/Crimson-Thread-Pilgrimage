@@ -76,6 +76,25 @@ func _echo_rooms(level: Node) -> void:
     _check(not level._play_echo_room_beat({"id": "echo_moss"}), "a room named echo_* in another region stays quiet")
     level.config["id"] = "demo_ch06_silent_crown_core"
 
+func _ending_banner(level: Node) -> void:
+    var label: Label = level.win_label
+    var copy: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/world_narrative.json")).endings
+    for ending: String in ["ending_a", "ending_b", "ending_c"]:
+        label.text = String(copy[ending].message)
+        label.show()
+        await process_frame
+        await process_frame
+        var bounds := label.get_rect()
+        var hud: Control = level.ui_shell
+        _check(label.get_line_count() >= 2 and label.get_visible_line_count() == label.get_line_count(),
+            "%s conclusion wraps and shows every line" % ending)
+        _check(is_equal_approx(bounds.get_center().x, hud.size.x * .5) and bounds.position.x >= 32
+            and bounds.end.x <= hud.size.x - 32,
+            "%s conclusion remains centered inside the logical HUD" % ending)
+        _check(label.text == String(copy[ending].message), "%s keeps the authored conclusion unchanged" % ending)
+    label.hide()
+
+
 func _run() -> void:
     var level := await _level()
     _check(level.AUDIO.has(KEY) and ResourceLoader.exists(String(level.AUDIO[KEY])), "the beat is the generated ch06 ending-doors chord")
@@ -97,6 +116,7 @@ func _run() -> void:
     revisit.demo_complete = true
     revisit._spawn_ending_gates()
     _check(_gates(revisit).size() == 3 and not revisit.played.has(KEY), "restored doors on a revisit stay silent")
+    await _ending_banner(revisit)
     await _echo_rooms(revisit)
     preload("res://scripts/audio_retirement.gd").retire_tree(revisit)
     revisit.queue_free()
