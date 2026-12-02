@@ -212,6 +212,43 @@ func _run() -> void:
         and (not source_audio_was_playing or scene.bgm_player.playing),
         "cancelled segmented transition resumes source exploration audio")
     _check(scene.player.hp == 3 and scene.player.energy == 41 and scene.currency_count == 97, "terminal rollback preserves resources")
+    _check(passage.begin("moss_rain_pipe"), "enter for physical Escape fixture")
+    # A physical Escape is observed by both physics and idle input. Run the
+    # two real paths on the same edge and release it before the next press.
+    var escape := InputEventKey.new()
+    escape.physical_keycode = KEY_ESCAPE
+    escape.pressed = true
+    Input.parse_input_event(escape)
+    Input.flush_buffered_events()
+    passage.step()
+    scene._poll_overlay_and_action_shortcuts()
+    _check(not passage.active and not paused, "one Escape cancels the tube without opening Pause")
+    escape = InputEventKey.new()
+    escape.physical_keycode = KEY_ESCAPE
+    escape.pressed = false
+    Input.parse_input_event(escape)
+    Input.flush_buffered_events()
+    await _frames(3)
+    scene._poll_overlay_and_action_shortcuts()
+    escape = InputEventKey.new()
+    escape.physical_keycode = KEY_ESCAPE
+    escape.pressed = true
+    Input.parse_input_event(escape)
+    Input.flush_buffered_events()
+    scene._poll_overlay_and_action_shortcuts()
+    _check(paused, "a fresh Escape after release still opens Pause")
+    escape = InputEventKey.new()
+    escape.physical_keycode = KEY_ESCAPE
+    escape.pressed = false
+    Input.parse_input_event(escape)
+    Input.flush_buffered_events()
+    if paused:
+        var menu := scene.get_node_or_null("PauseMenu")
+        if menu != null:
+            menu.choose("resume")
+        else:
+            paused = false
+    await _frames(3)
     _check(passage.begin("moss_rain_pipe"), "active-passage teardown fixture")
     scene.free()
     current_scene = null
