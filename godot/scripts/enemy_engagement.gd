@@ -29,13 +29,21 @@ static func target_player(actor: Node) -> CharacterBody2D:
     return nearest
 
 
-static func face_target(actor: Node, target: Node2D) -> void:
+# Zero indicates that the actor should keep its current aim.
+static func target_facing(actor: Node, target: Node2D) -> int:
     var dx: float=target.global_position.x-actor.global_position.x
     var dead_zone:=STATIONARY_TURN_DEAD_ZONE if actor.locomotion == "stationary" else 0.0
     if absf(dx)<=dead_zone:
+        return 0
+    return -1 if dx < 0.0 else 1
+
+
+static func face_target(actor: Node, target: Node2D) -> void:
+    var aim := target_facing(actor, target)
+    if aim == 0:
         return
-    actor.direction = -1 if dx < 0.0 else 1
-    actor._set_sprite_flip(actor.direction < 0)
+    actor.direction = aim
+    actor._set_sprite_flip(aim < 0)
 
 
 static func has_line_of_sight(actor: Node, target: CollisionObject2D) -> bool:
@@ -78,6 +86,8 @@ static func update_patrol_or_aggro(actor: Node, delta: float, target: CharacterB
     var tracking = actor.memory_timer > 0.0
     var engage_range = actor._fresh_engage_range(aggro_range) if not tracking else aggro_range
     var engaged = target != null and actor._target_inside_leash(target) and actor._target_in_engage_window(target, engage_range) and actor._has_line_of_sight(target)
+    if engaged and actor._search_owns_facing():
+        actor._face_target(target)
     if engaged and not actor.engage_announced:
         actor._announce_engagement()
     actor._update_attack_desire(delta, target, engaged)

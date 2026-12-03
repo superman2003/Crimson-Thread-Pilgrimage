@@ -18,6 +18,11 @@ class Target extends CharacterBody2D:
     func take_damage(_amount: int, _point: Vector2, _blockable: bool) -> void: hits += 1
 class MotionStage extends Node2D:
     var chapter_terrain: Node = null
+class SweepLevel extends "res://scripts/main_level.gd":
+    func _ready() -> void:
+        set_process(false)
+        set_physics_process(false)
+
 class Enemy extends "res://scripts/enemy_actor.gd":
     func _ready() -> void: set_physics_process(false)
     func _pose_sprite(_pose: String, _command: Dictionary = {}) -> void: pass
@@ -75,6 +80,8 @@ func run() -> void:
     _check_bell_mote_dive_facing()
     _check_wheel_contact_shares_one_accepted_wound()
     _check_authored_ray_edges()
+    await _check_shallow_flight_exit()
+    _check_flight_dive_release()
     _check_elite_quake_trailing_wave()
     _check_combo_manifests()
     _check_authored_returning_projectile_spread()
@@ -196,6 +203,95 @@ func _check_authored_ray_edges() -> void:
         check(ray.call(host.to_global(Vector2(-10, 19)), host.to_global(Vector2(60, 19))).is_empty(),
               "short sweep outside the authored bounds stays clear")
     host.free()
+
+func _check_shallow_flight_exit() -> void:
+    var host := SweepLevel.new()
+    root.add_child(host)
+    host.world_platforms = preload("res://scripts/world_platform_residency.gd").new()
+    host.world_platforms.register(host, {"id":"thick_shelf", "rect":[0, 0, 240, 160]}, Vector2(90, 160))
+    host.world_platforms.register(host, {"id":"second_wall", "rect":[165, 152, 14, 70]}, Vector2(90, 160))
+    await physics_frame
+    await process_frame
+    var body: StaticBody2D = host.world_platforms.resident.get("thick_shelf")
+    check(is_instance_valid(body) and body.get_child_count() > 0, "fixture uses the actual resident platform body")
+    var node := enemy(host, "dive")
+    var sweep := preload("res://scripts/enemy_motion_sweep.gd")
+    var shallow := Vector2(100, 193) # Swept top at 153: 7px inside the underside.
+    node.position = shallow
+    var down := Vector2(2, 5)
+    check(sweep.constrain(node, shallow, shallow + down) == shallow, "ordinary solid ray policy stays closed")
+    var first: Vector2 = sweep.constrain(node, shallow, shallow + down, true)
+    var second: Vector2 = sweep.constrain(node, first, first + down, true)
+    check(first.is_equal_approx(shallow + down) and second.is_equal_approx(shallow + 2.0 * down),
+        "full level and body sweep permits two downward steps out of a pre-existing shallow overlap")
+    var diagonal := Vector2(60, 25)
+    var blocked: Vector2 = sweep.constrain(node, shallow, shallow + diagonal, true)
+    check(blocked.x > shallow.x + 1 and blocked.x < 156,
+        "a separate solid body still blocks a dive made during the same release")
+    for rejected in [Vector2(45, 1), Vector2(3, -2), Vector2(10, 0)]:
+        check(sweep.constrain(node, shallow, shallow + rejected, true) == shallow,
+            "shallow escape must follow the real step and leave downwards instead of sliding or turning into the shelf")
+    var deep := Vector2(100, 172)
+    node.position = deep
+    check(sweep.constrain(node, deep, deep + Vector2(3, 30), true) == deep,
+        "thickness does not increase allowable initial overlap")
+    var below := Vector2(100, 212)
+    node.position = below
+    var into: Vector2 = sweep.constrain(node, below, below + Vector2(0, -100), true)
+    check(into.y >= 199 and into.y < below.y, "shallow release does not enable entry from outside")
+    # Drive the production active phase and the real catalog flag, rather
+    # than testing only the sweep parameter in isolation.
+    var live := Enemy.new()
+    live.configure({"id":"shallow_release_fixture", "kind":"wax_bee", "hp":5}, "")
+    host.add_child(live)
+    live.hurtbox_size = Vector2(20, 40)
+    live.hurtbox_offset = Vector2(0, -20)
+    live.state = "active"
+    live.attack_start_position = shallow
+    live.attack_target = shallow + Vector2(8, 20)
+    live.state_timer = 1.0
+    live.active_attack = live.ai_commands[0].duplicate(true)
+    live.active_attack["active"] = 1.0
+    live.position = shallow
+    live._update_active(.25)
+    check(live.position.is_equal_approx(shallow + down),
+        "authored opt-in travels through active phase, collision sweep, level and resident body")
+    live.free()
+    host.free()
+
+
+func _check_flight_dive_release() -> void:
+    var host := MotionStage.new()
+    root.add_child(host)
+    for species in ["bronze_moth", "bell_mote", "summoned_page", "wax_bee", "falling_clapper"]:
+        var node := Enemy.new()
+        node.configure({"id":"hover_release_fixture", "kind":species, "hp":5}, "")
+        host.add_child(node)
+        var dive: Dictionary = {}
+        for candidate: Dictionary in node.ai_commands:
+            if candidate.get("type") == "dive":
+                dive = candidate
+                break
+        _check_release_fixture(node, dive, species)
+    host.free()
+
+
+func _check_release_fixture(node: Enemy, dive: Dictionary, species: String) -> void:
+    check(not dive.is_empty() and node.locomotion == "flight", "real flight dive: " + species)
+    if dive.is_empty():
+        return
+    node.state = "windup"
+    node.state_timer = .01
+    node.active_attack = dive
+    node.attack_start_position = Vector2(9, 0)
+    node.attack_target = Vector2(100, 90)
+    node.attack_direction = 1
+    node.position = Vector2(30, 17)
+    node._update_windup(.02)
+    check(node.state == "active" and node.attack_start_position == Vector2(30, 17)
+        and node.attack_target == Vector2(100, 90) and node.attack_direction == 1,
+        "first dive starts from the current hover while keeping aim and direction: " + species)
+
 
 func _check_combo_manifests() -> void:
     var stage := MotionStage.new()

@@ -36,7 +36,8 @@ const GROUPS := {
 	"transition": ["chapter_transitioning", "world_portal_request_pending", "entry_spawn_override_enabled",
 		"entry_spawn_override", "entered_from_config_id", "transition_entry_message", "world_loading",
 		"initial_region_ready", "world_initial_error", "world_save_capture_ok",
-		"world_save_failure_injected_for_validation", "world_new_key_held", "world_resumed_journey",
+		"world_save_failure_injected_for_validation", "world_new_key_held", "world_passage_close_consumed",
+		"world_resumed_journey",
 		"world_start_region_id", "world_catalog_prepare_staging"],
 }
 

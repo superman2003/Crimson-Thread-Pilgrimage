@@ -14112,6 +14112,8 @@
       "name": "配重试炼",
       "kind": "challenge_room",
       "room_id": "counterweight_niche",
+      "knockback_return_seconds": 0.55,
+      "knockback_drift_return": true,
       "clear_flag": "challenge_clear_ch02_counterweight",
       "bypass_note": "不敲钟可拿走地图残页离开；主线不依赖此房。水轮内的暗格可选。离开此房即中止本次试炼，封门打开、余响钟复位，可随时回来再敲。",
       "shrine": {

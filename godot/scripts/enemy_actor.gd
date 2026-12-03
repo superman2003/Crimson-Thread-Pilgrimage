@@ -430,9 +430,16 @@ func _step_enemy(delta: float) -> void:
     ground_stop_x = INF
     var target := _target_player()
     BOSS_STYLE.remember(self, delta, target)
+    var command_facing := direction
     if target != null and not _is_attack_state() and _is_aware_of(target):
-        _face_target(target)
-    last_player_command = _read_player_command(target) if target != null else "none"
+        if _search_owns_facing():
+            var aim := ENEMY_ENGAGEMENT.target_facing(self, target)
+            if aim != 0:
+                command_facing = aim
+        else:
+            _face_target(target)
+            command_facing = direction
+    last_player_command = _read_player_command(target, command_facing) if target != null else "none"
     _dispatch_ai_state(delta, target)
     var walk_on_ground := ground_motion_planning and state == "patrol"
     ground_motion_planning = false
@@ -653,6 +660,13 @@ func _target_player() -> CharacterBody2D:
     return ENEMY_ENGAGEMENT.target_player(self)
 
 
+# While searching, a scan owns its facing until the next search step. Reading
+# motion relative to the actual player must not visually interrupt that scan.
+func _search_owns_facing() -> bool:
+    return not is_boss and state == "patrol" and locomotion != "stationary" and tactical_role != "guard" \
+        and memory_timer > 0.0 and lure_timer <= 0.0
+
+
 func _face_target(target: Node2D) -> void:
     ENEMY_ENGAGEMENT.face_target(self, target)
 
@@ -808,8 +822,8 @@ func _lead_target(target: CharacterBody2D, lead_seconds: float, max_lead: float)
     return ENEMY_ATTACK_CHOICE.lead_target(self, target, lead_seconds, max_lead)
 
 
-func _read_player_command(target: CharacterBody2D) -> String:
-    return ENEMY_ATTACK_CHOICE.read_player_command(self, target)
+func _read_player_command(target: CharacterBody2D, facing_reference: int = 0) -> String:
+    return ENEMY_ATTACK_CHOICE.read_player_command(self, target, facing_reference)
 
 
 func _try_start_attack(target: CharacterBody2D) -> bool:

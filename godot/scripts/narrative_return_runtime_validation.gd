@@ -71,6 +71,7 @@ func run_checks() -> void:
     check(scene.story_flags.get("ending_chosen", "") == "ending_b", "retry commits the requested ending")
     check(bool(scene.story_flags.get("world_crown_severed", false)) and not bool(scene.story_flags.get("world_bells_restored", false)), "ending commits only its world consequences")
     check(scene.win_label.visible and scene.win_label.text == scene.world_narrative.story_data.endings.ending_b.message, "confirmed ending displays authored conclusion")
+    check_repeated_ending_exit()
     const ENDING_DESK := preload("res://scripts/ending_story_desk.gd")
     ENDING_DESK.open(scene, gate)
     await process_frame
@@ -129,3 +130,32 @@ func run_checks() -> void:
     await process_frame
     print("NARRATIVE_RETURN_RUNTIME_PASS checks=%d failures=%d" % [checks, failures])
     quit(1 if failures else 0)
+
+
+func check_repeated_ending_exit() -> void:
+    const HUD := preload("res://scripts/level_hud.gd")
+    var exit := Area2D.new()
+    exit.set_meta("kind", "ending_exit")
+    # The ending has already been selected, in this save fixture's Chapter IV.
+    exit.set_meta("requires_demo_complete", false)
+    scene.add_child(exit)
+    var flags_before: Dictionary = scene.story_flags.duplicate(true)
+    var save_before := FileAccess.get_file_as_bytes(SAVE)
+    var message: String = scene.world_narrative.story_data.endings.ending_b.message
+    scene._activate_chapter_exit(exit)
+    HUD.tick_win_label(scene, 0.0)
+    HUD.tick_win_label(scene, 6.25)
+    check(scene.win_label.visible and scene.win_label.modulate.a < 0.25, "first exit banner is still visible near the end of its fade")
+    scene._activate_chapter_exit(exit)
+    check(scene.win_label.visible and scene.win_label.modulate.a < 0.25, "automatic area entry does not reset a still-fading same-text banner")
+    scene._activate_chapter_exit(exit, true)
+    check(scene.win_label.visible and scene.win_label.text == message and scene.win_label.modulate.a == 1.0, "reopening the same ending exit immediately restores full opacity without replacing the message")
+    HUD.tick_win_label(scene, 0.0)
+    HUD.tick_win_label(scene, 4.99)
+    check(scene.win_label.visible and scene.win_label.modulate.a == 1.0, "same-text exit interaction gets a fresh five-second reading window")
+    HUD.tick_win_label(scene, 0.26)
+    check(scene.win_label.visible and scene.win_label.modulate.a < 1.0, "the refreshed banner still enters the normal fade")
+    HUD.tick_win_label(scene, 1.26)
+    check(not scene.win_label.visible, "the refreshed banner still expires normally")
+    check(scene.story_flags == flags_before and FileAccess.get_file_as_bytes(SAVE) == save_before and not scene.chapter_transitioning, "reading the same exit neither rewrites the choice nor changes the route state")
+    exit.free()

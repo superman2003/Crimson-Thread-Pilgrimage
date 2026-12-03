@@ -341,6 +341,10 @@ var attack_cancel_lock := 0.0
 var recovery_cancel_count := 0
 var hurt_timer: float = 0.0
 var guard_contact_grace := false
+var _damage_drift_direction := 0.0
+var _damage_drift_time := 0.0
+var _damage_drift_frame := -10
+const DAMAGE_DRIFT_TAIL := 0.12
 var death_timer: float = 0.0
 # Presentation only: do not add a gameplay lock or change the 0.9-second death.
 const DEATH_FADE_SECONDS := 0.16
@@ -461,9 +465,41 @@ func _physics_process(delta: float) -> void:
     _tick_movement_timers_and_gravity(delta)
     var input_axis := _move_axis()
     _sample_action_input(delta)
+    var new_jump := Input.is_action_just_pressed("jump") or jump_buffer_timer > 0.0
     _update_wall_slide_and_jumps(input_axis)
     _step_combat_and_horizontal_motion(delta, input_axis)
     _finish_physics_frame(delta, input_axis, was_on_floor)
+    _record_damage_drift(delta, input_axis, new_jump)
+
+
+func start_damage_knockback_drift(direction: float) -> void:
+    _damage_drift_direction = signf(direction)
+    _damage_drift_time = DAMAGE_DRIFT_TAIL
+    _damage_drift_frame = -10
+
+
+func clear_damage_knockback_drift() -> void:
+    _damage_drift_direction = 0.0
+    _damage_drift_time = 0.0
+    _damage_drift_frame = -10
+
+
+func has_damage_knockback_drift() -> bool:
+    # The room visit can run before this body's next physics tick.
+    return Engine.get_physics_frames() - _damage_drift_frame <= 1
+
+
+func _record_damage_drift(delta: float, input_axis: float, new_jump: bool) -> void:
+    if _damage_drift_time <= 0.0 or hurt_timer > 0.0:
+        return
+    if not is_zero_approx(input_axis) or new_jump or dash_timer > 0.0 or grapple_timer > 0.0 or attack_timer > 0.0 or guard_timer > 0.0 or heal_timer > 0.0:
+        clear_damage_knockback_drift()
+        return
+    _damage_drift_time = maxf(0.0, _damage_drift_time - delta)
+    if _damage_drift_direction * velocity.x <= 0.0 or _damage_drift_direction * get_position_delta().x <= 0.01:
+        _damage_drift_time = 0.0
+        return
+    _damage_drift_frame = Engine.get_physics_frames()
 
 
 func _tick_ui_locked_state() -> void:
@@ -689,6 +725,7 @@ func _stop_grapple(recover: bool = false) -> void:
 
 
 func _reset_traversal_state() -> void:
+    clear_damage_knockback_drift()
     PLAYER_TRAVERSAL.reset_traversal_state(self)
 
 
