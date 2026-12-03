@@ -169,11 +169,17 @@ static func update_active(actor: Node, delta: float) -> void:
     elif attack_type == "feint":
         var sway = sin(actor.state_timer * TAU * 8.0) * float(actor.active_attack.get("feint_sway", 78.0)) * delta
         actor.position.x += actor.attack_direction * sway
+    var requested: Vector2 = actor.global_position - previous_position
     actor._clamp_movement_bounds()
     var allow_shallow_exit: bool = attack_type == "dive" and actor.locomotion == "flight" \
         and bool(actor.active_attack.get("shallow_underside_release", false))
     actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, previous_position, actor.global_position, allow_shallow_exit)
+    var travelled: Vector2 = actor.global_position - previous_position
+    var blocked_travel := _is_blocked_attack_travel(actor, attack_type, contact_live, requested, travelled, delta)
 
+    # A blocked attack still gets its authored damage query at the real
+    # position, including on the first active tick. The normal line-of-sight
+    # and single-hit checks still reject damage through terrain.
     if contact_live and (attack_type in ["melee","aoe","lunge","retreat","feint","combo","guard","dive"] or (attack_type=="vault" and progress>.6)):
         actor._try_damage_player(actor.active_attack, previous_position)
     if actor.dying or actor.is_queued_for_deletion():
@@ -186,11 +192,11 @@ static func update_active(actor: Node, delta: float) -> void:
 
     actor.state_timer -= delta
     actor._advance_pose_loop()
-    if actor.state_timer <= 0.0:
+    if blocked_travel or actor.state_timer <= 0.0:
         actor.state = "recover"
         actor.attack_recovery=true
         actor.recovery_velocity_x=0.0
-        if delta>0.0 and attack_type in ["lunge","dive","vault","retreat","combo"]:
+        if not blocked_travel and delta>0.0 and attack_type in ["lunge","dive","vault","retreat","combo"]:
             actor.recovery_velocity_x=clampf((actor.global_position.x-previous_position.x)/delta,-110.0 if actor.is_boss else -80.0,110.0 if actor.is_boss else 80.0)
         actor.state_timer = float(actor.active_attack.get("recover", 0.42))
         actor._pose_sprite("recover", actor.active_attack)
@@ -198,6 +204,21 @@ static func update_active(actor: Node, delta: float) -> void:
         if attack_type=="vault":
             actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, actor.global_position, Vector2(actor.global_position.x, actor.attack_start_position.y))
             if actor.kind=="sunken_hammer_smith":actor._play_sfx("ch02_beat_water_hammer",-10.0)
+
+
+static func _is_blocked_attack_travel(actor: Node, attack_type: String, contact_live: bool,
+        requested: Vector2, travelled: Vector2, delta: float) -> bool:
+    var policy: Variant = actor.active_attack.get("recover_on_travel_block", false)
+    if delta <= 0.0 or actor.is_boss or not (policy is bool) or not policy:
+        return false
+    if attack_type != "lunge" and (attack_type != "combo" or not contact_live \
+            or bool(actor.active_attack.get("combo_alternate_sides", false))):
+        return false
+    # The sweep does not resolve sub-millipixel requests. For real positive
+    # movement, compare forward progress (ratio), not an absolute per-tick
+    # displacement threshold that changes behavior at a short final tick.
+    var request_sq := requested.length_squared()
+    return request_sq >= 0.000001 and travelled.dot(requested) <= request_sq * 0.0001
 
 
 static func update_authored_combo(actor: Node, progress: float) -> bool:

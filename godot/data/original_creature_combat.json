@@ -241,6 +241,7 @@
       "attacks": [
         {
           "id": "gear_elite_spin",
+          "recover_on_travel_block": true,
           "name": "齿轮旋矛",
           "type": "combo",
           "range": 220,
@@ -278,6 +279,7 @@
     "attacks": [
       {
         "id": "heavy_roll",
+        "recover_on_travel_block": true,
         "name": "钟壳滚撞",
         "type": "lunge",
         "range": 330,
@@ -547,6 +549,7 @@
     "attacks": [
       {
         "id": "wheel_charge",
+        "recover_on_travel_block": true,
         "name": "轮盾推进",
         "type": "lunge",
         "range": 260,
@@ -599,6 +602,7 @@
       "attacks": [
         {
           "id": "wheel_elite_ride",
+          "recover_on_travel_block": true,
           "name": "轮盾滚袭",
           "type": "lunge",
           "share_body_and_strike_contact": true,
@@ -1850,6 +1854,7 @@
     "attacks": [
       {
         "id": "chariot_charge",
+        "recover_on_travel_block": true,
         "name": "巡礼战车",
         "type": "lunge",
         "range": 380,
@@ -1903,6 +1908,7 @@
       "attacks": [
         {
           "id": "chariot_elite_drift",
+          "recover_on_travel_block": true,
           "name": "回转战车",
           "type": "lunge",
           "range": 460,
@@ -2273,6 +2279,7 @@
     "attacks": [
       {
         "id": "echo_larva_burrow",
+        "recover_on_travel_block": true,
         "name": "回声潜扑",
         "type": "lunge",
         "range": 260,
