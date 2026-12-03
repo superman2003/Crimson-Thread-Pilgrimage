@@ -12,6 +12,12 @@ class ProbePlayer extends "res://scripts/player_controller.gd":
     func _play_sfx(_key: String, _volume: float = -6.0, _pitch: float = 1.0, _voice_key: String = "", _priority_override: int = -1) -> void:
         pass
 
+class HurtProbe extends Node2D:
+    var hp := 5
+    var is_boss := false
+    func take_hit(damage: int, _direction: int) -> void:
+        hp -= damage
+
 var checks := 0
 var failures: Array[String] = []
 var player: ProbePlayer
@@ -29,7 +35,7 @@ func _frames(count: int) -> void:
         await process_frame
 
 func _reset() -> void:
-    for action in ["attack", "dash", "hook", "aim_up", "aim_down", "move_left", "move_right"]:
+    for action in ["attack", "dash", "hook", "skill_1", "aim_up", "aim_down", "move_left", "move_right"]:
         Input.action_release(action)
     player.ui_input_locked = false
     player.restore_at_save_point()
@@ -345,6 +351,92 @@ func _run() -> void:
     await _frames(1)
     _check(player.strike_count == 1, "Zero buffer keeps immediate input usable")
     player.action_buffer_time = 0.1
+    for landed in [false, true]:
+        await _reset()
+        player.selected_skill = {"id":"cleave","kind":"melee","energy_cost":1,
+            "windup":.12,"active":.12,"recovery":.24,"cooldown":0.0}
+        player.energy = 100
+        player.skill_cooldown = 0.0
+        player._start_attack(&"attack_1")
+        player.attack_timer = .211
+        player.confirmed_basic_wound = landed
+        var before := player.last_skill_cast_serial
+        player.set_physics_process(false)
+        Input.action_press("skill_1")
+        player._sample_action_input(.000833)
+        Input.action_release("skill_1")
+        await _frames(2)
+        _check((player.buffered_action == &"skill_1") == landed, "Only a confirmed ground strike queues L in hitstop")
+        player.set_physics_process(true)
+        await _frames(6)
+        _check(player.attack_timer > 0.0 and player.last_skill_cast_serial == before,
+            "The skill does not cut the original strike")
+        await _frames(12)
+        _check(player.last_skill_cast_serial == before + (1 if landed else 0),
+            "Confirmed skill fires once after recovery; a whiff never queues")
+    # Real melee overlap with an HP-changing fixture. Bell conversion may
+    # change the animation, but only the basic input earns a follow-up.
+    for input_kind in [&"attack_1", &"attack_2"]:
+        await _reset()
+        player.build_profile["crest_id"] = "bell"
+        player.skill_cooldown = 0.0
+        player.set_physics_process(false)
+        player.facing = 1
+        player._start_attack(input_kind, true, Vector2.RIGHT)
+        var target := HurtProbe.new()
+        target.position = player.position + Vector2(65, -40)
+        target.add_to_group("enemy")
+        root.add_child(target)
+        player._apply_attack_hits()
+        _check(target.hp < 5 and player.current_attack == &"attack_2"
+            and player.confirmed_basic_wound == (input_kind == &"attack_1"),
+            "Bell's transformed basic (not a direct heavy strike) confirms the wound")
+        target.free()
+        Input.action_press("skill_1")
+        player._sample_action_input(.01)
+        Input.action_release("skill_1")
+        _check((player.buffered_action == &"skill_1") == (input_kind == &"attack_1"),
+            "Only Bell's basic input queues a follow-up")
+        player.set_physics_process(true)
+        await _frames(2)
+    player.build_profile.erase("crest_id")
+
+    await _reset()
+    player.build_system = preload("res://scripts/build_system.gd").new()
+    player.energy = 100
+    player.skill_cooldown = 0.0
+    player._start_attack(&"attack_1")
+    player.confirmed_basic_wound = true
+    player.set_physics_process(false)
+    player.buffered_action = &"hook"
+    player.action_buffer_timer = .11
+    player.build_system.cooldowns["cleave"] = 1.0
+    Input.action_press("skill_1")
+    player._sample_action_input(.01)
+    Input.action_release("skill_1")
+    _check(player.buffered_action == &"hook" and is_equal_approx(player.action_buffer_timer, .10)
+        and player.build_system.cooldowns.cleave == 1.0,
+        "Live build cooldown preserves a previously buffered hook and is read-only")
+    await _frames(2)
+    player.build_system.cooldowns.clear()
+    player._clear_action_buffer()
+    player.position = Vector2(3100, 300)
+    player.velocity = Vector2(0, 200)
+    player.move_and_slide()
+    _check(not player.is_on_floor() and player.confirmed_basic_wound,
+        "Player has left the ground after a confirmed hit")
+    Input.action_press("skill_1")
+    player._sample_action_input(.01)
+    Input.action_release("skill_1")
+    _check(player.buffered_action == &"skill_1", "A grounded wound continues into a ready air-legal skill off the edge")
+    var off_edge_serial := player.last_skill_cast_serial
+    player.set_physics_process(true)
+    await _frames(40)
+    _check(player.last_skill_cast_serial == off_edge_serial + 1,
+        "The queued off-edge skill fires exactly once after the original swing")
+    player.build_system = null
+
+    await _reset()
     player.set_physics_process(false)
     # Check equal simulated timeout across different physics rates.
     for rate in [30, 60, 120]:
