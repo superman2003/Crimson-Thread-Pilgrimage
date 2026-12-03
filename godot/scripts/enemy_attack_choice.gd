@@ -69,8 +69,8 @@ static func should_return_to_spawn(actor: Node, target: CharacterBody2D, aggro_r
         return false
     if absf(actor.global_position.x - actor.spawn_position.x) > actor.leash_radius:
         return true
-    # An unengaged enemy is already inside its territory. A player standing
-    # outside it gives that enemy no pursuit to abandon: keep ordinary patrol.
+    # An unseen out-of-leash player must not pull a normal patrol back.
+    # Otherwise the actor crosses its own awareness boundary every few frames.
     if target == null or actor.memory_timer <= 0.0:
         return false
     if actor._target_inside_leash(target) and target_in_any_attack_window(actor, target):

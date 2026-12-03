@@ -11,7 +11,7 @@ GROUPS={
  ('burrow','tunnel','crawl_floor'),('west_bank','soil','hub_floor_w'),('east_bank','soil','hub_floor_e'),
  ('bell_viaduct','bridge','hg_w hg_c1 hg_c2 hg_c3 hub_balcony_e'),
  ('old_maze','tunnel','tm_a tm_b'),('pilgrim_road','ruin','ra_a ra_b gt_floor pbs_floor'),
- ('matriarch_court','arena','boss_floor'),('well_bank','soil','uw_b uw_a'),('buried_chapel','ruin','sl_floor')],
+ ('matriarch_court','arena','boss_floor'),('well_bank','soil','uw_b uw_a fg_floor'),('buried_chapel','ruin','sl_floor')],
 'rain_foundry':[
  ('canal_road','soil','start_ground us_step_a aq_deck aq_lip'),
  ('drainage_descent','ruin','rd_run rd_step sl_lock_a sl_lock_b shrine_floor_a'),
@@ -67,6 +67,23 @@ def build(path):
     for p in plats.values():p.pop('terrain_id',None);p.pop('terrain_flat_span',None)
     results=[]
     for group_id,kind,ids in GROUPS[theme]:
+        if theme=='moss_cavern' and group_id=='well_bank' and all(pid in plats for pid in ids.split()):
+            # The west approach and the east return bank are deliberately separate
+            # surfaces. Never interpolate across the native testimony entrance.
+            west,east,grotto=(plats[pid] for pid in ids.split())
+            wx,wy,ww,_=west['rect'];ex,ey,ew,_=east['rect'];gx,gy,gw,_=grotto['rect']
+            # Extend the lower stone lip, keeping a clear slot for the well.
+            # This gives ordinary jumps a wider landing in both directions.
+            west_lip=min(wx+ww+30,ex-110)
+            pieces=[
+                ('terrain_well_bank_0_0',[[wx-106,wy+72],[wx,wy],[west_lip,wy]],[(west,[wx-56,wx+ww])]),
+                ('terrain_well_bank_0_0_east',[[ex,ey],[ex+ew,ey],[gx,gy],[gx+gw,gy]],[(east,[ex,ex+ew]),(grotto,[gx,gx+gw])]),
+            ]
+            for tid,surface,owners in pieces:
+                results.append({'id':tid,'kind':kind,'surface':surface,'depth':104,
+                    'texture_variants':[0,3,1,2],'platform_ids':[p['id'] for p,_ in owners]})
+                for p,span in owners:p['terrain_id']=tid;p['terrain_flat_span']=span
+            continue
         selected=[plats[x] for x in ids.split() if x in plats]
         selected.sort(key=lambda p:p['rect'][0]); chunks=[];chunk=[]
         for p in selected:

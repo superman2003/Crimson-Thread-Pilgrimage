@@ -236,6 +236,7 @@ func run() -> void:
         if String(child.name).begins_with("Sfx_boss_windup_light"):native_warnings+=1
     check(native_materials==2,"preparation and release own separate native voices")
     check(native_warnings==1,"material audio retains the important warning route")
+    _check_obsidian_impale_recovery(stage, target)
     enemy._cancel_attack_effects()
     preload("res://scripts/audio_retirement.gd").retire_tree(root)
     stage.queue_free();enemy=null;target=null;minor=null;native=null
@@ -245,3 +246,48 @@ func run() -> void:
     check(await preload("res://scripts/audio_retirement.gd").drain(self),"continuity fixture retires native playback")
     print("ENEMY_COMBAT_CONTINUITY checks=%d failures=%d" % [checks,failures])
     quit(0 if failures==0 else 1)
+
+func _check_obsidian_impale_recovery(stage: Node2D, target: Target) -> void:
+    var catalogue: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_creature_combat.json"))
+    var profile: Dictionary = catalogue.obsidian_spearman
+    var spear := SoundEnemy.new()
+    spear.configure({"id":"impale_recovery", "kind":"obsidian_spearman", "hp":4, "elite":true}, "", false, profile)
+    spear.position = Vector2(600,300)
+    stage.add_child(spear)
+    spear.set_physics_process(false)
+    var move: Dictionary = {}
+    for command: Dictionary in spear.ai_commands:
+        if command.get("id") == "obsidian_elite_impale": move = command
+    check(not move.is_empty(), "real Obsidian elite profile supplies the airborne impale")
+    if move.is_empty(): return
+    check(is_equal_approx(float(move.windup),.70) and is_equal_approx(float(move.active),.75)
+        and is_equal_approx(float(move.recover),1.0) and int(move.damage)==2 and not bool(move.blockable),
+        "windup, active, full recovery and original unblockable damage stay authored")
+    var player_hp := target.hp
+    for dx: float in [-76.0, -20.0, 76.0]:
+        spear.global_position = Vector2(600,300)
+        spear.spawn_position = spear.global_position
+        target.global_position = spear.global_position + Vector2(dx,40)
+        spear.direction = 1
+        spear.attack_direction = 1
+        spear.state = "recover"
+        spear.attack_recovery = true
+        spear.state_timer = float(move.recover)
+        spear.recovery_velocity_x = 0.0
+        spear.active_attack = move
+        spear._pose_sprite("recover",move)
+        var first_turn := -1
+        var once := true
+        for frame in range(1,61):
+            spear._update_recover(1.0/60.0)
+            if spear.direction == -1 and spear.state == "recover" and first_turn < 0:
+                first_turn = frame
+            elif first_turn >= 0 and spear.state == "recover" and spear.direction != -1:
+                once = false
+            if frame < 60:
+                once = once and spear.state == "recover" and spear.attack_direction == 1
+        check(first_turn == 21 if dx < -52.0 else first_turn == -1,
+            "only the distinctly crossed player gets an earlier turn after impale")
+        check(once and spear.state == "patrol" and target.hp == player_hp,
+            "refacing does not change attack lock, add contact, or start a new attack before frame 60")
+    spear.queue_free()
