@@ -96,6 +96,7 @@ func run() -> void:
     _check_bell_mote_dive_facing()
     _check_wheel_contact_shares_one_accepted_wound()
     _check_authored_ray_edges()
+    _check_ordinary_travel_profile_controls()
     await _check_shallow_flight_exit()
     _check_flight_dive_release()
     _check_elite_quake_trailing_wave()
@@ -168,6 +169,38 @@ func _check_attack_travel_block(stage: Node2D, target: Target) -> void:
         actor.position.x = 80.0
         actor._update_active(.02)
         check(actor.state == "active", "malformed opt-in cannot stop an attack")
+        actor.free()
+
+
+func _check_ordinary_travel_profile_controls() -> void:
+    const ART = preload("res://scripts/hand_drawn_assets.gd")
+    for sample in [
+        ["demo_ch01_moss_bell_court", "E11", "larva_curl", "larva_snap", .65, .32, .8, 260.0],
+        ["demo_ch01_moss_bell_court", "E01", "larva_curl", "larva_snap", .75, .18, 1.25, 140.0],
+        ["demo_ch05_obsidian_pilgrim_road", "E06", "obsidian_thrust", "obsidian_raise", .6, .3, .5, 230.0],
+    ]:
+        var region: Dictionary = ART.manifest("res://data/%s.json" % sample[0])
+        var placement: Dictionary = {}
+        for spawn: Dictionary in region.get("enemy_spawns", []):
+            if spawn.get("id") == sample[1]:
+                placement = spawn
+                break
+        var actor := Enemy.new()
+        actor.configure(placement, "")
+        var cmd: Dictionary = {}
+        var companion: Dictionary = {}
+        for attack: Dictionary in actor.ai_commands:
+            if attack.get("id") == sample[2]:
+                cmd = attack
+            elif attack.get("id") == sample[3]:
+                companion = attack
+        var label := String(sample[1]) + " " + String(sample[2])
+        check(cmd.get("recover_on_travel_block") == true, label + " inherits/uses shared blocked travel")
+        check(cmd.get("windup") == sample[4] and cmd.get("active") == sample[5] and cmd.get("recover") == sample[6]
+            and float(cmd.get("lunge_speed", -1)) == sample[7], label + " keeps authored warning, travel, recovery and speed")
+        check(not companion.is_empty() and not companion.has("recover_on_travel_block"), label + " does not alter the companion attack")
+        if sample[1] == "E01":
+            check(cmd.get("blockable") == true and cmd.get("start_cooldown") == 2.0, "tutorial remains blockable and keeps opening delay")
         actor.free()
 
 
