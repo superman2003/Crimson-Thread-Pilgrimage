@@ -162,7 +162,9 @@ func run_challenge_clear(challenge_id: String, evidence_id: String) -> void:
 		# A spawn point off its floor is silently moved to the nearest other floor,
 		# which can be a different room the player never reaches mid-trial.
 		# Fliers hover above their floor point; judge them by that floor point.
-		var ground_point: Vector2 = enemy.global_position + Vector2(0, float(enemy.hover_height))
+		# Like the floor ray below, use physical feet for room membership.
+		# An attack can move the displayed anchor above this room while the body stays planted.
+		var ground_point: Vector2 = enemy.ground_body.global_position if is_instance_valid(enemy.ground_body) else enemy.global_position + Vector2(0, float(enemy.hover_height))
 		check(String(scene._room_for_position(ground_point).get("id", "")) == String(data.get("room_id", "")), challenge_id + " foe " + spawn_id + " spawns inside the trial room")
 		if String(enemy.locomotion) != "flight":
 			# Attack presentation can offset the actor anchor from the physical
@@ -642,6 +644,12 @@ func run() -> void:
 	await wax_vault_damage_drift(true)
 	await travel(CH02, Vector2(5640, 4140))
 	await counterweight_east_knockback()
+	scene.free()
+	current_scene = null
+	await tick(4)
+	await boot(false)
+	await travel(CH02, Vector2(5640, 4140))
+	await counterweight_spawn_contact()
 	finish()
 
 func wax_vault_knockback_exit() -> void:
@@ -786,3 +794,44 @@ func counterweight_east_knockback() -> void:
 	check(scene.active_challenge_id.is_empty() and not is_instance_valid(diver) and scene.currency_count == wallet
 		and not bool(scene.story_flags.get("challenge_clear_ch02_counterweight", false)),
 		"a later healthy exit clears instead of paying a reward")
+
+func counterweight_spawn_contact() -> void:
+	var data := challenge("ch02_counterweight_trial")
+	var player: CharacterBody2D = scene.player
+	player.debug_invulnerable = true
+	player.global_position = Vector2(5640, 4140)
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	check(scene.current_room_id == "counterweight_niche" and not data.is_empty(), "counterweight fixture stands at the real diver spawn")
+	player.hurt_timer = 0.0
+	player.mercy_timer = 0.0
+	player.arrival_guard_timer = 0.0
+	player.hp = player.max_hp
+	player.debug_invulnerable = false
+	var hp_before: int = player.hp
+	var before_wallet: int = scene.currency_count
+	scene._start_optional_challenge(data)
+	await tick(3)
+	var diver := challenge_enemy("CH02_N2")
+	check(diver != null and scene.challenge_alive_ids.size() == 2, "short contact delay neither postpones nor skips a foe")
+	if diver == null:
+		return
+	check(player.hp == hp_before and diver.contact_timer > 0.0, "initial live overlap does not cost health")
+	player.global_position = Vector2(5480, 4140)
+	player.velocity = Vector2.ZERO
+	await tick(12)
+	check(diver.contact_timer == 0.0, "arrival-only touch cooldown expires in real physics")
+	player.hurt_timer = 0.0
+	player.mercy_timer = 0.0
+	player.arrival_guard_timer = 0.0
+	player.hp = player.max_hp
+	# Dispatch the ordinary callback after the initial overlap was left.
+	diver._on_body_entered(player)
+	check(player.hp < hp_before, "ordinary subsequent body contact still damages the player")
+	player.hurt_timer = 0.0
+	player.velocity = Vector2.ZERO
+	player.debug_invulnerable = true
+	player.global_position = Vector2(5820, 4140)
+	await tick(4)
+	check(scene.active_challenge_id.is_empty() and not is_instance_valid(diver) and scene.currency_count == before_wallet,
+		"leaving without clearing removes the fight and pays nothing")

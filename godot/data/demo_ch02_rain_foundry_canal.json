@@ -14109,6 +14109,7 @@
   "optional_challenges": [
     {
       "id": "ch02_counterweight_trial",
+      "spawn_contact_grace_seconds": 0.12,
       "name": "配重试炼",
       "kind": "challenge_room",
       "room_id": "counterweight_niche",

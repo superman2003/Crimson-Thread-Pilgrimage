@@ -230,6 +230,7 @@ static func start_optional_challenge(level: Node, challenge: Dictionary) -> void
         set_challenge_arena_locked(level, true, lock_rect, level._challenge_lock_inside_x(challenge, lock_rect))
     var kind_label := challenge_kind_label(level, challenge)
     level._toast("%s · %s" % [kind_label, String(challenge.get("name", "余响试炼"))])
+    var spawn_contact_grace := clampf(float(challenge.get("spawn_contact_grace_seconds", 0.0)), 0.0, 0.2)
     var skipped_spawns := 0
     for spawn in challenge.get("enemies", []):
         if not (spawn is Dictionary):
@@ -245,6 +246,10 @@ static func start_optional_challenge(level: Node, challenge: Dictionary) -> void
         if not level.challenge_spawn_null_ids_for_validation.has(spawn_id):
             enemy = level._enemy(spawn_data)
         if enemy != null and is_instance_valid(enemy):
+            # Only the newly spawned body's contact signal is delayed.
+            # Authored attack windups and the player's other damage are unchanged.
+            if spawn_contact_grace > 0.0:
+                enemy.contact_timer = maxf(enemy.contact_timer, spawn_contact_grace)
             level.challenge_alive_ids[spawn_id] = true
             enemy.set_meta("optional_challenge_id", challenge_id)
         else:
