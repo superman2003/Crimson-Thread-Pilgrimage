@@ -336,6 +336,15 @@ func crown_return_jumps(world: Node) -> void:
         if enemy is Area2D:enemy.set_deferred("monitoring",false)
     player.set_physics_process(true)
     await frames(12)
+    for suffix in ["a","b","c","d","e","f"]:
+        var platform_id := "crown_up_" + String(suffix)
+        var platform := LEVEL_HOST.find(world, NodePath(platform_id))
+        var one_way := false
+        if platform != null:
+            for shape in platform.get_children():
+                if shape is CollisionShape2D and not shape.disabled and shape.one_way_collision:
+                    one_way = true
+        check(one_way, platform_id + " admits jumping through from below and supports landing from above")
     check(player.is_on_floor(),"Crown return fixture stands on the actual fifth rising vine")
     var hp: int=player.hp
     for target in [Vector2(3616,948),Vector2(3728,882)]:
