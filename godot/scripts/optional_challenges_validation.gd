@@ -648,8 +648,15 @@ func run() -> void:
 	current_scene = null
 	await tick(4)
 	await boot(false)
+	await travel(CH04, Vector2(2480, 1942))
+	await tick(6)
+	await check_spawn_contact("ch04_root_cage_hunt", "CH04_H1", "root_vault", Vector2(2549,1982), Vector2(2360,1982), Vector2(2274,1878), 1)
+	scene.free()
+	current_scene = null
+	await tick(4)
+	await boot(false)
 	await travel(CH02, Vector2(5640, 4140))
-	await counterweight_spawn_contact()
+	await check_spawn_contact("ch02_counterweight_trial", "CH02_N2", "counterweight_niche", Vector2(5640,4140), Vector2(5480,4140), Vector2(5820,4140), 2)
 	finish()
 
 func wax_vault_knockback_exit() -> void:
@@ -795,14 +802,15 @@ func counterweight_east_knockback() -> void:
 		and not bool(scene.story_flags.get("challenge_clear_ch02_counterweight", false)),
 		"a later healthy exit clears instead of paying a reward")
 
-func counterweight_spawn_contact() -> void:
-	var data := challenge("ch02_counterweight_trial")
+
+func check_spawn_contact(challenge_id: String, spawn_id: String, room_id: String, overlap: Vector2, away: Vector2, outside: Vector2, expected_count: int) -> void:
+	var data := challenge(challenge_id)
 	var player: CharacterBody2D = scene.player
 	player.debug_invulnerable = true
-	player.global_position = Vector2(5640, 4140)
+	player.global_position = overlap
 	player.velocity = Vector2.ZERO
 	await tick(3)
-	check(scene.current_room_id == "counterweight_niche" and not data.is_empty(), "counterweight fixture stands at the real diver spawn")
+	check(scene.current_room_id == room_id and not data.is_empty(), challenge_id + " fixture stands at the real spawn")
 	player.hurt_timer = 0.0
 	player.mercy_timer = 0.0
 	player.arrival_guard_timer = 0.0
@@ -812,26 +820,26 @@ func counterweight_spawn_contact() -> void:
 	var before_wallet: int = scene.currency_count
 	scene._start_optional_challenge(data)
 	await tick(3)
-	var diver := challenge_enemy("CH02_N2")
-	check(diver != null and scene.challenge_alive_ids.size() == 2, "short contact delay neither postpones nor skips a foe")
-	if diver == null:
+	var foe := challenge_enemy(spawn_id)
+	check(foe != null and scene.challenge_alive_ids.size() == expected_count, "short contact delay neither postpones nor skips a foe")
+	if foe == null:
 		return
-	check(player.hp == hp_before and diver.contact_timer > 0.0, "initial live overlap does not cost health")
-	player.global_position = Vector2(5480, 4140)
+	check(player.hp == hp_before and foe.contact_timer > 0.0, "initial live overlap does not cost health")
+	player.global_position = away
 	player.velocity = Vector2.ZERO
-	await tick(12)
-	check(diver.contact_timer == 0.0, "arrival-only touch cooldown expires in real physics")
+	await tick(15)
+	check(foe.contact_timer == 0.0, "arrival-only touch cooldown expires in real physics")
 	player.hurt_timer = 0.0
 	player.mercy_timer = 0.0
 	player.arrival_guard_timer = 0.0
 	player.hp = player.max_hp
 	# Dispatch the ordinary callback after the initial overlap was left.
-	diver._on_body_entered(player)
+	foe._on_body_entered(player)
 	check(player.hp < hp_before, "ordinary subsequent body contact still damages the player")
 	player.hurt_timer = 0.0
 	player.velocity = Vector2.ZERO
 	player.debug_invulnerable = true
-	player.global_position = Vector2(5820, 4140)
+	player.global_position = outside
 	await tick(4)
-	check(scene.active_challenge_id.is_empty() and not is_instance_valid(diver) and scene.currency_count == before_wallet,
+	check(scene.active_challenge_id.is_empty() and not is_instance_valid(foe) and scene.currency_count == before_wallet,
 		"leaving without clearing removes the fight and pays nothing")
