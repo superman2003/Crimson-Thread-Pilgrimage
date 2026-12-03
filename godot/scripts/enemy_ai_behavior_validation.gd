@@ -100,6 +100,25 @@ func check_regular_flight_hover() -> void:
     check(observed.size()==11,"all eleven authored flight species were exercised: "+str(observed))
 
 
+func check_patrol_does_not_react_to_unseen_out_of_leash_target() -> void:
+    var knight := spawn("waterwheel_knight", "patrol_awareness_edge", 1000.0, true)
+    knight.leash_radius = 220.0
+    knight.global_position.x = 965.0
+    var previous_target := target.global_position
+    target.global_position = Vector2(667.0, 300.0)
+    check(knight.spawn_position.x == 1000.0 and knight._target_in_engage_window(target, 300.0)
+        and not knight._target_inside_leash(target), "fixture: unseen target just inside moving awareness, beyond territory")
+    check(not knight._should_return_to_spawn(target, 300.0),
+        "unaware patrol does not turn toward home for a player outside its territory")
+    knight.memory_timer = 1.0
+    check(knight._should_return_to_spawn(target, 300.0), "recently engaged enemy still returns when target leaves territory")
+    knight.memory_timer = 0.0
+    knight.global_position.x = 775.0
+    check(knight._should_return_to_spawn(null, 300.0), "enemy physically outside leash returns even without a target")
+    target.global_position = previous_target
+    knight.free()
+
+
 func run() -> void:
     stage = Node2D.new()
     root.add_child(stage)
@@ -110,6 +129,7 @@ func run() -> void:
     await process_frame
 
     check_regular_flight_hover()
+    check_patrol_does_not_react_to_unseen_out_of_leash_target()
 
     # Situational scoring.
     var moth := spawn("bronze_moth", "ai_moth", 300)
