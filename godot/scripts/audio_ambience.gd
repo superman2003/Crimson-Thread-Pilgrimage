@@ -40,7 +40,8 @@ static func start_ambience(director: Node) -> void:
 
 static func probe_oneshot_variant_count(director: Node) -> int:
     var count := 0
-    while count < 32 and FileAccess.file_exists("res://assets/audio/ambience/amb_%s_os_%d.ogg" % [director.chapter_short_id, count + 1]):
+    # Exported OGG files are remapped imports, not raw files in the pack.
+    while count < 32 and ResourceLoader.exists("res://assets/audio/ambience/amb_%s_os_%d.ogg" % [director.chapter_short_id, count + 1], "AudioStream"):
         count += 1
     return count
 
