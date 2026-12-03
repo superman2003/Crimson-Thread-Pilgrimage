@@ -305,8 +305,27 @@ class SkillVisual extends Node2D:
         var player := get_tree().get_first_node_in_group("player")
         if player != null: reduced = not bool(player.get_meta("accessibility",{}).get("flash_enabled",true))
         if reduced and mode == "warning": frame = mini(1,entry.frames.size()-1)
-        paint.call(self,texture,entry,frame,center,footprint,direction,.8 if reduced else 1.0,angle)
+        var opacity := .8 if reduced else 1.0
+        if mode == "warning" and String(command.get("id", "")) == "bailiff_elite_sweep":
+            # The original windup reads like a landed blow at small scales.
+            # Keep the charge ink restrained; its two quiet tips describe the
+            # centered contact width, not a one-direction or full-room strike.
+            opacity = .31 if reduced else .39
+            _draw_bailiff_sweep_edges(strike, reduced, progress)
+        paint.call(self,texture,entry,frame,center,footprint,direction,opacity,angle)
         _draw_censer_warning(actor, reduced)
+
+    func _draw_bailiff_sweep_edges(strike: Rect2, reduced: bool, progress: float) -> void:
+        var alpha := .73 if reduced else lerpf(.52,.83,smoothstep(.12,.86,progress))
+        var ink := Color(.96,.50,.28,alpha)
+        var shadow := Color(.13,.07,.06,.65)
+        var y := strike.end.y - 9.0
+        for side: float in [-1.0,1.0]:
+            var x := strike.position.x if side < 0 else strike.end.x
+            var tip := to_local(Vector2(x,y))
+            var stroke := PackedVector2Array([tip+Vector2(-side*13,0),tip,tip+Vector2(0,-9)])
+            draw_polyline(stroke,shadow,4.0,true)
+            draw_polyline(stroke,ink,2.0,true)
 
 class SupportVisual extends Node2D:
     var actor_ref: WeakRef
