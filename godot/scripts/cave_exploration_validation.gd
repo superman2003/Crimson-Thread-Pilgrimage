@@ -71,6 +71,22 @@ func _run() -> void:
             check(absf(scene.player.global_position.y-lift.top_y)<4,String(id)+" rider reaches upper landing without teleport")
             check(rock_clear,String(id)+" lift shaft keeps rider outside rock")
             await snap(scene,String(id)+"_lift")
+            if String(lift.name)=="ch01_cave_lift":
+                var platform_edge := 4240.0
+                var landing_grounded := true
+                Input.action_press("move_left")
+                for i in range(28):
+                    await physics_frame
+                    landing_grounded=landing_grounded and scene.player.is_on_floor()
+                Input.action_release("move_left")
+                check(landing_grounded and scene.player.global_position.x<platform_edge-24.0, String(id)+" upper basket exits west onto solid belfry without a jump")
+                Input.action_press("move_right")
+                for i in range(30):
+                    await physics_frame
+                    landing_grounded=landing_grounded and scene.player.is_on_floor()
+                Input.action_release("move_right")
+                for i in range(8):await physics_frame
+                check(landing_grounded and absf(scene.player.global_position.x-lift.x)<45.0, String(id)+" belfry walks back to the upper basket without a jump")
             scene.player.set_physics_process(true)
             check(lift.request(Vector2(lift.x,lift.bottom_y)),String(id)+" lower landing can call basket back")
             for i in range(ceili((lift.bottom_y-lift.top_y)/lift.speed*60)+8):await physics_frame

@@ -34,6 +34,7 @@ static func take_damage(player: Node, amount: int, source_position: Vector2, blo
         return false
     player.camera_focus.clear_look()
     player._clear_action_buffer()
+    player.clear_damage_knockback_drift()
     var source_side = signf(source_position.x - player.global_position.x)
     if blockable and player.guard_timer > 0.0 and (source_side == 0.0 or int(source_side) == player.facing):
         var perfect = player.guard_timer >= player.guard_initial_duration - 0.14 and not player.guard_refunded
@@ -121,6 +122,7 @@ static func take_damage(player: Node, amount: int, source_position: Vector2, blo
         player.velocity = Vector2.ZERO
     else:
         player.velocity = Vector2(knockback_dir * 260.0 * float(player.build_profile.get("knockback_mult", 1.0)), -170.0)
+        player.start_damage_knockback_drift(knockback_dir)
     player._play(&"hurt")
     return true
 

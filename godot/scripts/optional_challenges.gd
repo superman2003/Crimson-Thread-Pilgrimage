@@ -309,7 +309,8 @@ static func abort_challenge_if_left_room(level: Node) -> void:
     var player: Node = level.player
     # A real damage reaction locks movement. A successful guard also sets
     # hurt_timer, but does not give this exception to voluntary exits.
-    if return_window > 0.0 and is_instance_valid(player) and player.hp > 0 and player.hurt_timer > 0.0 and not player.guard_contact_grace:
+    var forced_drift: bool = is_instance_valid(player) and bool(challenge.get("knockback_drift_return", false)) and player.has_damage_knockback_drift()
+    if return_window > 0.0 and is_instance_valid(player) and player.hp > 0 and (player.hurt_timer > 0.0 or forced_drift) and not player.guard_contact_grace:
         level.challenge_exit_grace_remaining = player.hurt_timer + return_window
         return
     _abort_outside_challenge(level)

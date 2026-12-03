@@ -533,6 +533,7 @@ var subtitle_elapsed := 0.0
 var subtitle_seconds := 0.0
 var new_journey_dialog: ConfirmationDialog
 var world_new_key_held := false
+var world_passage_close_consumed := false
 var world_resumed_journey := false
 var journey_clock: RefCounted
 var achievements: RefCounted
@@ -821,16 +822,19 @@ func _tick_dialogue_and_respawns(delta: float) -> void:
 
 
 func _poll_overlay_and_action_shortcuts() -> void:
+    var close_edge := Input.is_action_just_pressed("close_overlay")
+    if not close_edge and not Input.is_action_pressed("close_overlay"):
+        world_passage_close_consumed = false
     # Text entry suppresses polled shortcuts, while fall/room lifecycle work
     # below continues even when a search or scheme-name field owns focus.
     var typing: bool = ui_shell != null and ui_shell.has_method("is_text_entry_focused") and ui_shell.is_text_entry_focused()
     var modal: bool = ui_shell != null and ui_shell.has_method("has_modal_window") and ui_shell.has_modal_window()
-    if modal or (typing and not Input.is_action_just_pressed("close_overlay")):
+    if modal or (typing and not close_edge):
         return
-    if Input.is_action_just_pressed("close_overlay"):
+    if close_edge:
         if not active_overlay.is_empty():
             _close_overlays()
-        elif Input.is_physical_key_pressed(KEY_ESCAPE) and not world_loading and not chapter_transitioning:
+        elif not world_passage_close_consumed and Input.is_physical_key_pressed(KEY_ESCAPE) and not world_loading and not chapter_transitioning:
             var frame := Engine.get_process_frames()
             var rush_active := get_tree() != null and get_tree().root.get_node_or_null("BossRush") != null
             if not rush_active and frame != PAUSE_MENU.closed_frame and frame != int(get_meta("pause_suppress_frame", -1)):
@@ -2029,8 +2033,8 @@ func _activate_save_point(area: Area2D) -> void:
     LEVEL_ACTIVATION.activate_save_point(self, area)
 
 
-func _activate_chapter_exit(area: Area2D) -> void:
-    LEVEL_ACTIVATION.activate_chapter_exit(self, area)
+func _activate_chapter_exit(area: Area2D, explicit_interaction: bool = false) -> void:
+    LEVEL_ACTIVATION.activate_chapter_exit(self, area, explicit_interaction)
 
 
 func _chapter_exit_can_open(area: Area2D) -> bool:
@@ -2387,6 +2391,10 @@ func _ensure_collision_segment(from: Vector2, to: Vector2) -> void:
 
 func _rock_ray_hit(from: Vector2, to: Vector2) -> Dictionary:
     return LEVEL_GROUND.rock_ray_hit(self, from, to)
+
+
+func _rock_ray_hit_leaving_shallow_underside(from: Vector2, to: Vector2) -> Dictionary:
+    return LEVEL_GROUND.rock_ray_hit(self, from, to, true)
 
 
 func _walking_world_passage() -> bool:

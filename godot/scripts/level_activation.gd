@@ -113,7 +113,7 @@ static func activate_save_point(level: Node, area: Area2D) -> void:
     DEATH_RECALL.offer(level)
 
 
-static func activate_chapter_exit(level: Node, area: Area2D) -> void:
+static func activate_chapter_exit(level: Node, area: Area2D, explicit_interaction: bool = false) -> void:
     if not level._can_interact_with_world() or area == null or not is_instance_valid(area):
         return
     if not level._chapter_exit_can_open(area):
@@ -123,6 +123,11 @@ static func activate_chapter_exit(level: Node, area: Area2D) -> void:
     if kind == "ending_exit":
         var presentation := ending_exit_presentation(level)
         level.win_label.text = presentation.text
+        if explicit_interaction:
+            # Re-reading the exit is deliberate, even if the text has not changed.
+            # Automatic area entry still uses the HUD's same-text fade deadline.
+            level.win_label.set_meta("win_display_age", 0.0)
+            level.win_label.modulate.a = 1.0
         level.win_label.visible = true
         level._toast(presentation.toast)
         return
