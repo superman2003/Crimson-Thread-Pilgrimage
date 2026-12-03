@@ -72,6 +72,13 @@ func _bag_focus_flow(scene: Node) -> void:
     await process_frame
     var ui: Node = scene.ui_shell
     _assert(_focused_item() == "currency", "first inventory open focuses its displayed item")
+    var first: Control = ui.bag_grid.get_child(0)
+    var second: Control = ui.bag_grid.get_child(1)
+    var second_id: String = second.get_meta("item_id")
+    await _bag_arrow(KEY_RIGHT)
+    _assert(root.gui_get_focus_owner() == second and ui.inventory_build_selection == second_id and ui.bag_name.text == scene._item_display_name(second_id), "Right updates the focused tile detail without rebuilding the grid")
+    await _bag_arrow(KEY_LEFT)
+    _assert(root.gui_get_focus_owner() == first and ui.inventory_build_selection == "currency" and ui.bag_name.text == scene._item_display_name("currency"), "Left restores the first tile and its detail on one key press")
     var row: Control = ui.bag_grid.get_child(1)
     var selected: String = row.get_meta("item_id")
     var click_at := row.get_global_transform_with_canvas() * (row.size * 0.5)
@@ -216,10 +223,14 @@ func _assert(condition: bool, label: String) -> void:
 
 
 func _bag_tab() -> void:
+    await _bag_arrow(KEY_TAB)
+
+
+func _bag_arrow(key: Key) -> void:
     for held in [true, false]:
         var event := InputEventKey.new()
-        event.keycode = KEY_TAB
-        event.physical_keycode = KEY_TAB
+        event.keycode = key
+        event.physical_keycode = key
         event.pressed = held
         Input.parse_input_event(event)
         await process_frame
