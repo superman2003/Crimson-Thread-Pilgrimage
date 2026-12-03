@@ -104,6 +104,7 @@ func run() -> void:
     _check_authored_returning_projectile_spread()
     _check_reflected_projectile_keeps_its_heading()
     _check_corridor_heavy_roll_bounds()
+    _check_tongue_larva_edge_burrow()
     print("ENEMY_ATTACK_MOTION checks=%d failures=%d" % [checks, failures])
     quit(0 if failures == 0 else 1)
 
@@ -651,3 +652,57 @@ func _check_corridor_heavy_roll_bounds() -> void:
                 check(actor.state == "active", "an unrelated lunge at the same bank is not canceled")
             actor.free()
     arena.free()
+
+
+func _check_tongue_larva_edge_burrow() -> void:
+    var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch06_silent_crown_core.json"))
+    var larva: Dictionary = {}
+    for trial: Dictionary in data.get("optional_challenges", []):
+        if trial.get("id") != "ch06_bell_tongue_trial":
+            continue
+        for foe: Dictionary in trial.get("enemies", []):
+            if foe.get("id") == "CH06_N2":
+                larva = foe
+                break
+    var profiles: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_creature_combat.json"))
+    var burrow: Dictionary = {}
+    for attack: Dictionary in profiles.get("echo_moss_larva", {}).get("attacks", []):
+        if attack.get("id") == "echo_larva_burrow":
+            burrow = attack
+            break
+    check(larva.get("kind") == "echo_moss_larva" and burrow.get("type") == "lunge" and burrow.get("recover_on_travel_block", false),
+        "tongue trial keeps its real larva and authored burrow")
+    if larva.is_empty() or burrow.is_empty():
+        return
+    var stage := Node2D.new()
+    root.add_child(stage)
+    var target := Target.new()
+    stage.add_child(target)
+    target.add_to_group("player")
+    target.position = Vector2(2905.2, 0)
+    var cap := 2857.2
+    for move_id: String in ["echo_larva_burrow", "other_lunge"]:
+        var actor := enemy(stage, "lunge")
+        actor.active_attack = burrow.duplicate(true)
+        actor.active_attack.id = move_id
+        if move_id == "other_lunge":
+            actor.active_attack.erase("recover_on_travel_block")
+        actor.direction = 1
+        actor.attack_direction = 1
+        actor.position.x = cap - 2.59
+        actor.spawn_position = Vector2(2760, 0)
+        actor.leash_radius = 200.0
+        actor.state_timer = .15
+        actor.set_platform_movement_bounds(2540.0, cap)
+        target.hits = 0
+        actor._update_active(1.0 / 60.0)
+        check(is_equal_approx(actor.position.x, cap) and actor.state == "active" and target.hits == 1,
+            "tongue larva can still hit on the last real swept step")
+        actor._update_active(1.0 / 60.0)
+        if move_id == "echo_larva_burrow":
+            check(actor.state == "recover" and is_equal_approx(actor.state_timer, float(burrow.recover)) and target.hits == 1,
+                "tongue larva recovers on its first blocked burrow step without a duplicate wound")
+        else:
+            check(actor.state == "active", "the same barrier does not end unrelated attacks")
+        actor.free()
+    stage.free()
