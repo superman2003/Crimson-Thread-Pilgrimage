@@ -111,6 +111,8 @@ func _check_attack_travel_block(stage: Node2D, target: Target) -> void:
         ["gear_sentinel", true, "gear_elite_spin"],
         ["pilgrim_chariot", true, "chariot_elite_drift"],
         ["pilgrim_chariot", false, "chariot_charge"],
+        ["waterwheel_knight", false, "wheel_charge"],
+        ["waterwheel_knight", true, "wheel_elite_ride"],
         ["corridor_heavy", false, "heavy_roll"],
         ["echo_moss_larva", false, "echo_larva_burrow"],
     ]:
@@ -616,4 +618,3 @@ func _check_corridor_heavy_roll_bounds() -> void:
                 check(actor.state == "active", "an unrelated lunge at the same bank is not canceled")
             actor.free()
     arena.free()
-
