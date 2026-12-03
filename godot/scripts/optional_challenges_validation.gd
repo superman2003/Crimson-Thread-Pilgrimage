@@ -640,6 +640,8 @@ func run() -> void:
 	await wax_vault_knockback_exit()
 	await wax_vault_damage_drift(false)
 	await wax_vault_damage_drift(true)
+	await travel(CH02, Vector2(5640, 4140))
+	await counterweight_east_knockback()
 	finish()
 
 func wax_vault_knockback_exit() -> void:
@@ -739,3 +741,48 @@ func wax_vault_damage_drift(steering: bool) -> void:
 			"a subsequent healthy departure gets no grace")
 	check(scene.currency_count == before_currency and int(scene.inventory_counts.get("evidence_salt_ledger", 0)) == before_evidence,
 		"neither type of boundary crossing grants reward")
+
+## Fixture positions the actual player at the edge; real damage and room
+## updates, not scripted level assignment, decide whether the exit is protected.
+func counterweight_east_knockback() -> void:
+	var data := challenge("ch02_counterweight_trial")
+	var player: CharacterBody2D = scene.player
+	var inner := Vector2(5701, 4140)
+	var wallet: int = scene.currency_count
+	player.debug_invulnerable = true
+	player.global_position = inner
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	player.hurt_timer = 0.0
+	player.mercy_timer = 0.0
+	player.arrival_guard_timer = 0.0
+	player.hp = player.max_hp
+	check(scene.current_room_id == "counterweight_niche", "counterweight exit test starts on the east edge")
+	scene._start_optional_challenge(data)
+	await tick(2)
+	var diver := challenge_enemy("CH02_N2")
+	var seal: Node = scene.challenge_arena_lock_body
+	player.debug_invulnerable = false
+	check(player.take_damage(2, player.global_position - Vector2(60, 0), false), "real damage pushes the trial player east")
+	player.debug_invulnerable = true
+	for frame in range(30):
+		await tick()
+		if scene.current_room_id != "counterweight_niche":
+			break
+	check(scene.current_room_id == "wheel_interior" and player.hp > 0 and player.hurt_timer > 0.0,
+		"east crossing happens during real nonlethal hitstun")
+	check(scene.active_challenge_id == String(data.id) and scene.challenge_exit_grace_remaining > 0.0,
+		"east damage alone does not throw away the fight")
+	player.global_position = Vector2(5660, 4140)
+	player.velocity = Vector2.ZERO
+	await tick(4)
+	check(scene.current_room_id == "counterweight_niche" and scene.challenge_exit_grace_remaining == 0.0
+		and is_instance_valid(diver) and challenge_enemy("CH02_N2") == diver and scene.challenge_arena_lock_body == seal,
+		"returning preserves the original foe and seal")
+	player.hurt_timer = 0.0
+	player.global_position = Vector2(5790, 4230)
+	player.velocity = Vector2.ZERO
+	await tick(4)
+	check(scene.active_challenge_id.is_empty() and not is_instance_valid(diver) and scene.currency_count == wallet
+		and not bool(scene.story_flags.get("challenge_clear_ch02_counterweight", false)),
+		"a later healthy exit clears instead of paying a reward")
