@@ -371,7 +371,7 @@ static func set_platform_movement_bounds(actor: Node, min_x: float, max_x: float
 static func reset_for_respawn(actor: Node) -> void:
     if actor.dying or actor.is_queued_for_deletion():
         return
-    if actor.boss_brain != null:actor.boss_brain.reset_plan()
+    if actor.boss_brain != null:actor.boss_brain.reset_encounter()
     actor.attack_execution_serial += 1
     actor.attack_completed_serial = -1
     CONTACT_ART.clear_receiver(actor)

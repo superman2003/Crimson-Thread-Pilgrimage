@@ -222,6 +222,7 @@ func run() -> void:
     check(signatures.size()==6,"each Boss owns a distinct tactical graph")
     check_shears_landing(stage,target)
     check_moss_pulse_recovery(stage,target)
+    check_moss_phase_opening(stage,target)
     check_archive_thrust_settle(stage,target)
     check_crown_cleave_settle(stage,target)
     check_bishop_grounded_settle(stage,target)
@@ -321,6 +322,66 @@ func check_moss_pulse_recovery(stage: Stage, target: Target) -> void:
     check(turn_tick>=19 and turn_tick<=22,"crossed target gets a deliberate facing after the heavy plant")
     check(recovery_ticks>=57 and recovery_ticks<=58 and velocities==projectiles.map(func(wave): return wave.velocity),
         "full Moss recovery and both originally released velocities stay unchanged")
+    RETIRE.retire_tree(actor)
+    actor.queue_free()
+
+func check_moss_phase_opening(stage: Stage, target: Target) -> void:
+    var actor := NativeSoundBoss.new()
+    actor.configure({"id":"moss_phase_opener","kind":"rust_crown_guardian","hp":22},"",true)
+    actor.position=Vector2(500,300)
+    stage.add_child(actor)
+    actor.set_physics_process(false)
+    actor.arena_min_x=100; actor.arena_max_x=1100
+    target.position=Vector2(650,340)
+    target.velocity=Vector2.ZERO
+    target.attack_timer=0.0
+    target.heal_timer=0.0
+    var brain: Node = actor.boss_brain
+    brain.target=target
+    brain.sensed={"position":target.position,"action":"idle"}
+    check(not brain.intent_allowed("root_crown_opening"),"Moss root opener remains locked in Phase 1")
+    var before: int=actor.attack_execution_serial
+    for i in 180:
+        actor._physics_process(1.0/60.0)
+        if actor.attack_execution_serial!=before:break
+    check(actor.battle_phase==1 and actor.attack_execution_serial==before+1 and actor.state=="windup",
+        "Moss Matron commits a real Phase 1 attack before crossing the threshold")
+    before=actor.attack_execution_serial
+    actor.hp=11
+    for i in 180:
+        actor._physics_process(1.0/60.0)
+        if actor.attack_execution_serial!=before:break
+    check(actor.battle_phase==2 and actor.attack_execution_serial==before+1 and actor.last_attack_id=="boss_moss_roots",
+        "first eligible Phase 2 attack puts actual roots in front of a close grounded player")
+    check(actor.state=="windup" and is_equal_approx(float(actor.active_attack.get("warning",0.0)),.55) and not brain.intent_allowed("root_crown_opening"),
+        "roots keep the authored warning and the opener does not repeat")
+    # Let the active attack finish out of reach, without respawning or altering cooldowns.
+    target.position.y=actor.position.y-260
+    for i in 480:actor._physics_process(1.0/60.0)
+    check(actor.battle_phase==2 and brain.attack_count==0 and actor.attack_execution_serial==before+1,
+        "real vertical disengagement clears tactical memory without starting a new encounter")
+    target.position=actor.position+Vector2(100,0)
+    brain.target=target
+    brain.sensed={"position":target.position,"action":"idle"}
+    check(not brain.select_command(["boss_moss_roots"]).is_empty() and not brain.intent_allowed("root_crown_opening"),
+        "re-entry cannot reserve the forced opener again even when roots are legal")
+    for i in 180:
+        actor._physics_process(1.0/60.0)
+        if actor.attack_execution_serial>before+1:break
+    check(actor.attack_execution_serial==before+2 and brain.last_branch!="root_crown_opening",
+        "the first actual re-engagement attack comes from the ordinary graph")
+    actor.reset_for_respawn()
+    actor.battle_phase=2
+    actor.cooldowns["boss_moss_roots"]=3.0
+    brain.target=target
+    brain.sensed={"position":target.position,"action":"idle"}
+    check(not brain.intent_allowed("root_crown_opening"),"the Phase 2 opener honors cooldown")
+    actor.cooldowns.clear()
+    # Refresh evaluation after changing the test clock's cooldown in the same frame.
+    brain.reset_plan(false)
+    brain.target=target
+    brain.sensed={"position":target.position,"action":"idle"}
+    check(brain.intent_allowed("root_crown_opening"),"a new encounter can open Phase 2 again")
     RETIRE.retire_tree(actor)
     actor.queue_free()
 
