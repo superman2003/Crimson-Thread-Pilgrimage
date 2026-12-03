@@ -6,6 +6,12 @@ const PATH := "user://world_integration_validation.json"
 const WORLD := preload("res://scripts/world_state.gd")
 var failures: Array[String] = []
 var checks := 0
+var last_checked_step := "startup"
+
+# This fixture does a full cross-chapter roundtrip and two scene rebuilds.
+# Per-transition readiness guards stay unchanged; this is only the total
+# deadline under loaded software rendering, not a gameplay timing budget.
+const TOTAL_FIXTURE_TIMEOUT := 120.0
 var host: Node
 
 func _resident_npc(scene: Node, npc_id: String) -> Area2D:
@@ -52,8 +58,8 @@ func _initialize() -> void:
     call_deferred("_run")
 
 func _run() -> void:
-    create_timer(45.0).timeout.connect(func():
-        _check(false, "runtime test timed out; inspect script errors")
+    create_timer(TOTAL_FIXTURE_TIMEOUT).timeout.connect(func():
+        _check(false, "runtime test timed out after: " + last_checked_step)
         _finish())
     _clean()
     host = root
@@ -289,6 +295,7 @@ func _frames() -> void:
     _check(false, "budgeted portal transition did not settle")
 
 func _check(condition: bool, label: String) -> void:
+    last_checked_step = label
     checks += 1
     if not condition:
         failures.append(label)

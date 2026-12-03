@@ -271,7 +271,14 @@ static func tick_timers(actor: Node, delta: float) -> void:
     actor.trip_timer = maxf(0.0, actor.trip_timer - delta)
     actor.contact_timer = maxf(0.0, actor.contact_timer - delta)
     actor.ai_clock += delta
-    actor.memory_timer = maxf(0.0, actor.memory_timer - delta)
+    # A committed move owns the controls through recovery. Keep already
+    # acquired awareness until patrol can decide whether to go home; this
+    # neither acquires a target nor refreshes last-seen information.
+    var committed_move: bool = not actor.is_boss and not actor.active_attack.is_empty() and (
+        actor.state in ["windup", "active"] or (actor.state == "recover" and actor.attack_recovery)
+    )
+    if not committed_move:
+        actor.memory_timer = maxf(0.0, actor.memory_timer - delta)
     actor.alarm_cooldown = maxf(0.0, actor.alarm_cooldown - delta)
     actor.support_cooldown = maxf(0.0, actor.support_cooldown - delta)
     actor.reveal_hold = maxf(0.0, actor.reveal_hold - delta)

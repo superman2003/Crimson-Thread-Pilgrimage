@@ -636,4 +636,153 @@ func run() -> void:
 	check(not root_hunt.is_empty(), "knockback fixture loads the authored root hunt")
 	await root_hunt_knockback_exit(root_hunt, true)
 	await root_hunt_knockback_exit(root_hunt, false)
+	await travel(CH03, Vector2(4665, 2660))
+	await wax_vault_knockback_exit()
+	await wax_vault_damage_drift(false)
+	await wax_vault_damage_drift(true)
+	await travel(CH02, Vector2(5640, 4140))
+	await counterweight_east_knockback()
 	finish()
+
+func wax_vault_knockback_exit() -> void:
+	var data := challenge("ch03_wax_optional_boss")
+	var player: CharacterBody2D = scene.player
+	var before_currency: int = scene.currency_count
+	var before_evidence: int = int(scene.inventory_counts.get("evidence_salt_ledger", 0))
+	player.debug_invulnerable = true
+	player.global_position = Vector2(4665, 2660)
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	check(scene.current_room_id == "wax_seal_vault", "wax vault knockback starts just inside the east edge")
+	scene._start_optional_challenge(data)
+	await tick(3)
+	var bailiff := challenge_enemy("CH03_OB1")
+	var seal: Node = scene.challenge_arena_lock_body
+	player.hurt_timer = 0.0
+	player.mercy_timer = 0.0
+	player.arrival_guard_timer = 0.0
+	player.hp = player.max_hp
+	player.debug_invulnerable = false
+	check(player.take_damage(2, player.global_position - Vector2(60, 0), false), "wax vault takes real nonlethal eastward knockback")
+	player.debug_invulnerable = true
+	for elapsed in 30:
+		await tick()
+		if scene.current_room_id != "wax_seal_vault":
+			break
+	check(scene.current_room_id == "index_passage" and player.hp > 0 and player.hurt_timer > 0.0,
+		"wax vault hurt player physically crosses the east edge")
+	check(scene.challenge_exit_grace_remaining > 0.0 and is_instance_valid(bailiff) and is_instance_valid(seal),
+		"east knockback grants a return window with the original bailiff and seal")
+	player.global_position = Vector2(4625, 2665)
+	player.velocity = Vector2.ZERO
+	await tick(4)
+	check(scene.current_room_id == "wax_seal_vault" and scene.challenge_exit_grace_remaining == 0.0 and challenge_enemy("CH03_OB1") == bailiff and is_instance_valid(seal) and scene.challenge_arena_lock_body == seal,
+		"re-entering wax vault keeps the same fight and clears the return deadline")
+	player.hurt_timer = 0.0
+	player.global_position = Vector2(4730, 2638)
+	player.velocity = Vector2.ZERO
+	await tick(4)
+	check(scene.current_room_id == "index_passage" and scene.challenge_exit_grace_remaining == 0.0 and scene.active_challenge_id.is_empty() and not is_instance_valid(bailiff) and not is_instance_valid(seal),
+		"a healthy voluntary exit still immediately retires the wax vault fight")
+	check(scene.currency_count == before_currency and int(scene.inventory_counts.get("evidence_salt_ledger", 0)) == before_evidence and not bool(scene.story_flags.get("challenge_clear_ch03_wax_boss", false)),
+		"entering, returning and leaving a wax vault fight cannot mint a reward")
+
+func wax_vault_damage_drift(steering: bool) -> void:
+	var player: CharacterBody2D = scene.player
+	var before_currency: int = scene.currency_count
+	var before_evidence: int = int(scene.inventory_counts.get("evidence_salt_ledger", 0))
+	player.debug_invulnerable = true
+	player.global_position = Vector2(4645, 2670)
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	check(scene.current_room_id == "wax_seal_vault", "residual test starts inside the actual east edge")
+	scene._start_optional_challenge(challenge("ch03_wax_optional_boss"))
+	await tick(2)
+	var bailiff := challenge_enemy("CH03_OB1")
+	var seal: Node = scene.challenge_arena_lock_body
+	# Set up and sample on consecutive physics signals, not render frames.
+	await physics_frame
+	player.hurt_timer = 0.0
+	player.mercy_timer = 0.0
+	player.arrival_guard_timer = 0.0
+	player.hp = player.max_hp
+	player.debug_invulnerable = false
+	check(player.take_damage(1, player.global_position - Vector2(60, 0), false), "residual test receives actual nonlethal knockback")
+	player.debug_invulnerable = true
+	# End hitstun on the next real controller tick but keep its damage velocity.
+	# The native comparison covers the natural crossing threshold. Feed that
+	# already-sampled movement to the production room-exit decision here so
+	# this fixture does not depend on exact overlap geometry and settling.
+	player.hurt_timer = 0.005
+	if steering:
+		Input.action_press("move_right")
+	await physics_frame
+	Input.action_release("move_right")
+	check(player.hurt_timer == 0.0 and player.hp > 0 and player.velocity.x > 0.0
+		and player.get_position_delta().x > 0.01,
+		"controller produces positive motion after the hurt timer ends")
+	scene.current_room_id = "index_passage"
+	scene._abort_challenge_if_left_room()
+	if steering:
+		await tick(2)
+		check(scene.active_challenge_id.is_empty() and scene.challenge_exit_grace_remaining == 0.0 and not is_instance_valid(bailiff),
+			"actively steering across the edge clears damage-drift eligibility and leaves")
+	else:
+		check(scene.active_challenge_id == "ch03_wax_optional_boss" and scene.challenge_exit_grace_remaining > 0.0 and is_instance_valid(bailiff) and is_instance_valid(seal),
+			"unsteered residual motion retains the bailiff and seal")
+		player.global_position = Vector2(4630, 2670)
+		player.velocity = Vector2.ZERO
+		await tick(4)
+		check(scene.current_room_id == "wax_seal_vault" and scene.challenge_exit_grace_remaining == 0.0 and challenge_enemy("CH03_OB1") == bailiff and scene.challenge_arena_lock_body == seal,
+			"a return from residual slip continues the original fight")
+		player.global_position = Vector2(4760, 2640)
+		await tick(4)
+		check(scene.active_challenge_id.is_empty() and not is_instance_valid(bailiff),
+			"a subsequent healthy departure gets no grace")
+	check(scene.currency_count == before_currency and int(scene.inventory_counts.get("evidence_salt_ledger", 0)) == before_evidence,
+		"neither type of boundary crossing grants reward")
+
+## Fixture positions the actual player at the edge; real damage and room
+## updates, not scripted level assignment, decide whether the exit is protected.
+func counterweight_east_knockback() -> void:
+	var data := challenge("ch02_counterweight_trial")
+	var player: CharacterBody2D = scene.player
+	var inner := Vector2(5701, 4140)
+	var wallet: int = scene.currency_count
+	player.debug_invulnerable = true
+	player.global_position = inner
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	player.hurt_timer = 0.0
+	player.mercy_timer = 0.0
+	player.arrival_guard_timer = 0.0
+	player.hp = player.max_hp
+	check(scene.current_room_id == "counterweight_niche", "counterweight exit test starts on the east edge")
+	scene._start_optional_challenge(data)
+	await tick(2)
+	var diver := challenge_enemy("CH02_N2")
+	var seal: Node = scene.challenge_arena_lock_body
+	player.debug_invulnerable = false
+	check(player.take_damage(2, player.global_position - Vector2(60, 0), false), "real damage pushes the trial player east")
+	player.debug_invulnerable = true
+	for frame in range(30):
+		await tick()
+		if scene.current_room_id != "counterweight_niche":
+			break
+	check(scene.current_room_id == "wheel_interior" and player.hp > 0 and player.hurt_timer > 0.0,
+		"east crossing happens during real nonlethal hitstun")
+	check(scene.active_challenge_id == String(data.id) and scene.challenge_exit_grace_remaining > 0.0,
+		"east damage alone does not throw away the fight")
+	player.global_position = Vector2(5660, 4140)
+	player.velocity = Vector2.ZERO
+	await tick(4)
+	check(scene.current_room_id == "counterweight_niche" and scene.challenge_exit_grace_remaining == 0.0
+		and is_instance_valid(diver) and challenge_enemy("CH02_N2") == diver and scene.challenge_arena_lock_body == seal,
+		"returning preserves the original foe and seal")
+	player.hurt_timer = 0.0
+	player.global_position = Vector2(5790, 4230)
+	player.velocity = Vector2.ZERO
+	await tick(4)
+	check(scene.active_challenge_id.is_empty() and not is_instance_valid(diver) and scene.currency_count == wallet
+		and not bool(scene.story_flags.get("challenge_clear_ch02_counterweight", false)),
+		"a later healthy exit clears instead of paying a reward")

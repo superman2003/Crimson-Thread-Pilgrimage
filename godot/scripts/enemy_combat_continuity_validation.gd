@@ -29,6 +29,7 @@ func check(ok: bool,label: String) -> void:
     if not ok:failures+=1;push_error(label)
 
 func run() -> void:
+    _check_beeswax_trial_hover()
     var stage:=Node2D.new();root.add_child(stage)
     var target:=Target.new();target.position=Vector2(360,300);target.add_to_group("player");stage.add_child(target)
     var enemy:=SoundEnemy.new()
@@ -291,3 +292,48 @@ func _check_obsidian_impale_recovery(stage: Node2D, target: Target) -> void:
         check(once and spear.state == "patrol" and target.hp == player_hp,
             "refacing does not change attack lock, add contact, or start a new attack before frame 60")
     spear.queue_free()
+
+
+func _check_beeswax_trial_hover() -> void:
+    var authored: Dictionary = JSON.parse_string(
+        FileAccess.get_file_as_string("res://data/demo_ch04_broken_string_greenhouse.json"))
+    var foe: Dictionary = {}
+    for trial: Dictionary in authored.get("optional_challenges", []):
+        if trial.get("id") != "ch04_beeswax_nook_trial":
+            continue
+        for entry: Dictionary in trial.get("enemies", []):
+            if entry.get("id") == "CH04_N2":
+                foe = entry
+                break
+    check(foe.get("kind") == "wax_bee", "beeswax trial keeps its authored flying elite")
+    if foe.is_empty():
+        return
+    var arena := Node2D.new()
+    root.add_child(arena)
+    var bee := SoundEnemy.new()
+    bee.configure(foe, "", false, authored["ai_profiles"]["wax_bee"])
+    bee.position = Vector2(5160.0, 2135.0)
+    arena.add_child(bee)
+    bee.set_physics_process(false)
+    var waiting := Target.new()
+    arena.add_child(waiting)
+    waiting.position = bee.spawn_position + Vector2(-323.632, 186.68)
+    var returned := 0
+    var reversals := 0
+    var x_min := bee.position.x
+    var x_max := x_min
+    for tick in 120:
+        var prior := bee.direction
+        bee._update_patrol_or_aggro(1.0/60.0, waiting)
+        if prior != bee.direction:
+            reversals += 1
+        if bee.last_ai_decision == "return":
+            returned += 1
+        x_min = minf(x_min, bee.position.x)
+        x_max = maxf(x_max, bee.position.x)
+    check(returned == 0 and reversals <= 2, "native Beeswax waiting point does not bounce between return and patrol")
+    check(x_max - x_min >= 12.0, "the unengaged elite can still patrol instead of being pinned home")
+    waiting.position = bee.position + Vector2(-110, 100)
+    check(bee._target_in_engage_window(waiting, 300.0) and bee._has_line_of_sight(waiting),
+        "a nearby eligible target still has line of sight and attack range")
+    arena.free()
