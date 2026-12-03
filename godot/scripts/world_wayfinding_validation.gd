@@ -104,6 +104,25 @@ func run() -> void:
             var marker: Node = child.get_node("Wayfinding")
             marker._process(0)
             check(marker.symbol == "map" and not child.has_node("MapSellerMarker"), "map seller uses distinct book-map glyph without price caption")
+    var trial_bell: Area2D = LEVEL_HOST.find(scene, "challenge_shrine_ch01_crown_nook")
+    check(is_instance_valid(trial_bell), "real Crown Nook trial bell is present")
+    if is_instance_valid(trial_bell):
+        var marker: Node2D = trial_bell.get_node("Wayfinding")
+        scene.player.global_position = trial_bell.global_position
+        marker._process(0)
+        check(marker.visible and not marker.interaction_caption.is_empty(), "idle trial bell advertises its interaction")
+        scene.active_challenge_id = String(trial_bell.get_meta("challenge_id"))
+        marker._process(0)
+        check(not marker.visible and marker.key_hint.is_empty() and marker.interaction_caption.is_empty(),
+            "the active trial bell does not draw an interaction cue over the fight")
+        check(trial_bell.is_visible_in_tree() and scene.interaction_target() == trial_bell,
+            "bell prop and existing interaction routing are unchanged")
+        scene.active_challenge_id = "another_trial"
+        marker._process(0)
+        check(marker.visible and not marker.interaction_caption.is_empty(), "different trial does not mute the nearby inactive bell")
+        scene.active_challenge_id = ""
+        marker._process(0)
+        check(marker.visible and not marker.interaction_caption.is_empty(), "trial bell advertises retry or reward again after the fight")
     var targeting_checks := preload("res://scripts/interaction_targeting_validation.gd").new()
     await targeting_checks.run(scene, check)
     scene.ui_shell._process(0)

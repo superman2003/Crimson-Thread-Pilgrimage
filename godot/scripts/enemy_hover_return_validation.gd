@@ -25,19 +25,27 @@ func run() -> void:
     var actor := ReturnActor.new()
     root.add_child(actor)
     const STEP := 1.0/60.0
-    for side in [-1, 1]:
-        actor.position = actor.spawn_position + Vector2(float(side) * 4.8, 18.0)
-        actor.direction = -side
-        actor.flip_writes = 0
-        var before := actor.position
-        CHOICE.return_to_spawn(actor, STEP)
-        check(absf(actor.position.x - before.x) <= 62.0 * STEP + 0.001, "arrival travels at most one normal movement step")
-        check(is_equal_approx(actor.position.y, before.y), "arrival leaves altitude alone")
-        check(actor.direction == -side and actor.flip_writes == 0, "arrival preserves facing")
-        for frame in 12:
+    var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_creature_combat.json"))
+    var tested := 0
+    for kind: String in catalog:
+        if catalog[kind].get("locomotion", "") != "flight":
+            continue
+        tested += 1
+        actor.kind = kind
+        for side in [-1, 1]:
+            actor.position = actor.spawn_position + Vector2(float(side) * 4.8, 18.0)
+            actor.direction = -side
+            actor.flip_writes = 0
+            var before := actor.position
             CHOICE.return_to_spawn(actor, STEP)
-        check(is_equal_approx(actor.position.x, actor.spawn_position.x), "arrival reaches home without overshoot")
-        check(is_equal_approx(actor.position.y, before.y) and actor.flip_writes == 0 and actor.animation == "idle", "repeated arrivals preserve hover state")
+            check(absf(actor.position.x - before.x) <= 62.0 * STEP + 0.001, "arrival travels at most one normal movement step")
+            check(is_equal_approx(actor.position.y, before.y), "arrival leaves altitude alone")
+            check(actor.direction == -side and actor.flip_writes == 0, "arrival preserves facing")
+            for frame in 12:
+                CHOICE.return_to_spawn(actor, STEP)
+            check(is_equal_approx(actor.position.x, actor.spawn_position.x), "arrival reaches home without overshoot")
+            check(is_equal_approx(actor.position.y, before.y) and actor.flip_writes == 0 and actor.animation == "idle", "repeated arrivals preserve hover state")
+    check(tested > 1, "return arrival covers the authored flying catalog")
     actor.position = actor.spawn_position + Vector2(20.0, -13.0)
     var outside := actor.position
     CHOICE.return_to_spawn(actor, STEP)

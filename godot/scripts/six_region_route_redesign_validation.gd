@@ -19,7 +19,8 @@ const JUMP := 1
 const WALK_GROUNDED := 2
 const LINE_UP := 3
 const CISTERN_TO_FIRST_SHRINE := [
-    [WALK, Vector2(2880, 5500)], [WALK_GROUNDED, Vector2(2450, 5588)],
+    [WALK, Vector2(2880, 5500)], [WALK_GROUNDED, Vector2(2754, 5500)],
+    [JUMP, Vector2(2576, 5588)], [WALK_GROUNDED, Vector2(2450, 5588)],
     [WALK_GROUNDED, Vector2(2294, 5660)], [JUMP, Vector2(2245, 5568)], [LINE_UP, Vector2(2252, 5568)],
     [JUMP, Vector2(2305, 5476)], [LINE_UP, Vector2(2298, 5476)],
     [JUMP, Vector2(2245, 5384)], [LINE_UP, Vector2(2252, 5384)],
@@ -87,9 +88,11 @@ const CIRCUITS := [
         ["cistern ring, moss hollow and sluice loop", Vector2(3650, 5120), [
             [WALK, Vector2(2880, 5500)], [WALK_GROUNDED, Vector2(3550, 5420)],
             [WALK_GROUNDED, Vector2(3280, 5420)], [WALK_GROUNDED, Vector2(2970, 5500)],
+            [WALK_GROUNDED, Vector2(2754, 5500)], [JUMP, Vector2(2576, 5588)],
             [WALK_GROUNDED, Vector2(2450, 5588)], [WALK_GROUNDED, Vector2(2295, 5660)],
-            [WALK_GROUNDED, Vector2(2420, 5588)],
-            [WALK_GROUNDED, Vector2(2970, 5500)], [WALK_GROUNDED, Vector2(3550, 5420)]]],
+            [WALK_GROUNDED, Vector2(2420, 5588)], [WALK_GROUNDED, Vector2(2594, 5588)],
+            [JUMP, Vector2(2760, 5500)], [WALK_GROUNDED, Vector2(2970, 5500)],
+            [WALK_GROUNDED, Vector2(3550, 5420)]]],
     ],
     [
         ["shrine and flume connect under the roof", Vector2(2986, 1240), [

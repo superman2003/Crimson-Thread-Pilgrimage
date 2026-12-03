@@ -1,6 +1,17 @@
 extends SceneTree
 var checks := 0
 var failures := 0
+class PaidTarget extends CharacterBody2D:
+    var hp := 20
+    var ui_input_locked := false
+    var reject_next := false
+    func take_damage(amount: int, _point: Vector2, _blockable: bool) -> bool:
+        if reject_next:
+            reject_next = false
+            return false
+        hp -= amount
+        return true
+
 class Target extends CharacterBody2D:
     var hits := 0
     var ui_input_locked := false
@@ -62,9 +73,11 @@ func run() -> void:
     _check_diver_landing_facing()
     _check_moth_dust_facing()
     _check_bell_mote_dive_facing()
+    _check_wheel_contact_shares_one_accepted_wound()
     _check_authored_ray_edges()
     _check_elite_quake_trailing_wave()
     _check_combo_manifests()
+    _check_authored_returning_projectile_spread()
     _check_reflected_projectile_keeps_its_heading()
     print("ENEMY_ATTACK_MOTION checks=%d failures=%d" % [checks, failures])
     quit(0 if failures == 0 else 1)
@@ -275,4 +288,100 @@ func _check_elite_quake_trailing_wave() -> void:
             "the wave origin and release timing remain shared")
         check(waves[0].damage == 2 and waves[1].damage == 2 and waves[2].damage == 2,
             "per-wave damage remains unchanged")
+    arena.free()
+
+
+func _check_wheel_contact_shares_one_accepted_wound() -> void:
+    var arena := Node2D.new()
+    root.add_child(arena)
+    var target := PaidTarget.new()
+    arena.add_child(target)
+    target.add_to_group("player")
+    target.position.x = 60
+    var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_creature_combat.json"))
+    var authored: Dictionary = {}
+    for move: Dictionary in data.get("waterwheel_knight", {}).get("elite", {}).get("attacks", []):
+        if move.get("id") == "wheel_elite_ride":
+            authored = move
+            break
+    check(not authored.is_empty(), "real elite wheel lunge is available")
+    if authored.is_empty():
+        arena.free()
+        return
+    var wheel := enemy(arena, "lunge")
+    wheel.active_attack = authored
+    wheel.damage = 2
+    wheel._try_damage_player(authored)
+    check(target.hp == 18, "wheel strike still wounds for two")
+    wheel._on_body_entered(target)
+    check(target.hp == 18, "body cannot add a second wound after this strike")
+    target.hp = 20
+    wheel.attack_execution_serial += 1
+    wheel.attack_has_hit = false
+    wheel.contact_timer = 0.0
+    wheel._on_body_entered(target)
+    check(target.hp == 18, "new cast can wound through body first")
+    wheel._try_damage_player(authored)
+    check(target.hp == 18, "strike cannot add a second wound after the body")
+    target.hp = 20
+    wheel.attack_execution_serial += 1
+    wheel.attack_has_hit = false
+    wheel.contact_timer = 0.0
+    target.reject_next = true
+    wheel._on_body_entered(target)
+    wheel._try_damage_player(authored)
+    check(target.hp == 18, "a rejected body contact does not consume the real strike")
+    target.hp = 20
+    wheel.attack_execution_serial += 1
+    wheel.attack_has_hit = false
+    wheel.contact_timer = 0.0
+    target.reject_next = true
+    wheel._try_damage_player(authored)
+    wheel._on_body_entered(target)
+    check(target.hp == 18, "a rejected strike does not consume the real body contact")
+    target.hp = 20
+    wheel.contact_timer = 0.0
+    wheel.state = "recover"
+    wheel._on_body_entered(target)
+    check(target.hp == 18, "ordinary body contact still applies outside active")
+    arena.free()
+
+
+func _check_authored_returning_projectile_spread() -> void:
+    var arena := Node2D.new()
+    root.add_child(arena)
+    var wheel := enemy(arena, "projectile")
+    var profiles: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_creature_combat.json"))
+    var authored: Dictionary = {}
+    for move: Dictionary in profiles.get("echo_waterwheel_knight", {}).get("elite", {}).get("attacks", []):
+        if move.get("id") == "echo_wheel_elite":
+            authored = move
+            break
+    check(not authored.is_empty(), "real returning twin-wheel command is available")
+    if authored.is_empty():
+        arena.free()
+        return
+    for side in [-1, 1]:
+        wheel.attack_direction = side
+        wheel.attack_target = Vector2(250 * side, -50)
+        var origin := wheel.global_position + Vector2(side * 18, -22)
+        var aim := (wheel.attack_target - origin).normalized()
+        wheel._spawn_command_effects(authored, false)
+        var shots: Array[Node] = []
+        for shot in get_nodes_in_group("hostile_attack"):
+            if shot.owner_actor == wheel:
+                shots.append(shot)
+        check(shots.size() == 2, "twin wheels release exactly two actual projectiles")
+        if shots.size() == 2:
+            var left: Vector2 = shots[0].velocity
+            var right: Vector2 = shots[1].velocity
+            var half := float(authored.get("spread")) * .5
+            var speed := float(authored.get("projectile_speed"))
+            check(left.normalized().is_equal_approx(aim.rotated(-half)) and right.normalized().is_equal_approx(aim.rotated(half)),
+                "both headings match the authored spread about the locked aim, facing %d" % side)
+            check(is_equal_approx(left.length(), speed) and is_equal_approx(right.length(), speed),
+                "authored angular spread preserves projectile speed")
+            check(shots[0].returning and shots[1].returning, "both departing projectiles still return")
+        for shot in shots:
+            shot.free()
     arena.free()
