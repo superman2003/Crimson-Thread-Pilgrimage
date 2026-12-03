@@ -60,6 +60,11 @@ func _run() -> void:
     var mouth_caption: Node2D = portal.get_node("Wayfinding")._caption_layer()
     _check(mouth_caption.visible, "mouth caption starts locally available")
     _check(passage.begin("moss_rain_pipe"), "physical pipe enters at authored endpoint")
+    _check(scene.player_world_position() == COORD.to_world(origin_id, portal.global_position), "entry does not teleport")
+    _check(not passage.begin("moss_rain_pipe"), "double entry rejected")
+    _check(scene.player.hp == 3 and scene.player.energy == 41 and scene.player.dash_cooldown == 1.1, "entry preserves resources and cooldown")
+    _check(not scene.player._can_start_action(), "source actors cannot be attacked while frozen")
+    _check(not scene.ui_canvas.visible, "source UI hidden in pipe")
     _check(not mouth_caption.visible, "frozen mouth F caption is explicitly hidden")
     _check(passage.passage_cue != null and passage.passage_cue.visible
         and passage.passage_cue.direction == Vector2.RIGHT and passage.passage_cue.symbol == "forge",
