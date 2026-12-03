@@ -103,6 +103,7 @@ func run() -> void:
     _check_combo_manifests()
     _check_authored_returning_projectile_spread()
     _check_reflected_projectile_keeps_its_heading()
+    _check_corridor_heavy_roll_bounds()
     print("ENEMY_ATTACK_MOTION checks=%d failures=%d" % [checks, failures])
     quit(0 if failures == 0 else 1)
 
@@ -595,4 +596,58 @@ func _check_authored_returning_projectile_spread() -> void:
             check(shots[0].returning and shots[1].returning, "both departing projectiles still return")
         for shot in shots:
             shot.free()
+    arena.free()
+
+
+func _check_corridor_heavy_roll_bounds() -> void:
+    var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch01_moss_bell_court.json"))
+    var e09: Dictionary = {}
+    for spec: Dictionary in data.get("enemy_spawns", []):
+        if spec.get("id") == "E09":
+            e09 = spec
+            break
+    check(e09.get("kind") == "corridor_heavy",
+        "E09 still resolves to the corridor heavy species")
+    var profiles: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_creature_combat.json"))
+    var roll: Dictionary = {}
+    for command: Dictionary in profiles.get("corridor_heavy", {}).get("attacks", []):
+        if command.get("id") == "heavy_roll":
+            roll = command
+            break
+    check(roll.get("recover_on_travel_block", false) and roll.get("type") == "lunge" and is_equal_approx(float(roll.get("recover", 0.0)), 1.1),
+        "E09 uses the authored heavy roll and its full recovery")
+    if roll.is_empty():
+        return
+    var arena := Node2D.new()
+    root.add_child(arena)
+    var target := Target.new()
+    arena.add_child(target)
+    target.add_to_group("player")
+    for sign_value: int in [-1, 1]:
+        var bound := 3350.0 if sign_value < 0 else 3627.2
+        for move_id: String in ["heavy_roll", "other_lunge"]:
+            var actor := enemy(arena, "lunge")
+            actor.active_attack = roll.duplicate(true)
+            actor.active_attack.id = move_id
+            if move_id == "other_lunge":
+                actor.active_attack.erase("recover_on_travel_block")
+            actor.direction = sign_value
+            actor.attack_direction = sign_value
+            actor.spawn_position = Vector2(3530, 0)
+            actor.leash_radius = 180.0
+            actor.position.x = bound - 3.41 * sign_value
+            actor.state_timer = .2116666667
+            actor.set_platform_movement_bounds(3350.0, 3627.2)
+            target.position = Vector2(bound + 48.0 * sign_value, 0)
+            target.hits = 0
+            actor._update_active(1.0 / 60.0)
+            check(is_equal_approx(actor.position.x, bound) and actor.state == "active" and target.hits == 1,
+                "E09 last partial roll step at either bank retains its swept hit")
+            actor._update_active(1.0 / 60.0)
+            if move_id == "heavy_roll":
+                check(actor.state == "recover" and is_equal_approx(actor.state_timer, 1.1) and target.hits == 1,
+                    "E09 roll first blocked step starts full recovery without a duplicate wound")
+            else:
+                check(actor.state == "active", "an unrelated lunge at the same bank is not canceled")
+            actor.free()
     arena.free()
