@@ -410,7 +410,11 @@ func step() -> void:
     var direction := signf(destination_point.x - source_point.x)
     if retry_blocked and (absf(point.x - destination_point.x) > 128 or Input.is_action_just_pressed("move_right" if direction > 0 else "move_left")):
         retry_blocked = false
-    if Input.is_action_just_pressed("close_overlay") or host.player.hp <= 0 or point.y > maxf(source_point.y, destination_point.y) + 80:
+    if Input.is_action_just_pressed("close_overlay"):
+        # The same edge may still be visible to the host's idle input pass.
+        host.world_passage_close_consumed = true
+        _return_to_source(true)
+    elif host.player.hp <= 0 or point.y > maxf(source_point.y, destination_point.y) + 80:
         _return_to_source(true)
     elif direction * (point.x - source_point.x) < return_progress:
         _return_to_source(false)
