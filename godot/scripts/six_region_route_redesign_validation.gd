@@ -81,7 +81,7 @@ const CIRCUITS := [
             [WALK, Vector2(3074, 3608)], [WALK_GROUNDED, Vector2(2766, 3784)],
             [WALK, Vector2(2630, 3892)]], true],
         ["attic lookout approach", Vector2(4200, 910), [
-            [JUMP, Vector2(4300, 846)], [JUMP, Vector2(4390, 716)]]],
+            [JUMP, Vector2(4300, 798)], [JUMP, Vector2(4390, 716)]]],
         ["two levels of the cistern ring", Vector2(3140, 5120), [
             [WALK_GROUNDED, Vector2(2980, 5120)], [JUMP, Vector2(2882, 5024)],
             [LINE_UP, Vector2(2802, 5024)], [JUMP, Vector2(2745, 4926)], [JUMP, Vector2(2874, 4830)]]],
