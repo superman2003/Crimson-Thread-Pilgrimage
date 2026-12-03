@@ -28,6 +28,19 @@ class Enemy extends "res://scripts/enemy_actor.gd":
     func _pose_sprite(_pose: String, _command: Dictionary = {}) -> void: pass
     func _advance_pose_loop() -> void: pass
     func _clear_telegraph() -> void: pass
+func _check_room_attack_inheritance() -> void:
+    var life := preload("res://scripts/enemy_lifecycle.gd")
+    var source := [{"id":"charge","type":"lunge","recover_on_travel_block":true,"recover":.42}]
+    var local := [{"id":"charge","type":"lunge","recover":1.15},
+        {"id":"charge","type":"lunge","recover_on_travel_block":false},
+        {"id":"charge","type":"pool"}, {"id":"different","type":"lunge"}]
+    var result: Array = life.inherit_species_motion_policy(local,source)
+    check(result[0].get("recover_on_travel_block",false) == true and result[0].recover == 1.15,
+        "matching room attack keep species collision policy and room pacing")
+    check(result[1].get("recover_on_travel_block",true) == false and not result[2].has("recover_on_travel_block") and not result[3].has("recover_on_travel_block"),
+        "explicit opt-outs or differing move identities never inherit the collision policy")
+    check(not local[0].has("recover_on_travel_block") and source[0].recover == .42,
+        "command inheritance does not mutate authoring dictionaries")
 func _initialize() -> void: call_deferred("run")
 func check(ok: bool, label: String) -> void:
     checks += 1
@@ -39,6 +52,7 @@ func enemy(stage: Node, kind: String) -> Enemy:
     node.attack_target = Vector2(300, 0)
     return node
 func run() -> void:
+    _check_room_attack_inheritance()
     var stage := Node2D.new(); root.add_child(stage)
     var target := Target.new(); stage.add_child(target); target.position = Vector2(150, 0); target.add_to_group("player")
     var player_shape := CollisionShape2D.new()
@@ -60,6 +74,8 @@ func run() -> void:
     var node := enemy(stage, "lunge"); node.state_timer = 0.1; node._update_active(1)
     check(is_equal_approx(node.position.x, 100), "movement cannot borrow recovery duration")
     node.free()
+    _check_attack_travel_block(stage, target)
+    target.position = Vector2(150, 0)
     var wall := StaticBody2D.new(); wall.position = Vector2(100, -60)
     var collider := CollisionShape2D.new(); var shape := RectangleShape2D.new(); shape.size = Vector2(10, 240)
     collider.shape = shape; wall.add_child(collider); stage.add_child(wall)
@@ -88,6 +104,72 @@ func run() -> void:
     _check_reflected_projectile_keeps_its_heading()
     print("ENEMY_ATTACK_MOTION checks=%d failures=%d" % [checks, failures])
     quit(0 if failures == 0 else 1)
+
+func _check_attack_travel_block(stage: Node2D, target: Target) -> void:
+    for profile in [
+        ["gear_sentinel", true, "gear_elite_spin"],
+        ["pilgrim_chariot", true, "chariot_elite_drift"],
+        ["pilgrim_chariot", false, "chariot_charge"],
+        ["waterwheel_knight", false, "wheel_charge"],
+        ["waterwheel_knight", true, "wheel_elite_ride"],
+        ["corridor_heavy", false, "heavy_roll"],
+        ["echo_moss_larva", false, "echo_larva_burrow"],
+    ]:
+        var actor := Enemy.new()
+        actor.configure({"id":"travel_stop_catalog", "kind":profile[0], "elite":profile[1], "hp":6}, "")
+        var loaded := false
+        for action: Dictionary in actor.ai_commands:
+            if action.get("id") == profile[2]:
+                loaded = action.get("recover_on_travel_block", false) == true
+        check(loaded, "production command, not encounter, authors its blocked-travel rule: " + String(profile[2]))
+        actor.free()
+    for kind in ["lunge", "combo"]:
+        for side in [-1, 1]:
+            for start_at_edge in [false, true]:
+                var actor := enemy(stage, kind)
+                actor.active_attack["recover_on_travel_block"] = true
+                actor.active_attack["recover"] = .82
+                actor.set_platform_movement_bounds(-80.0, 80.0)
+                actor.attack_direction = side
+                actor.combo_origin_direction = side
+                actor.position.x = side * (80.0 if start_at_edge else 70.0)
+                target.position.x = side * 84.0
+                target.hits = 0
+                actor._update_active(.02)
+                if not start_at_edge:
+                    check(actor.state == "active" and actor.position.x == side * 80.0
+                        and target.hits == 1, "partial movement retains its real swept contact")
+                    actor._update_active(.02)
+                check(actor.state == "recover" and actor.state_timer == .82 and actor.recovery_velocity_x == 0.0,
+                    "travel stop enters the unchanged recover window on either edge")
+                check(target.hits == 1, "a charge that starts on an edge hits once, not zero or twice")
+                actor.free()
+    var spin := enemy(stage, "combo")
+    spin.active_attack.merge({"recover_on_travel_block":true,"combo_beats":[0.0, 0.5],
+        "combo_beat_width":.43,"combo_alternate_sides":true}, true)
+    spin.set_platform_movement_bounds(-80.0, 80.0)
+    spin.position.x = 80.0
+    spin._update_active(.02)
+    check(spin.state == "active", "alternating combo is still permitted to complete its authored beats")
+    spin.free()
+    var short_tick := enemy(stage, "lunge")
+    short_tick.active_attack["recover_on_travel_block"] = true
+    short_tick.set_platform_movement_bounds(-80.0, 80.0)
+    short_tick.position.x = 80.0
+    short_tick._update_active(0.0)
+    check(short_tick.state == "active", "a zero-duration contact sample does not cancel movement")
+    short_tick._update_active(.00001)
+    check(short_tick.state == "recover", "blocked positive request is recognized on a short tick")
+    short_tick.free()
+    for invalid in [[], "true", 1]:
+        var actor := enemy(stage, "lunge")
+        actor.active_attack["recover_on_travel_block"] = invalid
+        actor.set_platform_movement_bounds(-80.0, 80.0)
+        actor.position.x = 80.0
+        actor._update_active(.02)
+        check(actor.state == "active", "malformed opt-in cannot stop an attack")
+        actor.free()
+
 
 func _check_diver_landing_facing() -> void:
     var stage := MotionStage.new()

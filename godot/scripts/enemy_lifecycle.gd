@@ -46,6 +46,9 @@ static func configure(actor: Node, data: Dictionary, sprite_path: String, boss_f
     var encounter_profile: Variant = data.get("encounter_profile", {})
     if encounter_profile is Dictionary:
         actor.ai_profile.merge(encounter_profile, true)
+        var overrides: Variant = encounter_profile.get("attacks", null)
+        if not actor.is_boss and overrides is Array:
+            actor.ai_profile["attacks"] = inherit_species_motion_policy(overrides, original_profile.get("attacks", []))
     if actor.is_boss:actor.ai_profile=BOSS_STYLE.apply(actor.kind,actor.ai_profile)
     actor.locomotion = String(actor.ai_profile.get("locomotion",data.get("locomotion","ground")))
     actor.hover_height = float(actor.ai_profile.get("hover_height",95)) if actor.locomotion=="flight" else 0.0
@@ -81,6 +84,28 @@ static func configure(actor: Node, data: Dictionary, sprite_path: String, boss_f
         actor.cooldowns[String(command.get("id", "attack"))] = float(command.get("start_cooldown", 0.0))
     actor.tactical_role = "boss" if actor.is_boss else String(actor.ai_profile.get("tactical_role", "patrol"))
     if not actor.TACTICAL_ROLES.has(actor.tactical_role): actor.tactical_role = "patrol"
+
+
+static func inherit_species_motion_policy(overrides: Array, species_attacks: Array) -> Array:
+    # The room owns its command list and pacing. A motion policy applies
+    # to the same species move without needing a copy at every placement.
+    # Do not inherit across an identity/type change or over an explicit value.
+    var commands := overrides.duplicate(true)
+    for command in commands:
+        if not command is Dictionary:
+            continue
+        var key := String(command.get("id", ""))
+        var type := String(command.get("type", ""))
+        if key.is_empty() or type.is_empty():
+            continue
+        for authored in species_attacks:
+            if authored is Dictionary and authored.get("id", "") == key and authored.get("type", "") == type:
+                for policy_key in ["recover_on_travel_block", "land_on_rise_block"]:
+                    var policy: Variant = authored.get(policy_key)
+                    if not command.has(policy_key) and policy is bool:
+                        command[policy_key] = policy
+                break
+    return commands
 
 
 static func apply_elite_profile(actor: Node, elite: Dictionary) -> void:
