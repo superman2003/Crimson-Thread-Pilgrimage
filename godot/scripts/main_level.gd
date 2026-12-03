@@ -2033,8 +2033,8 @@ func _activate_save_point(area: Area2D) -> void:
     LEVEL_ACTIVATION.activate_save_point(self, area)
 
 
-func _activate_chapter_exit(area: Area2D) -> void:
-    LEVEL_ACTIVATION.activate_chapter_exit(self, area)
+func _activate_chapter_exit(area: Area2D, explicit_interaction: bool = false) -> void:
+    LEVEL_ACTIVATION.activate_chapter_exit(self, area, explicit_interaction)
 
 
 func _chapter_exit_can_open(area: Area2D) -> bool:

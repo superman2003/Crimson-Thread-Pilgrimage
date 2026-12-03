@@ -84,7 +84,7 @@ static func try_interact(level: Node) -> void:
     elif kind == "save_point":
         level._activate_save_point(level.nearby_interactable)
     elif kind == "chapter_exit" or kind == "ending_exit":
-        level._activate_chapter_exit(level.nearby_interactable)
+        level._activate_chapter_exit(level.nearby_interactable, true)
     elif kind == "world_portal":
         level._activate_world_portal(level.nearby_interactable)
     elif kind == "ending_gate":
