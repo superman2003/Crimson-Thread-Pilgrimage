@@ -126,6 +126,7 @@ class CompletionContractTests(unittest.TestCase):
             'enemy_move_matrix_mid',
             'enemy_move_matrix_late',
             'enemy_move_matrix_elite',
+            'enemy_search_facing', 'enemy_hover_return', 'enemy_unengaged_return',
             'interaction_reach',
             'ability_gate_signs',
             'parallax_layout',
@@ -158,6 +159,8 @@ class CompletionContractTests(unittest.TestCase):
         self.assertEqual(len(all_suites), 191 + len(set(all_suites) & combat_additions))
         self.assertIn('world_boss_rush_cache', DEFAULT_SUITES)
         self.assertIn('enemy_move_matrix_elite', DEFAULT_SUITES)
+        for suite in ('enemy_search_facing', 'enemy_hover_return', 'enemy_unengaged_return'):
+            self.assertIn(suite, DEFAULT_SUITES)
         self.assertIn("ai_music_pack", DEFAULT_SUITES)
         self.assertIn("enemy_combat_continuity", DEFAULT_SUITES)
         self.assertIn("boss_combat_identity", DEFAULT_SUITES)
