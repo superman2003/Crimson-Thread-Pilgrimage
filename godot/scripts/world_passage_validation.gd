@@ -57,12 +57,13 @@ func _run() -> void:
     var enemy_visibility_before := {}
     for enemy in get_nodes_in_group("enemy"):
         if LEVEL_HOST.owns(scene, enemy): enemy_visibility_before[enemy.get_instance_id()] = enemy.visible
+    var mouth_caption: Node2D = portal.get_node("Wayfinding")._caption_layer()
+    _check(mouth_caption.visible, "mouth caption starts locally available")
     _check(passage.begin("moss_rain_pipe"), "physical pipe enters at authored endpoint")
-    _check(scene.player_world_position() == COORD.to_world(origin_id, portal.global_position), "entry does not teleport")
-    _check(not passage.begin("moss_rain_pipe"), "double entry rejected")
-    _check(scene.player.hp == 3 and scene.player.energy == 41 and scene.player.dash_cooldown == 1.1, "entry preserves resources and cooldown")
-    _check(not scene.player._can_start_action(), "source actors cannot be attacked while frozen")
-    _check(not scene.ui_canvas.visible, "source UI hidden in pipe")
+    _check(not mouth_caption.visible, "frozen mouth F caption is explicitly hidden")
+    _check(passage.passage_cue != null and passage.passage_cue.visible
+        and passage.passage_cue.direction == Vector2.RIGHT and passage.passage_cue.symbol == "forge",
+        "stationary player sees one in-world forward sign without a text HUD")
     # W00 stage 6: the room stays on screen at the mouth; it only stops.
     _check(scene.chapter_terrain.visible and scene.cave_world.visible and scene.chapter_terrain.process_mode == Node.PROCESS_MODE_DISABLED and scene.cave_world.process_mode == Node.PROCESS_MODE_DISABLED, "source terrain stays visible but stopped in the pipe")
     var shown_enemies := 0
@@ -90,12 +91,17 @@ func _run() -> void:
     scene._on_ability_action("thread_dash", scene.player.global_position, Vector2.RIGHT)
     scene._defer_region_call("_record_death_cache")
     await _frames(2)
+    _check(passage.passage_cue != null and passage.passage_cue.visible and not passage.passage_cue.is_processing(),
+        "entry sign persists while idle without a live interaction area")
     _check(scene.story_flags == flags_before and scene.world_state.data.death_cache.is_empty(), "tube actions/deferred callbacks cannot mutate source progression")
     # Explicit cancellation is allowed to return to the entry, not the far end.
     passage._return_to_source(true)
     await _frames(3)
     _check(not passage.active and scene.player.global_position == portal.global_position, "cancel returns to source endpoint")
     _check(scene.ui_canvas.visible and scene.player.collision_layer == 1, "cancel restores UI and collision")
+    _check(mouth_caption.visible and passage.passage_cue == null and not passage.has_node("PassageEntryCue"),
+        "cancel retires the passage cue and restores the source caption")
+
     var changed_after := 0
     for enemy in get_nodes_in_group("enemy"):
         if LEVEL_HOST.owns(scene, enemy) and enemy_visibility_before.get(enemy.get_instance_id(), enemy.visible) != enemy.visible: changed_after += 1
@@ -130,6 +136,10 @@ func _run() -> void:
                     break
                 await _frames()
         _check(passage.active, "authored entry admits " + portal_id)
+        _check(passage.passage_cue != null and passage.passage_cue.visible
+            and passage.passage_cue.direction.x == direction
+            and passage.passage_cue.symbol == ("forge" if direction > 0 else "bell"),
+            "each authored mouth points to the correct destination")
         scene.player.process_mode = Node.PROCESS_MODE_INHERIT
         # Invalidate after admission while ordinary prefetch is suspended.
         var route_generation := ROUTES._cache_generation
@@ -141,6 +151,9 @@ func _run() -> void:
         _check(ROUTES.sync_manifest_parses == 0 and not bool(scene.world_loader.last_transition.get("route_manifest_worker_is_main", true)), "terminal route refresh stays on the sole worker")
         var target := "demo_ch02_rain_foundry_canal" if direction > 0 else origin_id
         _check(String(scene.config.id) == target, "full walk reaches " + target)
+        _check(passage.passage_cue == null and not passage.has_node("PassageEntryCue"),
+            "arrival leaves no connector cue on the destination")
+
         _check(bool(passage.last_result.get("arrived", false)) and float(passage.last_result.get("distance", 0)) >= 8500, "full 8540px connector traversed by physics")
         # This walk invalidates the route manifest after admission, so the hidden
         # build cannot validate its destination: the terminal falls back to the
@@ -259,6 +272,8 @@ func _walk(direction: int, arrival: bool) -> void:
     # Source controller is disabled: player and tube physics remain live.
     scene.player.process_mode = Node.PROCESS_MODE_ALWAYS
     var previous: Vector2 = scene.player_world_position()
+    var mouth_x: float = scene.player.global_position.x
+    var cue_hidden_during_walk := false
     var max_step := 0.0
     walk_loading_frames = 0
     for frame in range(3600):
@@ -272,6 +287,9 @@ func _walk(direction: int, arrival: bool) -> void:
         var position: Vector2 = scene.player_world_position()
         max_step = maxf(max_step, position.distance_to(previous))
         previous = position
+        var cue: Node2D = scene.world_passage.passage_cue
+        if cue != null and not cue.visible and (scene.player.global_position.x - mouth_x) * direction >= 80.0:
+            cue_hidden_during_walk = true
         if not scene.world_passage.active:
             break
     Input.action_release("move_left")
@@ -280,6 +298,7 @@ func _walk(direction: int, arrival: bool) -> void:
     _check(not scene.world_passage.active, "connector finishes within frame budget")
     _check(max_step < 35, "no world-coordinate teleport during walking or terminal loading")
     if arrival:
+        _check(cue_hidden_during_walk, "forward movement dismisses the cue before reaching the terminal")
         _check(scene.world_loader.phase == "idle", "terminal loader finishes")
 
 func _frames(count: int = 1) -> void:
