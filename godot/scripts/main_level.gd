@@ -2393,6 +2393,10 @@ func _rock_ray_hit(from: Vector2, to: Vector2) -> Dictionary:
     return LEVEL_GROUND.rock_ray_hit(self, from, to)
 
 
+func _rock_ray_hit_leaving_shallow_underside(from: Vector2, to: Vector2) -> Dictionary:
+    return LEVEL_GROUND.rock_ray_hit(self, from, to, true)
+
+
 func _walking_world_passage() -> bool:
     return LEVEL_GROUND.walking_world_passage(self)
 

@@ -1,7 +1,7 @@
 extends RefCounted
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Area2D enemies need an explicit body sweep during authored attack movement.
-static func constrain(actor: Area2D, start: Vector2, finish: Vector2) -> Vector2:
+static func constrain(actor: Area2D, start: Vector2, finish: Vector2, allow_shallow_exit := false) -> Vector2:
     if not start.is_finite() or not finish.is_finite(): return start
     var motion := finish - start
     if motion.length_squared() < 0.000001: return finish
@@ -27,7 +27,13 @@ static func constrain(actor: Area2D, start: Vector2, finish: Vector2) -> Vector2
         for y in [-0.5, 0.0, 0.5]:
             for x in [-0.5, 0.5]:
                 var edge := offset + box.size * Vector2(x, y)
-                var hit: Dictionary = level._rock_ray_hit(start + edge, finish + edge)
+                var ray_start := start + edge
+                var ray_end := finish + edge
+                var hit: Dictionary
+                if allow_shallow_exit and level.has_method("_rock_ray_hit_leaving_shallow_underside"):
+                    hit = level._rock_ray_hit_leaving_shallow_underside(ray_start, ray_end)
+                else:
+                    hit = level._rock_ray_hit(ray_start, ray_end)
                 if not hit.is_empty(): fraction = minf(fraction, preload("res://scripts/attack_sweep.gd").fraction(start + edge, finish + edge, hit.position))
     return start + motion * clampf(fraction, 0.0, 1.0)
 

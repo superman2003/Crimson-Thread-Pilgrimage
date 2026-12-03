@@ -104,6 +104,10 @@ static func update_windup(actor: Node, delta: float) -> void:
         actor.state = "active"
         actor._stop_parade_layer()
         actor.state_timer = float(actor.active_attack.get("active", 0.16))
+        # Flight wind-ups continue hovering. Start the dive where the actor
+        # actually is when released, without changing the committed aim.
+        if actor.locomotion == "flight" and String(actor.active_attack.get("type", "")) == "dive":
+            actor.attack_start_position = actor.global_position
         if actor.active_attack.has("combo_beats"):
             update_authored_combo(actor, 0.0)
         else:
@@ -166,7 +170,9 @@ static func update_active(actor: Node, delta: float) -> void:
         var sway = sin(actor.state_timer * TAU * 8.0) * float(actor.active_attack.get("feint_sway", 78.0)) * delta
         actor.position.x += actor.attack_direction * sway
     actor._clamp_movement_bounds()
-    actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, previous_position, actor.global_position)
+    var allow_shallow_exit: bool = attack_type == "dive" and actor.locomotion == "flight" \
+        and bool(actor.active_attack.get("shallow_underside_release", false))
+    actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, previous_position, actor.global_position, allow_shallow_exit)
 
     if contact_live and (attack_type in ["melee","aoe","lunge","retreat","feint","combo","guard","dive"] or (attack_type=="vault" and progress>.6)):
         actor._try_damage_player(actor.active_attack, previous_position)
