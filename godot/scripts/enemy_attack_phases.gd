@@ -259,7 +259,9 @@ static func face_during_settle(actor: Node) -> void:
     var post_canopy_pulse:bool=actor.is_boss and attack_type=="wave" and command.get("boss_pattern")=="canopy_pulses"
     var post_duel_thrust:bool=actor.is_boss and attack_type=="lunge" and command.get("boss_pattern")=="duel_thrust"
     var post_crown_cleave:bool=actor.is_boss and attack_type=="melee" and command.get("boss_pattern")=="crown_key_cleave"
-    if plant_seconds<0.0 or not (attack_type=="vault" or post_canopy_pulse or post_duel_thrust or post_crown_cleave) or actor.pose_loop_role=="recovery_reface":
+    var post_bishop_plant:bool=actor.is_boss and ((attack_type=="melee" and command.get("boss_pattern")=="garden_staff")
+        or (attack_type=="rootline" and command.get("boss_pattern")=="garden_staggered_roots"))
+    if plant_seconds<0.0 or not (attack_type=="vault" or post_canopy_pulse or post_duel_thrust or post_crown_cleave or post_bishop_plant) or actor.pose_loop_role=="recovery_reface":
         return
     if float(command.get("recover",0.0))-actor.state_timer<plant_seconds or actor.state_timer<.16:
         return
@@ -350,6 +352,9 @@ static func contact_attack_rect(actor: Node, command: Dictionary) -> Rect2:
 static func try_damage_player(actor: Node, command: Dictionary, previous_position: Vector2 = Vector2.INF) -> void:
     if actor.attack_has_hit or actor.dying or actor.is_queued_for_deletion() or not actor.world_residency_active():
         return
+    var shares_contact: bool = actor.shares_body_and_strike_contact()
+    if shares_contact and actor.paid_body_or_strike_serial == actor.attack_execution_serial:
+        return
     var target: CharacterBody2D = actor._target_player()
     if target == null or target.is_queued_for_deletion() or (target.get("ui_input_locked") == true) or not actor._has_line_of_sight(target):
         return
@@ -359,6 +364,8 @@ static func try_damage_player(actor: Node, command: Dictionary, previous_positio
     if crossed or attack_rect.intersects(player_rect):
         actor.attack_has_hit = true
         var accepted = preload("res://scripts/damage_contact.gd").apply(target, int(command.get("damage", actor.damage)), actor.global_position, bool(command.get("blockable", true)))
+        if accepted and shares_contact:
+            actor.paid_body_or_strike_serial = actor.attack_execution_serial
         if accepted and not actor.dying and not actor.is_queued_for_deletion():actor._play_combat_material("impact",-12.0)
         if accepted and not actor.dying and not actor.is_queued_for_deletion() and bool(command.get("leech",false)):
             actor.hp=mini(actor.max_hp,actor.hp+1)

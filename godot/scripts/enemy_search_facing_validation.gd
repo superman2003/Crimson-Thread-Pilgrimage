@@ -3,6 +3,7 @@ extends SceneTree
 const PROFILE := "res://data/original_creature_combat.json"
 var failures := 0
 var checks := 0
+var reacquired_attacks := 0
 
 class MotionTarget extends CharacterBody2D:
     var ui_input_locked := false
@@ -23,6 +24,7 @@ class FacingProbe extends "res://scripts/enemy_actor.gd":
     var sight := false
     var armed := false
     var flip_writes: Array[bool] = []
+    var facing_before_decision := 0
     func _target_player() -> CharacterBody2D:
         return sampled_target
     func _has_line_of_sight(_target: CollisionObject2D) -> bool:
@@ -30,6 +32,10 @@ class FacingProbe extends "res://scripts/enemy_actor.gd":
     func _set_sprite_flip(value: bool) -> void:
         flip_writes.append(value)
         super._set_sprite_flip(value)
+    func _update_attack_desire(delta: float, target: CharacterBody2D, engaged: bool) -> void:
+        if engaged:
+            facing_before_decision = direction
+        super._update_attack_desire(delta, target, engaged)
     func _physics_process(delta: float) -> void:
         if not armed:
             return
@@ -87,8 +93,15 @@ func probe(species: Dictionary, kind: String, side: int, dash: bool, toward: boo
     check(enemy.command_read_count == reads + 1, label + " one command sample")
     check(enemy.last_player_command == expected, label + " motion classification")
     if seen:
-        print("ENGAGED_SIGNATURE %s command=%s desire=%.6f decision=%s state=%s attack=%s direction=%d attack_direction=%d" % [label,enemy.last_player_command,enemy.attack_desire,enemy.last_ai_decision,enemy.state,enemy.active_attack.get("id",""),enemy.direction,enemy.attack_direction])
         check(enemy.last_ai_decision != "investigate", label + " actually engages")
+        check(enemy.facing_before_decision == side, label + " reacquires direction before attack selection")
+        check(not enemy.flip_writes.is_empty() and enemy.flip_writes[0] == (side < 0),
+            label + " immediately faces the reacquired player before footwork")
+        if enemy.last_ai_decision != "space" or enemy.locomotion != "ground":
+            check(enemy.direction == side, label + " holds the correct target facing")
+        if enemy.state == "windup":
+            reacquired_attacks += 1
+            check(enemy.attack_direction == side, label + " commits the first strike facing the reacquired player")
     else:
         check(enemy.last_ai_decision == "investigate", label + " actually searches")
         check(enemy.direction == -side and enemy.flip_writes.is_empty(), label + " no live-target flip during idle search")
@@ -97,11 +110,12 @@ func probe(species: Dictionary, kind: String, side: int, dash: bool, toward: boo
 
 func run() -> void:
     var species: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PROFILE))
-    for kind in ["page_duelist","vine_crawler","rust_diver","bronze_moth"]:
+    for kind in ["page_duelist", "vine_crawler", "rust_diver", "bronze_moth", "waterwheel_knight", "wax_bee", "falling_clapper"]:
         for side in [-1,1]:
             for dash in [false,true]:
                 for toward in [false,true]:
                     for seen in [false,true]:
                         await probe(species,kind,side,dash,toward,seen)
+    check(reacquired_attacks > 0, "reacquisition includes real authored attack start")
     print("SEARCH_FACING checks=%d failures=%d" % [checks,failures])
     quit(1 if failures else 0)
