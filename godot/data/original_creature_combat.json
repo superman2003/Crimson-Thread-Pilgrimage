@@ -33,6 +33,7 @@
       },
       {
         "id": "larva_curl",
+        "recover_on_travel_block": true,
         "name": "蜷壳扑身",
         "type": "lunge",
         "range": 190,
@@ -1703,6 +1704,7 @@
     "attacks": [
       {
         "id": "obsidian_thrust",
+        "recover_on_travel_block": true,
         "name": "黑曜直刺",
         "type": "lunge",
         "range": 240,
