@@ -119,6 +119,43 @@ func check_patrol_does_not_react_to_unseen_out_of_leash_target() -> void:
     knight.free()
 
 
+func check_long_attack_keeps_territory_awareness() -> void:
+    var previous_target := target.global_position
+    const DT := 1.0 / 60.0
+    for side: int in [-1, 1]:
+        var heavy := spawn("corridor_heavy", "long_attack_leash_" + str(side), 1000.0)
+        heavy.leash_radius = 180.0
+        heavy.platform_min_x = 880.0
+        heavy.platform_max_x = 1120.0
+        heavy.ai_profile["aggro_range"] = 320.0
+        heavy.direction = side
+        var roll := command(heavy, "heavy_roll")
+        check(not roll.is_empty() and float(roll.get("windup", 0)) + float(roll.get("active", 0))
+            + float(roll.get("recover", 0)) > heavy.TARGET_MEMORY_SECONDS,
+            "territory fixture uses an authored roll longer than memory")
+        if roll.is_empty():
+            heavy.free()
+            continue
+        target.position = Vector2(1000.0 + side * 80.0, 300.0)
+        heavy.memory_timer = heavy.TARGET_MEMORY_SECONDS
+        heavy._begin_attack(roll)
+        target.position = Vector2(1000.0 + side * 235.0, 300.0)
+        for i in 240:
+            if heavy.state == "patrol":
+                break
+            heavy._step_enemy(DT)
+        check(heavy.completed_attack_count == 1 and absf(heavy.position.x - 1000.0) <= heavy.leash_radius
+            and not heavy._target_inside_leash(target) and heavy._target_in_engage_window(target, 320.0),
+            "long roll finishes with the actor inside and the target nearby outside territory (%d)" % side)
+        check(heavy.last_ai_decision == "return",
+            "tracked enemy returns home immediately after a long attack (%d)" % side)
+        heavy._tick_timers(heavy.TARGET_MEMORY_SECONDS + DT)
+        check(heavy.memory_timer == 0.0 and not heavy._should_return_to_spawn(target, 320.0),
+            "memory still expires normally outside committed attacks (%d)" % side)
+        heavy.free()
+    target.global_position = previous_target
+
+
 func run() -> void:
     stage = Node2D.new()
     root.add_child(stage)
@@ -130,6 +167,7 @@ func run() -> void:
 
     check_regular_flight_hover()
     check_patrol_does_not_react_to_unseen_out_of_leash_target()
+    check_long_attack_keeps_territory_awareness()
 
     # Situational scoring.
     var moth := spawn("bronze_moth", "ai_moth", 300)
