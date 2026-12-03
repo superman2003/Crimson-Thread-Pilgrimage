@@ -108,6 +108,48 @@ func probe(species: Dictionary, kind: String, side: int, dash: bool, toward: boo
     arena.queue_free()
     await process_frame
 
+func probe_outside_territory(species: Dictionary, side: int, tracking: bool) -> void:
+    var arena := Node2D.new()
+    root.add_child(arena)
+    var player := MotionTarget.new()
+    player.position = Vector2(268.0 * side, 600.0)
+    player.facing = -side
+    player.velocity.x = 205.0 * player.facing
+    player.add_to_group("player")
+    arena.add_child(player)
+    var scribe := FacingProbe.new()
+    var kind := "echo_contract_scribe"
+    scribe.configure({"id":"territory_facing_probe", "kind":kind, "hp":6, "patrol":80.0, "leash_radius":220.0},
+        "", false, species[kind])
+    scribe.position = Vector2(0.0, 600.0)
+    scribe.sampled_target = player
+    scribe.sight = true
+    arena.add_child(scribe)
+    if tracking:
+        scribe.global_position.x = 16.0 * side
+        scribe.memory_timer = 1.2
+    scribe.patrol_direction = -side
+    scribe.direction = -side
+    var before := scribe.global_position.x
+    var own_flip := side > 0
+    scribe._set_sprite_flip(own_flip)
+    scribe.flip_writes.clear()
+    var label := "scribe territory edge side=%d tracking=%s" % [side, tracking]
+    check(not scribe._target_inside_leash(player) and scribe._target_in_engage_window(player, 300.0),
+        label + " must see a nearby but out-of-territory target")
+    scribe.armed = true
+    await scribe.sampled
+    check(scribe.last_ai_decision == ("return" if tracking else "patrol")
+        and (scribe.global_position.x - before) * side < 0.0,
+        label + " keeps its authored patrol/return travel")
+    check(scribe.direction == -side and scribe.flip_writes == [own_flip],
+        label + " never briefly faces the remote player instead of its travel")
+    check(scribe.last_player_command == "run_toward",
+        label + " still classifies input relative to the actual player")
+    arena.queue_free()
+    await process_frame
+
+
 func run() -> void:
     var species: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PROFILE))
     for kind in ["page_duelist", "vine_crawler", "rust_diver", "bronze_moth", "waterwheel_knight", "wax_bee", "falling_clapper"]:
@@ -116,6 +158,9 @@ func run() -> void:
                 for toward in [false,true]:
                     for seen in [false,true]:
                         await probe(species,kind,side,dash,toward,seen)
+    for side in [-1, 1]:
+        for tracking in [false, true]:
+            await probe_outside_territory(species, side, tracking)
     check(reacquired_attacks > 0, "reacquisition includes real authored attack start")
     print("SEARCH_FACING checks=%d failures=%d" % [checks,failures])
     quit(1 if failures else 0)

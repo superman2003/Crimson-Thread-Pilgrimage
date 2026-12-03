@@ -432,7 +432,9 @@ func _step_enemy(delta: float) -> void:
     BOSS_STYLE.remember(self, delta, target)
     var command_facing := direction
     if target != null and not _is_attack_state() and _is_aware_of(target):
-        if _search_owns_facing():
+        # Read the target's command without overriding movement facing when
+        # the actor cannot engage them beyond its territory.
+        if _search_owns_facing() or not _target_inside_leash(target):
             var aim := ENEMY_ENGAGEMENT.target_facing(self, target)
             if aim != 0:
                 command_facing = aim
