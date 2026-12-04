@@ -28,6 +28,16 @@ class Enemy extends "res://scripts/enemy_actor.gd":
     func _pose_sprite(_pose: String, _command: Dictionary = {}) -> void: pass
     func _advance_pose_loop() -> void: pass
     func _clear_telegraph() -> void: pass
+
+class BossSfxProbe extends "res://scripts/enemy_actor.gd":
+    var played: Array[String] = []
+    func _ready() -> void:
+        super._ready()
+        set_physics_process(false)
+    func _play_sfx(audio_key: String, _volume_db: float = -6.0, _pitch_scale: float = 1.0, _voice_priority: int = 1) -> void:
+        played.append(audio_key)
+    func _play_detached_sfx(audio_key: String, _volume_db: float = -6.0) -> void:
+        played.append(audio_key)
 func _check_room_attack_inheritance() -> void:
     var life := preload("res://scripts/enemy_lifecycle.gd")
     var source := [{"id":"charge","type":"lunge","recover_on_travel_block":true,"recover":.42}]
@@ -114,6 +124,12 @@ func run() -> void:
     _check_corridor_heavy_roll_bounds()
     _check_tongue_larva_edge_burrow()
     _check_crown_nook_roll_recovery()
+    _check_remaining_travel_block_moves()
+    await _check_vault_policies_and_landing()
+    _check_shared_body_strike_contacts()
+    await _check_minor_blink_motion()
+    _check_flight_dive_settle_and_release()
+    await _check_boss_settle_and_phase_sfx()
     print("ENEMY_ATTACK_MOTION checks=%d failures=%d" % [checks, failures])
     quit(0 if failures == 0 else 1)
 
@@ -126,6 +142,12 @@ func _check_attack_travel_block(stage: Node2D, target: Target) -> void:
         ["waterwheel_knight", true, "wheel_elite_ride"],
         ["corridor_heavy", false, "heavy_roll"],
         ["echo_moss_larva", false, "echo_larva_burrow"],
+        ["valve_crawler", false, "valve_roll"],
+        ["salt_bookmite", false, "book_burrow"],
+        ["page_duelist", true, "page_elite_flurry"],
+        ["obsidian_bellwheel", false, "bellwheel_roll"],
+        ["ash_banner_imp", false, "imp_flurry"],
+        ["echo_pilgrim_commander_minor", false, "minor_lances"],
     ]:
         var actor := Enemy.new()
         actor.configure({"id":"travel_stop_catalog", "kind":profile[0], "elite":profile[1], "hp":6}, "")
@@ -281,19 +303,35 @@ func _check_room_vault_motion_policy() -> void:
         if command.get("id") == "cage_pounce":
             local_attack = command
             break
-    check(local_attack.get("land_on_rise_block") == true and is_equal_approx(float(local_attack.get("min_runway", 0.0)), 40.0),
-        "E11 cage pounce inherits vault landing and minimum runway while keeping room override")
+    check(local_attack.get("land_on_rise_block") == true
+        and is_equal_approx(float(local_attack.get("min_runway", 0.0)), 40.0)
+        and is_equal_approx(float(local_attack.get("face_after_landing", -1.0)), 0.25)
+        and is_equal_approx(float(local_attack.get("recover", 0.0)), 1.2),
+        "E11 cage pounce inherits vault landing, minimum runway and landing refacing while keeping 1.2s room override")
     var authored: Array = placed.get("encounter_profile", {}).get("attacks", [])
     for command in authored:
         if command.get("id") == "cage_pounce":
             var inherited := local_attack.duplicate(true)
             inherited.erase("land_on_rise_block")
             inherited.erase("min_runway")
+            inherited.erase("face_after_landing")
             check(inherited == command, "E11 retains its authored timing and attack fields without mutating the room")
-    var overrides := [{"id":"cage_pounce","type":"vault","land_on_rise_block":false,"min_runway":0},
-        {"id":"cage_pounce","type":"lunge"}, {"id":"another_vault","type":"vault"}]
-    var result := LIFECYCLE.inherit_species_motion_policy(overrides, [{"id":"cage_pounce","type":"vault","land_on_rise_block":true,"min_runway":40}])
+    var overrides := [{"id":"cage_pounce","type":"vault","land_on_rise_block":false,"min_runway":0,"face_after_landing":-1.0,"face_after_landing_min_dx":0},
+        {"id":"cage_pounce","type":"lunge"}, {"id":"another_vault","type":"vault"},
+        {"id":"clapper_fall","type":"dive","shallow_underside_release":false}]
+    var species_source := [
+        {"id":"cage_pounce","type":"vault","land_on_rise_block":true,"min_runway":40,"face_after_landing":0.25,"face_after_landing_min_dx":14},
+        {"id":"clapper_fall","type":"dive","shallow_underside_release":true}
+    ]
+    var result := LIFECYCLE.inherit_species_motion_policy(overrides, species_source)
     check(result == overrides, "explicit opt-out and unrelated moves are unaffected")
+    var inherit_probe := LIFECYCLE.inherit_species_motion_policy(
+        [{"id":"cage_pounce","type":"vault","recover":1.2}, {"id":"clapper_fall","type":"dive","recover":1.15}],
+        species_source)
+    check(is_equal_approx(float(inherit_probe[0].get("face_after_landing", -1.0)), 0.25)
+        and is_equal_approx(float(inherit_probe[0].get("face_after_landing_min_dx", 0.0)), 14.0)
+        and inherit_probe[1].get("shallow_underside_release") == true,
+        "room attack inheritance copies face_after_landing, face_after_landing_min_dx and shallow_underside_release")
     actor.vault_rise_blocked = true
     actor.vault_needs_ground_landing = true
     actor.reset_for_respawn()
@@ -1161,8 +1199,43 @@ func _check_page_combo_travel(stage: Node2D, target: Target) -> void:
         if id == "E04":
             check(combo.get("start_cooldown") == 1.6, "opening cooldown remains authored")
         if id == "E14":
-            check(not flurry.is_empty() and not flurry.has("recover_on_travel_block"), "elite flurry unchanged")
+            check(flurry.get("recover_on_travel_block") == true and is_equal_approx(float(flurry.get("recover", 0.0)), 0.8),
+                "E14 elite flurry opts into shared blocked-travel recovery without shortening recovery")
         configured.free()
+        if id == "E14" and not flurry.is_empty():
+            for side: int in [-1, 1]:
+                for at_edge: bool in [false, true]:
+                    var elite_actor := enemy(stage, "combo")
+                    elite_actor.active_attack = flurry.duplicate(true)
+                    elite_actor.attack_direction = side
+                    elite_actor.direction = side
+                    elite_actor.combo_origin_direction = side
+                    elite_actor.state_timer = float(flurry.active)
+                    elite_actor.set_platform_movement_bounds(-80.0, 80.0)
+                    elite_actor.position.x = side * (80.0 if at_edge else 79.0)
+                    target.position = Vector2(side * 120.0, 0)
+                    target.hits = 0
+                    elite_actor._update_active(1.0 / 60.0)
+                    if not at_edge:
+                        check(elite_actor.state == "active" and is_equal_approx(elite_actor.position.x, side * 80.0) and target.hits == 1,
+                            "E14 flurry final moving step keeps real contact")
+                        elite_actor._update_active(1.0 / 60.0)
+                    check(elite_actor.state == "recover" and is_equal_approx(elite_actor.state_timer, 0.8) and elite_actor.recovery_velocity_x == 0.0 and target.hits == 1,
+                        "E14 flurry first blocked step keeps valid contact once and enters original 0.8s recovery")
+                    elite_actor.free()
+            var open_flurry := enemy(stage, "combo")
+            open_flurry.active_attack = flurry.duplicate(true)
+            open_flurry.attack_direction = 1
+            open_flurry.combo_origin_direction = 1
+            open_flurry.state_timer = float(flurry.active)
+            target.hits = 0
+            for tick: int in range(50):
+                target.position = open_flurry.position + Vector2(60.0, 0.0)
+                if open_flurry.state == "active":
+                    open_flurry._update_active(1.0 / 60.0)
+            check(open_flurry.state == "recover" and is_equal_approx(open_flurry.position.x, 152.0) and target.hits > 1,
+                "clear terrain preserves E14 flurry full distance and successive beats")
+            open_flurry.free()
         if combo.is_empty():
             continue
         for side: int in [-1, 1]:
@@ -1198,3 +1271,598 @@ func _check_page_combo_travel(stage: Node2D, target: Target) -> void:
         check(open.state == "recover" and is_equal_approx(open.position.x, 96.25) and target.hits > 1,
             "clear terrain preserves full combo distance and successive valid beats")
         open.free()
+
+
+func _check_remaining_travel_block_moves() -> void:
+    var ch02: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch02_rain_foundry_canal.json"))
+    var ch03: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch03_saltwhite_archive.json"))
+    var ch05: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch05_obsidian_pilgrim_road.json"))
+    var ch06: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch06_silent_crown_core.json"))
+    var specs := [
+        [ch02, "E03", false, "valve_roll", "lunge", 0.5, -1.0],
+        [ch03, "E01", false, "book_burrow", "lunge", 0.85, -1.0],
+        [ch05, "E07", false, "bellwheel_roll", "lunge", 1.2, 0.9],
+        [ch05, "CH05_N2", true, "imp_flurry", "combo", 0.55, -1.0],
+        [ch06, "E08", false, "minor_lances", "combo", 0.95, -1.0],
+    ]
+    var arena := MotionStage.new()
+    root.add_child(arena)
+    var target := Target.new()
+    arena.add_child(target)
+    target.add_to_group("player")
+    for row: Array in specs:
+        var chapter: Dictionary = row[0]
+        var spawn_id: String = row[1]
+        var in_trial: bool = row[2]
+        var move_id: String = row[3]
+        var move_type: String = row[4]
+        var expected_recover: float = row[5]
+        var expected_start_cd: float = row[6]
+        var spawn: Dictionary = {}
+        if in_trial:
+            for trial: Dictionary in chapter.get("optional_challenges", []):
+                for foe: Dictionary in trial.get("enemies", []):
+                    if foe.get("id") == spawn_id:
+                        spawn = foe
+                        break
+        else:
+            for foe: Dictionary in chapter.get("enemy_spawns", []):
+                if foe.get("id") == spawn_id:
+                    spawn = foe
+                    break
+        var configured := Enemy.new()
+        configured.configure(spawn, "")
+        var move: Dictionary = {}
+        var retreat: Dictionary = {}
+        for attack: Dictionary in configured.ai_commands:
+            if attack.get("id") == move_id:
+                move = attack
+            elif attack.get("id") == "imp_retreat":
+                retreat = attack
+        check(move.get("recover_on_travel_block") == true and is_equal_approx(float(move.get("recover", 0.0)), expected_recover),
+            spawn_id + " " + move_id + " enables blocked-travel recovery while preserving authored recover duration")
+        if expected_start_cd >= 0.0:
+            check(is_equal_approx(float(move.get("start_cooldown", -1.0)), expected_start_cd),
+                spawn_id + " " + move_id + " preserves room start_cooldown alongside inherited travel policy")
+        if move_id == "imp_flurry":
+            check(not retreat.is_empty() and not retreat.has("recover_on_travel_block"),
+                "imp_retreat keeps wall-adjacent counter window without blocked-travel cancellation")
+        configured.free()
+        if move.is_empty():
+            continue
+        for side: int in [-1, 1]:
+            for at_edge: bool in [false, true]:
+                var actor := enemy(arena, move_type)
+                actor.active_attack = move.duplicate(true)
+                actor.attack_direction = side
+                actor.direction = side
+                actor.combo_origin_direction = side
+                actor.state_timer = float(move.active)
+                actor.set_platform_movement_bounds(-80.0, 80.0)
+                actor.position.x = side * (80.0 if at_edge else 79.0)
+                target.position = Vector2(side * 120.0, 0.0)
+                target.hits = 0
+                actor._update_active(1.0 / 60.0)
+                if not at_edge:
+                    check(actor.state == "active" and is_equal_approx(actor.position.x, side * 80.0) and target.hits == 1,
+                        spawn_id + " " + move_id + " final partial step keeps swept contact")
+                    actor._update_active(1.0 / 60.0)
+                check(actor.state == "recover" and is_equal_approx(actor.state_timer, expected_recover)
+                    and actor.recovery_velocity_x == 0.0 and target.hits == 1,
+                    spawn_id + " " + move_id + " first blocked step enters full recovery without duplicate hit")
+                actor.free()
+    arena.free()
+
+
+func _check_vault_policies_and_landing() -> void:
+    var stage := MotionStage.new()
+    root.add_child(stage)
+    var target := Target.new()
+    stage.add_child(target)
+    target.add_to_group("player")
+
+    # 1. Ch2 E07 rust_diver.diver_vault has land_on_rise_block and settles early under low overhead slab (~100px < 135px).
+    var diver := Enemy.new()
+    diver.configure({"id":"diver_ceiling_probe", "kind":"rust_diver", "hp":10}, "")
+    stage.add_child(diver)
+    var diver_vault: Dictionary = diver.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == "diver_vault")[0]
+    check(diver_vault.get("land_on_rise_block") == true and is_equal_approx(float(diver_vault.get("min_runway", 0.0)), 40.0),
+        "rust_diver diver_vault enables ceiling landing and runway guard")
+    var roof := StaticBody2D.new()
+    var roof_col := CollisionShape2D.new()
+    var roof_box := RectangleShape2D.new()
+    roof_box.size = Vector2(360, 12)
+    roof_col.shape = roof_box
+    roof.add_child(roof_col)
+    diver.global_position = Vector2(0, 300)
+    diver.attack_start_position = diver.global_position
+    diver.hurtbox_size = Vector2(20, 40)
+    diver.hurtbox_offset = Vector2(0, -20)
+    diver.state = "active"
+    diver.state_timer = float(diver_vault.active)
+    diver.active_attack = diver_vault.duplicate(true)
+    roof.position = Vector2(0, diver.get_motion_rect().position.y - 50)
+    stage.add_child(roof)
+    target.position = Vector2(90, 300)
+    target.hits = 0
+    await physics_frame
+    await process_frame
+    for step in range(18):
+        diver._update_active(1.0 / 60.0)
+    check(diver.vault_rise_blocked and diver.state == "active" and target.hits == 0,
+        "rust_diver ceiling clip settles early without triggering premature damage before contact window")
+    diver.free()
+    roof.free()
+
+    # 2. drain_leech.leech_leap enables land_on_rise_block and post-landing refacing (0.25s, min_dx 14, full 0.8s recover).
+    var leech := Enemy.new()
+    leech.configure({"id":"leech_landing_probe", "kind":"drain_leech", "hp":6}, "")
+    stage.add_child(leech)
+    var leap: Dictionary = leech.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == "leech_leap")[0]
+    check(leap.get("land_on_rise_block") == true
+        and is_equal_approx(float(leap.get("face_after_landing", -1.0)), 0.25)
+        and is_equal_approx(float(leap.get("face_after_landing_min_dx", 0.0)), 14.0),
+        "drain_leech leech_leap enables ceiling landing and landing refacing")
+    leech.global_position = Vector2.ZERO
+    leech.spawn_position = Vector2.ZERO
+    leech.state = "recover"
+    leech.attack_recovery = true
+    leech.active_attack = leap
+    leech.direction = 1
+    leech.attack_direction = 1
+    leech.state_timer = float(leap.recover)
+    target.position = Vector2(-18, 40)
+    target.hits = 0
+    for i in range(14):
+        leech._update_recover(1.0 / 60.0)
+    check(leech.direction == 1, "leech_leap holds landing plant before 0.25s")
+    target.position.x = -13.0
+    for i in range(4):
+        leech._update_recover(1.0 / 60.0)
+    check(leech.direction == 1, "leech_leap ignores near-centre deadzone below 14px")
+    target.position.x = -18.0
+    leech._update_recover(1.0 / 60.0)
+    check(leech.state == "recover" and leech.direction == -1 and leech.attack_direction == 1,
+        "leech_leap turns once toward crossed player without changing committed attack_direction")
+    target.position.x = 25.0
+    for i in range(28):
+        leech._update_recover(1.0 / 60.0)
+    check(leech.direction == -1 and leech.state == "recover" and target.hits == 0,
+        "leech_leap preserves full 0.8s punish window with no flip spam")
+    leech._update_recover(1.0 / 60.0)
+    check(leech.state != "recover" and leech.completed_attack_count == 1,
+        "leech_leap finishes full 0.8s recovery cleanly")
+    leech.free()
+
+    # 3. Ch4 E11 root_cage_hunter inherits face_after_landing=0.25 while preserving 1.2s recovery.
+    var ch04: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch04_broken_string_greenhouse.json"))
+    var e11_spec: Dictionary = ch04.enemy_spawns.filter(func(row: Dictionary) -> bool: return row.id == "E11")[0]
+    var hunter := Enemy.new()
+    hunter.configure(e11_spec, "")
+    stage.add_child(hunter)
+    var pounce: Dictionary = hunter.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == "cage_pounce")[0]
+    hunter.global_position = Vector2.ZERO
+    hunter.spawn_position = Vector2.ZERO
+    hunter.leash_radius = 200.0
+    hunter.state = "recover"
+    hunter.attack_recovery = true
+    hunter.active_attack = pounce
+    hunter.direction = 1
+    hunter.attack_direction = 1
+    hunter.state_timer = float(pounce.recover)
+    target.position = Vector2(-60, 40)
+    for i in range(14):
+        hunter._update_recover(1.0 / 60.0)
+    check(hunter.direction == 1, "E11 cage_pounce holds plant before 0.25s")
+    for i in range(3):
+        hunter._update_recover(1.0 / 60.0)
+    check(hunter.state == "recover" and hunter.direction == -1 and hunter.attack_direction == 1,
+        "E11 cage_pounce turns visually toward crossed player via inherited face_after_landing")
+    target.position.x = 60.0
+    for i in range(54):
+        hunter._update_recover(1.0 / 60.0)
+    check(hunter.direction == -1 and hunter.state == "recover",
+        "E11 cage_pounce retains full 1.2s room recovery window")
+    hunter._update_recover(1.0 / 60.0)
+    check(hunter.state != "recover" and hunter.completed_attack_count == 1,
+        "E11 cage_pounce finishes on its original 72-frame recovery")
+    hunter.free()
+
+    # 4. Ch5 E12 & CH05_N1 elite obsidian_spearman.obsidian_elite_impale enforces min_runway=40 and land_on_rise_block.
+    var ch05: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch05_obsidian_pilgrim_road.json"))
+    var e12_spec: Dictionary = ch05.enemy_spawns.filter(func(row: Dictionary) -> bool: return row.id == "E12")[0]
+    var n1_spec: Dictionary = {}
+    for trial: Dictionary in ch05.get("optional_challenges", []):
+        for foe: Dictionary in trial.get("enemies", []):
+            if foe.get("id") == "CH05_N1":
+                n1_spec = foe
+                break
+    for entry: Array in [[e12_spec, 2074.0, 2226.0, 2110.0, 686.0], [n1_spec, 94.0, 246.0, 110.0, 1352.0]]:
+        var spear := Enemy.new()
+        spear.configure(entry[0], "")
+        stage.add_child(spear)
+        var impale: Dictionary = spear.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == "obsidian_elite_impale")[0]
+        var thrust: Dictionary = spear.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == "obsidian_thrust")[0]
+        var raise: Dictionary = spear.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == "obsidian_raise")[0]
+        check(impale.get("land_on_rise_block") == true and is_equal_approx(float(impale.get("min_runway", 0.0)), 40.0),
+            String(entry[0].id) + " obsidian_elite_impale enables min_runway=40 and land_on_rise_block")
+        spear.set_platform_movement_bounds(entry[1], entry[2])
+        spear.global_position = Vector2(entry[3], entry[4])
+        spear.spawn_position = spear.global_position
+        target.global_position = Vector2(entry[3] - 60.0, entry[4])
+        check(not spear._attack_can_reach_target(impale, target, true)
+            and spear._attack_can_reach_target(thrust, target, true)
+            and spear._attack_can_reach_target(raise, target, true),
+            String(entry[0].id) + " rejects west stationary impale (<40px runway) while keeping thrust and raise")
+        target.global_position = Vector2(entry[3] + 90.0, entry[4])
+        check(spear._attack_can_reach_target(impale, target, true),
+            String(entry[0].id) + " allows east impale where runway >= 40px")
+        spear.free()
+    stage.free()
+
+
+func _check_shared_body_strike_contacts() -> void:
+    var arena := MotionStage.new()
+    root.add_child(arena)
+    var target := PaidTarget.new()
+    arena.add_child(target)
+    target.add_to_group("player")
+    target.position.x = 60.0
+    var profiles: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_creature_combat.json"))
+    for spec: Array in [
+        ["rust_diver", "diver_vault", "vault"],
+        ["drain_leech", "leech_leap", "vault"],
+        ["corridor_heavy", "heavy_roll", "lunge"],
+        ["wax_lancer", "wax_charge", "lunge"],
+    ]:
+        var authored: Dictionary = {}
+        for move: Dictionary in profiles.get(spec[0], {}).get("attacks", []):
+            if move.get("id") == spec[1]:
+                authored = move
+                break
+        check(authored.get("share_body_and_strike_contact", false) == true,
+            String(spec[1]) + " opts into shared body-and-strike wound receipt")
+        if authored.is_empty():
+            continue
+        var actor := enemy(arena, spec[2])
+        actor.active_attack = authored
+        actor.damage = 2
+        actor.attack_execution_serial = 1
+        target.hp = 20
+        actor._try_damage_player(authored)
+        check(target.hp == 20 - int(authored.damage), String(spec[1]) + " strike wounds once")
+        actor._on_body_entered(target)
+        check(target.hp == 20 - int(authored.damage), String(spec[1]) + " body cannot add a second wound after strike")
+        target.hp = 20
+        actor.attack_execution_serial += 1
+        actor.attack_has_hit = false
+        actor.contact_timer = 0.0
+        actor._on_body_entered(target)
+        check(target.hp == 18, String(spec[1]) + " fresh cast can wound through body first")
+        actor._try_damage_player(authored)
+        check(target.hp == 18, String(spec[1]) + " strike cannot add a second wound after body contact")
+        target.hp = 20
+        actor.attack_execution_serial += 1
+        actor.attack_has_hit = false
+        actor.contact_timer = 0.0
+        target.reject_next = true
+        actor._on_body_entered(target)
+        actor._try_damage_player(authored)
+        check(target.hp == 20 - int(authored.damage), String(spec[1]) + " rejected body does not consume strike receipt")
+        target.hp = 20
+        actor.attack_execution_serial += 1
+        actor.attack_has_hit = false
+        actor.contact_timer = 0.0
+        target.reject_next = true
+        actor._try_damage_player(authored)
+        actor._on_body_entered(target)
+        check(target.hp == 18, String(spec[1]) + " rejected strike does not consume body receipt")
+        target.hp = 20
+        actor.contact_timer = 0.0
+        actor.state = "recover"
+        actor._on_body_entered(target)
+        check(target.hp == 18, String(spec[1]) + " ordinary body contact still applies in recover")
+        actor.free()
+    for multi_beat: Array in [["page_duelist", "page_elite_flurry"], ["gear_sentinel", "gear_elite_spin"]]:
+        var combo_move: Dictionary = {}
+        for move: Dictionary in profiles.get(multi_beat[0], {}).get("elite", {}).get("attacks", []):
+            if move.get("id") == multi_beat[1]:
+                combo_move = move
+                break
+        check(not combo_move.is_empty() and not combo_move.has("share_body_and_strike_contact"),
+            String(multi_beat[1]) + " multi-beat combo does not share single wound receipt")
+    arena.free()
+
+
+func _check_minor_blink_motion() -> void:
+    var stage := MotionStage.new()
+    root.add_child(stage)
+    var target := Target.new()
+    stage.add_child(target)
+    target.add_to_group("player")
+    target.collision_layer = 1
+    var player_col := CollisionShape2D.new()
+    var player_box := RectangleShape2D.new()
+    player_box.size = Vector2(34, 84)
+    player_col.shape = player_box
+    player_col.position.y = -42
+    target.add_child(player_col)
+    await physics_frame
+    await physics_frame
+
+    # 1. Player standing between blink start and committed arrival does not truncate censor_blink or shadow_blink.
+    for pair: Array in [["phase_censor", "censor_blink", 115.0], ["delayed_shadow", "shadow_blink", 135.0]]:
+        var actor := Enemy.new()
+        actor.configure({"id":"blink_pass_" + String(pair[0]), "kind":pair[0], "hp":6}, "")
+        stage.add_child(actor)
+        actor.hurtbox_size = Vector2(30, 44)
+        actor.hurtbox_offset = Vector2(0, -22)
+        actor.global_position = Vector2(500, 300)
+        actor.spawn_position = Vector2(500, 300)
+        actor.leash_radius = 300.0
+        actor.set_platform_movement_bounds(200.0, 800.0)
+        var cmd: Dictionary = actor.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == pair[1])[0]
+        actor.attack_direction = 1
+        actor.direction = 1
+        # Committed target at x=730 -> arrival x = 730 - offset (615 or 595). Place player directly in the middle at x=560!
+        actor.attack_target = Vector2(730, 260)
+        target.global_position = Vector2(560, 320)
+        await physics_frame
+        actor._spawn_command_effects(cmd, false)
+        var expected_x: float = 730.0 - float(pair[2])
+        check(is_equal_approx(actor.global_position.x, expected_x),
+            String(pair[1]) + " crosses player collider without mid-path truncation")
+        actor._cancel_attack_effects()
+        actor.free()
+
+    # 2. A real solid wall still blocks the blink sweep.
+    var wall := StaticBody2D.new()
+    var wall_col := CollisionShape2D.new()
+    var wall_box := RectangleShape2D.new()
+    wall_box.size = Vector2(16, 200)
+    wall_col.shape = wall_box
+    wall.add_child(wall_col)
+    wall.position = Vector2(560, 300)
+    stage.add_child(wall)
+    await physics_frame
+    await physics_frame
+    var blocked := Enemy.new()
+    blocked.configure({"id":"blink_wall_probe", "kind":"phase_censor", "hp":6}, "")
+    stage.add_child(blocked)
+    blocked.hurtbox_size = Vector2(30, 44)
+    blocked.hurtbox_offset = Vector2(0, -22)
+    blocked.global_position = Vector2(500, 300)
+    blocked.spawn_position = Vector2(500, 300)
+    blocked.leash_radius = 300.0
+    blocked.set_platform_movement_bounds(200.0, 800.0)
+    var censor_cmd: Dictionary = blocked.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == "censor_blink")[0]
+    blocked.attack_direction = 1
+    blocked.attack_target = Vector2(730, 260)
+    blocked._spawn_command_effects(censor_cmd, false)
+    check(blocked.global_position.x < 550.0, "solid terrain still blocks minor enemy blink")
+    blocked._cancel_attack_effects()
+    blocked.free()
+    wall.free()
+    await physics_frame
+
+    # 3. Ch6 E07 delayed_shadow respects movement_limits (leash [2180, 2360] inside wider flight platform [2094, 2446]).
+    var ch06: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch06_silent_crown_core.json"))
+    var e07_spec: Dictionary = ch06.enemy_spawns.filter(func(row: Dictionary) -> bool: return row.id == "E07")[0]
+    var shadow := Enemy.new()
+    shadow.configure(e07_spec, "")
+    stage.add_child(shadow)
+    shadow.hurtbox_size = Vector2(30, 44)
+    shadow.hurtbox_offset = Vector2(0, -22)
+    shadow.spawn_position = Vector2(2270, 2478)
+    shadow.global_position = Vector2(2270, 2478)
+    shadow.set_platform_movement_bounds(2194.0, 2346.0)
+    var shadow_cmd: Dictionary = shadow.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == "shadow_blink")[0]
+    for side: int in [-1, 1]:
+        shadow.global_position = Vector2(2270, 2478)
+        shadow.attack_direction = side
+        shadow.direction = side
+        # Push unconstrained blink target well outside [2180, 2360] while staying inside platform [2094, 2446].
+        shadow.attack_target = Vector2(2270.0 - side * 80.0, 2478.0)
+        target.global_position = Vector2(2270.0, 2520.0)
+        shadow._spawn_command_effects(shadow_cmd, false)
+        check(shadow.global_position.x >= 2180.0 - 0.01 and shadow.global_position.x <= 2360.0 + 0.01,
+            "Ch6 E07 shadow_blink clamps inside leash movement_limits [2180, 2360]")
+        check(not shadow._should_return_to_spawn(target, 300.0),
+            "Ch6 E07 shadow_blink never leaves leash territory and abandons combat")
+        shadow._cancel_attack_effects()
+
+    # 4. Player crossing sides during windup never reverses muzzle/facing relative to committed projectile.
+    shadow.global_position = Vector2(2270, 2478)
+    shadow.spawn_position = Vector2(2270, 2478)
+    shadow.leash_radius = 300.0
+    shadow.set_platform_movement_bounds(1900.0, 2700.0)
+    shadow.attack_direction = -1
+    shadow.direction = -1
+    # Committed target west (2150) -> lands at 2150 + 135 = 2285; live player crossed east to 2460!
+    shadow.attack_target = Vector2(2150, 2460)
+    target.global_position = Vector2(2460, 2500)
+    shadow._spawn_command_effects(shadow_cmd, false)
+    check(is_equal_approx(shadow.global_position.x, 2285.0), "shadow_blink reaches committed landing spot")
+    check(shadow.attack_direction == -1 and shadow.direction == -1,
+        "blink syncs both attack_direction and direction to committed attack_target, not live swapped player")
+    var shots: Array[Node] = []
+    for effect in shadow.owned_attack_effects:
+        if is_instance_valid(effect):
+            shots.append(effect)
+    check(shots.size() == 1, "blink emits one follow-up projectile")
+    if shots.size() == 1:
+        var shot: Node2D = shots[0]
+        check(is_equal_approx(shot.position.x, shadow.global_position.x + shadow.attack_direction * 20.0)
+            and signf(shot.velocity.x) == float(shadow.attack_direction),
+            "blink projectile leaves the forward muzzle along the committed facing without shooting backwards through self")
+    shadow._cancel_attack_effects()
+    shadow.free()
+    stage.free()
+
+
+func _check_flight_dive_settle_and_release() -> void:
+    var stage := MotionStage.new()
+    root.add_child(stage)
+    var target := Target.new()
+    stage.add_child(target)
+    target.add_to_group("player")
+    for spec: Array in [
+        ["bronze_moth", "moth_dive", 0.32, 0.9, false],
+        ["summoned_page", "page_skim", 0.29, 0.7, false],
+        ["wax_bee", "bee_dive", 0.32, 0.85, true],
+        ["falling_clapper", "clapper_fall", 0.35, 1.15, true],
+    ]:
+        var actor := Enemy.new()
+        actor.configure({"id":"flight_settle_" + String(spec[0]), "kind":spec[0], "hp":5}, "")
+        stage.add_child(actor)
+        var face_moves: Dictionary = actor.ai_profile.get("recovery_face_moves", {})
+        check(is_equal_approx(float(face_moves.get(spec[1], -1.0)), float(spec[2])),
+            String(spec[0]) + " authors recovery_face_moves for " + String(spec[1]))
+        var cmd: Dictionary = actor.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == spec[1])[0]
+        check(is_equal_approx(float(cmd.get("recover", 0.0)), float(spec[3])),
+            String(spec[1]) + " preserves full authored recover duration")
+        if bool(spec[4]):
+            check(cmd.get("shallow_underside_release") == true,
+                String(spec[1]) + " enables shallow_underside_release")
+        actor.global_position = Vector2.ZERO
+        actor.spawn_position = Vector2.ZERO
+        actor.active_attack = cmd
+        actor.attack_direction = 1
+        actor.direction = 1
+        actor.state = "recover"
+        actor.attack_recovery = true
+        actor.state_timer = float(spec[3])
+        actor.recovery_velocity_x = 0.0
+        target.position = Vector2(-90, 60)
+        target.hits = 0
+        var settle_frames := int(floor(float(spec[2]) * 60.0)) - 1
+        for i in range(settle_frames):
+            actor._update_recover(1.0 / 60.0)
+        check(actor.direction == 1, String(spec[1]) + " holds committed dive facing before settle time")
+        actor.recovery_velocity_x = 30.0
+        actor._update_recover(1.0 / 60.0)
+        check(actor.direction == 1, String(spec[1]) + " does not flip while late glide velocity > 22")
+        var turned := false
+        var ticks := settle_frames + 1
+        var total_frames := int(round(float(spec[3]) * 60.0))
+        while actor.state == "recover" and ticks < total_frames + 5:
+            actor._update_recover(1.0 / 60.0)
+            ticks += 1
+            if actor.state == "recover" and actor.direction == -1 and not turned:
+                turned = true
+                check(actor.attack_direction == 1, String(spec[1]) + " turns visually without changing attack_direction")
+                target.position.x = 90.0
+            elif turned and actor.state == "recover":
+                check(actor.direction == -1, String(spec[1]) + " cannot flip twice in one recovery")
+        check(turned and ticks >= total_frames and ticks <= total_frames + 1 and actor.completed_attack_count == 1 and target.hits == 0,
+            String(spec[1]) + " refaces once after glide slows and completes full authored recovery")
+        actor.free()
+    stage.free()
+
+
+func _check_boss_settle_and_phase_sfx() -> void:
+    var stage := MotionStage.new()
+    root.add_child(stage)
+    var target := Target.new()
+    stage.add_child(target)
+    target.add_to_group("player")
+
+    # 1. Data-driven face_during_settle covers front-3 Bosses' 4 new moves + existing boss_moss_stamp.
+    for row: Array in [
+        ["rust_crown_guardian", "boss_moss_roots", 0.32, 1.35],
+        ["rust_crown_guardian", "boss_moss_stamp", 0.32, 0.95],
+        ["sunken_hammer_smith", "boss_shears_knots", 0.32, 1.1],
+        ["saltwhite_contract_judge", "boss_mantis_overhead", 0.32, 1.02],
+        ["saltwhite_contract_judge", "boss_mantis_flurry", 0.32, 1.24],
+    ]:
+        var boss := BossSfxProbe.new()
+        boss.configure({"id":"settle_" + String(row[1]), "kind":row[0], "hp":22}, "", true)
+        boss.position = Vector2(600, 300)
+        stage.add_child(boss)
+        boss.arena_min_x = 100.0
+        boss.arena_max_x = 1100.0
+        var move: Dictionary = boss.ai_commands.filter(func(c: Dictionary) -> bool: return c.id == row[1])[0]
+        var plant_val: float = float(move.get("face_after_plant", move.get("face_after_landing", -1.0)))
+        check(is_equal_approx(plant_val, float(row[2])) and is_equal_approx(float(move.get("recover", 0.0)), float(row[3])),
+            String(row[1]) + " authors settle reface and preserves full recovery")
+        boss.state = "recover"
+        boss.attack_recovery = true
+        boss.active_attack = move
+        boss.direction = -1
+        boss.attack_direction = -1
+        boss.state_timer = float(row[3])
+        target.position = Vector2(740, 340)
+        var reface_tick := -1
+        var ticks := 0
+        var expected_ticks := int(round(float(row[3]) * 60.0))
+        while boss.state == "recover" and ticks < expected_ticks + 5:
+            boss._update_recover(1.0 / 60.0)
+            ticks += 1
+            if boss.state == "recover" and boss.direction == 1 and reface_tick < 0:
+                reface_tick = ticks
+                check(boss.attack_direction == -1 and boss.animated_sprite.animation == &"ready_settle",
+                    String(row[1]) + " transitions once to ready_settle without retargeting")
+                target.position = Vector2(460, 340)
+            elif reface_tick > 0 and boss.state == "recover":
+                check(boss.direction == 1 and boss.attack_direction == -1,
+                    String(row[1]) + " does not flap on a second player crossing")
+        check(reface_tick >= 19 and reface_tick <= 22 and ticks >= expected_ticks and ticks <= expected_ticks + 1,
+            String(row[1]) + " turns once after 0.32s plant and preserves full punish window")
+        boss.queue_free()
+
+    # 2. Back-3 Boss contracts stay strictly untouched (no face_after_plant/face_after_landing added to opted-out moves).
+    for pair: Array in [
+        ["broken_string_gardener", ["boss_bishop_seeds", "boss_bishop_cage"]],
+        ["silent_pilgrim_commander", ["boss_bride_mirror", "boss_bride_pools", "boss_bride_crescent"]],
+        ["silent_crown_core", ["boss_key_return"]],
+    ]:
+        var catalog := Enemy.new()
+        catalog.configure({"id":"contract_" + String(pair[0]), "kind":pair[0], "hp":22}, "", true)
+        for cmd: Dictionary in catalog.ai_commands:
+            if Array(pair[1]).has(cmd.id):
+                check(not cmd.has("face_after_plant") and not cmd.has("face_after_landing"),
+                    String(cmd.id) + " preserves back-3 Boss settle contract")
+        catalog.free()
+
+    # 3. Boss phase_shift SFX (and Ch6 crown_resonance) fire on the exact 55% _check_boss_phase_transition frame.
+    for row: Array in [
+        ["broken_string_gardener", 22, 13, 12, "boss_ch04_phase_shift", false],
+        ["silent_crown_core", 28, 16, 15, "boss_ch06_phase_shift", true],
+    ]:
+        var boss := BossSfxProbe.new()
+        boss.configure({"id":"phase_sfx_" + String(row[0]), "kind":row[0], "hp":row[1]}, "", true)
+        boss.position = Vector2(500, 300)
+        stage.add_child(boss)
+        boss.arena_min_x = 100.0
+        boss.arena_max_x = 1100.0
+        boss.hp = int(row[2])
+        boss.played.clear()
+        boss.take_hit(1, 1)
+        check(boss.hp == int(row[3]) and boss.hp * 2 > boss.max_hp and not boss.boss_phase_shift_played
+            and not boss.played.has(String(row[4])),
+            String(row[0]) + " hit crossing 55% does not rely on take_hit 50% check")
+        boss._physics_process(1.0 / 60.0)
+        check(boss.battle_phase == 2 and boss.phase_pause > 0.0 and boss.boss_phase_shift_played
+            and boss.played.count(String(row[4])) == 1,
+            String(row[0]) + " plays phase_shift on the exact 55% phase freeze frame")
+        if bool(row[5]):
+            check(boss.played.count("ch06_beat_crown_resonance") == 1,
+                "silent_crown_core layers ch06_beat_crown_resonance on the exact 55% phase freeze frame")
+        boss.played.clear()
+        boss.take_hit(2, 1)
+        boss._physics_process(1.0 / 60.0)
+        check(boss.played.count(String(row[4])) == 0 and boss.played.count("ch06_beat_crown_resonance") == 0,
+            String(row[0]) + " crossing 50% on a later hit never replays phase_shift")
+        boss.reset_for_respawn()
+        check(boss.battle_phase == 1 and not boss.boss_phase_shift_played,
+            String(row[0]) + " respawn resets phase_shift flag")
+        boss.played.clear()
+        boss.take_hit(int(row[1]), 1)
+        boss._check_boss_phase_transition()
+        check(boss.battle_phase == 1 and not boss.boss_phase_shift_played and boss.played.count(String(row[4])) == 0,
+            String(row[0]) + " lethal hit never triggers phase 2 or phase_shift")
+        boss.queue_free()
+
+    stage.queue_free()
+    await process_frame
+    await process_frame

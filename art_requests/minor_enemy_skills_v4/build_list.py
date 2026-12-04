@@ -81,7 +81,7 @@ def collect():
   p=profiles[kind];rows=[]
   for a in p['attacks']+[dict(a,_elite=True) for a in p.get('elite',{}).get('attacks',[])]:
    # Runtime movement and contact bookkeeping does not change the sprite brief or its source art.
-   command={key:value for key,value in a.items() if key not in {'share_body_and_strike_contact','face_after_landing','shallow_underside_release','recover_on_travel_block','land_on_rise_block','min_runway'}}
+   command={key:value for key,value in a.items() if key not in {'share_body_and_strike_contact','face_after_landing','face_after_landing_min_dx','shallow_underside_release','recover_on_travel_block','land_on_rise_block','min_runway'}}
    t=a['type'];topology='pool' if t=='pool' else 'eruption' if t=='rootline' else 'beam' if t=='beam' else 'guard' if t=='guard' else 'source' if t in ['fan','projectile','mortar','nova','wave','blink','vault','dive'] else 'sweep'
    for mode in ['warning']+(['execution'] if t in ACTIVE else []):
     look=shape(a,mode)

@@ -40,6 +40,7 @@
         },
         "boss_moss_roots": {
           "boss_pattern": "canopy_root_chase",
+          "face_after_plant": 0.32,
           "windup": 0.95,
           "active": 0.3,
           "recover": 1.35,
@@ -79,6 +80,7 @@
         "boss_shears_knots": {
           "animation": "attack",
           "boss_pattern": "scissor_knot_row",
+          "face_after_plant": 0.32,
           "windup": 0.9,
           "active": 0.28,
           "recover": 1.1,
@@ -130,6 +132,7 @@
         "boss_mantis_overhead": {
           "contact_window": [0.28, 0.72],
           "boss_pattern": "duel_overhead",
+          "face_after_plant": 0.32,
           "windup": 0.96,
           "active": 0.26,
           "recover": 1.02,
@@ -137,6 +140,7 @@
         },
         "boss_mantis_flurry": {
           "boss_pattern": "duel_three_beats",
+          "face_after_plant": 0.32,
           "windup": 0.76,
           "active": 1.08,
           "recover": 1.24,

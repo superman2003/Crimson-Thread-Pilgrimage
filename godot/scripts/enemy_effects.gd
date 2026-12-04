@@ -103,16 +103,27 @@ static func spawn_command_effects(actor: Node, command: Dictionary, warning: boo
     elif type=="blink":
         BOSS_SKILL_ART.spawn_departure(actor,command)
         MINOR_SKILL_ART.spawn_departure(actor,command)
-        var x = clampf(actor.attack_target.x-actor.attack_direction*float(command.get("blink_offset",115)),actor.platform_min_x,actor.platform_max_x)
+        var has_bounds: bool = (is_finite(actor.platform_min_x) and is_finite(actor.platform_max_x) and actor.platform_min_x < actor.platform_max_x) \
+            or (is_finite(actor.arena_min_x) and is_finite(actor.arena_max_x) and actor.arena_min_x < actor.arena_max_x)
+        var limits: Vector2 = actor.movement_limits() if has_bounds else Vector2.ZERO
+        var x: float = actor.attack_target.x - actor.attack_direction * float(command.get("blink_offset", 115))
+        if has_bounds and limits.x < limits.y:
+            x = clampf(x, limits.x, limits.y)
         var target_pos := Vector2(x, actor.global_position.y)
         if actor.is_inside_tree():
-            target_pos = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, actor.global_position, target_pos)
-        actor.global_position.x = clampf(target_pos.x, actor.platform_min_x, actor.platform_max_x)
+            target_pos = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, actor.global_position, target_pos, false, true)
+        actor.global_position.x = clampf(target_pos.x, limits.x, limits.y) if has_bounds and limits.x < limits.y else target_pos.x
         actor.reset_physics_interpolation()
-        var target: CharacterBody2D = actor._target_player()
-        if target!=null:actor._face_target(target)
-        origin=actor.global_position+Vector2(actor.direction*20,-24)
-        actor._effect("projectile",origin,(actor.attack_target-origin).normalized()*projectile_speed,command,.12,2.5)
+        var aim_dx: float = actor.attack_target.x - actor.global_position.x
+        if not is_zero_approx(aim_dx):
+            actor.attack_direction = -1 if aim_dx < 0.0 else 1
+        actor.direction = actor.attack_direction
+        actor._set_sprite_flip(actor.direction < 0)
+        origin = actor.global_position + Vector2(actor.attack_direction * 20, -24)
+        var shot_dir: Vector2 = origin.direction_to(actor.attack_target)
+        if shot_dir.length_squared() <= 0.0:
+            shot_dir = Vector2(actor.attack_direction, 0)
+        actor._effect("projectile", origin, shot_dir * projectile_speed, command, .12, 2.5)
 
 
 static func show_telegraph(actor: Node, command: Dictionary) -> void:
