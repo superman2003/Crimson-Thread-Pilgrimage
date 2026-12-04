@@ -182,7 +182,10 @@ static func update_active(actor: Node, delta: float) -> void:
     var requested_position: Vector2 = actor.global_position
     var allow_shallow_exit: bool = attack_type == "dive" and actor.locomotion == "flight" \
         and bool(actor.active_attack.get("shallow_underside_release", false))
-    actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, previous_position, requested_position, allow_shallow_exit)
+    # Vault arcs leap over the player on ascent, apex, and descent alike (both
+    # ordinary enemies and vaulting Bosses), while lunges keep body stop for guard.
+    var ignore_player_body: bool = attack_type == "vault"
+    actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, previous_position, requested_position, allow_shallow_exit, ignore_player_body)
     if land_on_ceiling and progress >= .5 and requested_position.y > previous_position.y + .05 \
             and absf(requested_position.x - actor.global_position.x) > .05 and actor.global_position.y < requested_position.y - .05:
         # A rock side can clip the diagonal without supporting this pounce.
@@ -193,14 +196,14 @@ static func update_active(actor: Node, delta: float) -> void:
         var vertical_target := minf(requested_position.y, previous_position.y + max_descent)
         if vertical_target > actor.global_position.y:
             actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(
-                actor, actor.global_position, Vector2(actor.global_position.x, vertical_target))
+                actor, actor.global_position, Vector2(actor.global_position.x, vertical_target), false, ignore_player_body)
     if land_on_ceiling and not actor.vault_rise_blocked and progress < .5 and requested_position.y < previous_position.y - .05 and actor.global_position.y > requested_position.y + .05:
         # A diagonal sweep may be stopped by a side wall, not a ceiling.
         # Confirm that the upward component is itself obstructed. Leave the
         # authored attack clock and contact window untouched.
         var vertical_end := Vector2(previous_position.x, requested_position.y)
         if absf(requested_position.x - previous_position.x) > .05:
-            vertical_end = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, previous_position, vertical_end)
+            vertical_end = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, previous_position, vertical_end, false, ignore_player_body)
         else:
             vertical_end.y = actor.global_position.y
         actor.vault_rise_blocked = vertical_end.y > requested_position.y + .05
@@ -239,7 +242,7 @@ static func update_active(actor: Node, delta: float) -> void:
         actor._pose_sprite("recover", actor.active_attack)
         actor._clear_telegraph()
         if attack_type=="vault" and not actor.vault_needs_ground_landing:
-            actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, actor.global_position, Vector2(actor.global_position.x, actor.attack_start_position.y))
+            actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, actor.global_position, Vector2(actor.global_position.x, actor.attack_start_position.y), false, true)
             if actor.kind=="sunken_hammer_smith":actor._play_sfx("ch02_beat_water_hammer",-10.0)
 
 
