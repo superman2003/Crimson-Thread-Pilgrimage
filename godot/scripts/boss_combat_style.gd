@@ -32,7 +32,7 @@ static func floor_point(actor: Node2D, x: float, fallback_y: float) -> Vector2:
 
 static func blink_destination(actor: Node2D, command: Dictionary) -> Vector2:
     var x:=clampf(actor.attack_target.x-actor.attack_direction*float(command.get("blink_offset",155)),actor.arena_min_x,actor.arena_max_x)
-    return preload("res://scripts/enemy_motion_sweep.gd").constrain(actor,actor.global_position,Vector2(x,actor.global_position.y))
+    return preload("res://scripts/enemy_motion_sweep.gd").constrain(actor,actor.global_position,Vector2(x,actor.global_position.y),false,true)
 
 static func combo_stage(command: Dictionary, progress: float) -> Dictionary:
     var beats: Array=command.get("combo_beats",[])
@@ -69,15 +69,35 @@ static func spawn(actor: Node2D, command: Dictionary, warning: bool) -> bool:
                 actor._effect("eruption",floor_point(actor,x,actor.global_position.y+40),Vector2.ZERO,command,windup+float(command.get("warning",.55))+i*.17,life)
             return true
         "scissor_crosscut":
-            var heading:=Vector2(actor.attack_direction,-.1).normalized()
+            var heading:=Vector2(actor.attack_direction,-.02).normalized()
             actor._effect("beam",origin,heading,command,windup,life)
             return true
         "scissor_knot_row":
             # This is one simultaneous release. Keep every hazard visible, but
             # don't let the first wound's knockback collect the entire row.
             var wound_receipt: Array[bool] = [false]
+            var radius := float(command.get("radius", 32.0))
+            var spacing := float(command.get("spacing", 125.0))
+            var dir := -1.0 if actor.attack_direction < 0 else 1.0
+            var start_x: float = actor.global_position.x + dir * 100.0
+            var end_x: float = start_x + dir * spacing * float(maxi(0, count - 1))
+            var arena_min := float(actor.arena_min_x)
+            var arena_max := float(actor.arena_max_x)
+            if is_finite(arena_min) and is_finite(arena_max):
+                var low := minf(arena_min, arena_max) + radius
+                var high := maxf(arena_min, arena_max) - radius
+                if low > high:
+                    var mid := (arena_min + arena_max) * 0.5
+                    low = mid
+                    high = mid
+                start_x = clampf(start_x, low, high)
+                end_x = clampf(end_x, low, high)
+                if count > 1:
+                    var min_span := minf(high - low, float(count - 1) * minf(spacing, maxf(radius * 2.0, 64.0)))
+                    if absf(end_x - start_x) < min_span:
+                        start_x = clampf(end_x - dir * min_span, low, high)
             for i in count:
-                var x: float=actor.global_position.x+actor.attack_direction*(100+i*float(command.get("spacing",125)))
+                var x: float = start_x if count <= 1 else lerpf(start_x, end_x, float(i) / float(count - 1))
                 var knot: Node2D=actor._effect("pool",floor_point(actor,x,actor.global_position.y+40),Vector2.ZERO,command,windup+float(command.get("warning",.65)),life)
                 if knot!=null:knot.shared_wound_receipt=wound_receipt
             return true
@@ -100,7 +120,7 @@ static func spawn(actor: Node2D, command: Dictionary, warning: bool) -> bool:
             return true
         "mirror_committed_shift":
             preload("res://scripts/boss_skill_art.gd").spawn_departure(actor,command)
-            actor.global_position=preload("res://scripts/enemy_motion_sweep.gd").constrain(actor,actor.global_position,actor.boss_blink_destination)
+            actor.global_position=preload("res://scripts/enemy_motion_sweep.gd").constrain(actor,actor.global_position,actor.boss_blink_destination,false,true)
             actor.reset_physics_interpolation()
             actor.attack_direction=-1 if actor.attack_target.x<actor.global_position.x else 1
             actor.direction=actor.attack_direction;actor._set_sprite_flip(actor.direction<0)
@@ -111,7 +131,7 @@ static func spawn(actor: Node2D, command: Dictionary, warning: bool) -> bool:
             var remote:=command.duplicate(true);remote.remote_origin=true
             for offset: float in [-145.0,145.0]:
                 var x:=clampf(actor.attack_target.x+offset,actor.arena_min_x+22,actor.arena_max_x-22)
-                var floor:=floor_point(actor,x,actor.global_position.y)
+                var floor:=floor_point(actor,x,actor.global_position.y+40)
                 actor._effect("beam",floor-Vector2(0,float(command.get("beam_length",210))),Vector2.DOWN,remote,windup,life)
             return true
     return false

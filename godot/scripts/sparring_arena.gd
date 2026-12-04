@@ -1,6 +1,15 @@
 extends Node2D
 ## A disposable copy of the fighter and build. The real journey is suspended.
 const ORIGIN := Vector2(1000000,1000000)
+
+class SparringTerrain extends Node:
+    var floor_y := 0.0
+    func _init(surface_y: float = 0.0) -> void:
+        floor_y = surface_y
+    func floor_height(_x: float, _reference_y: float = 0.0, _tolerance: float = 180.0) -> float:
+        return floor_y
+
+var chapter_terrain: Node
 var level: Node
 var bout: Dictionary
 var source: Dictionary
@@ -33,6 +42,7 @@ func begin(real_level: Node,plan: Dictionary,callback: Callable) -> void:
     for layer in level.find_children("*","CanvasLayer",true,false):
         layers.append({"node":weakref(layer),"visible":layer.visible});layer.hide()
     level.process_mode=Node.PROCESS_MODE_DISABLED;level.hide()
+    chapter_terrain=SparringTerrain.new(ORIGIN.y);add_child(chapter_terrain)
     _floor(Vector2(0,20),Vector2(1200,40))
     _floor(Vector2(-610,-220),Vector2(20,520));_floor(Vector2(610,-220),Vector2(20,520))
     player=load("res://scenes/Player.tscn").instantiate();player.position=ORIGIN+Vector2(-250,0);add_child(player)

@@ -6,6 +6,7 @@ const ACTION = preload("res://scripts/boss_behavior_action.gd")
 const AUDIO = preload("res://scripts/enemy_combat_audio.gd")
 const DIRECTOR = preload("res://scripts/audio_director.gd")
 const SKILL = preload("res://scripts/boss_skill_art.gd")
+const BOSS_STYLE = preload("res://scripts/boss_combat_style.gd")
 var checks := 0
 var failures := 0
 
@@ -230,6 +231,10 @@ func run() -> void:
     check_crown_cleave_settle(stage,target)
     check_bishop_grounded_settle(stage,target)
     check_bride_low_skim(stage,target)
+    check_phase_two_openings(stage,target)
+    check_shears_bounds_and_thread(stage,target)
+    check_crown_gate_fallback()
+    await check_bride_mirror_blink(stage,target)
     RETIRE.retire_tree(stage)
     stage.queue_free()
     await process_frame
@@ -621,3 +626,287 @@ func bride_low_skim_input(stage: Stage, target: Target, move: Dictionary, side: 
     actor.queue_free()
     return {"active":active,"phases":[windup,active.size(),recover],"hits":target.probe_hits.duplicate(true),"landing":landing,
         "settle_positions":settle_positions,"flip":flip,"turns":turns,"pose":pose,"lock":kept_lock}
+
+func check_phase_two_openings(stage: Stage, target: Target) -> void:
+    var cases: Array = [
+        {"kind": "sunken_hammer_smith", "branch": "shears_turn_opening", "move": "boss_shears_turn", "hp": 26},
+        {"kind": "saltwhite_contract_judge", "branch": "mantis_flurry_opening", "move": "boss_mantis_flurry", "hp": 22},
+        {"kind": "broken_string_gardener", "branch": "bishop_cage_opening", "move": "boss_bishop_cage", "hp": 22},
+        {"kind": "silent_pilgrim_commander", "branch": "bride_dash_opening", "move": "boss_bride_dash", "hp": 22},
+    ]
+    for entry: Dictionary in cases:
+        var kind: String = entry.kind
+        var branch: String = entry.branch
+        var move_id: String = entry.move
+        var max_hp: int = entry.hp
+        var actor := NativeSoundBoss.new()
+        actor.configure({"id": "phase_opener_" + kind, "kind": kind, "hp": max_hp}, "", true)
+        actor.position = Vector2(500, 300)
+        stage.add_child(actor)
+        actor.set_physics_process(false)
+        actor.arena_min_x = 100
+        actor.arena_max_x = 1100
+        target.position = Vector2(650, 340)
+        target.velocity = Vector2.ZERO
+        target.attack_timer = 0.0
+        target.heal_timer = 0.0
+        var brain: Node = actor.boss_brain
+        brain.target = target
+        brain.sensed = {"position": target.position, "action": "idle"}
+        check(not brain.intent_allowed(branch), kind + " phase-two opener remains locked in Phase 1")
+        var before: int = actor.attack_execution_serial
+        for i in 180:
+            actor._physics_process(1.0 / 60.0)
+            if actor.attack_execution_serial != before:
+                break
+        check(actor.battle_phase == 1 and actor.attack_execution_serial == before + 1 and actor.state == "windup",
+            kind + " commits a real Phase 1 attack before crossing the threshold")
+        before = actor.attack_execution_serial
+        actor.hp = int(floor(float(max_hp) * 0.5))
+        for i in 240:
+            actor._physics_process(1.0 / 60.0)
+            if actor.attack_execution_serial != before:
+                break
+        check(actor.battle_phase == 2 and actor.attack_execution_serial == before + 1 and actor.last_attack_id == move_id and brain.last_branch == branch,
+            kind + " opens Phase 2 with its signature move " + move_id + " against a close grounded player")
+        check(actor.state == "windup" and not brain.intent_allowed(branch),
+            kind + " phase-two opener does not repeat after committing")
+        target.position.y = actor.position.y - 260
+        for i in 480:
+            actor._physics_process(1.0 / 60.0)
+        check(actor.battle_phase == 2 and brain.attack_count == 0 and actor.attack_execution_serial == before + 1,
+            kind + " vertical disengagement clears tactical memory without resetting phase encounter history")
+        target.position = Vector2(clampf(actor.position.x + 100.0, 180.0, 1020.0), 340.0)
+        brain.target = target
+        brain.sensed = {"position": target.position, "action": "idle"}
+        check(not brain.select_command([move_id]).is_empty() and not brain.intent_allowed(branch),
+            kind + " re-entry cannot reserve the forced phase-two opener again")
+        for i in 180:
+            actor._physics_process(1.0 / 60.0)
+            if actor.attack_execution_serial > before + 1:
+                break
+        check(actor.attack_execution_serial == before + 2 and brain.last_branch != branch,
+            kind + " re-engagement attack uses the ordinary graph")
+        actor.reset_for_respawn()
+        actor.position = Vector2(500, 300)
+        target.position = Vector2(650, 340)
+        actor.battle_phase = 2
+        actor.cooldowns[move_id] = 3.0
+        brain.target = target
+        brain.sensed = {"position": target.position, "action": "idle"}
+        check(not brain.intent_allowed(branch), kind + " phase-two opener honors cooldown")
+        actor.cooldowns.clear()
+        brain.reset_plan(false)
+        brain.target = target
+        brain.sensed = {"position": target.position, "action": "idle"}
+        check(brain.intent_allowed(branch), kind + " new encounter can open Phase 2 again")
+        actor._cancel_attack_effects()
+        RETIRE.retire_tree(actor)
+        actor.queue_free()
+
+func check_shears_bounds_and_thread(stage: Stage, target: Target) -> void:
+    var actor := NativeSoundBoss.new()
+    actor.configure({"id": "shears_bounds_thread", "kind": "sunken_hammer_smith", "hp": 26}, "", true)
+    stage.add_child(actor)
+    actor.set_physics_process(false)
+    var knots_move: Dictionary = {}
+    var thread_move: Dictionary = {}
+    for command: Dictionary in actor.ai_commands:
+        if command.id == "boss_shears_knots": knots_move = command
+        if command.id == "boss_shears_thread": thread_move = command
+    check(not knots_move.is_empty() and not thread_move.is_empty(), "Scissor Apostle exposes knots and thread moves")
+    if knots_move.is_empty() or thread_move.is_empty():
+        RETIRE.retire_tree(actor)
+        actor.queue_free()
+        return
+    # Open space preserves exact authored spacing and shared wound receipt.
+    actor.arena_min_x = 100.0
+    actor.arena_max_x = 1000.0
+    actor.position = Vector2(350.0, 300.0)
+    actor.attack_direction = 1
+    actor.attack_target = Vector2(550.0, 298.0)
+    actor._spawn_command_effects(knots_move, true)
+    var open_knots: Array = actor.owned_attack_effects.duplicate()
+    check(open_knots.size() == 3
+        and is_equal_approx(open_knots[0].global_position.x, 450.0)
+        and is_equal_approx(open_knots[1].global_position.x, 575.0)
+        and is_equal_approx(open_knots[2].global_position.x, 700.0),
+        "boss_shears_knots preserves open-space spacing")
+    if open_knots.size() == 3:
+        open_knots[0].shared_wound_receipt[0] = true
+        check(open_knots[1].shared_wound_receipt[0] and open_knots[2].shared_wound_receipt[0],
+            "boss_shears_knots preserves shared_wound_receipt across all three knots")
+        open_knots[0].shared_wound_receipt[0] = false
+    actor._cancel_attack_effects()
+
+    # Authored C2_B01 arena [5290, 5930]: home and near-wall casts stay strictly inside bounds without stacking.
+    actor.arena_min_x = 5290.0
+    actor.arena_max_x = 5930.0
+    var radius := float(knots_move.get("radius", 32.0))
+    var low := actor.arena_min_x + radius
+    var high := actor.arena_max_x - radius
+    for sample: Array in [[5610.0, -1, "home west"], [5610.0, 1, "home east"], [5860.0, 1, "east wall"], [5340.0, -1, "west wall"]]:
+        actor.position = Vector2(float(sample[0]), 300.0)
+        actor.attack_direction = int(sample[1])
+        actor.attack_target = actor.position + Vector2(actor.attack_direction * 180.0, -2.0)
+        actor._spawn_command_effects(knots_move, true)
+        var knots: Array = actor.owned_attack_effects.duplicate()
+        var in_bounds := knots.size() == 3
+        var separated := knots.size() == 3
+        if knots.size() == 3:
+            for knot in knots:
+                in_bounds = in_bounds and knot.global_position.x >= low - 0.01 and knot.global_position.x <= high + 0.01
+            separated = absf(knots[1].global_position.x - knots[0].global_position.x) >= radius * 2.0 - 0.5 \
+                and absf(knots[2].global_position.x - knots[1].global_position.x) >= radius * 2.0 - 0.5
+            knots[0].shared_wound_receipt[0] = true
+            check(knots[1].shared_wound_receipt[0] and knots[2].shared_wound_receipt[0],
+                "boss_shears_knots keeps shared_wound_receipt at " + String(sample[2]))
+            knots[0].shared_wound_receipt[0] = false
+        check(in_bounds, "boss_shears_knots stays inside [arena_min_x+r, arena_max_x-r] at " + String(sample[2]))
+        check(separated, "boss_shears_knots avoids wall-corner stacking at " + String(sample[2]))
+        actor._cancel_attack_effects()
+
+    # boss_shears_thread threatens standing retreating players across dx > 225 while remaining jumpable.
+    actor.arena_min_x = 100.0
+    actor.arena_max_x = 1100.0
+    actor.position = Vector2(300.0, 300.0)
+    actor.attack_direction = 1
+    actor.attack_target = Vector2(540.0, 298.0)
+    actor._spawn_command_effects(thread_move, true)
+    var beams := actor.owned_attack_effects.filter(func(e): return is_instance_valid(e) and e.effect_kind == "beam")
+    check(beams.size() == 1, "boss_shears_thread emits one crosscut beam")
+    if beams.size() == 1:
+        var beam: Node2D = beams[0]
+        for dx: float in [110.0, 240.0, 400.0, 560.0]:
+            check(beam._hits_player(Vector2(300.0 + dx, 298.0)),
+                "boss_shears_thread hits standing player at dx=%.0f" % dx)
+        check(not beam._hits_player(Vector2(540.0, 188.0)),
+            "boss_shears_thread remains jumpable above the crosscut lane")
+    actor._cancel_attack_effects()
+    RETIRE.retire_tree(actor)
+    actor.queue_free()
+
+func check_crown_gate_fallback() -> void:
+    var no_terrain := Node2D.new()
+    root.add_child(no_terrain)
+    var actor := NativeSoundBoss.new()
+    actor.configure({"id": "crown_gate_fallback", "kind": "silent_crown_core", "hp": 28}, "", true)
+    actor.position = Vector2(500.0, 300.0)
+    no_terrain.add_child(actor)
+    actor.set_physics_process(false)
+    actor.arena_min_x = 100.0
+    actor.arena_max_x = 1100.0
+    actor.battle_phase = 2
+    actor.attack_direction = 1
+    actor.attack_target = Vector2(620.0, 298.0)
+    var gate_move: Dictionary = {}
+    for command: Dictionary in actor.ai_commands:
+        if command.id == "boss_key_gate": gate_move = command
+    check(not gate_move.is_empty(), "Silent Crown Core exposes boss_key_gate")
+    if not gate_move.is_empty():
+        actor._spawn_command_effects(gate_move, true)
+        var beams := actor.owned_attack_effects.filter(func(e): return is_instance_valid(e) and e.effect_kind == "beam")
+        check(beams.size() == 2, "boss_key_gate spawns two gate beams without chapter_terrain")
+        for beam: Node2D in beams:
+            var end_y: float = beam.global_position.y + beam.beam_max_length
+            check(absf(end_y - 335.0) <= 0.5 and beam._hits_player(Vector2(beam.global_position.x, 298.0)),
+                "boss_key_gate fallback floor_point reaches standing player without chapter_terrain")
+        actor._cancel_attack_effects()
+    RETIRE.retire_tree(no_terrain)
+    no_terrain.queue_free()
+
+func check_bride_mirror_blink(stage: Stage, target: Target) -> void:
+    var col := CollisionShape2D.new()
+    var rect := RectangleShape2D.new()
+    rect.size = Vector2(30.0, 68.0)
+    col.shape = rect
+    col.position = Vector2(0.0, -34.0)
+    target.add_child(col)
+    var actor := NativeSoundBoss.new()
+    actor.configure({"id": "bride_blink_probe", "kind": "silent_pilgrim_commander", "hp": 22}, "", true)
+    actor.position = Vector2(500.0, 300.0)
+    stage.add_child(actor)
+    actor.set_physics_process(false)
+    actor.arena_min_x = 100.0
+    actor.arena_max_x = 1100.0
+    var blink_move: Dictionary = {}
+    for command: Dictionary in actor.ai_commands:
+        if command.id == "boss_bride_mirror": blink_move = command
+    check(not blink_move.is_empty(), "Mirror Bride exposes boss_bride_mirror")
+    if not blink_move.is_empty():
+        # Player body standing along the blink segment must not clip blink_destination.
+        actor.attack_direction = 1
+        actor.attack_target = Vector2(820.0, 298.0)
+        target.position = Vector2(575.0, 340.0)
+        await physics_frame
+        await physics_frame
+        var unclipped: Vector2 = BOSS_STYLE.blink_destination(actor, blink_move)
+        check(unclipped.is_equal_approx(Vector2(665.0, 300.0)),
+            "Mirror Bride blink_destination ignores player body blocking the path")
+
+        # Player moving into the path during windup cannot stop arrival short of BossCommittedArrival.
+        target.position = Vector2(820.0, 340.0)
+        await physics_frame
+        await physics_frame
+        actor.position = Vector2(500.0, 300.0)
+        actor.direction = 1
+        actor._begin_attack(blink_move)
+        var planned: Vector2 = actor.boss_blink_destination
+        var arrival := actor.get_node_or_null("BossCommittedArrival")
+        check(planned.is_equal_approx(Vector2(665.0, 300.0)) and arrival != null and arrival.global_position.is_equal_approx(planned),
+            "Mirror Bride commits arrival at the unclipped point")
+        target.position = Vector2(575.0, 340.0)
+        await physics_frame
+        await physics_frame
+        actor._update_windup(float(blink_move.windup) + 0.01)
+        check(actor.global_position.is_equal_approx(planned) and actor.direction == 1 and actor.attack_direction == 1,
+            "player standing along the blink path does not truncate Mirror Bride arrival")
+
+        # Player standing directly on BossCommittedArrival also cannot truncate the blink.
+        actor._cancel_attack_effects()
+        actor._clear_telegraph()
+        actor.state = "patrol"
+        actor.active_attack = {}
+        actor.position = Vector2(500.0, 300.0)
+        target.position = Vector2(820.0, 340.0)
+        await physics_frame
+        await physics_frame
+        actor._begin_attack(blink_move)
+        planned = actor.boss_blink_destination
+        target.position = Vector2(planned.x, 340.0)
+        await physics_frame
+        await physics_frame
+        actor._update_windup(float(blink_move.windup) + 0.01)
+        check(actor.global_position.is_equal_approx(planned),
+            "player standing on BossCommittedArrival does not truncate Mirror Bride arrival")
+
+        # Solid terrain wall still constrains the blink.
+        var wall := StaticBody2D.new()
+        wall.collision_layer = 1
+        wall.position = Vector2(600.0, 300.0)
+        var wall_col := CollisionShape2D.new()
+        var wall_rect := RectangleShape2D.new()
+        wall_rect.size = Vector2(32.0, 200.0)
+        wall_col.shape = wall_rect
+        wall.add_child(wall_col)
+        stage.add_child(wall)
+        actor._cancel_attack_effects()
+        actor._clear_telegraph()
+        actor.state = "patrol"
+        actor.active_attack = {}
+        actor.position = Vector2(500.0, 300.0)
+        target.position = Vector2(820.0, 340.0)
+        await physics_frame
+        await physics_frame
+        actor._begin_attack(blink_move)
+        var blocked_dest: Vector2 = actor.boss_blink_destination
+        check(blocked_dest.x < 590.0, "solid terrain still constrains Mirror Bride blink_destination")
+        actor._update_windup(float(blink_move.windup) + 0.01)
+        check(actor.global_position.x < 590.0 and actor.global_position.is_equal_approx(blocked_dest),
+            "solid terrain still constrains Mirror Bride actual blink arrival")
+        wall.queue_free()
+    actor._cancel_attack_effects()
+    RETIRE.retire_tree(actor)
+    actor.queue_free()
+    col.queue_free()
+    await physics_frame

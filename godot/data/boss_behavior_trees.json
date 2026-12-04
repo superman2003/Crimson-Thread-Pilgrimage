@@ -121,6 +121,22 @@
       "reaction_seconds": 0.2,
       "branches": [
         {
+          "id": "shears_turn_opening",
+          "when": "always",
+          "phase": 2,
+          "first_attack_in_phase": true,
+          "opening": [
+            "boss_shears_turn"
+          ],
+          "steps": [
+            {
+              "moves": [
+                "boss_shears_turn"
+              ]
+            }
+          ]
+        },
+        {
           "id": "retreat_and_reverse",
           "when": "committed",
           "opening": [
@@ -213,6 +229,22 @@
       "approach_range": 144.4,
       "reaction_seconds": 0.16,
       "branches": [
+        {
+          "id": "mantis_flurry_opening",
+          "when": "always",
+          "phase": 2,
+          "first_attack_in_phase": true,
+          "opening": [
+            "boss_mantis_flurry"
+          ],
+          "steps": [
+            {
+              "moves": [
+                "boss_mantis_flurry"
+              ]
+            }
+          ]
+        },
         {
           "id": "bait_and_riposte",
           "when": "committed",
@@ -319,6 +351,22 @@
       "reaction_seconds": 0.25,
       "branches": [
         {
+          "id": "bishop_cage_opening",
+          "when": "always",
+          "phase": 2,
+          "first_attack_in_phase": true,
+          "opening": [
+            "boss_bishop_cage"
+          ],
+          "steps": [
+            {
+              "moves": [
+                "boss_bishop_cage"
+              ]
+            }
+          ]
+        },
+        {
           "id": "cage_and_exit",
           "when": "retreat",
           "opening": [
@@ -408,6 +456,22 @@
       "approach_range": 167.2,
       "reaction_seconds": 0.18,
       "branches": [
+        {
+          "id": "bride_dash_opening",
+          "when": "always",
+          "phase": 2,
+          "first_attack_in_phase": true,
+          "opening": [
+            "boss_bride_dash"
+          ],
+          "steps": [
+            {
+              "moves": [
+                "boss_bride_dash"
+              ]
+            }
+          ]
+        },
         {
           "id": "echo_then_intercept",
           "when": "committed",
