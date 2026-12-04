@@ -1,6 +1,7 @@
 extends SceneTree
 ## Real audio streams, production preparation jobs and cancellation boundaries.
 const DIRECTOR := preload("res://scripts/audio_director.gd")
+const AMBIENCE := preload("res://scripts/audio_ambience.gd")
 const RETIRE := preload("res://scripts/audio_retirement.gd")
 const ROUTES := preload("res://scripts/world_routes.gd")
 const AUDIO_JOBS := ["_begin_audio", "_start_audio_explore", "_start_audio_ambience"]
@@ -11,6 +12,10 @@ var cancel_stage := ""
 var exit_stage := ""
 var observed := {}
 var work: Array = []
+
+class AmbienceChapter:
+    extends Node
+    var chapter_short_id := ""
 
 class AudioHost:
     extends "res://scripts/main_level.gd"
@@ -50,6 +55,8 @@ func exported_audio_remaps() -> void:
     check(pack.pck_start(ProjectSettings.globalize_path(pack_path)) == OK,"start remap-only audio fixture")
     var sources := ["res://assets/audio/sfx/kenney/impact/footstep_grass_003.ogg","res://assets/audio/seals/ward_prepare.wav"]
     var aliases: Array[String] = []
+    var remap_only := "res://assets/audio/ambience/amb_ci_remap_only_os_1.ogg"
+    var raw_only := "res://assets/audio/ambience/amb_ci_raw_only_os_1.ogg"
     for index in sources.size():
         var extension: String = String(sources[index]).get_extension()
         var alias := "res://__audio_export_contract/stream_%d.%s" % [index,extension]
@@ -64,10 +71,27 @@ func exported_audio_remaps() -> void:
         file.close()
         check(pack.add_file(resource_path,ProjectSettings.globalize_path(saved)) == OK,"pack native stream")
         check(pack.add_file(alias+".remap",ProjectSettings.globalize_path(remap)) == OK,"pack the export remap")
+        if extension == "ogg":
+            check(pack.add_file(remap_only+".remap",ProjectSettings.globalize_path(remap)) == OK,
+                "pack remap-only ambience variant at the production naming path")
+            check(pack.add_file(raw_only,ProjectSettings.globalize_path(sources[index])) == OK,
+                "pack raw ambience variant without an import or remap")
         aliases.append(alias)
     check(pack.flush() == OK,"finish real audio fixture pack")
     pack = null
     check(ProjectSettings.load_resource_pack(ProjectSettings.globalize_path(pack_path)),"mount exported audio fixture")
+    check(not FileAccess.file_exists(remap_only) and ResourceLoader.exists(remap_only,"AudioStream"),
+        "ambience export fixture has an imported stream but no raw OGG")
+    check(FileAccess.file_exists(raw_only) and not ResourceLoader.exists(raw_only,"AudioStream"),
+        "ambience source fixture has raw OGG but no imported stream")
+    var chapter := AmbienceChapter.new()
+    chapter.chapter_short_id = "ci_remap_only"
+    check(AMBIENCE.probe_oneshot_variant_count(chapter) == 1,
+        "production ambience probe counts the export remap")
+    chapter.chapter_short_id = "ci_raw_only"
+    check(AMBIENCE.probe_oneshot_variant_count(chapter) == 1,
+        "production ambience probe counts the unimported source OGG")
+    chapter.free()
     for alias in aliases:
         check(not FileAccess.file_exists(alias) and ResourceLoader.exists(alias,"AudioStream"),"export fixture has a remap and no raw audio file")
         var once := DIRECTOR.load_cached(alias,false)

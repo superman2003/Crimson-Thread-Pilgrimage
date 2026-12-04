@@ -1,7 +1,6 @@
 extends RefCounted
 ## Ambience beds and their timed one-shot variants.
-## Moved out of audio_director.gd unchanged in behaviour; it keeps one-line
-## methods of the same names, so callers and validations are unaffected.
+const STREAM_SOURCE := preload("res://scripts/audio_stream_source.gd")
 
 static func start_ambience(director: Node) -> void:
     if director.region_audio_released:
@@ -40,7 +39,7 @@ static func start_ambience(director: Node) -> void:
 
 static func probe_oneshot_variant_count(director: Node) -> int:
     var count := 0
-    while count < 32 and FileAccess.file_exists("res://assets/audio/ambience/amb_%s_os_%d.ogg" % [director.chapter_short_id, count + 1]):
+    while count < 32 and STREAM_SOURCE.exists("res://assets/audio/ambience/amb_%s_os_%d.ogg" % [director.chapter_short_id, count + 1]):
         count += 1
     return count
 
