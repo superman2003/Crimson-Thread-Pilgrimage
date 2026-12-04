@@ -167,6 +167,8 @@ static func play_footstep(player: Node) -> void:
     var player_node := AudioStreamPlayer2D.new()
     player_node.name = "SfxStep"
     player_node.set_meta("retire_after_playback",true)
+    player_node.set_meta("footstep_material_key", material_key)
+    player_node.set_meta("footstep_stream_path", path)
     player_node.bus = player._sfx_bus_name()
     player_node.stream = stream
     player_node.volume_db = player.FOOTSTEP_VOLUME_DB
@@ -177,18 +179,50 @@ static func play_footstep(player: Node) -> void:
     player_node.finished.connect(Callable(player_node, "queue_free"))
     player._start_voice(voice_ticket,player_node)
 
+## Controlled per-theme footstep_surface whitelist mapped onto the six existing
+## footstep audio families (reusing player.FOOTSTEP_VARIANTS with zero new audio).
+## Scoping by chapter theme prevents another chapter's surface tag from overriding
+## the active chapter's theme fallback.
+const FOOTSTEP_SURFACE_BY_THEME := {
+    "moss": {
+        "moss_stone": "moss",
+        "bronze_bridge": "copper",
+    },
+    "copper": {
+        "wet_metal": "wet",
+        "rain_stone": "copper",
+        "sluice_bridge": "copper",
+    },
+    "salt": {
+        "salt_marble": "salt",
+        "vellum_bridge": "fiber",
+    },
+    "fiber": {
+        "greenhouse_loam": "fiber",
+        "glassvine_bridge": "glass",
+    },
+    "obsidian": {
+        "obsidian_basalt": "obsidian",
+        "ember_bridge": "fiber",
+        "crown_bone": "obsidian",
+        "void_bridge": "glass",
+    },
+}
+
 ## Read the ground on the admitted contact only. Sounds, cadence, and movement
-## do not depend on terrain names, map visits, or artist platform material tags.
+## do not depend on terrain names or map visits; only whitelisted physical
+## footstep_surface metadata on the contacted floor body overrides the chapter fallback.
 static func footstep_material_key(player: CharacterBody2D) -> String:
     var theme: String = player.footstep_material
     var fallback := String(player.FOOTSTEP_MATERIAL_REMAP.get(theme, theme))
-    if theme != "copper" or not player.is_on_floor():
+    var theme_surfaces: Dictionary = FOOTSTEP_SURFACE_BY_THEME.get(theme, {})
+    if theme_surfaces.is_empty() or not player.is_on_floor():
         return fallback
     var floor_dot := cos(player.floor_max_angle)
     for i in range(player.get_slide_collision_count() - 1, -1, -1):
         var contact := player.get_slide_collision(i)
         if contact.get_normal().dot(player.up_direction) >= floor_dot:
-            return _footstep_support_key(contact.get_collider(), fallback)
+            return _footstep_support_key(contact.get_collider(), theme_surfaces, fallback)
     # Godot can retain is_on_floor via floor snap without reporting a slide
     # collision. Query that one short span without moving the player or using
     # the previous surface (which could already be on the other side of a seam).
@@ -197,9 +231,12 @@ static func footstep_material_key(player: CharacterBody2D) -> String:
     var snap := KinematicCollision2D.new()
     if player.test_move(player.global_transform, -player.up_direction * player.floor_snap_length, snap, player.safe_margin) \
             and snap.get_normal().dot(player.up_direction) >= floor_dot:
-        return _footstep_support_key(snap.get_collider(), fallback)
+        return _footstep_support_key(snap.get_collider(), theme_surfaces, fallback)
     return fallback
 
 
-static func _footstep_support_key(body: Object, fallback: String) -> String:
-    return "copper" if is_instance_valid(body) and body.get_meta("footstep_surface", "") == "rain_stone" else fallback
+static func _footstep_support_key(body: Object, theme_surfaces: Dictionary, fallback: String) -> String:
+    if not is_instance_valid(body):
+        return fallback
+    var surface := String(body.get_meta("footstep_surface", ""))
+    return String(theme_surfaces.get(surface, fallback))

@@ -4,7 +4,49 @@ const DIRECTOR := preload("res://scripts/audio_director.gd")
 const AMBIENCE := preload("res://scripts/audio_ambience.gd")
 const RETIRE := preload("res://scripts/audio_retirement.gd")
 const ROUTES := preload("res://scripts/world_routes.gd")
+const PLAYER_AUDIO := preload("res://scripts/player_audio.gd")
+const TERRAIN := preload("res://scripts/chapter_terrain.gd")
+const PLATFORM_BODY := preload("res://scripts/world_platform_body.gd")
+const LEVEL_SCENERY := preload("res://scripts/level_scenery.gd")
 const AUDIO_JOBS := ["_begin_audio", "_start_audio_explore", "_start_audio_ambience"]
+const SIX_REGION_FOOTSTEPS := [
+    {"region": "demo_ch01_moss_bell_court", "art_theme": "moss_cavern", "theme": "moss", "fallback": "moss",
+        "ground_material": "moss_stone", "bridge_material": "bronze_bridge",
+        "ground_surface": "moss_stone", "bridge_surface": "bronze_bridge",
+        "ground_key": "moss", "bridge_key": "copper",
+        "terrain_ground_kind": "soil", "terrain_bridge_kind": "bridge",
+        "terrain_ground_surface": "moss_stone", "terrain_bridge_surface": "bronze_bridge", "terrain_bridge_explicit": ""},
+    {"region": "demo_ch02_rain_foundry_canal", "art_theme": "rain_foundry", "theme": "copper", "fallback": "wet",
+        "ground_material": "wet_metal", "bridge_material": "sluice_bridge",
+        "ground_surface": "wet_metal", "bridge_surface": "sluice_bridge",
+        "ground_key": "wet", "bridge_key": "copper",
+        "terrain_ground_kind": "bridge", "terrain_bridge_kind": "ruin",
+        "terrain_ground_surface": "wet_metal", "terrain_bridge_surface": "rain_stone", "terrain_bridge_explicit": "rain_stone"},
+    {"region": "demo_ch03_saltwhite_archive", "art_theme": "salt_archive", "theme": "salt", "fallback": "salt",
+        "ground_material": "salt_marble", "bridge_material": "vellum_bridge",
+        "ground_surface": "salt_marble", "bridge_surface": "vellum_bridge",
+        "ground_key": "salt", "bridge_key": "fiber",
+        "terrain_ground_kind": "ruin", "terrain_bridge_kind": "bridge",
+        "terrain_ground_surface": "salt_marble", "terrain_bridge_surface": "vellum_bridge", "terrain_bridge_explicit": ""},
+    {"region": "demo_ch04_broken_string_greenhouse", "art_theme": "string_greenhouse", "theme": "fiber", "fallback": "glass",
+        "ground_material": "greenhouse_loam", "bridge_material": "glassvine_bridge",
+        "ground_surface": "greenhouse_loam", "bridge_surface": "glassvine_bridge",
+        "ground_key": "fiber", "bridge_key": "glass",
+        "terrain_ground_kind": "soil", "terrain_bridge_kind": "bridge",
+        "terrain_ground_surface": "greenhouse_loam", "terrain_bridge_surface": "glassvine_bridge", "terrain_bridge_explicit": ""},
+    {"region": "demo_ch05_obsidian_pilgrim_road", "art_theme": "obsidian_pilgrim", "theme": "obsidian", "fallback": "obsidian",
+        "ground_material": "obsidian_basalt", "bridge_material": "ember_bridge",
+        "ground_surface": "obsidian_basalt", "bridge_surface": "ember_bridge",
+        "ground_key": "obsidian", "bridge_key": "fiber",
+        "terrain_ground_kind": "ruin", "terrain_bridge_kind": "bridge",
+        "terrain_ground_surface": "obsidian_basalt", "terrain_bridge_surface": "ember_bridge", "terrain_bridge_explicit": ""},
+    {"region": "demo_ch06_silent_crown_core", "art_theme": "silent_crown", "theme": "obsidian", "fallback": "obsidian",
+        "ground_material": "crown_bone", "bridge_material": "void_bridge",
+        "ground_surface": "crown_bone", "bridge_surface": "void_bridge",
+        "ground_key": "obsidian", "bridge_key": "glass",
+        "terrain_ground_kind": "ruin", "terrain_bridge_kind": "bridge",
+        "terrain_ground_surface": "crown_bone", "terrain_bridge_surface": "void_bridge", "terrain_bridge_explicit": ""},
+]
 var checks := 0
 var failures := 0
 var world: Node
@@ -16,6 +58,16 @@ var work: Array = []
 class AmbienceChapter:
     extends Node
     var chapter_short_id := ""
+
+class AudibleFootstepPlayer:
+    extends "res://scripts/player_controller.gd"
+    func _should_play_sfx() -> bool: return true
+
+class SceneryHostStub:
+    extends Node2D
+    var flat_map_art = null
+    var art_theme := "moss_cavern"
+    func _art_theme_id() -> String: return art_theme
 
 class AudioHost:
     extends "res://scripts/main_level.gd"
@@ -288,8 +340,183 @@ func exit_partial_audio(stage: String) -> void:
     for suffix in ["", ".bak", ".tmp"]:
         DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE + suffix))
 
+func _settle_footstep_probe(player: Node, at: Vector2, frames: int = 24) -> void:
+    player.respawn_at(at)
+    for unused in frames:
+        await physics_frame
+        await process_frame
+
+func _capture_footstep_sample(player: Node, expected_key: String, label: String) -> String:
+    RETIRE.retire_tree(player)
+    await process_frame
+    DIRECTOR._voice_last_ms.erase("player_footstep")
+    player._play_footstep()
+    var step_node: AudioStreamPlayer2D = null
+    for child in player.get_children():
+        if child is AudioStreamPlayer2D and String(child.name).begins_with("SfxStep") and not child.is_queued_for_deletion():
+            step_node = child
+    var resolved_key := String(step_node.get_meta("footstep_material_key", "")) if step_node != null else ""
+    var stream_path := String(step_node.get_meta("footstep_stream_path", "")) if step_node != null else ""
+    var variants: Array = player.FOOTSTEP_VARIANTS.get(expected_key, [])
+    check(step_node != null and step_node.stream != null and step_node.stream.get_length() > 0.0,
+        label + " plays a real decoded footstep stream")
+    check(resolved_key == expected_key and variants.has(stream_path),
+        label + " selects expected variant family (%s -> %s)" % [resolved_key, stream_path])
+    RETIRE.retire_tree(player)
+    await process_frame
+    return stream_path
+
+func six_region_footstep_surfaces() -> void:
+    var fixture := SceneryHostStub.new()
+    fixture.name = "SixRegionFootstepFixture"
+    fixture.process_mode = Node.PROCESS_MODE_ALWAYS
+    root.add_child(fixture)
+    var player_scene: PackedScene = load("res://scenes/Player.tscn")
+    var player: Node = player_scene.instantiate()
+    player.set_script(AudibleFootstepPlayer)
+    fixture.add_child(player)
+    player.feel = null
+
+    # Whitelist boundary on PLATFORM_BODY and LEVEL_SCENERY (fresh & warmed adoption).
+    var rejected_body := PLATFORM_BODY.create("bogus_platform", Rect2(0, 0, 100, 20), "floor", "unlisted_surface")
+    check(not rejected_body.has_meta("footstep_surface"), "unlisted platform material does not attach footstep_surface")
+    rejected_body.free()
+    var decor_body := PLATFORM_BODY.create("decor_platform", Rect2(0, 0, 100, 20), "decorative", "bronze_bridge")
+    check(not decor_body.has_meta("footstep_surface"), "decorative platform does not attach footstep_surface")
+    decor_body.free()
+
+    var summary: Array = []
+    for entry in SIX_REGION_FOOTSTEPS:
+        var region_id := String(entry.region)
+        var art_theme := String(entry.art_theme)
+        var theme := String(entry.theme)
+        var fallback := String(entry.fallback)
+        var ground_key := String(entry.ground_key)
+        var bridge_key := String(entry.bridge_key)
+        fixture.art_theme = art_theme
+
+        # 1. Authored chapter JSON: every platform material maps into the controlled whitelist
+        #    and ChapterTerrain populates valid footstep_surface tags for real landforms.
+        var authored: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ROUTES.config_path(region_id)))
+        var seen_ground := false
+        var seen_bridge := false
+        for pdata in authored.get("platforms", []):
+            var pmat := String(pdata.get("material", ""))
+            var mapped := PLATFORM_BODY.footstep_surface_for_material(pmat)
+            check(not mapped.is_empty(), "%s platform material %s maps to whitelisted surface" % [region_id, pmat])
+            if not pdata.has("terrain_id"):
+                if mapped == String(entry.ground_surface):
+                    seen_ground = true
+                elif mapped == String(entry.bridge_surface):
+                    seen_bridge = true
+        check(seen_ground and seen_bridge, "%s authored standalone platforms include both ground and bridge surfaces" % region_id)
+        var authored_terrain := TERRAIN.new()
+        fixture.add_child(authored_terrain)
+        authored_terrain.configure(authored, art_theme)
+        var terrain_keys := {}
+        for child in authored_terrain.get_children():
+            if not child is StaticBody2D:
+                continue
+            var surf := String(child.get_meta("footstep_surface", ""))
+            check(not surf.is_empty(), "%s authored terrain %s carries footstep_surface" % [region_id, String(child.name)])
+            var tkey := String(PLAYER_AUDIO.FOOTSTEP_SURFACE_BY_THEME.get(theme, {}).get(surf, fallback))
+            terrain_keys[tkey] = true
+        check(terrain_keys.has(ground_key), "%s authored terrain includes ground footstep key %s" % [region_id, ground_key])
+        if region_id != "demo_ch06_silent_crown_core":
+            check(terrain_keys.has(bridge_key), "%s authored terrain includes contrasting bridge/stone footstep key %s" % [region_id, bridge_key])
+        authored_terrain.free()
+
+        # 2. Controlled terrain fixture: propagation, whitelist rejection, grounded sampling and SFX switching.
+        var terrain := TERRAIN.new()
+        fixture.add_child(terrain)
+        var ground_form := {"id": "probe_ground", "kind": String(entry.terrain_ground_kind), "depth": 24, "surface": [[80, 260], [320, 260]]}
+        var bridge_form := {"id": "probe_bridge", "kind": String(entry.terrain_bridge_kind), "depth": 24, "surface": [[360, 260], [600, 260]]}
+        if not String(entry.terrain_bridge_explicit).is_empty():
+            bridge_form["footstep_surface"] = String(entry.terrain_bridge_explicit)
+        var invalid_form := {"id": "probe_invalid", "kind": "ruin", "footstep_surface": "bogus_tag", "depth": 24, "surface": [[640, 260], [820, 260]]}
+        terrain.configure({"terrain": [ground_form, bridge_form, invalid_form], "platforms": [
+            {"id": "stub_ground", "terrain_id": "probe_ground", "material": String(entry.ground_material), "rect": [80, 260, 240, 24], "collision_role": "floor"},
+        ]}, art_theme)
+        var ground_body := terrain.get_node_or_null("probe_ground") as StaticBody2D
+        var bridge_body := terrain.get_node_or_null("probe_bridge") as StaticBody2D
+        var invalid_body := terrain.get_node_or_null("probe_invalid") as StaticBody2D
+        check(ground_body != null and String(ground_body.get_meta("footstep_surface", "")) == String(entry.terrain_ground_surface),
+            "%s terrain propagates ground footstep_surface" % region_id)
+        check(bridge_body != null and String(bridge_body.get_meta("footstep_surface", "")) == String(entry.terrain_bridge_surface),
+            "%s terrain propagates bridge/stone footstep_surface" % region_id)
+        check(invalid_body != null and not invalid_body.has_meta("footstep_surface"),
+            "%s terrain rejects unlisted explicit footstep_surface" % region_id)
+
+        player.restore_at_save_point()
+        player.footstep_material = theme
+        await _settle_footstep_probe(player, Vector2(200, 200))
+        check(player.is_on_floor() and PLAYER_AUDIO.footstep_material_key(player) == ground_key,
+            "%s terrain ground resolves %s" % [region_id, ground_key])
+        var terrain_ground_path := await _capture_footstep_sample(player, ground_key, region_id + " terrain ground")
+
+        await _settle_footstep_probe(player, Vector2(480, 200))
+        check(player.is_on_floor() and PLAYER_AUDIO.footstep_material_key(player) == bridge_key,
+            "%s terrain bridge/stone resolves %s" % [region_id, bridge_key])
+        var terrain_bridge_path := await _capture_footstep_sample(player, bridge_key, region_id + " terrain bridge")
+        check(not Array(player.FOOTSTEP_VARIANTS[ground_key]).has(terrain_bridge_path) and terrain_ground_path != terrain_bridge_path,
+            "%s terrain switches to a distinct footstep asset family (%s vs %s)" % [region_id, ground_key, bridge_key])
+        terrain.free()
+
+        # 3. Standalone platform fixture: fresh PLATFORM_BODY + LEVEL_SCENERY warmed body adoption.
+        var ground_plat := LEVEL_SCENERY.platform(fixture, "plat_ground", Rect2(80, 420, 240, 24), Color.WHITE, String(entry.ground_material), "floor")
+        var warmed_bridge := PLATFORM_BODY.create("plat_bridge", Rect2(360, 420, 240, 24), "floor")
+        check(not warmed_bridge.has_meta("footstep_surface"), "%s 3-arg warmed body starts without material tag" % region_id)
+        var bridge_plat := LEVEL_SCENERY.platform(fixture, "plat_bridge", Rect2(360, 420, 240, 24), Color.WHITE, String(entry.bridge_material), "floor", warmed_bridge)
+        check(String(ground_plat.get_meta("footstep_surface", "")) == String(entry.ground_surface),
+            "%s fresh platform carries ground footstep_surface" % region_id)
+        check(bridge_plat == warmed_bridge and String(bridge_plat.get_meta("footstep_surface", "")) == String(entry.bridge_surface),
+            "%s adopted warmed platform receives bridge footstep_surface" % region_id)
+
+        player.footstep_material = theme
+        await _settle_footstep_probe(player, Vector2(200, 360))
+        check(player.is_on_floor() and PLAYER_AUDIO.footstep_material_key(player) == ground_key,
+            "%s ground platform resolves %s" % [region_id, ground_key])
+        var plat_ground_path := await _capture_footstep_sample(player, ground_key, region_id + " ground platform")
+
+        await _settle_footstep_probe(player, Vector2(480, 360))
+        check(player.is_on_floor() and PLAYER_AUDIO.footstep_material_key(player) == bridge_key,
+            "%s bridge platform resolves %s" % [region_id, bridge_key])
+        var plat_bridge_path := await _capture_footstep_sample(player, bridge_key, region_id + " bridge platform")
+        check(not Array(player.FOOTSTEP_VARIANTS[ground_key]).has(plat_bridge_path) and plat_ground_path != plat_bridge_path,
+            "%s platforms switch between distinct ground and bridge audio families (%s vs %s)" % [region_id, ground_key, bridge_key])
+
+        # Cross-chapter isolation: a foreign chapter theme ignores this region's surface tag.
+        var foreign_theme := "moss" if theme != "moss" else "salt"
+        player.footstep_material = foreign_theme
+        check(PLAYER_AUDIO.footstep_material_key(player) == foreign_theme,
+            "%s bridge surface tag cannot override foreign theme %s" % [region_id, foreign_theme])
+
+        # Airborne fallback: midair player does not inherit surface geometry underneath.
+        player.footstep_material = theme
+        player.respawn_at(Vector2(480, 220))
+        for unused in 2:
+            await physics_frame
+            await process_frame
+        check(not player.is_on_floor() and PLAYER_AUDIO.footstep_material_key(player) == fallback,
+            "%s airborne player falls back to chapter default %s" % [region_id, fallback])
+
+        ground_plat.free()
+        bridge_plat.free()
+        await process_frame
+        summary.append({"region": region_id, "ground_key": ground_key, "bridge_key": bridge_key})
+
+    RETIRE.retire_tree(fixture)
+    fixture.free()
+    await process_frame
+    DIRECTOR._stream_cache.clear()
+    DIRECTOR._voice_last_ms.erase("player_footstep")
+    check(await RETIRE.drain(self), "six-region footstep fixture releases all audio voices")
+    check(DIRECTOR.instance == null and DIRECTOR._stream_cache.is_empty(), "six-region footstep fixture leaves audio cache clean")
+    work.append({"six_region_footsteps": summary})
+
 func run() -> void:
     root.process_mode = Node.PROCESS_MODE_DISABLED
+    await six_region_footstep_surfaces()
     for id in ROUTES._data().chapters:
         await chapter_fixture(String(id))
     world = ObservedWorld.new()
