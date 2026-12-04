@@ -29,6 +29,7 @@ func _run() -> void:
     _assert(String(scene.backpack_text.text).contains("绯线爆裂"), "backpack lists skill tool")
     _assert(String(scene.backpack_text.text).contains("苔光镜"), "backpack lists map relic")
     await _bag_focus_flow(scene)
+    _compact_late_relics(scene)
 
     scene._toggle_map()
     _assert(not scene.backpack_panel.visible, "map hides backpack overlay")
@@ -184,6 +185,70 @@ func _bag_focus_flow(scene: Node) -> void:
     await process_frame
     await process_frame
     _assert(root.gui_get_focus_owner() == settings, "reopening still restores a deliberately focused bag command")
+
+
+
+
+func _compact_late_relics(scene: Node) -> void:
+    var bag = preload("res://scripts/interface_bag.gd")
+    var lang = preload("res://scripts/ui_language.gd")
+    var english: Dictionary = lang.catalogue().get("messages", {})
+    var ui: Node = scene.ui_shell
+    var details: Button = ui.bag.get_node("BagItemDetails")
+    var catalog: Dictionary = scene.config["inventory"]["catalog"]
+    var saved_entries := {}
+    for chapter_path: String in [
+        "res://data/demo_ch01_moss_bell_court.json",
+        "res://data/demo_ch02_rain_foundry_canal.json",
+        "res://data/demo_ch03_saltwhite_archive.json",
+        "res://data/demo_ch04_broken_string_greenhouse.json",
+        "res://data/demo_ch05_obsidian_pilgrim_road.json",
+        "res://data/demo_ch06_silent_crown_core.json",
+    ]:
+        var chapter: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(chapter_path))
+        var ch_catalog: Dictionary = chapter.get("inventory", {}).get("catalog", {})
+        for key: String in ch_catalog:
+            if key.begins_with("testimony_") or key.begins_with("evidence_"):
+                if not saved_entries.has(key):
+                    saved_entries[key] = catalog.get(key)
+                catalog[key] = ch_catalog[key]
+    var expected := {
+        "testimony_01": "井喉壁后封存的第一份证词。",
+        "testimony_02": "沉没档案舱里的第二份证词。",
+        "testimony_03": "封存书堆木匣里的第三份证词。",
+        "testimony_04": "大树之心根系里的第四份证词。",
+        "testimony_05": "巡礼军墓白纱里的第五份证词。",
+        "testimony_06": "跪行小门后的第六份证词。",
+        "evidence_crown_echo": "找织线学徒改制「铜铃投罐」，证据不消耗。",
+        "evidence_counterweight_echo": "找雨铸匠改制「绊线钉」，证据不消耗。",
+        "evidence_canal_track": "找雨铸匠制作「逆潮线轴」或找织线学徒制作「战斗承力扣」，证据不消耗。",
+        "evidence_salt_ledger": "找蜂蜡商人改制「盐雾瓶」，证据不消耗。",
+        "evidence_beeswax_echo": "找蜂蜡商人制作「蜂蜡缝托」与「线技绕轴」，证据不消耗。",
+        "evidence_root_track": "找雨铸匠改制「回响诱铃」，证据不消耗。",
+        "evidence_lantern_graves_echo": "找雨铸匠制作「行旅承力扣」，证据不消耗。",
+        "evidence_ash_track": "找织线学徒制作「灰旗收针环」，证据不消耗。",
+        "evidence_bell_tongue_echo": "找雨铸匠制作「冠舌调线坠」，证据不消耗。",
+    }
+    for item_id: String in expected:
+        var short_text: String = expected[item_id]
+        var full: String = scene._item_display_description(item_id)
+        bag.show_inventory_detail(ui, item_id)
+        _assert(details.visible and ui.bag_description.text == short_text, item_id + " opens with the short item use")
+        _assert(not full.is_empty() and full != short_text, item_id + " keeps distinct full text")
+        _assert(not String(english.get(short_text, "")).strip_edges().is_empty(), item_id + " short item use has an English translation")
+        details.pressed.emit()
+        _assert(ui.bag_description.text == full and bool(details.get_meta("expanded")), item_id + " Details reveals unchanged full text")
+        details.pressed.emit()
+        _assert(ui.bag_description.text == short_text and not bool(details.get_meta("expanded")), item_id + " Collapse returns to the short text")
+        details.pressed.emit()
+    bag.show_inventory_detail(ui, "testimony_01")
+    _assert(ui.bag_description.text == expected["testimony_01"] and not bool(details.get_meta("expanded")), "changing cards does not carry expanded text across")
+    for key: String in saved_entries:
+        if saved_entries[key] == null:
+            catalog.erase(key)
+        else:
+            catalog[key] = saved_entries[key]
+    ui.refresh_inventory()
 
 
 func _focused_item() -> String:
