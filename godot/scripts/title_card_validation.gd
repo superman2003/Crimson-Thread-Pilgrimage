@@ -4,6 +4,7 @@ var checks:=0
 var failures:=0
 class World extends Node:
     var audio_director:=Node.new()
+    var ui_shell:=Control.new()
     var new_journey_dialog:=ConfirmationDialog.new()
     var win_label: Label = null
     var active_overlay:=""
@@ -14,7 +15,7 @@ class World extends Node:
     var chapter_transitioning:=false
     var save_ok:=true
     var save_calls:=0
-    func _ready() -> void:add_child(audio_director);add_child(new_journey_dialog)
+    func _ready() -> void:add_child(audio_director);add_child(new_journey_dialog);add_child(ui_shell)
     func _sync_ui_input_lock() -> void:locks+=1
     func _save_world() -> bool:
         save_calls+=1
@@ -38,6 +39,7 @@ func run() -> void:
     # Returning journey: three choices, world held, music node kept alive.
     var card: Node=CARD.open(level,true);await process_frame
     check(paused and level.audio_director.process_mode==Node.PROCESS_MODE_ALWAYS,"world held, music keeps processing")
+    check(not level.ui_shell.visible,"title hides gameplay HUD and toasts")
     check(card.process_mode==Node.PROCESS_MODE_ALWAYS and card.buttons.keys()==["continue","new","achievements","quit"],"card stays responsive with its choices")
     check(card.buttons["continue"].text=="继续旅途" and card.buttons["continue"].has_focus(),"continue is focused for keyboard and gamepad")
     check(not CARD.wanted(level,"x11",none),"the title is shown once per run")
@@ -46,6 +48,12 @@ func run() -> void:
     card.buttons["continue"].pressed.emit();await process_frame
     check(picked==["continue"] and not paused and not is_instance_valid(card),"continue releases the world and removes the card")
     check(level.audio_director.process_mode==Node.PROCESS_MODE_INHERIT and level.active_overlay=="","continue restores audio processing and opens nothing")
+    check(level.ui_shell.visible,"continue restores the visible gameplay HUD")
+    level.ui_shell.hide()
+    card=CARD.open(level,true);await process_frame
+    card.choose("continue");await process_frame
+    check(not level.ui_shell.visible,"release preserves an already-hidden gameplay HUD")
+    level.ui_shell.show()
     # New journey goes through the existing confirmation.
     card=CARD.open(level,true);await process_frame
     card.buttons["new"].pressed.emit()

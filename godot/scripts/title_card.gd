@@ -15,6 +15,8 @@ var kept_audio_mode := Node.PROCESS_MODE_INHERIT
 var kept_bgm_mode := Node.PROCESS_MODE_INHERIT
 var holding_pause := false
 var launch_card := false
+var held_hud: Control
+var kept_hud_visible := true
 
 static func wanted(world: Node, display: String, arguments: PackedStringArray) -> bool:
     if shown or display=="headless":return false
@@ -183,6 +185,13 @@ func select_slot(slot_idx: int) -> void:
 func hold() -> void:
     if holding_pause:return
     if is_instance_valid(level):
+        # Keep the world backdrop, not the gameplay bars and entry toast.
+        # Restore the exact HUD state before opening any title utility.
+        var shell := level.get("ui_shell") as Control
+        if is_instance_valid(shell):
+            held_hud = shell
+            kept_hud_visible = shell.visible
+            shell.hide()
         var director: Variant=level.get("audio_director")
         if director is Node and is_instance_valid(director):
             kept_audio_mode=director.process_mode;director.process_mode=Node.PROCESS_MODE_ALWAYS
@@ -196,6 +205,9 @@ func hold() -> void:
 func release() -> void:
     if not holding_pause:return
     holding_pause=false
+    if is_instance_valid(held_hud):
+        held_hud.visible = kept_hud_visible
+    held_hud = null
     if get_tree()!=null:
         get_tree().paused=false
     if is_instance_valid(level):
