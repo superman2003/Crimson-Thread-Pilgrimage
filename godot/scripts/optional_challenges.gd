@@ -302,6 +302,20 @@ static func clear_active_challenge(level: Node, grant_if_empty: bool) -> void:
     level.challenge_alive_ids.clear()
 
 
+static func _is_airborne_overhead_room(challenge: Dictionary, candidate_room_id: String) -> bool:
+    if candidate_room_id.is_empty():
+        return false
+    var single := String(challenge.get("airborne_overhead_room", ""))
+    if not single.is_empty() and candidate_room_id == single:
+        return true
+    var rooms: Variant = challenge.get("airborne_overhead_rooms", [])
+    if rooms is Array:
+        for entry in rooms:
+            if entry is String and String(entry) == candidate_room_id:
+                return true
+    return false
+
+
 static func abort_challenge_if_left_room(level: Node) -> void:
     if level.active_challenge_id.is_empty():
         return
@@ -313,11 +327,10 @@ static func abort_challenge_if_left_room(level: Node) -> void:
         level.challenge_exit_grace_remaining = 0.0
         level.remove_meta(OVERHEAD_DODGE)
         return
-    var overhead_room := String(challenge.get("airborne_overhead_room", ""))
-    if not overhead_room.is_empty() and level.current_room_id == overhead_room and is_instance_valid(level.player) and level.player.hp > 0 and not level.player.is_on_floor():
+    if _is_airborne_overhead_room(challenge, level.current_room_id) and is_instance_valid(level.player) and level.player.hp > 0 and not level.player.is_on_floor():
         # Crossing a ceiling room in a jump is not an exit. Landing there or
         # entering a different room is a real departure.
-        level.set_meta(OVERHEAD_DODGE, overhead_room)
+        level.set_meta(OVERHEAD_DODGE, level.current_room_id)
         return
     level.remove_meta(OVERHEAD_DODGE)
     if level.challenge_exit_grace_remaining > 0.0:

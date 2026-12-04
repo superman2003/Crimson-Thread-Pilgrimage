@@ -44,12 +44,77 @@ func _run() -> void:
     _assert(String(scene.dialogue_text_label.text) == String(npc.get_meta("dialogue", [""])[0]), "dialogue panel shows the authored greeting")
     scene.ui_shell._topic("route")
     _assert(String(scene.dialogue_text_label.text) == String(npc.get_meta("dialogue_topics", {}).get("route", "")), "route choice shows authored combat-clear guidance")
+    _validate_dynamic_map_binding_and_ch06_route_short(scene)
 
     if failures > 0:
         quit(1)
         return
     print("STORY_GUIDANCE_VALIDATION_PASS chapters=6 arrows=0 npc_story=true dialogue_panel=true")
     quit(0)
+
+
+func _validate_dynamic_map_binding_and_ch06_route_short(scene: Node) -> void:
+    var cartographer: Area2D = LEVEL_HOST.find(scene, "npc_gear_cartographer")
+    _assert(cartographer != null, "cartographer NPC exists in Ch1 live scene")
+    if cartographer != null:
+        var raw_route := String(cartographer.get_meta("dialogue_topics", {}).get("route", ""))
+        _assert(raw_route.contains("{key:map}") and not raw_route.contains("M 打开地图"), "cartographer route uses dynamic {key:map} placeholder")
+        var ui_lang := preload("res://scripts/ui_language.gd")
+        var prompts := preload("res://scripts/input_prompt_bindings.gd")
+        var original_map_events: Array = InputMap.action_get_events("map").duplicate()
+        var kb_m := InputEventKey.new()
+        kb_m.physical_keycode = KEY_M
+        kb_m.pressed = true
+        prompts.observe(kb_m)
+        scene._show_dialogue(cartographer, raw_route)
+        var default_text := String(scene.dialogue_text_label.text)
+        _assert(not default_text.contains("{key:") and default_text.contains("按 M 打开地图"), "cartographer dialogue resolves default map key without raw placeholder")
+        InputMap.action_erase_events("map")
+        var tab := InputEventKey.new()
+        tab.physical_keycode = KEY_TAB
+        tab.pressed = true
+        InputMap.action_add_event("map", tab)
+        scene._show_dialogue(cartographer, raw_route)
+        var remapped_text := String(scene.dialogue_text_label.text)
+        _assert(not remapped_text.contains("{key:") and remapped_text.contains("按 Tab 打开地图"), "cartographer dialogue follows remapped map key")
+        ui_lang.apply("en")
+        var translated := String(scene.dialogue_text_label.atr(remapped_text))
+        _assert(not translated.contains("{key:") and translated.contains("Press Tab for the map."), "cartographer remapped route translates cleanly into English")
+        ui_lang.apply("zh_CN")
+        InputMap.action_erase_events("map")
+        for ev in original_map_events:
+            InputMap.action_add_event("map", ev)
+
+    var ch06 := _load_json("res://data/demo_ch06_silent_crown_core.json")
+    var echo_npc := {}
+    for item in ch06.get("npcs", []):
+        if item is Dictionary and String(item.get("id", "")) == "npc_first_pilgrim_echo":
+            echo_npc = item
+            break
+    var echo_topics: Dictionary = echo_npc.get("dialogue_topics", {})
+    var echo_route := String(echo_topics.get("route", ""))
+    var echo_short := String(echo_topics.get("route_short", ""))
+    _assert(not echo_route.is_empty() and not echo_route.contains("竖井升降笼") and not echo_route.contains("按 F"), "ch06 npc_first_pilgrim_echo route removes residual lift-cage template")
+    _assert(not echo_short.is_empty() and echo_short != echo_route and echo_short.length() < echo_route.length(), "ch06 npc_first_pilgrim_echo provides a concise route_short")
+    # Exercise real DialogueRouteDetails collapse/expand toggle with the authored Ch6 route topics.
+    var echo_fixture := Area2D.new()
+    echo_fixture.set_meta("label", String(echo_npc.get("name", "初代巡礼者回声")))
+    echo_fixture.set_meta("identity", String(echo_npc.get("identity", "")))
+    echo_fixture.set_meta("help", String(echo_npc.get("help", "")))
+    echo_fixture.set_meta("kind", "npc")
+    echo_fixture.set_meta("npc_id", "npc_first_pilgrim_echo")
+    echo_fixture.set_meta("dialogue_topics", echo_topics)
+    scene.add_child(echo_fixture)
+    scene._show_dialogue(echo_fixture, "...")
+    var details_btn: Button = scene.ui_shell.dialogue.get_node("DialogueRouteDetails") as Button
+    scene.ui_shell._topic("route")
+    _assert(String(scene.dialogue_text_label.text) == echo_short and details_btn.visible, "ch06 echo route opens concise route_short with details toggle")
+    details_btn.pressed.emit()
+    _assert(String(scene.dialogue_text_label.text) == echo_route, "ch06 echo route details expands to clean full route")
+    details_btn.pressed.emit()
+    _assert(String(scene.dialogue_text_label.text) == echo_short, "ch06 echo route details collapses back to route_short")
+    scene._close_overlays()
+    echo_fixture.queue_free()
 
 
 func _validate_config(config_path: String) -> void:

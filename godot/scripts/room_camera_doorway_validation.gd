@@ -105,9 +105,95 @@ func _drop_preview(check: Callable, rooms: RefCounted, focus: RefCounted, requir
                 rooms.update(focus, (fixture[3] as Vector2).lerp(tread_point, float(tick) / 24.0), 1.0/60)
             check.call(rooms.current.get("id", "") == "pump_atrium" and rooms.display_bounds.end.y >= landing_y + 48.0,
                 "Pump camera owns the physical landing and preserves bottom room at its actual contact point")
+    _six_region_drop_previews(check, rooms, focus, require_campaign_data)
     rooms.configure([
         {"id":"invalid","layout_rect":[0,0,400,400],"camera_bounds":[0,0,600,600],
             "camera_drop_preview":[0,0,0,900]}
     ],focus)
     rooms.update(focus,Vector2(50,50))
     check.call(rooms.display_bounds == Rect2(0,0,600,600),"Invalid preview rectangles do not change authored limits")
+
+
+func _six_region_drop_previews(check: Callable, rooms: RefCounted, focus: RefCounted, require_campaign_data: bool) -> void:
+    # Authored blind-drop previews across all six chapters: distant approach stays
+    # unmodified, drop lip eases smoothly to reveal the landing + 48px margin,
+    # event locks still outrank exploration framing, and dropping hands off cleanly.
+    var cases := [
+        ["demo_ch01_moss_bell_court", "moss_descent", "overgrowth_gate", Vector2(1415, 3692), Vector2(1020, 3612), Vector2(660, 3900)],
+        ["demo_ch01_moss_bell_court", "court_hub", "cistern_shaft", Vector2(2620, 3892), Vector2(3015, 3892), Vector2(3100, 4160)],
+        ["demo_ch01_moss_bell_court", "cistern_shaft", "cistern_ring", Vector2(3100, 4160), Vector2(3100, 4620), Vector2(3100, 4830)],
+        ["demo_ch01_moss_bell_court", "cistern_ring", "fake_moss_grotto", Vector2(3150, 4830), Vector2(3710, 5120), Vector2(3440, 5420)],
+        ["demo_ch01_moss_bell_court", "tangle_maze", "vine_well", Vector2(1200, 4240), Vector2(1660, 4320), Vector2(1850, 4460)],
+        ["demo_ch01_moss_bell_court", "maze_respite", "broken_branch_altar", Vector2(1640, 5120), Vector2(1350, 5120), Vector2(1330, 5332)],
+        ["demo_ch01_moss_bell_court", "belfry_mid", "bell_marrow_cell", Vector2(3900, 910), Vector2(4100, 910), Vector2(4090, 1210)],
+        ["demo_ch02_rain_foundry_canal", "pump_atrium", "well_b", Vector2(2640, 3320), Vector2(3020, 3320), Vector2(3130, 3560)],
+        ["demo_ch02_rain_foundry_canal", "riser_shrine", "bellbone_wl_station", Vector2(1560, 2344), Vector2(1950, 2440), Vector2(2200, 2620)],
+        ["demo_ch02_rain_foundry_canal", "hook_gallery", "valve_overlook", Vector2(5600, 1640), Vector2(4810, 2190), Vector2(4830, 2470)],
+        ["demo_ch02_rain_foundry_canal", "silt_vault", "drowned_archive_pod", Vector2(4500, 4530), Vector2(3840, 4360), Vector2(3440, 4760)],
+        ["demo_ch03_saltwhite_archive", "spine_chute", "sealed_stacks", Vector2(5550, 986), Vector2(5490, 1550), Vector2(5100, 1876)],
+        ["demo_ch03_saltwhite_archive", "mezz_reading_ledges", "candle_mezzanine", Vector2(1700, 1718), Vector2(2280, 1980), Vector2(1540, 2240)],
+        ["demo_ch04_broken_string_greenhouse", "canopy_west", "tree_crown", Vector2(2680, 918), Vector2(3320, 920), Vector2(3290, 1292)],
+        ["demo_ch04_broken_string_greenhouse", "tree_heart", "root_vault", Vector2(3120, 1602), Vector2(2700, 1602), Vector2(2530, 1982)],
+        ["demo_ch04_broken_string_greenhouse", "trellis_corner", "vine_ascent", Vector2(4795, 1006), Vector2(5360, 1186), Vector2(5335, 1468)],
+        ["demo_ch05_obsidian_pilgrim_road", "mirror_pool", "cable_descent", Vector2(4860, 700), Vector2(5340, 700), Vector2(5720, 1130)],
+        ["demo_ch05_obsidian_pilgrim_road", "banner_bridge", "pilgrim_camp", Vector2(710, 1300), Vector2(480, 1600), Vector2(380, 1910)],
+        ["demo_ch06_silent_crown_core", "echo_rain", "echo_string", Vector2(4600, 1180), Vector2(4960, 1300), Vector2(4760, 1452)],
+        ["demo_ch06_silent_crown_core", "ring_east", "core_shaft", Vector2(3820, 1810), Vector2(3130, 1930), Vector2(2900, 2078)],
+        ["demo_ch06_silent_crown_core", "core_shaft", "bell_tongue_vault", Vector2(2900, 2078), Vector2(2920, 2660), Vector2(2760, 2900)],
+    ]
+    var loaded := {}
+    for entry in cases:
+        var chapter: String = entry[0]
+        var src_id: String = entry[1]
+        var dst_id: String = entry[2]
+        var approach: Vector2 = entry[3]
+        var drop_lip: Vector2 = entry[4]
+        var landing: Vector2 = entry[5]
+        var path := "res://data/%s.json" % chapter
+        if not loaded.has(chapter):
+            if not FileAccess.file_exists(path):
+                if require_campaign_data:
+                    check.call(false, "%s campaign file exists for six-region drop preview check" % chapter)
+                loaded[chapter] = []
+            else:
+                var cfg: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+                loaded[chapter] = cfg.map_rooms if (cfg is Dictionary and cfg.get("map_rooms") is Array) else []
+        var source_rooms: Array = loaded[chapter]
+        if source_rooms.is_empty():
+            continue
+        var room := {}
+        for item in source_rooms:
+            if item is Dictionary and String(item.get("id", "")) == src_id:
+                room = item
+                break
+        var label := "%s:%s->%s" % [chapter.substr(5, 4), src_id, dst_id]
+        check.call(room.get("camera_bounds", []).size() == 4 and room.get("camera_drop_preview", []).size() == 4,
+            "%s authors camera_bounds and camera_drop_preview" % label)
+        if room.get("camera_bounds", []).size() != 4 or room.get("camera_drop_preview", []).size() != 4:
+            continue
+        rooms.configure(source_rooms, focus)
+        var raw: Array = room.camera_bounds
+        var ordinary := Rect2(raw[0], raw[1], raw[2], raw[3])
+        rooms.update(focus, approach)
+        check.call(rooms.current.get("id", "") == src_id and rooms.display_bounds.is_equal_approx(ordinary),
+            "%s distant approach keeps ordinary framing" % label)
+        rooms.update(focus, drop_lip, 1.0 / 60.0)
+        check.call(rooms.current.get("id", "") == src_id and rooms.display_bounds.end.y > ordinary.end.y and rooms.display_bounds.end.y < float(room.camera_drop_preview[1]) + float(room.camera_drop_preview[3]),
+            "%s drop lip eases preview without changing room ownership" % label)
+        for tick in 60:
+            rooms.update(focus, drop_lip, 1.0 / 60.0)
+        check.call(rooms.display_bounds.end.y >= landing.y + 48.0 and rooms.display_bounds.position.is_equal_approx(ordinary.position) and is_equal_approx(rooms.display_bounds.size.x, ordinary.size.x),
+            "%s converged preview reveals landing plus 48px bottom margin without shifting other edges" % label)
+        focus.push_lock("boss_arena", Rect2(0, 0, 7000, 7000), 100, true, true)
+        rooms.update(focus, drop_lip, 1.0 / 60.0)
+        check.call(focus.active_lock == "boss_arena", "%s preview respects higher-priority event lock" % label)
+        focus.remove_lock("boss_arena")
+        for tick in 90:
+            rooms.update(focus, approach, 1.0 / 60.0)
+        check.call(rooms.current.get("id", "") == src_id and rooms.display_bounds.is_equal_approx(ordinary),
+            "%s retreating to approach restores ordinary framing" % label)
+        rooms.update(focus, drop_lip)
+        for tick in range(1, 25):
+            rooms.update(focus, drop_lip.lerp(landing, float(tick) / 24.0), 1.0 / 60.0)
+        check.call(rooms.current.get("id", "") == dst_id and rooms.display_bounds.end.y >= landing.y + 48.0,
+            "%s dropping hands off to target room with landing visible" % label)

@@ -272,6 +272,12 @@
           408
         ]
       ],
+      "camera_drop_preview": [
+        4760,
+        1140,
+        380,
+        380
+      ],
       "camera_bounds": [
         4412,
         954,
@@ -364,6 +370,12 @@
           358
         ]
       ],
+      "camera_drop_preview": [
+        2960,
+        1780,
+        360,
+        360
+      ],
       "camera_bounds": [
         2992,
         1636,
@@ -409,6 +421,12 @@
           450,
           800
         ]
+      ],
+      "camera_drop_preview": [
+        2700,
+        2500,
+        420,
+        460
       ],
       "camera_bounds": [
         2672,
@@ -2936,7 +2954,8 @@
         }
       },
       "dialogue_topics": {
-        "route": "冠肋连着六城的回声，最深处才是钥座。先回看漏下的证词，再决定要开哪扇门。 洞内沿地面与缓坡前进；竖井升降笼按 F 呼叫和乘坐。寻找并接通捷径即可开启 Boss 通路，无需清空全图小怪。",
+        "route": "冠肋连着六城的回声，最深处才是钥座。先回看漏下的证词，再决定要开哪扇门。",
+        "route_short": "沿冠肋直下钥座；开门前先回看遗漏的证词。",
         "wish": "把六座城的证词带齐。我不催你，有人已经为赶着签字付过太长的代价。"
       }
     },
@@ -7357,7 +7376,13 @@
   "optional_challenges": [
     {
       "id": "ch06_bell_tongue_trial",
-      "airborne_overhead_room": "core_shaft",
+      "airborne_overhead_rooms": [
+        "core_shaft",
+        "ring_west"
+      ],
+      "spawn_contact_grace_seconds": 0.2,
+      "knockback_return_seconds": 0.55,
+      "knockback_drift_return": true,
       "name": "钟舌试炼",
       "kind": "challenge_room",
       "room_id": "bell_tongue_vault",

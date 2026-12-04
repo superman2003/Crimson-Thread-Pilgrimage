@@ -617,6 +617,12 @@
           540
         ]
       },
+      "camera_drop_preview": [
+        2880,
+        3160,
+        480,
+        470
+      ],
       "camera_bounds": [
         2370,
         1450,
@@ -1054,6 +1060,12 @@
           540
         ]
       },
+      "camera_drop_preview": [
+        1780,
+        2280,
+        340,
+        400
+      ],
       "camera_bounds": [
         1340,
         1040,
@@ -1387,6 +1399,12 @@
           334
         ]
       },
+      "camera_drop_preview": [
+        3640,
+        4200,
+        380,
+        620
+      ],
       "camera_bounds": [
         3720,
         3890,
@@ -2087,6 +2105,12 @@
           1260,
           886
         ]
+      ],
+      "camera_drop_preview": [
+        4640,
+        2040,
+        360,
+        490
       ],
       "camera_bounds": [
         4660,
@@ -14135,6 +14159,58 @@
         {
           "id": "CH02_N1",
           "kind": "pipe_thrower",
+          "encounter_profile": {
+            "attacks": [
+              {
+                "id": "pipe_mortar",
+                "name": "管弹曲射",
+                "type": "mortar",
+                "range": 510,
+                "windup": 0.8,
+                "active": 0.24,
+                "recover": 0.5,
+                "cooldown": 2.1,
+                "hit_width": 90,
+                "hit_height": 70,
+                "offset": 48,
+                "damage": 1,
+                "telegraph": "c99558",
+                "vertical_tolerance": 190,
+                "animation": "attack",
+                "desire_cost": 0.7,
+                "mechanic": "管弹曲射",
+                "shot_count": 3,
+                "gravity": 960,
+                "projectile_speed": 35,
+                "skin": "metal",
+                "impact_pool": true,
+                "blockable": false
+              },
+              {
+                "id": "pipe_backblast",
+                "name": "近身蒸汽反喷",
+                "type": "beam",
+                "range": 145,
+                "windup": 0.65,
+                "active": 0.24,
+                "recover": 0.5,
+                "cooldown": 3.1,
+                "hit_width": 90,
+                "hit_height": 70,
+                "offset": 48,
+                "damage": 1,
+                "telegraph": "c99558",
+                "vertical_tolerance": 190,
+                "animation": "attack",
+                "desire_cost": 0.7,
+                "mechanic": "近身蒸汽反喷",
+                "beam_length": 160,
+                "radius": 17,
+                "hazard_life": 0.38,
+                "blockable": false
+              }
+            ]
+          },
           "position": [
             5560,
             4140

@@ -598,6 +598,12 @@
           540
         ]
       },
+      "camera_drop_preview": [
+        320,
+        1440,
+        360,
+        530
+      ],
       "camera_bounds": [
         260,
         140,
@@ -758,6 +764,12 @@
           220
         ]
       },
+      "camera_drop_preview": [
+        5180,
+        540,
+        340,
+        650
+      ],
       "camera_bounds": [
         4600,
         80,
@@ -7902,6 +7914,7 @@
   "optional_challenges": [
     {
       "id": "ch05_war_graves_trial",
+      "spawn_contact_grace_seconds": 0.2,
       "name": "军墓试炼",
       "kind": "challenge_room",
       "room_id": "war_graves",
@@ -7982,6 +7995,8 @@
     },
     {
       "id": "ch05_ash_banner_hunt",
+      "airborne_overhead_room": "funicular_shaft",
+      "spawn_contact_grace_seconds": 0.2,
       "name": "灰旗追踪",
       "kind": "tracking_hunt",
       "room_id": "ash_pit",
