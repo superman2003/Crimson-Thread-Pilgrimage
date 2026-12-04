@@ -66,9 +66,9 @@ func run() -> void:
         node.free()
     target.position = Vector2(45, 0)
     target.hits = 0
-    var through_player := enemy(stage, "lunge"); through_player._update_active(0.7)
+    var through_player := enemy(stage, "vault"); through_player._update_active(0.7)
     check(through_player.position.x > 80 and target.hits == 1,
-        "the player is a valid attack target, not a terrain obstacle to enemy movement")
+        "a vault crosses the player as an attack target rather than terrain")
     through_player.free()
     target.position = Vector2(150, 0)
     var node := enemy(stage, "lunge"); node.state_timer = 0.1; node._update_active(1)
@@ -104,6 +104,7 @@ func run() -> void:
     _check_authored_ray_edges()
     _check_ordinary_travel_profile_controls()
     await _check_shallow_flight_exit()
+    await _check_vault_sweep_passes_real_player_body()
     _check_flight_dive_release()
     _check_elite_quake_trailing_wave()
     _check_combo_manifests()
@@ -675,6 +676,87 @@ func _check_shallow_flight_exit() -> void:
         "authored opt-in travels through active phase, collision sweep, level and resident body")
     live.free()
     host.free()
+
+
+func _check_vault_sweep_passes_real_player_body() -> void:
+    var stage := MotionStage.new()
+    root.add_child(stage)
+    var target := Target.new()
+    stage.add_child(target)
+    target.add_to_group("player")
+    target.collision_layer = 1
+    var collider := CollisionShape2D.new()
+    var player_shape := RectangleShape2D.new()
+    player_shape.size = Vector2(34, 84)
+    collider.shape = player_shape
+    collider.position.y = -42
+    target.add_child(collider)
+    target.position = Vector2(24, 0)
+    await physics_frame
+    await physics_frame
+
+    # 1. Ordinary ground vault ascent across a close/jumping player body: no stall, no fake ceiling.
+    var rising := enemy(stage, "vault")
+    rising.position = Vector2(0, 0)
+    rising.attack_start_position = Vector2(0, 0)
+    rising.active_attack.merge({"land_on_rise_block": true, "lunge_speed": 300.0, "jump_height": 110.0, "active": 0.6}, true)
+    rising.state_timer = 0.6
+    for step in range(8):
+        rising._update_active(1.0 / 60.0)
+    check(rising.position.x > 36.0 and rising.position.y < -50.0 and not rising.vault_rise_blocked,
+        "vault ascent crosses a real player collider without stalling or faking a ceiling hit")
+    rising.free()
+
+    # 2. Ordinary ground vault descent + recovery landing directly through the player body.
+    target.position = Vector2(0, 0)
+    var falling := enemy(stage, "vault")
+    falling.position = Vector2(0, -140)
+    falling.attack_start_position = Vector2(0, 0)
+    falling.attack_elapsed = 0.35
+    falling.state_timer = 0.25
+    falling.active_attack.merge({"lunge_speed": 0.0, "jump_height": 140.0, "active": 0.6}, true)
+    target.hits = 0
+    for step in range(16):
+        if falling.state != "active":
+            break
+        falling._update_active(1.0 / 60.0)
+    check(falling.state == "recover" and is_zero_approx(falling.position.y) and target.hits == 1,
+        "ordinary vault descent and recovery snap land cleanly through the player body")
+    falling.free()
+
+    # 3. Boss vault descent and mid-vault Phase 2 transition both pass through the player body.
+    var boss_vault := enemy(stage, "vault")
+    boss_vault.is_boss = true
+    boss_vault.max_hp = 100
+    boss_vault.hp = 40
+    boss_vault.battle_phase = 1
+    boss_vault.position = Vector2(0, -140)
+    boss_vault.attack_start_position = Vector2(0, 0)
+    boss_vault.attack_elapsed = 0.45
+    boss_vault.state_timer = 0.25
+    boss_vault.active_attack.merge({"lunge_speed": 0.0, "jump_height": 140.0, "active": 0.6}, true)
+    boss_vault._update_active(1.0 / 60.0)
+    check(boss_vault.position.y > -105.0, "Boss vault active descent passes into player collider space without stalling")
+    boss_vault.position = Vector2(0, -150)
+    boss_vault._check_boss_phase_transition()
+    check(boss_vault.battle_phase == 2 and is_zero_approx(boss_vault.position.y),
+        "Boss mid-vault phase transition lands on the floor instead of hovering on the player")
+    boss_vault.free()
+
+    # 4. Non-vault lunge still stops at the player body (preserving directional guard), and non-player bodies still block vaults.
+    var sweep := preload("res://scripts/enemy_motion_sweep.gd")
+    var probe := enemy(stage, "lunge")
+    probe.position = Vector2(0, -150)
+    var landing := Vector2(0, -2)
+    check(sweep.constrain(probe, probe.global_position, landing).y < -80.0,
+        "non-vault movement still stops at the registered player collider")
+    check(sweep.constrain(probe, probe.global_position, landing, false, true).is_equal_approx(landing),
+        "vault opt-in crosses the registered player collider")
+    target.remove_from_group("player")
+    check(sweep.constrain(probe, probe.global_position, landing, false, true).y < -80.0,
+        "the same physical body blocks a vault once it is not in the player group")
+    probe.free()
+    stage.free()
 
 
 func _check_flight_dive_release() -> void:

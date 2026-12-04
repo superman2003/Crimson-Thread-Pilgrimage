@@ -464,7 +464,7 @@ func _check_boss_phase_transition() -> void:
     _clear_telegraph()
     if interrupted_vault:
         if is_inside_tree():
-            global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(self, global_position, Vector2(global_position.x, attack_start_position.y))
+            global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(self, global_position, Vector2(global_position.x, attack_start_position.y), false, true)
         else:
             global_position.y = attack_start_position.y
         reset_physics_interpolation()
