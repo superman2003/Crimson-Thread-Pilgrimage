@@ -30,12 +30,7 @@ func walk(actor: Area2D, player: PhysicsBody2D, base_speed: float, goal_speed: f
     if repositioned:
         global_position = feet
         velocity = Vector2.ZERO
-    if not is_same(player, ignored_player):
-        if is_instance_valid(ignored_player):
-            remove_collision_exception_with(ignored_player)
-        ignored_player = player
-        if player != null:
-            add_collision_exception_with(player)
+    _ignore_player(player)
 
     # Brake before a patrol turn, chosen stop or territorial boundary.
     var left := limits.x
@@ -57,3 +52,29 @@ func walk(actor: Area2D, player: PhysicsBody2D, base_speed: float, goal_speed: f
         velocity.y += MOTION.GRAVITY * delta
     move_and_slide()
     actor.global_position = global_position - feet_offset
+
+
+func _ignore_player(player: PhysicsBody2D) -> void:
+    if not is_same(player, ignored_player):
+        if is_instance_valid(ignored_player):
+            remove_collision_exception_with(ignored_player)
+        ignored_player = player
+        if player != null:
+            add_collision_exception_with(player)
+
+
+
+func land_after_vault(actor: Area2D, player: PhysicsBody2D, delta: float) -> bool:
+    var feet := actor.global_position + feet_offset
+    if global_position.distance_squared_to(feet) > .0025:
+        global_position = feet
+    _ignore_player(player)
+    # Leave the attack clock alone. Hand only the vertical fall to the
+    # terrain-only body; knockback and authored recovery still own X.
+    var old_snap := floor_snap_length
+    floor_snap_length = 0.0
+    velocity = Vector2(0.0, minf(maxf(velocity.y, 0.0) + MOTION.GRAVITY * delta, 480.0))
+    move_and_slide()
+    floor_snap_length = old_snap
+    actor.global_position = global_position - feet_offset
+    return is_on_floor()

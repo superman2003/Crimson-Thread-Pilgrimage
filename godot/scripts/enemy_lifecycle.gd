@@ -412,6 +412,8 @@ static func reset_for_respawn(actor: Node) -> void:
     actor.battle_phase = 1
     actor.phase_pause = 0.0
     actor.attack_elapsed = 0.0
+    actor.vault_rise_blocked = false
+    actor.vault_needs_ground_landing = false
     actor.attack_recovery=false
     actor.recovery_velocity_x=0.0
     actor.completed_attack_count=0
