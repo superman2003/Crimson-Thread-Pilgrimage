@@ -5,7 +5,6 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Moved out of main_level.gd unchanged in behaviour; the level keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const ORIGINAL_ART := preload("res://scripts/hand_drawn_assets.gd")
-const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
 const WORLD_STATE_SCRIPT := preload("res://scripts/world_state.gd")
 
 static func collectible(level: Node, data: Dictionary) -> void:
@@ -321,8 +320,9 @@ static func make_save_point(level: Node, data: Dictionary) -> Area2D:
         Vector2(-24, 8), Vector2(-10, -13), Vector2(12, -15), Vector2(27, 7), Vector2(10, 24), Vector2(-14, 22)
     ])
     area.add_child(ring)
-    if level.world_mode and String(level.config.get("id", "")) == FIRST_COURT.REGION and String(area.name) == FIRST_COURT.SHRINE:
-        FIRST_COURT.configure_shrine(area)
+    var theme_id := String(level._art_theme_id()) if level.has_method("_art_theme_id") else "moss_cavern"
+    var region_id := String(level.config.get("id", "")) if "config" in level and level.config is Dictionary else ""
+    FIRST_COURT.configure_shrine(area, theme_id, region_id, bool(data.get("hidden", false)))
 
     return area
 
@@ -332,8 +332,9 @@ static func save_point(level: Node, data: Dictionary) -> void:
         return
     var area: Area2D = level._take_gameplay_prefab("save_point", data)
     if area == null: area = level._make_save_point(data)
-    if level.world_mode and String(level.config.get("id", "")) == FIRST_COURT.REGION and String(area.name) == FIRST_COURT.SHRINE and not area.has_node("FirstBellWarmth"):
-        FIRST_COURT.configure_shrine(area)
+    var theme_id := String(level._art_theme_id()) if level.has_method("_art_theme_id") else "moss_cavern"
+    var region_id := String(level.config.get("id", "")) if "config" in level and level.config is Dictionary else ""
+    FIRST_COURT.configure_shrine(area, theme_id, region_id, bool(data.get("hidden", false)))
     level._add_wayfinding(area)
     area.body_entered.connect(level._on_interactable_entered.bind(area))
     area.body_exited.connect(level._on_interactable_exited.bind(area))
@@ -344,10 +345,10 @@ static func save_point(level: Node, data: Dictionary) -> void:
         level.save_point_residency_memory[checkpoint_key] = true
         area.set_meta("activated", true)
         var marker = area.get_node_or_null("SavePointSprite") as Sprite2D
-        var ring = area.get_node_or_null("SavePointHalo") as Line2D
         if marker != null: marker.modulate = Color(1.0, 0.94, 0.78, 1.0)
-        if ring != null: ring.default_color = Color(0.90, 1.0, 0.58, 0.95)
         FIRST_COURT.set_shrine_lit(area, true)
+    else:
+        FIRST_COURT.set_shrine_lit(area, bool(area.get_meta("activated", false)))
     if level.world_mode and level.world_gameplay_residency != null:
         level.world_gameplay_residency.adopt("save_point", String(data.get("id", "")), area)
     area.set_meta("residency_tweens", animate_save_point(level, area, area.get_node("SavePointSprite"), area.get_node("SavePointHalo")))
@@ -356,67 +357,27 @@ static func save_point(level: Node, data: Dictionary) -> void:
         level.metsys_bridge.register_object(area, String(area.get_meta("object_id")), String(room.get("id", "")))
 
 
-static func animate_save_point(level: Node, area: Area2D, marker: Sprite2D, ring: Line2D) -> Array:
-    if area.has_node("FirstBellWarmth"):
-        return []
-    # Bind looping visuals to the shrine itself so any external/tree teardown
-    # also retires them, even when the residency owner cannot inspect freed meta.
-    var pulse: Tween = level._region_tween()
-    pulse.bind_node(area)
-    pulse.set_loops()
-    pulse.tween_property(ring, "scale", Vector2(1.22, 1.22), 0.95).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-    pulse.parallel().tween_property(ring, "modulate:a", 0.35, 0.95)
-    pulse.tween_property(ring, "scale", Vector2(0.92, 0.92), 0.95).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-    pulse.parallel().tween_property(ring, "modulate:a", 0.95, 0.95)
-
-    var blink: Tween = level._region_tween()
-    blink.bind_node(area)
-    blink.set_loops()
-    blink.tween_property(area, "modulate:a", 0.82, 1.25)
-    blink.tween_property(area, "modulate:a", 1.0, 1.25)
-    return [pulse, blink]
+static func animate_save_point(_level: Node, area: Area2D, _marker: Sprite2D, _ring: Line2D) -> Array:
+    # C5: All shrines across all six regions use steady regional warmth beacons
+    # instead of whole-node alpha blinking or looping halo pulses.
+    area.modulate.a = 1.0
+    return []
 
 
-static func play_save_point_activation(level: Node, area: Area2D) -> void:
+static func play_save_point_activation(_level: Node, area: Area2D) -> void:
     area.set_meta("activated", true)
+    area.modulate.a = 1.0
     var sprite := area.get_node_or_null("SavePointSprite") as Sprite2D
     var ring := area.get_node_or_null("SavePointHalo") as Line2D
-    if area.has_node("FirstBellWarmth"):
-        # A readable steady state, without three expanding rings or a looping
-        # flash. The original save, recovery and shrine chime stay authoritative.
-        if sprite != null:
-            sprite.modulate = Color(1.0, 0.94, 0.78, 1.0)
-        FIRST_COURT.set_shrine_lit(area, true)
-        return
     if sprite != null:
         sprite.modulate = Color(1.0, 0.94, 0.78, 1.0)
-        var base_scale := sprite.scale
-        var flash: Tween = level._region_tween()
-        flash.bind_node(sprite)
-        flash.tween_property(sprite, "scale", base_scale*1.08, 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-        flash.tween_property(sprite, "scale", base_scale, 0.18)
+    if FIRST_COURT.has_shrine_warmth(area):
+        # A readable steady state, without expanding rings or whole-node
+        # strobing. The original save, recovery and shrine chime stay authoritative.
+        FIRST_COURT.set_shrine_lit(area, true)
+        return
     if ring != null:
-        ring.default_color = Color(0.90, 1.0, 0.58, 0.95)
-    for index in range(3):
-        var echo := Line2D.new()
-        echo.name = "SavePointActivationRing"
-        echo.global_position = area.global_position + Vector2(0, -10)
-        echo.closed = true
-        echo.width = 3.0
-        echo.default_color = Color(0.74, 1.0, 0.70, 0.78)
-        echo.z_index = 90
-        var points := PackedVector2Array()
-        for step in range(32):
-            var angle := TAU * float(step) / 32.0
-            points.append(Vector2(cos(angle), sin(angle)) * (24.0 + float(index) * 8.0))
-        echo.points = points
-        if not VISUAL_POLICY.attach_secondary(level, echo, &"environment", level): continue
-        var tween: Tween = level._region_tween()
-        tween.bind_node(echo)
-        tween.tween_interval(float(index) * 0.07)
-        tween.tween_property(echo, "scale", Vector2(2.15, 2.15), 0.38).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-        tween.parallel().tween_property(echo, "modulate:a", 0.0, 0.38)
-        tween.finished.connect(Callable(echo, "queue_free"))
+        ring.default_color = Color(0.96, 0.73, 0.38, 0.70)
 
 
 static func make_npc(level: Node, data: Dictionary) -> Area2D:
