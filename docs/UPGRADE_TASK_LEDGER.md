@@ -53,6 +53,20 @@
 | T04 | 第二新档已从原J前钟龛字节正常返程取得王冠共鸣，实际付费R接通工房、取得奖励与独立恢复通过；正式零死，校准与反向失败保留（[11-06共鸣报告](report/20261106_t04_crown_resonance_return.md)）；原西环校准1次死亡仍保留；尚未完成六区全流程 | 最终Boss与结局；当前版本完整双顺序、不同构筑与陌生玩家记录 |
 | T05 | 已有 Windows/Linux 打包、ZIP 校验、独立启动和读档写回门禁保留；发布引擎／模板增加官方 SHA512 校验重试与完整安装回执，17 项 HTTP／TLS／归档测试及摘要反向验证通过；入口场景与许可文件由 `build_release` 校验，说明里的键位与游戏默认绑定一致（`test_player_guide_bindings`）；玩家启动时先显示标题卡（继续旅途／新旅途／退出），期间世界暂停（`title_card`，11-13）；macOS 候选包（通用架构，未公证；连续 12 次通过后改为正式门禁，11-15）；CI 的 GitHub 官方 action 升到 Node 24 版本（11-15） | 最终候选包的人工实机验收（三平台候选包已由 CI 在每次合并后自动重建）；结局说明待三结局人工验收后补写 |
 
+## 2026-12-04：修复 Boss 二阶段招牌开场、结阵/绯线边界、镜影闪移与陪练场落地（#762）
+
+- 修复陪练场 `boss_06` `boss_key_gate`（`crown_gate_corridor`）漏 `+ 40` 导致的 45 px 悬空空打，并在 `sparring_arena.gd` 挂载轻量 `chapter_terrain`（`floor_height` 返回 `ORIGIN.y`），使陪练场中玩家起跳瞬间触发的 Boss 与小怪地面技能准确接地生成；同步修复 `C5_B01` `boss_bride_mirror` 两处 `constrain()` 传入 `ignore_player_body = true`（保留实心墙体阻挡），防止玩家挡路截断 `BossCommittedArrival`。
+- 参照 `boss_01` `root_crown_opening`（#783），在 `boss_behavior_trees.json` 为 Boss 2～5（`sunken_hammer_smith` / `saltwhite_contract_judge` / `broken_string_gardener` / `silent_pilgrim_commander`）补齐高优先 `phase: 2, first_attack_in_phase: true` 招牌开场分支（`boss_shears_turn`、`boss_mantis_flurry`、`boss_bishop_cage`、`boss_bride_dash`；核实 `C6_B01` 已有 `gate_then_ground` 无需重复）。
+- 修复 `C2_B01` `boss_shears_knots` 三枚结阵按 `[arena_min_x + radius, arena_max_x - radius]` 约束且靠墙不叠点，保留开阔位原间距与 `shared_wound_receipt`；将 `boss_shears_thread`（`scissor_crosscut`）仰角由 `-0.1` 收小至 `-0.02`，使其在 `cut_escape_lane`（`dx > 225`）全射程实际封住站立退路并保持可跳过。
+- 本地 Godot 4.6.1 全量通过：`boss_behavior`（1032/1032）、`sparring_hall`（74/74，含 `boss_06` 站立命中与 `boss_04`/`boss_05`/`field_06` 空中触发接地）、`boss_move_matrix`（115/115）、`boss_move_matrix_late`（113/113）、`boss_combat_identity`（337/337）、`boss_skill_art`（813/813）、`boss_heal_windows`（62/62）、`boss_heal_windows_late`（62/62）、`boss_trial`、`sparring_tool_acceptance`（4/4）；`build_ledger.py --validate`、`contracts.py lint`（180/13, 0 errors）与 `test_contracts.py` 全绿。
+
+## 2026-12-04：全六区默认紧凑常驻 HUD、偏好开关与远距门牌降权（#728 C1）
+
+- 将原本仅限第一章开场三房的紧凑 HUD 减噪规则推广为全六区默认行为：满血／满绯线时隐藏重复数字读数、受伤或消耗绯线时即时浮现；未修复契印槽静默不常驻灰字；非悬停、非焦点且非最近使用的右下快捷栏降至 `0.70` 透明度，点击或关闭对应页面后短时保持高亮再回退；完整保留第一章开场三房原有的 `tutorial_hint` 教学接力节奏。
+- 在设置界面「阅读、画面与手柄」栏新增持久化开关 `compact_hud`（「紧凑 HUD」，默认开启；关闭后全流程恢复完整数字读数、完整常驻状态与完整快捷栏透明度），通过既有 `settings_persistence.gd` 原子写入 `pilgrimage_accessibility.cfg` 并拒绝非布尔损坏值；补齐 `godot/data/ui_en_game.json` 英文标签与悬浮提示，重排右侧 5 项开关为双行 `TYPE.CONTROL` 布局以保证中／英文及 960×600、32 号阅读字号下无截断、无重叠。
+- 在 `world_wayfinding.gd` 将非近距物理门牌降权（远距 `0.63` 透明、靠近恢复 `1.0` 完整显影，独立标题层不变）推广为全六区通用行为。
+- 本地 Godot 4.6.1 隔离用户目录验证全绿：`settings_construction`（164 项）、`world_wayfinding`（80 项，含 `interaction_targeting` 36 项）、`page_type_scale`（35 项，全页零截断）、`ui_build_accessibility`（含 `feel_accessibility` 17 项）、`ui_world_integration`（含 960×600／英文／32 号字号开关布局、配置持久化与远距门牌降权）、`first_court_experience`（322 项，`--fixed-fps 60`），以及 `settings_persistence`、`input_settings_regression`、`ui_redesign`、`settings_remap`、`ui_text_order`、`settings_profiles`、`controller_comfort`、`audio_landmarks`、`combat_resource_cycle`、`display_settings`；`tools/audit_ui_translations.py`（0 问题）、`tools/build_ledger.py --validate`、`tools/ci/contracts.py lint`、`tools/ci/test_contracts.py` 均通过。未做真机视觉盲测。
+
 ## 2026-12-04：飞行俯冲与多束扇面小怪前摇方向预警泛化（#728 B4）
 
 - 将 `godot/scripts/minor_enemy_skill_art.gd` 中原仅硬编码于 `moth_dive` 的俯冲承诺方向定位（`dive_warning_heading` / `source_warning_placement`）泛化至全部 5 招飞行 `dive`（`moth_dive`、`mote_peck`、`page_skim`、`bee_dive`、`clapper_fall`）：保留原画锋芒与贴身尺度，前摇时随锁定目标轴向旋转并贴近起手侧，即便预判目标跨过当前朝向也不再误指，退化零向量时回退原局部位姿。
