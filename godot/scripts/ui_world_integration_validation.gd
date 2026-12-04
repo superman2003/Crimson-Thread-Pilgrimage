@@ -74,6 +74,7 @@ func run() -> void:
     await preload("res://scripts/protagonist_voice_validation.gd").new().run(main,self,check)
     preload("res://scripts/combat_hud_readiness_validation.gd").new().run(main,check)
     preload("res://scripts/hud_occlusion_checks.gd").new().run(main,check)
+    await compact_hud_and_settings_layout(main)
     await boss_hud_retirement(main)
     main._toggle_audio_settings()
     await process_frame
@@ -152,3 +153,158 @@ func boss_hud_retirement(main: Node) -> void:
     ui._process(0.0)
     check(not ui.boss_bar.visible and not ui.boss_name.visible,"Boss HUD remains hidden after its actor is freed")
     check(ui.pinned.text=="旅记 · "+main._item_display_name(reward),"HUD continues to refresh the journal after Boss retirement")
+
+
+func compact_hud_and_settings_layout(main: Node) -> void:
+    const LANGUAGE := preload("res://scripts/ui_language.gd")
+    const UI := preload("res://scripts/pilgrimage_interface.gd")
+    var ui: Control = main.ui_shell
+    var player: Node = main.player
+    var saved_room: String = main.current_room_id
+    var saved_pos: Vector2 = player.global_position
+    var saved_hp: int = player.hp
+    var saved_energy: int = player.energy
+    var saved_unlocked: bool = bool(player.build_profile.get("mechanism_unlocked", false))
+    var saved_prefs_path: String = ui.accessibility_path
+    var saved_compact: bool = bool(ui.accessibility.get("compact_hud", true))
+    var saved_subtitle: int = int(ui.accessibility.get("subtitle_size", 21))
+    var saved_locale := TranslationServer.get_locale()
+    var saved_catalogue: Translation = LANGUAGE.installed
+    var saved_window_size := root.size
+    var saved_window_title := root.title
+    var test_prefs := "user://ui_world_compact_hud_prefs.cfg"
+    for suffix in ["", ".bak", ".tmp", ".pending.tmp"]:
+        DirAccess.remove_absolute(ProjectSettings.globalize_path(test_prefs + suffix))
+    ui.accessibility_path = test_prefs
+    main._close_overlays()
+    # Global compact HUD applies outside opening rooms (e.g. court_hub and later regions).
+    main.current_room_id = "court_hub"
+    player.hp = player.max_hp
+    player.energy = player.max_energy
+    player.build_profile["mechanism_unlocked"] = false
+    ui.accessibility["compact_hud"] = true
+    ui.quick_action_recent_timers.assign([0.0, 0.0, 0.0, 0.0])
+    ui._apply_accessibility()
+    ui._process(0.0)
+    check(not ui.hearts.visible and not ui.energy_status.visible and not ui.mechanism_status.visible,
+        "global compact HUD hides full HP/thread numbers and unrepaired crest outside opening rooms")
+    for button: Button in ui.quick_actions:
+        check(is_equal_approx(button.self_modulate.a, 0.70), "idle quick action dims to 0.70 under compact HUD")
+    # Taking damage or spending thread surfaces the corresponding numeric readout at once.
+    player.hp = player.max_hp - 1
+    ui._process(0.0)
+    check(ui.hearts.visible and not ui.energy_status.visible, "damage reveals HP readout while full thread stays compact")
+    player.energy = player.max_energy - 15
+    ui._process(0.0)
+    check(ui.energy_status.visible, "spending thread reveals energy readout immediately")
+    player.hp = player.max_hp
+    player.energy = player.max_energy
+    ui._process(0.0)
+    check(not ui.hearts.visible and not ui.energy_status.visible, "restored vitals return to compact numeric silence")
+    # Recently used quick action stays opaque briefly, then returns to 0.70.
+    main._toggle_map()
+    ui._process(0.0)
+    main._close_overlays()
+    ui._process(0.0)
+    check(is_equal_approx(ui.quick_actions[2].self_modulate.a, 1.0) and is_equal_approx(ui.quick_actions[0].self_modulate.a, 0.70),
+        "recently used map shortcut stays opaque while unused shortcuts remain dimmed")
+    ui._process(2.5)
+    check(is_equal_approx(ui.quick_actions[2].self_modulate.a, 0.70),
+        "recently used shortcut returns to dimmed opacity after cooldown")
+    # Toggling compact_hud off in settings persists via settings_persistence and restores full HUD.
+    main._toggle_audio_settings()
+    ui._process(0.0)
+    check(ui.accessibility_toggles.has("compact_hud") and ui.accessibility_toggles.compact_hud.button_pressed,
+        "settings exposes compact HUD toggle enabled by default")
+    ui.accessibility_toggles.compact_hud.button_pressed = false
+    check(not bool(ui.accessibility.compact_hud) and not ui.settings_persistence.pending,
+        "toggling compact HUD off persists through settings_persistence")
+    main._close_overlays()
+    ui._process(0.0)
+    check(ui.hearts.visible and ui.energy_status.visible and ui.mechanism_status.visible,
+        "disabling compact HUD restores full numbers and unrepaired crest status")
+    for button: Button in ui.quick_actions:
+        check(is_equal_approx(button.self_modulate.a, 1.0), "disabling compact HUD restores full shortcut opacity")
+    var restored := UI.new()
+    restored.accessibility_path = test_prefs
+    restored._load_accessibility()
+    check(not bool(restored.accessibility.compact_hud), "compact_hud=false survives ConfigFile reload")
+    var corrupt := ConfigFile.new()
+    corrupt.set_value("accessibility", "compact_hud", "invalid")
+    corrupt.save(test_prefs)
+    var guarded := UI.new()
+    guarded.accessibility_path = test_prefs
+    guarded._load_accessibility()
+    check(bool(guarded.accessibility.compact_hud), "malformed compact_hud keeps default true")
+    restored.free()
+    guarded.free()
+    # Distant physical portal sign dimming applies globally outside the opening rooms.
+    var portal: Area2D = LEVEL_HOST.find(main, "moss_rain_pipe") as Area2D
+    check(is_instance_valid(portal), "physical portal exists for global wayfinding dimming check")
+    if is_instance_valid(portal):
+        var sign: Node2D = portal.get_node("Wayfinding")
+        player.global_position = portal.global_position + Vector2(600, 0)
+        sign._process(0.0)
+        check(sign.physical_sign and not sign.nearby and is_equal_approx(sign.self_modulate.a, 0.63),
+            "distant physical sign dims to 0.63 globally")
+        player.global_position = portal.global_position
+        sign._process(0.0)
+        check(sign.nearby and is_equal_approx(sign.self_modulate.a, 1.0),
+            "approaching physical sign restores full 1.0 opacity globally")
+    # Settings toggle layout at 960x600 / English / 32px reading preference: no truncation or overlap.
+    root.size = Vector2i(960, 600)
+    await process_frame
+    ui._fit_viewport()
+    main._toggle_audio_settings()
+    ui.accessibility["subtitle_size"] = 32
+    ui._apply_accessibility()
+    var panel_bounds := Rect2(Vector2.ZERO, ui.settings.size)
+    var viewport_bounds := Rect2(Vector2.ZERO, ui.get_viewport_rect().size)
+    for locale in ["zh_CN", "en"]:
+        check(LANGUAGE.apply(locale), "apply locale for compact HUD settings check: " + locale)
+        await process_frame
+        var compact_toggle: CheckButton = ui.accessibility_toggles["compact_hud"]
+        var shown_label := String(compact_toggle.atr(compact_toggle.text))
+        var shown_tip := String(compact_toggle.atr(compact_toggle.tooltip_text))
+        if locale == "en":
+            check(shown_label == "Compact HUD" and not shown_tip.is_empty() and shown_tip != compact_toggle.tooltip_text,
+                "compact HUD label and tooltip localize cleanly to English")
+        var rects: Array[Rect2] = []
+        for toggle_key in ["flash_enabled", "compact_hud", "tutorial_hints", "vibration_enabled", "navigation_assist"]:
+            var toggle: CheckButton = ui.accessibility_toggles[toggle_key]
+            var minimum := toggle.get_combined_minimum_size()
+            check(minimum.x <= toggle.size.x + 1.0 and minimum.y <= toggle.size.y + 1.0,
+                "%s toggle '%s' fits at 960x600/32px (min=%s size=%s)" % [locale, String(toggle.atr(toggle.text)), minimum, toggle.size])
+            var local_rect := Rect2(toggle.position, toggle.size)
+            check(panel_bounds.encloses(local_rect) and viewport_bounds.encloses(toggle.get_global_rect()),
+                "%s toggle '%s' stays within settings panel and 960x600 viewport" % [locale, toggle_key])
+            for other in rects:
+                check(not other.intersects(local_rect), "%s toggle '%s' does not overlap sibling toggles" % [locale, toggle_key])
+            rects.append(local_rect)
+    # Restore locale, window, preferences and player fixture state cleanly.
+    LANGUAGE.uninstall()
+    LANGUAGE.installed = saved_catalogue
+    if saved_catalogue != null:
+        TranslationServer.add_translation(saved_catalogue)
+    if TranslationServer.get_locale() == saved_locale:
+        notification(MainLoop.NOTIFICATION_TRANSLATION_CHANGED)
+    else:
+        TranslationServer.set_locale(saved_locale)
+    root.title = saved_window_title
+    root.size = saved_window_size
+    await process_frame
+    ui._fit_viewport()
+    main._close_overlays()
+    ui.accessibility_path = saved_prefs_path
+    ui.accessibility["compact_hud"] = saved_compact
+    ui.accessibility["subtitle_size"] = saved_subtitle
+    ui.quick_action_recent_timers.assign([0.0, 0.0, 0.0, 0.0])
+    ui._apply_accessibility()
+    main.current_room_id = saved_room
+    player.global_position = saved_pos
+    player.hp = saved_hp
+    player.energy = saved_energy
+    player.build_profile["mechanism_unlocked"] = saved_unlocked
+    ui._process(0.0)
+    for suffix in ["", ".bak", ".tmp", ".pending.tmp"]:
+        DirAccess.remove_absolute(ProjectSettings.globalize_path(test_prefs + suffix))

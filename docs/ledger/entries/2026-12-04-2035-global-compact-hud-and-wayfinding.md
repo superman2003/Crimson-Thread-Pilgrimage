@@ -1,0 +1,6 @@
+## 2026-12-04：全六区默认紧凑常驻 HUD、偏好开关与远距门牌降权（#728 C1）
+
+- 将原本仅限第一章开场三房的紧凑 HUD 减噪规则推广为全六区默认行为：满血／满绯线时隐藏重复数字读数、受伤或消耗绯线时即时浮现；未修复契印槽静默不常驻灰字；非悬停、非焦点且非最近使用的右下快捷栏降至 `0.70` 透明度，点击或关闭对应页面后短时保持高亮再回退；完整保留第一章开场三房原有的 `tutorial_hint` 教学接力节奏。
+- 在设置界面「阅读、画面与手柄」栏新增持久化开关 `compact_hud`（「紧凑 HUD」，默认开启；关闭后全流程恢复完整数字读数、完整常驻状态与完整快捷栏透明度），通过既有 `settings_persistence.gd` 原子写入 `pilgrimage_accessibility.cfg` 并拒绝非布尔损坏值；补齐 `godot/data/ui_en_game.json` 英文标签与悬浮提示，重排右侧 5 项开关为双行 `TYPE.CONTROL` 布局以保证中／英文及 960×600、32 号阅读字号下无截断、无重叠。
+- 在 `world_wayfinding.gd` 将非近距物理门牌降权（远距 `0.63` 透明、靠近恢复 `1.0` 完整显影，独立标题层不变）推广为全六区通用行为。
+- 本地 Godot 4.6.1 隔离用户目录验证全绿：`settings_construction`（164 项）、`world_wayfinding`（80 项，含 `interaction_targeting` 36 项）、`page_type_scale`（35 项，全页零截断）、`ui_build_accessibility`（含 `feel_accessibility` 17 项）、`ui_world_integration`（含 960×600／英文／32 号字号开关布局、配置持久化与远距门牌降权）、`first_court_experience`（322 项，`--fixed-fps 60`），以及 `settings_persistence`、`input_settings_regression`、`ui_redesign`、`settings_remap`、`ui_text_order`、`settings_profiles`、`controller_comfort`、`audio_landmarks`、`combat_resource_cycle`、`display_settings`；`tools/audit_ui_translations.py`（0 问题）、`tools/build_ledger.py --validate`、`tools/ci/contracts.py lint`、`tools/ci/test_contracts.py` 均通过。未做真机视觉盲测。

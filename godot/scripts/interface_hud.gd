@@ -7,6 +7,9 @@ const CHROME := preload("res://scripts/pilgrimage_chrome.gd")
 const HEAL_READOUT := preload("res://scripts/heal_resource_readout.gd")
 const HUD_OCCLUSION := preload("res://scripts/hud_occlusion.gd")
 const TYPE := preload("res://scripts/ui_type_scale.gd")
+const QUICK_ACTION_DIM_ALPHA := 0.70
+const QUICK_ACTION_RECENT_SECONDS := 2.0
+const OVERLAY_QUICK_ACTION := {"build": 0, "backpack": 1, "map": 2, "settings": 3}
 
 static func build_hud(ui: Node) -> void:
     ui.healing_payment=HEAL_READOUT.create_label(ui,ui.display_font(),ui.GOLD)
@@ -119,7 +122,10 @@ static func build_hud(ui: Node) -> void:
         # Leave room for the default English “V Settings” while retaining the
         # existing right margin and the tooltip fallback for long custom binds.
         var width := 112.0 if index == quick_entries.size() - 1 else 100.0
-        ui.quick_actions.append(ui._button(ui,entry[0],Vector2(815+index*108,673),Vector2(width,33),entry[1]))
+        var action: Callable = entry[1]
+        ui.quick_actions.append(ui._button(ui,entry[0],Vector2(815+index*108,673),Vector2(width,33),func():
+            mark_quick_action_recent(ui, index)
+            action.call()))
     ui.boss_name=ui._label(ui,"",Vector2(395,593),Vector2(490,27),TYPE.ACTION,ui.GOLD)
     ui.boss_name.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
     ui.boss_bar=ProgressBar.new()
@@ -212,16 +218,47 @@ static func ending_status_label(ui: Node, entry: Dictionary) -> String:
     return "准备中"
 
 
+static func compact_hud_enabled(ui: Node) -> bool:
+    return bool(ui.accessibility.get("compact_hud", true))
+
+
+static func mark_quick_action_recent(ui: Node, index: int) -> void:
+    if index < 0 or index >= ui.quick_action_recent_timers.size():
+        return
+    ui.quick_action_recent_timers[index] = QUICK_ACTION_RECENT_SECONDS
+
+
+static func mark_overlay_quick_action_recent(ui: Node, overlay: String) -> void:
+    if OVERLAY_QUICK_ACTION.has(overlay):
+        mark_quick_action_recent(ui, int(OVERLAY_QUICK_ACTION[overlay]))
+
+
 ## Keep all equipped slots and shortcuts, but stop spending canvas on empty
 ## placeholders, duplicate full-resource numbers, and the idle crest message.
+static func apply_compact_hud(ui: Node, compact: bool, delta: float = 0.0) -> void:
+    var active_overlay := String(ui.level.get("active_overlay")) if ui.level != null and "active_overlay" in ui.level else ""
+    var visible_gameplay: bool = active_overlay.is_empty()
+    var player: Node = ui.level.get("player") as Node if ui.level != null and "player" in ui.level else null
+    if player != null and is_instance_valid(player):
+        if ui.hearts != null:
+            ui.hearts.visible = not compact or int(player.hp) < int(player.max_hp)
+        if ui.energy_status != null:
+            ui.energy_status.visible = not compact or int(player.energy) < int(player.max_energy)
+    if ui.mechanism_status != null:
+        ui.mechanism_status.visible = visible_gameplay and (not compact or not String(ui.mechanism_status.text).ends_with("尚未修复"))
+    var step := maxf(delta, 0.0)
+    for index in ui.quick_actions.size():
+        var recent := false
+        if index < ui.quick_action_recent_timers.size():
+            if step > 0.0 and visible_gameplay:
+                ui.quick_action_recent_timers[index] = maxf(0.0, float(ui.quick_action_recent_timers[index]) - step)
+            recent = float(ui.quick_action_recent_timers[index]) > 0.0
+        var button: Button = ui.quick_actions[index]
+        button.self_modulate.a = QUICK_ACTION_DIM_ALPHA if compact and not button.is_hovered() and not button.has_focus() and not recent else 1.0
+
+
 static func apply_opening_hud(ui: Node, opening: bool) -> void:
-    var visible_gameplay: bool = String(ui.level.active_overlay).is_empty()
-    var player: Node = ui.level.player
-    ui.hearts.visible = not opening or int(player.hp) < int(player.max_hp)
-    ui.energy_status.visible = not opening or int(player.energy) < int(player.max_energy)
-    ui.mechanism_status.visible = visible_gameplay and (not opening or not String(ui.mechanism_status.text).ends_with("尚未修复"))
-    for button: Button in ui.quick_actions:
-        button.self_modulate.a = 0.70 if opening and not button.is_hovered() and not button.has_focus() else 1.0
+    apply_compact_hud(ui, opening, 0.0)
 
 
 static func hud_groups(ui: Node) -> Dictionary:
