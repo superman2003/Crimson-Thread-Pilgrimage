@@ -114,6 +114,14 @@ func check_tongue_overhead_exit(data: Dictionary) -> void:
 	await tick(3)
 	check(scene.current_room_id == "core_shaft" and not player.is_on_floor(), "ch06 overhead apex is airborne in the shaft room")
 	check(scene.active_challenge_id == data.id and is_instance_valid(lock) and scene.challenge_arena_lock_body == lock and challenge_enemy("CH06_N1") == clapper and challenge_enemy("CH06_N2") == larva, "ch06 airborne shaft excursion preserves the same fight and gate")
+	# West half of the vault sits under ring_west (x in [2530, 2635]); a high
+	# jump above CH06_N1 must also stay alive until grounded in ring_west.
+	player.global_position = Vector2(2580, 2710)
+	player.velocity = Vector2.ZERO
+	player.move_and_slide()
+	await tick(3)
+	check(scene.current_room_id == "ring_west" and not player.is_on_floor(), "ch06 west overhead apex is airborne in ring_west")
+	check(scene.active_challenge_id == data.id and is_instance_valid(lock) and scene.challenge_arena_lock_body == lock and challenge_enemy("CH06_N1") == clapper and challenge_enemy("CH06_N2") == larva, "ch06 airborne ring_west excursion preserves the same fight and gate")
 	player.global_position = origin
 	player.velocity = Vector2.ZERO
 	await tick(3)
@@ -134,6 +142,18 @@ func check_tongue_overhead_exit(data: Dictionary) -> void:
 	await tick(19)
 	check(scene.current_room_id == "core_shaft" and player.is_on_floor(), "ch06 fixture lands on actual shaft terrain")
 	check(scene.active_challenge_id.is_empty() and scene.challenge_arena_lock_body == null and not scene.story_flags.get(flag, false), "ch06 a grounded shaft departure still ends the fight without a clear")
+	await free_challenge_foes()
+
+	player.global_position = origin
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	scene._start_optional_challenge(data)
+	await tick(2)
+	player.global_position = Vector2(2460, 2650)
+	player.velocity = Vector2.ZERO
+	await tick(19)
+	check(scene.current_room_id == "ring_west" and player.is_on_floor(), "ch06 fixture lands on actual ring_west terrain")
+	check(scene.active_challenge_id.is_empty() and scene.challenge_arena_lock_body == null and not scene.story_flags.get(flag, false), "ch06 a grounded ring_west departure still ends the fight without a clear")
 	await free_challenge_foes()
 
 
@@ -370,6 +390,7 @@ func run() -> void:
 	await tick(6)
 	check(String(scene.config.get("id", "")) == CH01, "fixture is in moss bell court")
 	check(scene.config.get("optional_challenges", []).size() >= 1, "ch01 authors at least one optional challenge")
+	check_ch01_e04_platform()
 	# Lock push must keep the player on the shrine/enemy side (left of ch01's east wall).
 	var ch01 := challenge("ch01_crown_nook_trial")
 	var ch01_lock: Rect2 = scene._rect2(ch01.get("lock_rect", []))
@@ -442,6 +463,7 @@ func run() -> void:
 	check(String(scene.config.get("id", "")) == CH02, "fixture is in rain foundry canal")
 	check(scene.config.get("optional_challenges", []).size() >= 2, "ch02 authors challenge room and tracking hunt")
 	check_counterweight_jump_strip()
+	await check_counterweight_mortar_arcs()
 	await run_challenge_clear("ch02_counterweight_trial", "evidence_counterweight_echo")
 	# Hunt tracks live across wish board / gauge gallery; travel near the quarry shrine.
 	await travel(CH02, Vector2(3200, 1740))
@@ -720,6 +742,8 @@ func run() -> void:
 	await wax_vault_damage_drift(true)
 	await travel(CH02, Vector2(5640, 4140))
 	await counterweight_east_knockback()
+	await travel(CH04, Vector2(5160, 2300))
+	await beeswax_east_knockback()
 	scene.free()
 	current_scene = null
 	await tick(4)
@@ -733,6 +757,21 @@ func run() -> void:
 	await boot(false)
 	await travel(CH02, Vector2(5640, 4140))
 	await check_spawn_contact("ch02_counterweight_trial", "CH02_N2", "counterweight_niche", Vector2(5640,4140), Vector2(5480,4140), Vector2(5820,4140), 2)
+	scene.free()
+	current_scene = null
+	await tick(4)
+	await boot(false)
+	await travel(CH01, Vector2(2050, 700))
+	await check_spawn_contact("ch01_crown_nook_trial", "CH01_N1", "crown_splinter_nook", Vector2(2050,700), Vector2(1965,700), Vector2(2284,690), 2)
+	scene.free()
+	current_scene = null
+	await tick(4)
+	await boot(false)
+	await travel(CH05, Vector2(200, 1392))
+	await check_spawn_contact("ch05_war_graves_trial", "CH05_N2", "war_graves", Vector2(244,1392), Vector2(70,1392), Vector2(450,1580), 2)
+	await travel(CH05, Vector2(3400, 2896))
+	await check_ash_hunt_overhead_exit(challenge("ch05_ash_banner_hunt"))
+	await check_spawn_contact("ch05_ash_banner_hunt", "CH05_H1", "ash_pit", Vector2(3480,2896), Vector2(3340,2896), Vector2(3475,2620), 1)
 
 	# Fresh trial: use a separate clear from the cross-chapter persistence check.
 	scene.free()
@@ -741,6 +780,7 @@ func run() -> void:
 	await boot(false)
 	await travel(CH06, Vector2(2660, 2860))
 	await tick(6)
+	await check_spawn_contact("ch06_bell_tongue_trial", "CH06_N2", "bell_tongue_vault", Vector2(2760,2900), Vector2(2620,2900), Vector2(3039,2890), 2)
 	await check_tongue_overhead_victory(challenge("ch06_bell_tongue_trial"))
 	finish()
 
@@ -925,6 +965,156 @@ func check_spawn_contact(challenge_id: String, spawn_id: String, room_id: String
 	player.velocity = Vector2.ZERO
 	player.debug_invulnerable = true
 	player.global_position = outside
-	await tick(4)
+	await tick(12)
 	check(scene.active_challenge_id.is_empty() and not is_instance_valid(foe) and scene.currency_count == before_wallet,
 		"leaving without clearing removes the fight and pays nothing")
+
+
+func check_ch01_e04_platform() -> void:
+	var ba12_rect := Rect2()
+	for platform in scene.config.get("platforms", []):
+		if String(platform.get("id", "")) == "ba12":
+			ba12_rect = scene._rect2(platform.get("rect", []))
+			break
+	check(ba12_rect.size.x >= 86.0, "ch01 ba12 platform meets minimum enemy spawn width")
+	var e04: Area2D = null
+	for node in scene.get_tree().get_nodes_in_group("enemy"):
+		if String(node.get("spawn_id")) == "E04":
+			e04 = node as Area2D
+			break
+	check(e04 != null and String(e04.get_meta("platform_id", "")) == "ba12", "ch01 E04 spawns on its authored ba12 platform without silent relocation")
+
+
+func check_counterweight_mortar_arcs() -> void:
+	var data := challenge("ch02_counterweight_trial")
+	scene.player.global_position = Vector2(5520, 4140)
+	scene.player.velocity = Vector2.ZERO
+	await tick(3)
+	scene._start_optional_challenge(data)
+	await tick(2)
+	var thrower := challenge_enemy("CH02_N1")
+	check(thrower != null, "ch02 counterweight pipe_thrower spawns for mortar arc check")
+	if thrower != null:
+		var mortar_cmd: Dictionary = {}
+		for command in thrower.ai_commands:
+			if String(command.get("id", "")) == "pipe_mortar":
+				mortar_cmd = command
+				break
+		check(not mortar_cmd.is_empty() and float(mortar_cmd.get("projectile_speed", 185.0)) <= 60.0 and float(mortar_cmd.get("gravity", 540.0)) >= 800.0,
+			"ch02 CH02_N1 uses local compact mortar ballistics inside counterweight_niche")
+		thrower.set_physics_process(false)
+		for dir in [1, -1]:
+			for existing in scene.get_tree().get_nodes_in_group("hostile_attack"):
+				if existing.get("owner_actor") == thrower and existing.has_method("cancel"):
+					existing.cancel()
+			await tick(2)
+			thrower.attack_direction = dir
+			thrower.attack_target = thrower.global_position + Vector2(dir * 80, 0)
+			thrower._spawn_command_effects(mortar_cmd, false)
+			var tracked: Array[Node2D] = []
+			for node in scene.get_tree().get_nodes_in_group("hostile_attack"):
+				if node.get("owner_actor") == thrower and not node.is_queued_for_deletion() and not bool(node.get("cancelled")):
+					tracked.append(node)
+			check(tracked.size() == 3, "ch02 CH02_N1 fires three mortar shells facing %d" % dir)
+			var floor_pools := 0
+			for step in range(90):
+				await tick()
+				var remaining := false
+				for shot in tracked:
+					if is_instance_valid(shot) and String(shot.get("effect_kind")) == "projectile":
+						remaining = true
+				if not remaining:
+					break
+			for shot in tracked:
+				if is_instance_valid(shot) and String(shot.get("effect_kind")) == "pool":
+					var p: Vector2 = shot.global_position
+					if p.x >= 5480.0 and p.x <= 5708.0 and absf(p.y - 4140.0) <= 18.0:
+						floor_pools += 1
+				if is_instance_valid(shot) and shot.has_method("cancel"):
+					shot.cancel()
+			await tick(2)
+			if dir == 1:
+				check(floor_pools == 3, "ch02 CH02_N1 eastward mortar shells all land on cw_niche instead of falling into the pit")
+			else:
+				check(floor_pools >= 1, "ch02 CH02_N1 westward mortar lands inside cw_niche instead of all slamming the west gate")
+		thrower.set_physics_process(true)
+	scene._clear_active_challenge(false)
+	await tick(2)
+	await free_challenge_foes()
+
+
+func beeswax_east_knockback() -> void:
+	var data := challenge("ch04_beeswax_nook_trial")
+	var player: CharacterBody2D = scene.player
+	var inner := Vector2(5172, 2300)
+	var wallet: int = scene.currency_count
+	player.debug_invulnerable = true
+	player.global_position = inner
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	player.hurt_timer = 0.0
+	player.mercy_timer = 0.0
+	player.arrival_guard_timer = 0.0
+	player.hp = player.max_hp
+	check(scene.current_room_id == "beeswax_nook", "beeswax knockback test starts inside the east edge")
+	scene._start_optional_challenge(data)
+	await tick(2)
+	var bee := challenge_enemy("CH04_N2")
+	var seal: Node = scene.challenge_arena_lock_body
+	player.debug_invulnerable = false
+	check(player.take_damage(1, player.global_position - Vector2(60, 0), false), "beeswax trial takes real eastward knockback")
+	player.debug_invulnerable = true
+	for frame in range(35):
+		await tick()
+		if scene.current_room_id != "beeswax_nook":
+			break
+	check(scene.current_room_id == "vine_ascent" and player.hp > 0 and (player.hurt_timer > 0.0 or player.has_damage_knockback_drift()),
+		"beeswax east crossing happens under real nonlethal damage knockback")
+	check(scene.active_challenge_id == String(data.id) and scene.challenge_exit_grace_remaining > 0.0 and is_instance_valid(bee) and is_instance_valid(seal),
+		"beeswax east knockback preserves the fight and seal during the return window")
+	player.global_position = Vector2(5060, 2300)
+	player.velocity = Vector2.ZERO
+	await tick(4)
+	check(scene.current_room_id == "beeswax_nook" and scene.challenge_exit_grace_remaining == 0.0 and challenge_enemy("CH04_N2") == bee and scene.challenge_arena_lock_body == seal,
+		"returning to beeswax nook continues the original fight")
+	player.hurt_timer = 0.0
+	player.global_position = Vector2(5260, 2300)
+	player.velocity = Vector2.ZERO
+	await tick(4)
+	check(scene.active_challenge_id.is_empty() and not is_instance_valid(bee) and scene.currency_count == wallet and not bool(scene.story_flags.get("challenge_clear_ch04_beeswax", false)),
+		"healthy voluntary east exit from beeswax nook still aborts immediately without reward")
+	await free_challenge_foes()
+
+
+func check_ash_hunt_overhead_exit(data: Dictionary) -> void:
+	var player: CharacterBody2D = scene.player
+	var origin := Vector2(3400, 2896)
+	var wallet: int = scene.currency_count
+	var flag := String(data.clear_flag)
+	player.debug_invulnerable = true
+	player.global_position = origin
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	check(scene.current_room_id == "ash_pit", "ch05 ash hunt overhead test starts in ash_pit")
+	scene._start_optional_challenge(data)
+	await tick(2)
+	var quarry := challenge_enemy("CH05_H1")
+	var lock: Node = scene.challenge_arena_lock_body
+	check(quarry != null and is_instance_valid(lock), "ch05 ash hunt starts with quarry and west lock")
+	player.global_position = Vector2(3300, 2640)
+	player.velocity = Vector2.ZERO
+	player.move_and_slide()
+	await tick(3)
+	check(scene.current_room_id == "funicular_shaft" and not player.is_on_floor(), "ch05 ash hunt high jump enters funicular_shaft airborne")
+	check(scene.active_challenge_id == data.id and challenge_enemy("CH05_H1") == quarry and scene.challenge_arena_lock_body == lock, "ch05 airborne funicular_shaft excursion preserves quarry and lock")
+	player.global_position = origin
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	check(scene.current_room_id == "ash_pit" and scene.active_challenge_id == data.id, "ch05 landing back in ash_pit continues the hunt")
+	player.global_position = Vector2(3475, 2620)
+	player.velocity = Vector2.ZERO
+	await tick(19)
+	check(scene.current_room_id == "funicular_shaft" and player.is_on_floor(), "ch05 fixture lands on shaft_bridge_f2 in funicular_shaft")
+	check(scene.active_challenge_id.is_empty() and scene.challenge_arena_lock_body == null and scene.currency_count == wallet and not bool(scene.story_flags.get(flag, false)),
+		"ch05 grounded exit onto funicular_shaft still aborts the hunt without reward")
+	await free_challenge_foes()

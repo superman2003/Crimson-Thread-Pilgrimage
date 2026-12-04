@@ -73,6 +73,7 @@ static func trigger_whispers(level: Node, trigger: String, key: String) -> void:
 
 
 static func show_dialogue(level: Node, area: Area2D, line: String) -> void:
+    var display_line := preload("res://scripts/authored_control_hints.gd").render(line) if line.contains("{key:") else line
     var voice_requested := false
     if level.ui_shell != null and is_instance_valid(level.ui_shell.get("build_panel")):
         level.ui_shell.build_panel.visible = false
@@ -93,10 +94,10 @@ static func show_dialogue(level: Node, area: Area2D, line: String) -> void:
     if level.dialogue_meta_label != null:
         level.dialogue_meta_label.text = String(area.get_meta("identity", ""))
     if level.dialogue_text_label != null:
-        level.dialogue_text_label.text = line
+        level.dialogue_text_label.text = display_line
         if level.world_mode:
-            level.subtitle_seconds = WORLD_NARRATIVE_SCRIPT.subtitle_duration(level.dialogue_text_label.atr(line)) / (float(level.ui_shell.get_accessibility("subtitle_speed")) if level.ui_shell != null and level.ui_shell.has_method("get_accessibility") else 1.0)
-            var reading: Dictionary = level.ui_shell.dialogue_reading_state(area, line) if level.ui_shell != null and level.ui_shell.has_method("dialogue_reading_state") else {}
+            level.subtitle_seconds = WORLD_NARRATIVE_SCRIPT.subtitle_duration(level.dialogue_text_label.atr(display_line)) / (float(level.ui_shell.get_accessibility("subtitle_speed")) if level.ui_shell != null and level.ui_shell.has_method("get_accessibility") else 1.0)
+            var reading: Dictionary = level.ui_shell.dialogue_reading_state(area, display_line) if level.ui_shell != null and level.ui_shell.has_method("dialogue_reading_state") else {}
             level.subtitle_elapsed = level.subtitle_seconds * float(reading.get("progress", 0.0))
             level.dialogue_text_label.visible_ratio = float(reading.get("progress", 0.0))
             voice_requested = reading.is_empty()
@@ -110,7 +111,7 @@ static func show_dialogue(level: Node, area: Area2D, line: String) -> void:
     if level.audio_director != null:
         if String(area.get_meta("kind", "")) == "npc":
             var profile := String(area.get_meta("world_dialogue_result", {}).get("voice_profile", "warm"))
-            level.audio_director.play_npc_voice(String(area.get_meta("npc_id", area.name)), line, profile,
+            level.audio_director.play_npc_voice(String(area.get_meta("npc_id", area.name)), display_line, profile,
                 area.get_node_or_null("FriendlyFamilySprite"), voice_requested)
         else:
             level.audio_director.stop_npc_voice()
