@@ -53,6 +53,12 @@
 | T04 | 第二新档已从原J前钟龛字节正常返程取得王冠共鸣，实际付费R接通工房、取得奖励与独立恢复通过；正式零死，校准与反向失败保留（[11-06共鸣报告](report/20261106_t04_crown_resonance_return.md)）；原西环校准1次死亡仍保留；尚未完成六区全流程 | 最终Boss与结局；当前版本完整双顺序、不同构筑与陌生玩家记录 |
 | T05 | 已有 Windows/Linux 打包、ZIP 校验、独立启动和读档写回门禁保留；发布引擎／模板增加官方 SHA512 校验重试与完整安装回执，17 项 HTTP／TLS／归档测试及摘要反向验证通过；入口场景与许可文件由 `build_release` 校验，说明里的键位与游戏默认绑定一致（`test_player_guide_bindings`）；玩家启动时先显示标题卡（继续旅途／新旅途／退出），期间世界暂停（`title_card`，11-13）；macOS 候选包（通用架构，未公证；连续 12 次通过后改为正式门禁，11-15）；CI 的 GitHub 官方 action 升到 Node 24 版本（11-15） | 最终候选包的人工实机验收（三平台候选包已由 CI 在每次合并后自动重建）；结局说明待三结局人工验收后补写 |
 
+## 2026-12-04：B7 六区地面与桥台双材质脚步声泛化（#728）
+
+- **范围：** `#728 B7`（续 `2026-11-30` 铸雨渠石台/湿格栅分化）。解除 `chapter_terrain.gd` 与 `player_audio.gd` 仅限第二章 `copper`/`rain_stone` 才读取地面 `footstep_surface` 的硬编码限制；在 `world_platform_body.gd` 建立受控白名单材质映射并在 `level_scenery.gd::platform()`（含 `world_prefetch` 预热体领用）与 `chapter_terrain.gd` 透传全六区既有地形与 373 块独立平台/桥台的 `footstep_surface` 元数据。
+- **声音映射（零新增二进制音频，复用既有 6 套脚步资产）：** 按章节主题域受控解析，防止跨章表面标签覆盖他章主题或空中继承脚下表面——一章苔钟庭 `moss_stone`（`moss`）vs `bronze_bridge`（`copper`）；二章铸雨渠 `wet_metal`/湿格栅（`wet`）vs `rain_stone`/`sluice_bridge`（`copper`）；三章盐白书库 `salt_marble`（`salt`）vs `vellum_bridge`（`fiber`）；四章断弦温室 `greenhouse_loam`（`fiber`）vs `glassvine_bridge`（`glass`）；五章黑曜巡礼道 `obsidian_basalt`（`obsidian`）vs `ember_bridge`（`fiber`）；六章寂冠心室 `crown_bone`（`obsidian`）vs `void_bridge`（`glass`）。不改动脚步节奏、音量、变调范围、声部预算、混音或碰撞体。
+- **验证：** 在 `audio_construction_validation.gd` 补齐六区地形与独立/预热领用桥台的 `footstep_surface` 透传、白名单拒绝、接地采样、实播 `SfxStep` 资产族切换、跨章隔离、空中回退与声音回收断言。Godot 4.6.1 本地实跑 `audio_construction`（1062/1062）、`player_action_sfx_sync`（40/40）、`audio_retirement`（`failures=0`）、`player_motion_continuity`（1328/1328）、`world_neighbor_entities`（1120/1120）、`world_material`（2580/2580）及六区体验与平台流式套件全绿；`build_ledger.py --validate`、`contracts.py lint`、`test_contracts.py` 均 0 错误。未做真机扬声器盲听评估。
+
 ## 2026-12-04：修复 Boss 二阶段招牌开场、结阵/绯线边界、镜影闪移与陪练场落地（#762）
 
 - 修复陪练场 `boss_06` `boss_key_gate`（`crown_gate_corridor`）漏 `+ 40` 导致的 45 px 悬空空打，并在 `sparring_arena.gd` 挂载轻量 `chapter_terrain`（`floor_height` 返回 `ORIGIN.y`），使陪练场中玩家起跳瞬间触发的 Boss 与小怪地面技能准确接地生成；同步修复 `C5_B01` `boss_bride_mirror` 两处 `constrain()` 传入 `ignore_player_body = true`（保留实心墙体阻挡），防止玩家挡路截断 `BossCommittedArrival`。
