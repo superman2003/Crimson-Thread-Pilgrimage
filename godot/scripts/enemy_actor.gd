@@ -36,6 +36,8 @@ var locomotion := "ground"
 var flight_clock := 0.0
 var hover_height := 0.0
 var attack_elapsed := 0.0
+var vault_rise_blocked := false
+var vault_needs_ground_landing := false
 var attack_recovery := false
 var recovery_velocity_x := 0.0
 var boss_target_history: Array[Vector2] = []
@@ -442,7 +444,8 @@ func _step_enemy(delta: float) -> void:
             _face_target(target)
             command_facing = direction
     last_player_command = _read_player_command(target, command_facing) if target != null else "none"
-    _dispatch_ai_state(delta, target)
+    if state != "patrol" or not vault_needs_ground_landing or not uses_ground_body:
+        _dispatch_ai_state(delta, target)
     var walk_on_ground := ground_motion_planning and state == "patrol"
     ground_motion_planning = false
     if not dying and not is_queued_for_deletion():
@@ -493,7 +496,10 @@ func _dispatch_ai_state(delta: float, target: Node) -> void:
 
 
 func _apply_step_locomotion(delta: float, player_node: Node, target: Node, movement_start: Vector2, uses_ground_body: bool, walk_on_ground: bool) -> void:
-    if walk_on_ground:
+    if uses_ground_body and vault_needs_ground_landing and state != "active":
+        if ground_body.land_after_vault(self, player_node as PhysicsBody2D, delta) and state == "patrol":
+            vault_needs_ground_landing = false
+    elif walk_on_ground:
         var before_walk := global_position
         if trip_timer > 0.0 or absf(knockback_velocity) >= 0.1:
             ground_target_speed = 0.0

@@ -57,6 +57,8 @@ static func begin_attack(actor: Node, command: Dictionary) -> void:
     actor.attack_recovery=false
     actor.recovery_velocity_x=0.0
     actor.attack_elapsed=0
+    actor.vault_rise_blocked=false
+    actor.vault_needs_ground_landing=false
     actor.trail_clock=0
     actor.attack_start_position=actor.global_position
     var target_node: CharacterBody2D = actor._target_player()
@@ -142,6 +144,7 @@ static func update_active(actor: Node, delta: float) -> void:
     actor.attack_elapsed+=delta
     var progress := clampf(actor.attack_elapsed/maxf(.01,float(actor.active_attack.get("active",.24))),0,1)
     var contact_live:=true
+    var land_on_ceiling: bool = attack_type == "vault" and not actor.is_boss and actor.active_attack.get("land_on_rise_block", false) == true
     if attack_type=="combo" and actor.active_attack.has("combo_beats"):contact_live=update_authored_combo(actor, progress)
     if actor.active_attack.has("contact_window"):
         var window: Array=actor.active_attack.contact_window
@@ -154,7 +157,12 @@ static func update_active(actor: Node, delta: float) -> void:
             var x:=lerpf(0,-40,progress/.22) if progress<.22 else lerpf(-40,distance,(progress-.22)/.78)
             actor.global_position.x=actor.attack_start_position.x+actor.attack_direction*x
         else:actor.position.x+=actor.attack_direction*float(actor.active_attack.get("lunge_speed",240))*delta
-        actor.global_position.y=actor.attack_start_position.y-sin(progress*PI)*float(actor.active_attack.get("jump_height",130))
+        var height := float(actor.active_attack.get("jump_height",130))
+        if land_on_ceiling and actor.vault_rise_blocked:
+            var fall_speed := 2.0*height/maxf(.01,float(actor.active_attack.get("active",.24)))
+            actor.global_position.y=move_toward(previous_position.y,actor.attack_start_position.y,fall_speed*delta)
+        else:
+            actor.global_position.y=actor.attack_start_position.y-sin(progress*PI)*height
     elif attack_type == "combo":
         if not actor.is_boss and actor.active_attack.has("combo_beats"):
             actor.position.x+=actor.combo_origin_direction*float(actor.active_attack.get("lunge_speed",125))*delta*(1.4 if contact_live else .25)
@@ -171,9 +179,37 @@ static func update_active(actor: Node, delta: float) -> void:
         actor.position.x += actor.attack_direction * sway
     var requested: Vector2 = actor.global_position - previous_position
     actor._clamp_movement_bounds()
+    var requested_position: Vector2 = actor.global_position
     var allow_shallow_exit: bool = attack_type == "dive" and actor.locomotion == "flight" \
         and bool(actor.active_attack.get("shallow_underside_release", false))
-    actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, previous_position, actor.global_position, allow_shallow_exit)
+    actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, previous_position, requested_position, allow_shallow_exit)
+    if land_on_ceiling and progress >= .5 and requested_position.y > previous_position.y + .05 \
+            and absf(requested_position.x - actor.global_position.x) > .05 and actor.global_position.y < requested_position.y - .05:
+        # A rock side can clip the diagonal without supporting this pounce.
+        # Sweep only the remaining downward motion and cap it at the authored
+        # arc speed so a missed step can never turn into a recovery-frame snap.
+        var height := float(actor.active_attack.get("jump_height", 130))
+        var max_descent := PI * height * delta / maxf(.01, float(actor.active_attack.get("active", .24)))
+        var vertical_target := minf(requested_position.y, previous_position.y + max_descent)
+        if vertical_target > actor.global_position.y:
+            actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(
+                actor, actor.global_position, Vector2(actor.global_position.x, vertical_target))
+    if land_on_ceiling and not actor.vault_rise_blocked and progress < .5 and requested_position.y < previous_position.y - .05 and actor.global_position.y > requested_position.y + .05:
+        # A diagonal sweep may be stopped by a side wall, not a ceiling.
+        # Confirm that the upward component is itself obstructed. Leave the
+        # authored attack clock and contact window untouched.
+        var vertical_end := Vector2(previous_position.x, requested_position.y)
+        if absf(requested_position.x - previous_position.x) > .05:
+            vertical_end = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, previous_position, vertical_end)
+        else:
+            vertical_end.y = actor.global_position.y
+        actor.vault_rise_blocked = vertical_end.y > requested_position.y + .05
+
+    if land_on_ceiling and actor.ground_body != null:
+        # Retain the real airborne contact point if the terrain rejected
+        # the rest of the authored arc. A subsequent hit may clear the
+        # attack dictionary, but must not force a floor-height teleport.
+        actor.vault_needs_ground_landing = actor.global_position.y < actor.attack_start_position.y - .5
     var travelled: Vector2 = actor.global_position - previous_position
     var blocked_travel := _is_blocked_attack_travel(actor, attack_type, contact_live, requested, travelled, delta)
 
@@ -202,7 +238,7 @@ static func update_active(actor: Node, delta: float) -> void:
         actor.state_timer = float(actor.active_attack.get("recover", 0.42))
         actor._pose_sprite("recover", actor.active_attack)
         actor._clear_telegraph()
-        if attack_type=="vault":
+        if attack_type=="vault" and not actor.vault_needs_ground_landing:
             actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, actor.global_position, Vector2(actor.global_position.x, actor.attack_start_position.y))
             if actor.kind=="sunken_hammer_smith":actor._play_sfx("ch02_beat_water_hammer",-10.0)
 
@@ -275,7 +311,7 @@ static func update_recover(actor: Node, delta: float) -> void:
         # Decide the next stance in the same physics step, with no mandatory
         # rendered idle frame between a completed recovery and a walk/attack.
         var next_target: CharacterBody2D = actor._target_player()
-        if next_target != null:
+        if next_target != null and not actor.vault_needs_ground_landing:
             actor._update_patrol_or_aggro(0.0,next_target)
 
 

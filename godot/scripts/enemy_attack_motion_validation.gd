@@ -92,6 +92,10 @@ func run() -> void:
     node = enemy(stage, "lunge"); node._update_active(NAN); node._update_active(-1)
     check(node.position == Vector2.ZERO and node.state_timer == 1, "invalid motion leaves attack state intact")
     node.free(); stage.free()
+    _check_room_vault_motion_policy()
+    await _check_ceiling_clipped_vault()
+    await _check_vault_wall_descent()
+    await _check_physical_vault_recovery()
     _check_diver_landing_facing()
     _check_moth_dust_facing()
     _check_bell_mote_dive_facing()
@@ -254,6 +258,182 @@ func _check_ordinary_travel_profile_controls() -> void:
         if sample[1] == "E01":
             check(cmd.get("blockable") == true and cmd.get("start_cooldown") == 2.0, "tutorial remains blockable and keeps opening delay")
         actor.free()
+
+
+func _check_room_vault_motion_policy() -> void:
+    const ART = preload("res://scripts/hand_drawn_assets.gd")
+    const LIFECYCLE = preload("res://scripts/enemy_lifecycle.gd")
+    var chapter = ART.manifest("res://data/demo_ch04_broken_string_greenhouse.json")
+    var placed: Dictionary = {}
+    for spawn in chapter.get("enemy_spawns", []):
+        if spawn.get("id") == "E11":
+            placed = spawn
+            break
+    check(placed.get("kind") == "root_cage_hunter", "loads authored E11 room override")
+    var actor := Enemy.new()
+    actor.configure(placed, "", false)
+    var local_attack: Dictionary = {}
+    for command in actor.ai_commands:
+        if command.get("id") == "cage_pounce":
+            local_attack = command
+            break
+    check(local_attack.get("land_on_rise_block") == true, "E11 cage pounce inherits vault landing while keeping room override")
+    var authored: Array = placed.get("encounter_profile", {}).get("attacks", [])
+    for command in authored:
+        if command.get("id") == "cage_pounce":
+            var inherited := local_attack.duplicate(true)
+            inherited.erase("land_on_rise_block")
+            check(inherited == command, "E11 retains its authored timing and attack fields without mutating the room")
+    var overrides := [{"id":"cage_pounce","type":"vault","land_on_rise_block":false},
+        {"id":"cage_pounce","type":"lunge"}, {"id":"another_vault","type":"vault"}]
+    var result := LIFECYCLE.inherit_species_motion_policy(overrides, [{"id":"cage_pounce","type":"vault","land_on_rise_block":true}])
+    check(result == overrides, "explicit opt-out and unrelated moves are unaffected")
+    actor.vault_rise_blocked = true
+    actor.vault_needs_ground_landing = true
+    actor.reset_for_respawn()
+    check(not actor.vault_rise_blocked and not actor.vault_needs_ground_landing, "respawn resets both vault landing flags")
+    actor.free()
+
+func _check_ceiling_clipped_vault() -> void:
+    var stage := MotionStage.new()
+    root.add_child(stage)
+    var target := Target.new()
+    stage.add_child(target)
+    target.position = Vector2(48,300)
+    target.add_to_group("player")
+    var node := enemy(stage, "vault")
+    node.global_position = Vector2(0,300)
+    node.attack_start_position = node.global_position
+    node.platform_min_x = -200
+    node.platform_max_x = 0
+    node.active_attack.merge({"land_on_rise_block":true,"lunge_speed":290,"offset":48,"jump_height":100},true)
+    var roof := StaticBody2D.new()
+    var collider := CollisionShape2D.new()
+    var roof_shape := RectangleShape2D.new()
+    roof_shape.size = Vector2(240,12)
+    collider.shape = roof_shape
+    roof.add_child(collider)
+    roof.position = Vector2(0,node.get_motion_rect().position.y-12)
+    stage.add_child(roof)
+    await physics_frame
+    await process_frame
+    for step in range(9):node._update_active(1.0/60.0)
+    check(node.vault_rise_blocked and node.state=="active" and is_equal_approx(node.position.y,300.0),
+        "an obstructed rise settles to its launch level early without ending the active phase")
+    check(target.hits==0,"a ceiling cannot move vault damage before its authored contact window")
+    for step in range(52):node._update_active(1.0/60.0)
+    check(target.hits==1 and node.state=="recover","a landed vault still delivers one allowed hit and enters recovery")
+    node.free()
+    roof.free()
+    target.remove_from_group("player")
+    var open := enemy(stage, "vault")
+    open.global_position=Vector2(0,300)
+    open.attack_start_position=open.global_position
+    open.platform_min_x=-200
+    open.platform_max_x=0
+    open.active_attack.merge({"land_on_rise_block":true,"lunge_speed":290,"jump_height":100},true)
+    for step in range(15):open._update_active(1.0/60.0)
+    check(not open.vault_rise_blocked and open.position.y<250.0 and is_zero_approx(open.position.x),
+        "a horizontal patrol limit alone still preserves the authored arc")
+    stage.free()
+
+
+func _check_vault_wall_descent() -> void:
+    for side: int in [-1, 1]:
+        for has_floor: bool in [false, true]:
+            var stage := MotionStage.new()
+            root.add_child(stage)
+            var wall := StaticBody2D.new()
+            var collider := CollisionShape2D.new()
+            var box := RectangleShape2D.new()
+            box.size = Vector2(8, 160)
+            collider.shape = box
+            wall.add_child(collider); stage.add_child(wall)
+            wall.position = Vector2(side * 39, 240)
+            if has_floor:
+                var floor := StaticBody2D.new()
+                var floor_shape := CollisionShape2D.new()
+                var slab := RectangleShape2D.new()
+                slab.size = Vector2(110, 12); floor_shape.shape = slab
+                floor.add_child(floor_shape); stage.add_child(floor)
+                floor.position = Vector2(0, 266)
+            await physics_frame
+            await process_frame
+            var node := enemy(stage, "vault")
+            node.position = Vector2(0, 200)
+            node.attack_start_position = Vector2(0, 300)
+            node.platform_min_x = -200
+            node.platform_max_x = 200
+            node.attack_direction = side
+            node.attack_elapsed = .5
+            node.state_timer = .5
+            node.active_attack.merge({"land_on_rise_block":true,"lunge_speed":290,"jump_height":100},true)
+            var max_drop := 0.0
+            for step in range(31):
+                var old_y := node.position.y
+                node._update_active(1.0 / 60.0)
+                max_drop = maxf(max_drop, node.position.y - old_y)
+                if node.state != "active": break
+            check(absf(node.position.x) < 37, "descending vault remains behind both rock sides")
+            check(max_drop < 6.0, "descending vault has no recovery-frame snap")
+            if has_floor:
+                check(node.position.y > 250 and node.position.y <= 261, "descending vault settles onto a real floor without tunneling")
+            else:
+                check(is_equal_approx(node.position.y, 300.0) and node.state == "recover", "wall alone cannot hold an opt-in vault in the air")
+            stage.free()
+
+
+func _check_physical_vault_recovery() -> void:
+    for interrupted: bool in [false, true]:
+        for upper_floor: bool in [false, true]:
+            var stage := MotionStage.new()
+            root.add_child(stage)
+            var floor := StaticBody2D.new()
+            var floor_shape := CollisionShape2D.new()
+            var slab := RectangleShape2D.new()
+            slab.size = Vector2(320, 12); floor_shape.shape = slab
+            floor.add_child(floor_shape); stage.add_child(floor)
+            var floor_y := 268.0 if upper_floor else 340.0
+            floor.position = Vector2(0, floor_y + 6)
+            var node := enemy(stage, "vault")
+            node.locomotion = "ground"
+            node.position = Vector2(0, 200)
+            node.attack_start_position = Vector2(0, 300)
+            node.attack_elapsed = .5
+            node.state_timer = .5
+            node.active_attack.merge({"land_on_rise_block":true,"lunge_speed":0,"jump_height":100,
+                "active":1.0,"recover":.50},true)
+            node.ground_body = preload("res://scripts/enemy_ground_body.gd").new()
+            node.ground_body.setup(Vector2(28,40),40.0)
+            node.motion_box_size = Vector2(28,40)
+            node.motion_box_offset = Vector2(0,20)
+            node.add_child(node.ground_body)
+            node.ground_body.global_position = node.global_position + node.ground_body.feet_offset
+            await physics_frame
+            await process_frame
+            node._update_active(1.0/60.0)
+            check(node.vault_needs_ground_landing,"vault remembers it is physically airborne")
+            if interrupted:
+                node.take_hit(1, 1)
+                check(node.active_attack.is_empty() and node.vault_needs_ground_landing,
+                    "an interruption clears the attack, not the landing")
+            else:
+                for step in range(31):
+                    if node.state != "active": break
+                    node._update_active(1.0 / 60.0)
+                check(node.state == "recover" and is_equal_approx(node.state_timer,.50),
+                    "vault landing does not delay or restart the recovery timer")
+            var max_drop := 0.0
+            for step in range(42):
+                await physics_frame
+                var old := node.global_position
+                node._apply_step_locomotion(1.0/60.0,null,null,old,true,false)
+                max_drop = maxf(max_drop,node.position.y-old.y)
+                if node.ground_body.is_on_floor(): break
+            check(max_drop <= 8.2, "vault recovery vertical motion is bounded")
+            check(node.ground_body.is_on_floor() and absf(node.position.y - (floor_y - 40)) < .25,
+                "actual ground body settles on the first real support")
+            stage.free()
 
 
 func _check_diver_landing_facing() -> void:
