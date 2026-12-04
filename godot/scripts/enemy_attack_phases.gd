@@ -184,7 +184,8 @@ static func update_active(actor: Node, delta: float) -> void:
         actor._try_damage_player(actor.active_attack, previous_position)
     if actor.dying or actor.is_queued_for_deletion():
         return
-    if bool(actor.active_attack.get("trail",false)):
+    # Terrain-stopped travel can still hit from its real pose, but leaves no new trail.
+    if not blocked_travel and bool(actor.active_attack.get("trail",false)):
         actor.trail_clock+=delta
         if actor.trail_clock>.16:
             actor.trail_clock=0
