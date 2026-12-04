@@ -53,6 +53,25 @@
 | T04 | 第二新档已从原J前钟龛字节正常返程取得王冠共鸣，实际付费R接通工房、取得奖励与独立恢复通过；正式零死，校准与反向失败保留（[11-06共鸣报告](report/20261106_t04_crown_resonance_return.md)）；原西环校准1次死亡仍保留；尚未完成六区全流程 | 最终Boss与结局；当前版本完整双顺序、不同构筑与陌生玩家记录 |
 | T05 | 已有 Windows/Linux 打包、ZIP 校验、独立启动和读档写回门禁保留；发布引擎／模板增加官方 SHA512 校验重试与完整安装回执，17 项 HTTP／TLS／归档测试及摘要反向验证通过；入口场景与许可文件由 `build_release` 校验，说明里的键位与游戏默认绑定一致（`test_player_guide_bindings`）；玩家启动时先显示标题卡（继续旅途／新旅途／退出），期间世界暂停（`title_card`，11-13）；macOS 候选包（通用架构，未公证；连续 12 次通过后改为正式门禁，11-15）；CI 的 GitHub 官方 action 升到 Node 24 版本（11-15） | 最终候选包的人工实机验收（三平台候选包已由 CI 在每次合并后自动重建）；结局说明待三结局人工验收后补写 |
 
+## 2026-12-04：飞行俯冲与多束扇面小怪前摇方向预警泛化（#728 B4）
+
+- 将 `godot/scripts/minor_enemy_skill_art.gd` 中原仅硬编码于 `moth_dive` 的俯冲承诺方向定位（`dive_warning_heading` / `source_warning_placement`）泛化至全部 5 招飞行 `dive`（`moth_dive`、`mote_peck`、`page_skim`、`bee_dive`、`clapper_fall`）：保留原画锋芒与贴身尺度，前摇时随锁定目标轴向旋转并贴近起手侧，即便预判目标跨过当前朝向也不再误指，退化零向量时回退原局部位姿。
+- 将原仅硬编码于 `censer_rain` 的炮口分束短线预警（`fan_warning_heading` / `fan_warning_angles` / `_draw_fan_warning`，保留 `censer_warning_heading` 向后兼容）泛化至全部 12 招多束 `fan` 与带 `spread` 多发投射（`bell_spores`、`moth_dust`、`censer_rain`、`index_pages`、`bee_stingers`、`pollen_arcs`、`censor_fan`、`bugle_volley`、`crossbow_burst`、`echo_wheel_elite`、`echo_scribe_pages`、`clapper_wave`）：按真实发射角 `(i/(count-1)-0.5)*spread` 在炮口附近绘制暗底+亮芯两遍克制短线，偶数弹幕不画虚假中线，前摇即可读出来袭角度与安全空隙；不可格挡精英双轮改用暖朱红描芯以区分危级。
+- 严格遵守单层危险绘制预算（`POLICY.WARNING_Z`，不新增节点、不占用接触/次级装饰额度）与「关闭闪光」无障碍模式（稳态透明度、定格预警帧、无全屏闪白），在释放、受击、绊倒、重生、退场时立即干净清理；不改动 `original_creature_combat.json` 与任何战斗时钟、伤害或碰撞判定。
+- 本地 Godot 4.6.1 实机 GL 验证全绿：`minor_enemy_skill_art`（5,851 项，含全部 5 招俯冲、12 招分束扇面发射角逐束对齐及关闭闪光/受击/绊倒清理）、`combat_visual_budget`（44 项 + `secondary_visual_budget` 52 项）、`enemy_visibility`（638 项）、`enemy_effect_lifetime`（46 项）、`enemy_lifecycle_regression`（31 项）、`enemy_tactical_roles`（311 项）、`enemy_ai_behavior`（201 项）、`boss_skill_art`（813 项）、`enemy_hit_feedback`（623 项）均 `failures=0`；`build_minor_enemy_skill_art.py --check`、`build_ledger.py --validate`、`contracts.py lint`、`test_contracts.py` 全通过。
+
+## 2026-12-04：全跨区步行通路泛化入场方向指示与门牌隐藏（#728 C2、续 #814）
+
+- 去除 `godot/scripts/world_passage.gd` 中仅限 `moss_rain_drainpipe`（`DRAINPIPE`）的硬编码门牌冻结隐藏与方向铜牌限制。所有跨区步行通路冻结源区时统一隐藏源入口 `source_portal_id/Wayfinding/Caption` 浮字，取消或折返退回源区时完整恢复原门牌可见性与中/英文译文状态；全部入口（覆盖 `moss_rain_pipe`、`rain_archive_riser`、`upgrade_archive_obsidian_branch_b`、`upgrade_greenhouse_crown_branch_b` 全部 4 处 `interact_to_enter: true` 入口及双向通行口）入场后按真实四向步行方向（左/右/上/下）在通道内显示无文字方向铜牌（目标区徽记 + 朝向箭头，沿坡道对齐），向前走过 `CUE_CLEAR_DISTANCE`（96 px）即隐，抵达目标区或取消退回即彻底清除。不改变通行条件、路线、物理、存档或出入口位置。
+- 补齐 `world_passage_validation.gd` 与 `world_passage_network_validation.gd` 对全部 5 条跨区通路（10 处入口、含全部 4 处 `interact_to_enter` 入口）的门牌隐藏、方向与徽记一致性、无文字校验、中英文取消还原、折返还原、离开清除与四向逻辑断言。Godot 4.6.1 本地验证：`world_passage` 124 项通过、`world_passage_network` 275 项通过（5 组往返 `failures=0`）、`world_wayfinding` 80 项通过、`world_staged_build` 168 项通过、`tools/test_world_passages.py` 7 项通过、`tools/build_ledger.py --validate` 与 `tools/ci/contracts.py lint` / `test_contracts.py` 全通过。未做实体手柄或真机视觉评估。
+
+## 2026-12-04：近战单挥打击去重、全招式来刃交集落点与战斗空钩回收音（#728 B3/B5）
+
+- **多目标单挥打击反馈去重与击杀升级差值**：为单次挥砍增加 `attack_primary_feedback_paid` 与 `attack_kill_feedback_paid` 状态并在 `apply_attack_hits` 聚合当帧命中的击杀结果；同一挥扫中多名敌人时仅消费一次主停顿、镜头抖动与手柄震动，若同挥后续帧出现首个击杀则仅补足击杀停顿差值与一次击杀闪帧，不双倍叠加停顿、震屏或震动，保留每名目标原有伤害与回能。
+- **全近战招式来刃交集落点泛化**：将 `player_melee_feedback.gd` 中的 `bell_contact_point` 泛化为支持横/纵双向的 `melee_contact_point`（保留 `bell_contact_point` 兼容别名），并在 `player_controller.gd::_spawn_hit_confirm_vfx` 中覆盖全部横/纵普攻（`attack_1`）、各契印重击（`attack_2`）、近战线技（`cleave`/`thrust`/`crosscut`，双侧横斩按相对玩家方向取各自来刃侧）与战斗钩击，无交集时仍回落原有偏移；同步将 `player_contact_art_validation.gd` 的来刃落点校验扩展至全部契印。
+- **战斗空钩回收音与发行包 `.remap` 直读兜底**：在 `player_attack.gd::update_attack` 接通已声明的 `hook_reel_played` 与 `hook_reel`（`-8 dB`），仅当战斗 `hook_throw` 有效窗口结束且未挂中目标时播放一次回收音；将 `player_controller.gd::_load_stream_direct` 改走 `audio_stream_source.gd` 并隔离循环标记，兼容导出包仅含 `.remap` 资源的场景。
+- **本地验证（Godot 4.6.1 headless + CI 回归与规则检查，全部 0 失败）**：`player_melee_feedback` 119 项（含设备选择 16 项、零退出资源泄漏）、`player_action_sfx_sync` 48 项、`player_contact_art` 178 项、`player_hook_art` 93 项、`player_attack_window` 35 项，另通过 `damage_receipt`（18）、`melee_recovery`（70）、`player_action_buffer`（79）、`combat`、`ui_build_accessibility`（含 `feel_accessibility` 17）、`spike_pogo`（29）、`combat_resource_cycle`（146）、`player_state_cleanup`（13）以及 `build_ledger.py --validate`、`contracts.py lint`、`test_contracts.py`。未作实体手柄手感或真人盲听评估。
+
 ## 2026-12-04：书页决斗者双段追刺碰边即收招（#728、#762）
 
 - 只给共享的 `page_combo` 启用现有受阻收招规则。E04 的 1.15 秒收招与 1.6 秒开场冷却不变；虚晃退刺和精英连段不变。
