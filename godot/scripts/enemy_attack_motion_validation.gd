@@ -110,6 +110,7 @@ func run() -> void:
     _check_reflected_projectile_keeps_its_heading()
     _check_corridor_heavy_roll_bounds()
     _check_tongue_larva_edge_burrow()
+    _check_crown_nook_roll_recovery()
     print("ENEMY_ATTACK_MOTION checks=%d failures=%d" % [checks, failures])
     quit(0 if failures == 0 else 1)
 
@@ -936,3 +937,50 @@ func _check_tongue_larva_edge_burrow() -> void:
             check(actor.state == "active", "the same barrier does not end unrelated attacks")
         actor.free()
     stage.free()
+
+
+func _check_crown_nook_roll_recovery() -> void:
+    var chapter: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch01_moss_bell_court.json"))
+    var spec: Dictionary = {}
+    for trial: Dictionary in chapter.get("optional_challenges", []):
+        if trial.get("id") != "ch01_crown_nook_trial":
+            continue
+        for entry: Dictionary in trial.get("enemies", []):
+            if entry.get("id") == "CH01_N1":
+                spec = entry
+                break
+    check(bool(spec.get("elite", false)) and spec.get("kind") == "corridor_heavy",
+        "the Crown Nook elite still resolves to the corridor heavy species")
+    var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_creature_combat.json"))
+    var roll: Dictionary = {}
+    for entry: Dictionary in catalog.get("corridor_heavy", {}).get("attacks", []):
+        if entry.get("id") == "heavy_roll":
+            roll = entry
+            break
+    if roll.is_empty() or not roll.get("recover_on_travel_block", false):
+        check(false, "the trial retains its authored heavy roll")
+        return
+    var arena := Node2D.new()
+    root.add_child(arena)
+    var target := Target.new()
+    arena.add_child(target)
+    target.add_to_group("player")
+    for sign_value: int in [-1, 1]:
+        var actor := enemy(arena, "lunge")
+        actor.active_attack=roll.duplicate(true)
+        actor.attack_direction=sign_value
+        actor.direction=sign_value
+        actor.state_timer=.38
+        actor.set_platform_movement_bounds(0.0, 80.0)
+        var bound := 0.0 if sign_value<0 else 80.0
+        actor.position.x=bound-1.43*sign_value
+        target.position=Vector2(bound+48.0*sign_value, 0.0)
+        target.hits=0
+        actor._update_active(1.0/60.0)
+        check(is_equal_approx(actor.position.x, bound) and actor.state=="active" and target.hits==1,
+            "the trial heavy's last moving step still makes one real contact")
+        actor._update_active(1.0/60.0)
+        check(actor.state=="recover" and is_equal_approx(actor.state_timer, 1.1) and actor.recovery_velocity_x==0.0 and target.hits==1,
+            "the trial heavy recovers at its first blocked roll tick without a duplicate wound")
+        actor.free()
+    arena.free()
