@@ -71,6 +71,13 @@
 - **声音映射（零新增二进制音频，复用既有 6 套脚步资产）：** 按章节主题域受控解析，防止跨章表面标签覆盖他章主题或空中继承脚下表面——一章苔钟庭 `moss_stone`（`moss`）vs `bronze_bridge`（`copper`）；二章铸雨渠 `wet_metal`/湿格栅（`wet`）vs `rain_stone`/`sluice_bridge`（`copper`）；三章盐白书库 `salt_marble`（`salt`）vs `vellum_bridge`（`fiber`）；四章断弦温室 `greenhouse_loam`（`fiber`）vs `glassvine_bridge`（`glass`）；五章黑曜巡礼道 `obsidian_basalt`（`obsidian`）vs `ember_bridge`（`fiber`）；六章寂冠心室 `crown_bone`（`obsidian`）vs `void_bridge`（`glass`）。不改动脚步节奏、音量、变调范围、声部预算、混音或碰撞体。
 - **验证：** 在 `audio_construction_validation.gd` 补齐六区地形与独立/预热领用桥台的 `footstep_surface` 透传、白名单拒绝、接地采样、实播 `SfxStep` 资产族切换、跨章隔离、空中回退与声音回收断言。Godot 4.6.1 本地实跑 `audio_construction`（1062/1062）、`player_action_sfx_sync`（40/40）、`audio_retirement`（`failures=0`）、`player_motion_continuity`（1328/1328）、`world_neighbor_entities`（1120/1120）、`world_material`（2580/2580）及六区体验与平台流式套件全绿；`build_ledger.py --validate`、`contracts.py lint`、`test_contracts.py` 均 0 错误。未做真机扬声器盲听评估。
 
+## 2026-12-04：六章可选试炼防误退、盲落点镜头预览与问路模板清洗（#728/#762）
+
+- 可选试炼防误退与敲钟保护：`optional_challenges.gd` 支持 `airborne_overhead_rooms` 数组并向后兼容 `airborne_overhead_room`；为 `ch06_bell_tongue_trial` 配 `["core_shaft", "ring_west"]`、`spawn_contact_grace_seconds: 0.2` 与东侧敞口 `knockback_return_seconds: 0.55` / `knockback_drift_return: true`，为 `ch05_ash_banner_hunt` 补 `airborne_overhead_room: "funicular_shaft"` 与 `0.2s` 出生接触宽限，为 `ch05_war_graves_trial`、`ch01_crown_nook_trial` 补 `0.2s` 出生接触宽限，为 `ch04_beeswax_nook_trial` 补 `knockback_return_seconds: 0.55` + `knockback_drift_return: true`、`ch04_root_cage_hunt` 补 `knockback_drift_return: true`。
+- 第一章与第二章刷怪/试炼几何修补：将第一章 `ba12` 展宽至 `95px`（`[3580, 998, 95, 24]`）消除 `E04`（孢钟匠）因平台窄于 `86px` 被静默挪位的问题；为第二章 `ch02_counterweight_trial` 内 `CH02_N1`（管炮投掷手）配置局部 `encounter_profile` 紧凑迫击炮弹道（`gravity: 960, projectile_speed: 35`，不动全局物种表），消除向东三弹全坠渊与向西全撞门的问题。
+- 六区垂直盲落点镜头预览：对照各区房间几何与 `room-camera-doorways` 规则，在六章 `map_rooms` 补齐 21 处垂直盲落口 `camera_drop_preview`（Ch1 7 处、Ch2 4 处、Ch3 2 处、Ch4 3 处、Ch5 2 处、Ch6 3 处），并在 `room_camera_doorway_validation.gd` 新增全六区远距不变、落口缓动露台、事件锁优先、回退复原与落台交接回归断言。
+- 问路模板与动态键位清洗：清洗第六章 `npc_first_pilgrim_echo.dialogue_topics.route` 末尾残余的升降笼模板句并补齐精炼 `route_short`；将第一章 `npc_gear_cartographer` 文本中的硬编码 `"M 打开地图"` 改为动态占位符 `"按 {key:map} 打开地图"`，在 `level_dialogue.gd` 接入包含 `{key:` 时的 `authored_control_hints.render()` 渲染，同步更新 `godot/data/ui_en_story.json` 英文词条并在 `story_guidance_validation.gd` 补齐动态重绑、英文译文与 `route_short` 展开/收起回归。
+
 ## 2026-12-04：修复 Boss 二阶段招牌开场、结阵/绯线边界、镜影闪移与陪练场落地（#762）
 
 - 修复陪练场 `boss_06` `boss_key_gate`（`crown_gate_corridor`）漏 `+ 40` 导致的 45 px 悬空空打，并在 `sparring_arena.gd` 挂载轻量 `chapter_terrain`（`floor_height` 返回 `ORIGIN.y`），使陪练场中玩家起跳瞬间触发的 Boss 与小怪地面技能准确接地生成；同步修复 `C5_B01` `boss_bride_mirror` 两处 `constrain()` 传入 `ignore_player_body = true`（保留实心墙体阻挡），防止玩家挡路截断 `BossCommittedArrival`。
