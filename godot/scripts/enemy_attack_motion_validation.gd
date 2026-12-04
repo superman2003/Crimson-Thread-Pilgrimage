@@ -97,6 +97,7 @@ func run() -> void:
     await _check_vault_wall_descent()
     await _check_physical_vault_recovery()
     _check_diver_landing_facing()
+    _check_vault_min_runway()
     _check_moth_dust_facing()
     _check_bell_mote_dive_facing()
     _check_wheel_contact_shares_one_accepted_wound()
@@ -278,16 +279,18 @@ func _check_room_vault_motion_policy() -> void:
         if command.get("id") == "cage_pounce":
             local_attack = command
             break
-    check(local_attack.get("land_on_rise_block") == true, "E11 cage pounce inherits vault landing while keeping room override")
+    check(local_attack.get("land_on_rise_block") == true and is_equal_approx(float(local_attack.get("min_runway", 0.0)), 40.0),
+        "E11 cage pounce inherits vault landing and minimum runway while keeping room override")
     var authored: Array = placed.get("encounter_profile", {}).get("attacks", [])
     for command in authored:
         if command.get("id") == "cage_pounce":
             var inherited := local_attack.duplicate(true)
             inherited.erase("land_on_rise_block")
+            inherited.erase("min_runway")
             check(inherited == command, "E11 retains its authored timing and attack fields without mutating the room")
-    var overrides := [{"id":"cage_pounce","type":"vault","land_on_rise_block":false},
+    var overrides := [{"id":"cage_pounce","type":"vault","land_on_rise_block":false,"min_runway":0},
         {"id":"cage_pounce","type":"lunge"}, {"id":"another_vault","type":"vault"}]
-    var result := LIFECYCLE.inherit_species_motion_policy(overrides, [{"id":"cage_pounce","type":"vault","land_on_rise_block":true}])
+    var result := LIFECYCLE.inherit_species_motion_policy(overrides, [{"id":"cage_pounce","type":"vault","land_on_rise_block":true,"min_runway":40}])
     check(result == overrides, "explicit opt-out and unrelated moves are unaffected")
     actor.vault_rise_blocked = true
     actor.vault_needs_ground_landing = true
@@ -474,6 +477,72 @@ func _check_diver_landing_facing() -> void:
     check(node.state!="recover" and node.completed_attack_count==1 and target.hits==0,
         "original recovery ends once without adding a hit")
     stage.free()
+
+func _check_vault_min_runway() -> void:
+    var stage := MotionStage.new()
+    root.add_child(stage)
+    var target := Target.new()
+    stage.add_child(target)
+    var ch02: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch02_rain_foundry_canal.json"))
+    var ch04: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch04_broken_string_greenhouse.json"))
+    var e01: Dictionary = ch02.enemy_spawns.filter(func(row: Dictionary) -> bool: return row.id == "E01")[0]
+    var e10: Dictionary = ch02.enemy_spawns.filter(func(row: Dictionary) -> bool: return row.id == "E10")[0]
+    var e12: Dictionary = ch04.enemy_spawns.filter(func(row: Dictionary) -> bool: return row.id == "E12")[0]
+
+    var leech := Enemy.new()
+    leech.configure(e01, "")
+    stage.add_child(leech)
+    var leap: Dictionary = leech.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == "leech_leap")[0]
+    var bite: Dictionary = leech.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == "leech_drain")[0]
+    leech.set_platform_movement_bounds(992.0, 1100.0)
+    leech.position = Vector2(1100.0, 840.0)
+    leech.spawn_position = leech.position
+    leech.direction = -1
+    target.position = Vector2(1137.0, 880.0)
+    check(not leech._attack_can_reach_target(leap, target, true)
+        and leech._attack_can_reach_target(bite, target, true),
+        "aqueduct east edge rejects stationary vault while preserving close bite")
+    check(leech._target_inside_leash(target), "in-leash edge target stays engaged for melee")
+    target.position.x = 1245.0
+    leech.leash_radius = 120.0
+    check(not leech._target_inside_leash(target),
+        "out-of-leash margin disengages when blocked edge leaves no reachable attack")
+    leech.position.x = 1040.0
+    check(leech._target_inside_leash(target) and leech._attack_can_reach_target(leap, target, true),
+        "interior deck runway re-opens both east vault and reachable leash margin")
+    leech.leash_radius = 220.0
+    leech.position.x = 1100.0
+    target.position.x = 1015.0
+    check(leech._attack_can_reach_target(leap, target, true),
+        "aqueduct leech still vaults west where runway exists")
+
+    var second_leech := Enemy.new()
+    second_leech.configure(e10, "")
+    stage.add_child(second_leech)
+    var second_leap: Dictionary = second_leech.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == "leech_leap")[0]
+    second_leech.set_platform_movement_bounds(4394.0, 4646.0)
+    second_leech.position = Vector2(4394.0, 4490.0)
+    second_leech.spawn_position = Vector2(4424.0, 4490.0)
+    target.position = Vector2(4260.0, 4490.0)
+    check(not second_leech._attack_can_reach_target(second_leap, target, true),
+        "shared species policy also stops E10 from vaulting stationary into its west lip")
+
+    var hunter := Enemy.new()
+    hunter.configure(e12, "")
+    stage.add_child(hunter)
+    var pounce: Dictionary = hunter.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == "cage_pounce")[0]
+    hunter.set_platform_movement_bounds(2384.0, 2676.0)
+    hunter.position = Vector2(2660.0, 1942.0)
+    hunter.spawn_position = Vector2(2650.0, 1942.0)
+    target.position = Vector2(2760.0, 1942.0)
+    check(not hunter._attack_can_reach_target(pounce, target, true),
+        "shared vault runway policy also protects narrow east ledges on root_cage_hunter")
+    var opt_out := pounce.duplicate(true)
+    opt_out["min_runway"] = 0
+    check(hunter._attack_can_reach_target(opt_out, target, true),
+        "explicit zero min_runway opt-out restores edge vault eligibility")
+    stage.free()
+
 
 func _check_moth_dust_facing() -> void:
     var stage := MotionStage.new()
