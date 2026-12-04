@@ -75,6 +75,7 @@ func run() -> void:
     check(is_equal_approx(node.position.x, 100), "movement cannot borrow recovery duration")
     node.free()
     _check_attack_travel_block(stage, target)
+    _check_wax_trail_travel(stage, target)
     target.position = Vector2(150, 0)
     var wall := StaticBody2D.new(); wall.position = Vector2(100, -60)
     var collider := CollisionShape2D.new(); var shape := RectangleShape2D.new(); shape.size = Vector2(10, 240)
@@ -171,6 +172,55 @@ func _check_attack_travel_block(stage: Node2D, target: Target) -> void:
         actor.position.x = 80.0
         actor._update_active(.02)
         check(actor.state == "active", "malformed opt-in cannot stop an attack")
+        actor.free()
+
+
+func _check_wax_trail_travel(stage: Node2D, target: Target) -> void:
+    var catalog := Enemy.new()
+    catalog.configure({"id": "wax_trail_profile", "kind": "wax_lancer", "hp": 6}, "")
+    var charge: Dictionary = {}
+    var high: Dictionary = {}
+    for command: Dictionary in catalog.ai_commands:
+        if command.get("id") == "wax_charge":
+            charge = command
+        elif command.get("id") == "wax_high":
+            high = command
+    check(charge.get("recover_on_travel_block", false) == true and charge.get("trail", false) == true,
+        "wax charge opts into shared travel recovery without removing its moving trail")
+    check(not high.is_empty() and not high.has("recover_on_travel_block") and not high.get("trail", false),
+        "wax high does not adopt charge movement or trail policy")
+    catalog.free()
+    if charge.is_empty():
+        return
+    for side in [-1, 1]:
+        var actor := enemy(stage, "lunge")
+        actor.active_attack = charge.duplicate(true)
+        actor.state_timer = float(charge.active)
+        actor.set_platform_movement_bounds(-80.0, 80.0)
+        actor.position.x = float(side) * 78.0
+        actor.attack_direction = side
+        target.position.x = float(side) * 87.0
+        target.hits = 0
+        actor.trail_clock = 0.15
+        actor._update_active(1.0 / 60.0)
+        check(actor.state == "active" and is_equal_approx(actor.position.x, side * 80.0)
+            and actor.owned_attack_effects.size() == 1,
+            "partial final motion still places one trail pool at either edge")
+        if actor.owned_attack_effects.size() == 1:
+            var pool = actor.owned_attack_effects[0]
+            check(pool.effect_kind == "pool" and is_equal_approx(pool.position.x, actor.global_position.x),
+                "the valid last wax pool is placed at the travelled position")
+            pool.free()
+        actor.owned_attack_effects.clear()
+        # Prime the same cadence on the next, fully blocked movement sample.
+        actor.trail_clock = 0.15
+        actor._update_active(1.0 / 60.0)
+        check(actor.state == "recover" and is_equal_approx(actor.state_timer, 0.95)
+            and actor.owned_attack_effects.is_empty() and target.hits == 1,
+            "a cadence-aligned blocked tick adds no pool, preserves recovery and does not hit again")
+        for pool in actor.owned_attack_effects:
+            if is_instance_valid(pool):
+                pool.free()
         actor.free()
 
 
