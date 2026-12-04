@@ -92,6 +92,81 @@ func challenge_enemy(spawn_id: String) -> Area2D:
 			return node as Area2D
 	return null
 
+func check_tongue_overhead_exit(data: Dictionary) -> void:
+	var player: CharacterBody2D = scene.player
+	var origin := Vector2(2708, 2899.925)
+	var apex := Vector2(2708, 2721)
+	var flag := String(data.clear_flag)
+	var wallet: int = scene.currency_count
+	var evidence: int = scene.inventory_counts.get("evidence_bell_tongue_echo", 0)
+	player.global_position = origin
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	scene._start_optional_challenge(data)
+	await tick(2)
+	var clapper := challenge_enemy("CH06_N1")
+	var larva := challenge_enemy("CH06_N2")
+	var lock: Node = scene.challenge_arena_lock_body
+	check(clapper != null and larva != null and is_instance_valid(lock), "ch06 overhead exit fixture starts with both actors and a locked west gate")
+	player.global_position = apex
+	player.velocity = Vector2.ZERO
+	player.move_and_slide()
+	await tick(3)
+	check(scene.current_room_id == "core_shaft" and not player.is_on_floor(), "ch06 overhead apex is airborne in the shaft room")
+	check(scene.active_challenge_id == data.id and is_instance_valid(lock) and scene.challenge_arena_lock_body == lock and challenge_enemy("CH06_N1") == clapper and challenge_enemy("CH06_N2") == larva, "ch06 airborne shaft excursion preserves the same fight and gate")
+	player.global_position = origin
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	check(scene.current_room_id == data.room_id and scene.active_challenge_id == data.id, "ch06 landing back in the vault continues the trial")
+	player.global_position = Vector2(3039, 2890)
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	check(scene.current_room_id != data.room_id and scene.active_challenge_id.is_empty() and scene.challenge_arena_lock_body == null, "ch06 actual east exit ends the fight and opens the gate")
+	check(scene.currency_count == wallet and int(scene.inventory_counts.get("evidence_bell_tongue_echo", 0)) == evidence and not scene.story_flags.get(flag, false), "ch06 leaving does not award currency, evidence, or first clear")
+
+	player.global_position = origin
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	scene._start_optional_challenge(data)
+	await tick(2)
+	player.global_position = Vector2(2920, 2648)
+	player.velocity = Vector2.ZERO
+	await tick(19)
+	check(scene.current_room_id == "core_shaft" and player.is_on_floor(), "ch06 fixture lands on actual shaft terrain")
+	check(scene.active_challenge_id.is_empty() and scene.challenge_arena_lock_body == null and not scene.story_flags.get(flag, false), "ch06 a grounded shaft departure still ends the fight without a clear")
+	await free_challenge_foes()
+
+
+func check_tongue_overhead_victory(data: Dictionary) -> void:
+	var player: CharacterBody2D = scene.player
+	var flag := String(data.clear_flag)
+	var evidence: int = scene.inventory_counts.get("evidence_bell_tongue_echo", 0)
+	player.global_position = Vector2(2708, 2899.925)
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	scene._start_optional_challenge(data)
+	await tick(2)
+	var ordinary := Area2D.new()
+	ordinary.add_to_group("enemy")
+	scene.add_child(ordinary)
+	player.global_position = Vector2(2708, 2721)
+	player.velocity = Vector2.ZERO
+	player.move_and_slide()
+	await tick(3)
+	check(scene.current_room_id == "core_shaft" and not player.is_on_floor() and scene.active_challenge_id == data.id, "ch06 final hits can land while the player is still airborne in the shaft")
+	for id in scene.challenge_alive_ids.duplicate():
+		scene._on_challenge_enemy_died(String(id))
+	check(scene.active_challenge_id.is_empty() and scene.story_flags.get(flag, false) and int(scene.inventory_counts.get("evidence_bell_tongue_echo", 0)) == evidence + 1, "ch06 airborne victory closes the fight and pays exactly once")
+	player.global_position = Vector2(2920, 2648)
+	player.velocity = Vector2.ZERO
+	await tick(19)
+	check(scene.current_room_id == "core_shaft" and player.is_on_floor(), "ch06 airborne winner subsequently lands on shaft terrain")
+	check(is_instance_valid(ordinary) and not ordinary.is_queued_for_deletion(), "ch06 landing after victory does not remove ordinary enemies")
+	if is_instance_valid(ordinary):
+		ordinary.queue_free()
+	await free_challenge_foes()
+
+
 func check_tongue_clapper_dive(data: Dictionary) -> void:
 	var player: CharacterBody2D = scene.player
 	player.global_position = Vector2(2680, 2899.925)
@@ -597,6 +672,7 @@ func run() -> void:
 	check(scene.player.global_position.x > ch06_lock.position.x + ch06_lock.size.x, "ch06 seal push keeps the player inside right of the wall")
 	scene._clear_active_challenge(false)
 	await tick(2)
+	await check_tongue_overhead_exit(ch06)
 	await check_tongue_clapper_dive(ch06)
 	await run_challenge_clear("ch06_bell_tongue_trial", "evidence_bell_tongue_echo")
 	check(scene._save_world(), "ch06 challenge progress saves")
@@ -657,6 +733,15 @@ func run() -> void:
 	await boot(false)
 	await travel(CH02, Vector2(5640, 4140))
 	await check_spawn_contact("ch02_counterweight_trial", "CH02_N2", "counterweight_niche", Vector2(5640,4140), Vector2(5480,4140), Vector2(5820,4140), 2)
+
+	# Fresh trial: use a separate clear from the cross-chapter persistence check.
+	scene.free()
+	current_scene = null
+	await tick(4)
+	await boot(false)
+	await travel(CH06, Vector2(2660, 2860))
+	await tick(6)
+	await check_tongue_overhead_victory(challenge("ch06_bell_tongue_trial"))
 	finish()
 
 func wax_vault_knockback_exit() -> void:

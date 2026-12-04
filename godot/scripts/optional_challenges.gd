@@ -223,6 +223,7 @@ static func start_optional_challenge(level: Node, challenge: Dictionary) -> void
         return
     level.active_challenge_id = challenge_id
     level.challenge_exit_grace_remaining = 0.0
+    level.remove_meta(OVERHEAD_DODGE)
     level.challenge_alive_ids.clear()
     var lock_rect_value = challenge.get("lock_rect", [])
     if lock_rect_value is Array and lock_rect_value.size() >= 4:
@@ -289,12 +290,15 @@ static func set_challenge_arena_locked(level: Node, locked: bool, lock_rect: Rec
     level.challenge_arena_lock_body = null
 
 
+const OVERHEAD_DODGE := &"_optional_challenge_overhead_dodge"
+
 static func clear_active_challenge(level: Node, grant_if_empty: bool) -> void:
     if grant_if_empty and not level.active_challenge_id.is_empty() and level.challenge_alive_ids.is_empty():
         level._grant_optional_challenge_reward(level._optional_challenge(level.active_challenge_id))
     set_challenge_arena_locked(level, false)
     level.active_challenge_id = ""
     level.challenge_exit_grace_remaining = 0.0
+    level.remove_meta(OVERHEAD_DODGE)
     level.challenge_alive_ids.clear()
 
 
@@ -307,7 +311,15 @@ static func abort_challenge_if_left_room(level: Node) -> void:
         return
     if level.current_room_id == room_id:
         level.challenge_exit_grace_remaining = 0.0
+        level.remove_meta(OVERHEAD_DODGE)
         return
+    var overhead_room := String(challenge.get("airborne_overhead_room", ""))
+    if not overhead_room.is_empty() and level.current_room_id == overhead_room and is_instance_valid(level.player) and level.player.hp > 0 and not level.player.is_on_floor():
+        # Crossing a ceiling room in a jump is not an exit. Landing there or
+        # entering a different room is a real departure.
+        level.set_meta(OVERHEAD_DODGE, overhead_room)
+        return
+    level.remove_meta(OVERHEAD_DODGE)
     if level.challenge_exit_grace_remaining > 0.0:
         return
     var return_window := float(challenge.get("knockback_return_seconds", 0.0))
@@ -322,6 +334,10 @@ static func abort_challenge_if_left_room(level: Node) -> void:
 
 
 static func tick_knockback_exit(level: Node, delta: float) -> void:
+    if level.has_meta(OVERHEAD_DODGE) and is_instance_valid(level.player) and level.player.hp > 0:
+        if level.current_room_id == level.get_meta(OVERHEAD_DODGE) and level.player.is_on_floor():
+            _abort_outside_challenge(level)
+            return
     if level.challenge_exit_grace_remaining <= 0.0 or not is_instance_valid(level.player) or level.player.hp <= 0:
         return
     # Room-visit callbacks don't repeat if the player stays in the same
@@ -332,6 +348,10 @@ static func tick_knockback_exit(level: Node, delta: float) -> void:
 
 
 static func _abort_outside_challenge(level: Node) -> void:
+    # Never match an empty trial ID against ordinary enemies.
+    if level.active_challenge_id.is_empty():
+        level.remove_meta(OVERHEAD_DODGE)
+        return
     for enemy_node in level.get_tree().get_nodes_in_group("enemy"):
         if String(enemy_node.get_meta("optional_challenge_id", "")) != level.active_challenge_id:
             continue
@@ -352,6 +372,7 @@ static func on_challenge_enemy_died(level: Node, spawn_id: String) -> void:
         level._grant_optional_challenge_reward(challenge)
         level.active_challenge_id = ""
         level.challenge_exit_grace_remaining = 0.0
+        level.remove_meta(OVERHEAD_DODGE)
 
 
 static func challenge_pending_flag(level: Node, challenge: Dictionary) -> String:
