@@ -52,16 +52,28 @@ static func blade_points(sprite: AnimatedSprite2D, frame_index: int, relative_to
     return result
 
 
-## Only relocate the admitted horizontal Bell marker when the two live volumes
-## still overlap. A missing/moved receiver keeps its normal fallback.
-static func bell_contact_point(attack_rect: Rect2, hurtbox: Rect2, direction: float, fallback: Vector2) -> Vector2:
+## Relocate an admitted contact marker to the incoming edge of the live
+## attack/hurtbox overlap along the strike axis. A missing/moved receiver keeps
+## its normal fallback.
+static func melee_contact_point(attack_rect: Rect2, hurtbox: Rect2, direction: Vector2, fallback: Vector2) -> Vector2:
+    if not direction.is_finite():
+        return fallback
     var overlap := attack_rect.intersection(hurtbox)
     if not overlap.has_area():
         return fallback
     var point := overlap.get_center()
-    var inset := minf(5.0, overlap.size.x * 0.5)
-    point.x = overlap.position.x + inset if direction >= 0.0 else overlap.end.x - inset
+    if absf(direction.y) > 0.5:
+        var inset_y := minf(5.0, overlap.size.y * 0.5)
+        point.y = overlap.position.y + inset_y if direction.y >= 0.0 else overlap.end.y - inset_y
+        return point
+    var inset_x := minf(5.0, overlap.size.x * 0.5)
+    point.x = overlap.position.x + inset_x if direction.x >= 0.0 else overlap.end.x - inset_x
     return point
+
+
+## Horizontal compatibility alias kept for existing callers and tests.
+static func bell_contact_point(attack_rect: Rect2, hurtbox: Rect2, direction: float, fallback: Vector2) -> Vector2:
+    return melee_contact_point(attack_rect, hurtbox, Vector2(1.0 if direction >= 0.0 else -1.0, 0.0), fallback)
 
 
 static func spawn_hit(parent_node: Node2D, world_position: Vector2, direction: Vector2, animation: StringName, preferences: Dictionary = {}, receiver: Node2D = null, contact_call: int = -1, effect_owner: Node = null) -> Node2D:

@@ -69,13 +69,13 @@ func run() -> void:
             if marks(enemy).size()==1:
                 var mark: Node2D = marks(enemy)[0]
                 var expected: Vector2 = enemy.global_position + Vector2(0, -28)
-                if crest == "bell" and not legacy:
+                if not legacy:
                     # Derive the expected anchor from the real attack and hurtbox,
                     # not from the presentation helper under test.
                     var size: Vector2 = player._attack_size()
                     var center: Vector2 = player.global_position + player._attack_center_offset()
                     var overlap := Rect2(center - size * 0.5, size).intersection(enemy.get_hurtbox_rect())
-                    check(overlap.has_area(), "Bell fixture's accepted strike overlaps the receiver")
+                    check(overlap.has_area(), "%s fixture's accepted strike overlaps the receiver" % crest)
                     var inset := minf(5.0, overlap.size.x * 0.5)
                     expected = Vector2(overlap.position.x + inset if direction > 0 else overlap.end.x - inset,
                         overlap.get_center().y)

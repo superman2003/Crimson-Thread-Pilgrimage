@@ -61,6 +61,8 @@ static func start_attack(player: Node, animation: StringName, allow_traversal_ac
     player.hit_targets.clear()
     player.confirmed_basic_wound = false
     player.attack_pogo_paid = false
+    player.attack_primary_feedback_paid = false
+    player.attack_kill_feedback_paid = false
     player.gate_strike_paid = false
     player.hook_latch_played = false
     player.hook_reel_played = false
@@ -121,6 +123,11 @@ static func update_attack(player: Node, delta: float) -> void:
             for terrain in player.get_tree().get_nodes_in_group("fragile_terrain"):
                 if terrain is Node2D and terrain.has_method("receive_ability_action") and terrain.global_position.distance_to(player.global_position) < 100.0:
                     terrain.receive_ability_action("thorn_downstrike", player.global_position, Vector2.DOWN)
+    if player.current_attack == &"hook_throw" and player.active_skill.is_empty() \
+            and (elapsed >= player.attack_windup + player.attack_active_time or player.attack_timer <= 0.0) \
+            and not player.hook_latch_played and not player.hook_reel_played:
+        player.hook_reel_played = true
+        player._play_sfx("hook_reel", -8.0)
     if not player.active_skill.is_empty() and elapsed >= player.attack_windup + player.attack_active_time and not player.seal_recovery_shown:
         player.seal_recovery_shown = true
         player._seal_present(String(player.active_skill.get("id", "cleave")), "recovery")
@@ -133,6 +140,8 @@ static func apply_attack_hits(player: Node) -> void:
     var attack_size: Vector2 = player._attack_size()
     var center = player.global_position + player._attack_center_offset()
     var attack_rect := Rect2(center - attack_size * 0.5, attack_size)
+    var frame_hit := false
+    var frame_killed := false
     for node in player.get_tree().get_nodes_in_group("enemy"):
         if not is_instance_valid(node) or not node.has_method("take_hit"):
             continue
@@ -184,8 +193,11 @@ static func apply_attack_hits(player: Node) -> void:
             if not player.attack_pogo_paid:
                 player._apply_downslash_bounce(node.global_position)
                 player.attack_pogo_paid = true
-            trigger_hit_feedback(player, killed)
+            frame_hit = true
+            frame_killed = frame_killed or killed
             player._spawn_hit_confirm_vfx(node.global_position, player.current_attack, node, contact_call)
+    if frame_hit:
+        trigger_hit_feedback(player, frame_killed)
     player._try_gate_strike(attack_rect)
     try_hazard_pogo(player, attack_rect)
 
@@ -227,29 +239,43 @@ static func try_hazard_pogo(player: Node, attack_rect: Rect2) -> void:
         return
 
 
+static func _hit_feedback_profile(player: Node) -> Dictionary:
+    var is_downslash: bool = player.current_attack != &"hook_throw" and player.current_attack_direction.y > 0.5
+    if player.current_attack == &"attack_2":
+        return {"stop_ms": 75.0, "kill_stop_ms": 120.0, "trauma": 0.30, "kill_trauma": 0.30}
+    if is_downslash:
+        return {"stop_ms": 40.0, "kill_stop_ms": 50.0, "trauma": 0.12, "kill_trauma": 0.12}
+    if player.current_attack == &"hook_throw":
+        return {"stop_ms": 50.0, "kill_stop_ms": 50.0, "trauma": 0.14, "kill_trauma": 0.14}
+    return {"stop_ms": 45.0, "kill_stop_ms": 90.0, "trauma": 0.16, "kill_trauma": 0.16}
+
+
 static func trigger_hit_feedback(player: Node, killed: bool) -> void:
     if player.feel == null:
         return
-    var is_downslash = player.current_attack != &"hook_throw" and player.current_attack_direction.y > 0.5
-    var stop_ms := 45.0
-    var trauma := 0.16
-    if player.current_attack == &"attack_2":
-        stop_ms = 120.0 if killed else 75.0
-        trauma = 0.30
-    elif is_downslash:
-        stop_ms = 50.0 if killed else 40.0
-        trauma = 0.12
-    elif player.current_attack == &"hook_throw":
-        stop_ms = 50.0
-        trauma = 0.14
-    elif killed:
-        stop_ms = 90.0
-    player.feel.hitstop(stop_ms)
-    if player.feel.has_method("melee_rumble"):
-        player.feel.melee_rumble(player.current_attack, killed, player.current_attack_direction)
-    player._add_trauma(trauma)
-    if killed:
-        player._flash_screen(Color.WHITE, 0.08, 1)
+    var profile := _hit_feedback_profile(player)
+    if not player.attack_primary_feedback_paid:
+        player.attack_primary_feedback_paid = true
+        player.attack_kill_feedback_paid = killed
+        var stop_ms: float = float(profile.kill_stop_ms) if killed else float(profile.stop_ms)
+        var trauma: float = float(profile.kill_trauma) if killed else float(profile.trauma)
+        player.feel.hitstop(stop_ms)
+        if player.feel.has_method("melee_rumble"):
+            player.feel.melee_rumble(player.current_attack, killed, player.current_attack_direction)
+        player._add_trauma(trauma)
+        if killed:
+            player._flash_screen(Color.WHITE, 0.08, 1)
+        return
+    if not killed or player.attack_kill_feedback_paid:
+        return
+    player.attack_kill_feedback_paid = true
+    var stop_delta: float = maxf(0.0, float(profile.kill_stop_ms) - float(profile.stop_ms))
+    if stop_delta > 0.0:
+        player.feel.hitstop(stop_delta)
+    var trauma_delta: float = maxf(0.0, float(profile.kill_trauma) - float(profile.trauma))
+    if trauma_delta > 0.0:
+        player._add_trauma(trauma_delta)
+    player._flash_screen(Color.WHITE, 0.08, 1)
 
 
 static func sync_attack_hitbox(player: Node) -> void:

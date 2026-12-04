@@ -25,6 +25,13 @@ class SwingSelectionProbe extends Node:
     func _play_sfx(key: String, _db: float, _pitch: float, _voice_key: String) -> void:
         played.append(key)
 
+class HookTarget extends Node2D:
+    var hp := 10
+    func take_hit(amount: int, _hit_direction: int) -> void:
+        hp -= amount
+    func get_hurtbox_rect() -> Rect2:
+        return Rect2(global_position - Vector2(24, 34), Vector2(48, 68))
+
 const INPUT_BUFFER := preload("res://scripts/player_input_buffer.gd")
 
 var checks := 0
@@ -36,7 +43,7 @@ const FOOTSTEPS := preload("res://scripts/player_audio.gd")
 const TERRAIN := preload("res://scripts/chapter_terrain.gd")
 const AUDIO_RETIREMENT := preload("res://scripts/audio_retirement.gd")
 const AUDIO_DIRECTOR := preload("res://scripts/audio_director.gd")
-const ACTIONS := ["move_left", "move_right", "jump", "attack", "heal", "bell_guard", "dash", "lantern_phase"]
+const ACTIONS := ["move_left", "move_right", "jump", "attack", "hook", "heal", "bell_guard", "dash", "lantern_phase"]
 
 func _initialize() -> void:
     call_deferred("_run")
@@ -119,6 +126,20 @@ func _swing_source_selection() -> void:
             INPUT_BUFFER.play_attack_swing_sfx(probe)
         _check(probe.played == ["attack_v1", "attack_v2", "attack", "attack_v1"],
             "swing rotates through raw and imported samples, falling back only when absent: %s" % [probe.played])
+        var direct_raw := ProbePlayer._load_stream_direct(raw, false) as AudioStreamOggVorbis
+        var direct_raw_loop := ProbePlayer._load_stream_direct(raw, true) as AudioStreamOggVorbis
+        var direct_imported := ProbePlayer._load_stream_direct(imported, false) as AudioStreamOggVorbis
+        var direct_imported_loop := ProbePlayer._load_stream_direct(imported, true) as AudioStreamOggVorbis
+        _check(direct_raw != null and not direct_raw.loop and direct_raw_loop != null and direct_raw_loop.loop,
+            "direct stream fallback loads raw audio with independent loop flags")
+        _check(direct_imported != null and not direct_imported.loop and direct_imported_loop != null and direct_imported_loop.loop,
+            "direct stream fallback loads remapped PCK audio without raw file and isolates loop flags")
+        _check(ProbePlayer._load_stream_direct(probe.SFX["attack_v3"], false) == null,
+            "direct stream fallback returns null for missing audio")
+        direct_raw = null
+        direct_raw_loop = null
+        direct_imported = null
+        direct_imported_loop = null
     probe.free()
 
 func _run() -> void:
@@ -150,6 +171,38 @@ func _run() -> void:
     await _frames(30)
     var swing := player.played.filter(func(row): return String(row.key).begins_with("attack"))
     _check(swing.size() == 1 and _sounds("skill").is_empty(), "basic strike keeps one swing and no heavy impact")
+
+    # Combat hook_throw: empty cast plays hook_reel once when the active window closes;
+    # a latched cast plays hook_latch once and suppresses hook_reel.
+    await _reset()
+    player.thread_grapple_unlocked = false
+    player.facing = 1
+    await _tap("hook", 1)
+    await _frames(35)
+    var hook_cast := _sounds("hook")
+    var hook_reels := _sounds("hook_reel")
+    _check(hook_cast.size() == 1 and _sounds("hook_latch").is_empty(),
+        "empty combat hook cast plays cast once and no latch")
+    _check(hook_reels.size() == 1 and player.hook_reel_played,
+        "empty combat hook plays hook_reel once when active window closes (%d)" % hook_reels.size())
+    if hook_reels.size() == 1:
+        _check(hook_reels[0].elapsed >= player.attack_windup + player.attack_active_time - 0.001,
+            "empty combat hook_reel waits for the active hit window to close (%.3fs)" % hook_reels[0].elapsed)
+
+    await _reset()
+    player.thread_grapple_unlocked = false
+    player.facing = 1
+    var hook_target := HookTarget.new()
+    fixture.add_child(hook_target)
+    hook_target.add_to_group("enemy")
+    hook_target.global_position = player.global_position + Vector2(85.0, -40.0)
+    await _tap("hook", 1)
+    await _frames(35)
+    _check(hook_target.hp < 10 and _sounds("hook").size() == 1 and _sounds("hook_latch").size() == 1,
+        "latched combat hook plays cast and hook_latch once")
+    _check(_sounds("hook_reel").is_empty() and not player.hook_reel_played,
+        "latched combat hook does not play empty hook_reel")
+    hook_target.free()
 
     await _reset()
     player.double_jump_unlocked = true
