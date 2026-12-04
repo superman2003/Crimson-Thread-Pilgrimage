@@ -2,6 +2,15 @@ extends Node2D
 
 const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const GEOMETRY := preload("res://scripts/world_collision_geometry.gd")
+const PLATFORM_BODY := preload("res://scripts/world_platform_body.gd")
+const TERRAIN_SURFACE_BY_THEME := {
+    "moss_cavern": {"ground": "moss_stone", "bridge": "bronze_bridge"},
+    "rain_foundry": {"ground": "wet_metal", "bridge": "wet_metal"},
+    "salt_archive": {"ground": "salt_marble", "bridge": "vellum_bridge"},
+    "string_greenhouse": {"ground": "greenhouse_loam", "bridge": "glassvine_bridge"},
+    "obsidian_pilgrim": {"ground": "obsidian_basalt", "bridge": "ember_bridge"},
+    "silent_crown": {"ground": "crown_bone", "bridge": "void_bridge"},
+}
 var prefetch: RefCounted
 var region_id := ""
 
@@ -14,6 +23,7 @@ var walk_distance := 0.0
 var ramp_count := 0
 var one_way_spans: Dictionary = {}
 var all_one_way: Dictionary = {}
+var terrain_materials: Dictionary = {}
 var collision_regions: Array[Dictionary] = []
 const CHUNK_SIZE := 1024.0
 const LOAD_MARGIN := 320.0
@@ -59,10 +69,15 @@ func prepare_config(config: Dictionary, theme: String, enable_streaming: bool = 
     var directory := "res://assets/sprites/flat_maps/" + theme + "/"
     var data := ART.manifest(directory + "manifest.json")
     regions = data.get("terrain_regions", [])
+    terrain_materials.clear()
     for platform in config.get("platforms", []):
         var terrain_id := String(platform.get("terrain_id", ""))
         if terrain_id.is_empty():
             continue
+        var platform_surface := PLATFORM_BODY.footstep_surface_for_material(String(platform.get("material", "")))
+        if not platform_surface.is_empty():
+            if not terrain_materials.has(terrain_id) or PLATFORM_BODY.is_bridge_footstep_surface(platform_surface):
+                terrain_materials[terrain_id] = platform_surface
         var support: Array = platform.get("rect", [])
         if support.size() == 4:
             support_rects[String(platform.get("id", ""))] = Rect2(support[0], support[1], support[2], support[3])
@@ -88,9 +103,10 @@ func _build_landform(data: Dictionary) -> void:
     body.name = String(data.get("id", "Ground"))
     body.set_meta("landform_kind", String(data.get("kind", "ground")))
     body.set_meta("terrain_surface", surface)
-    # Only tagged physical stone supports override their chapter's footstep family.
-    if data.get("footstep_surface", "") == "rain_stone":
-        body.set_meta("footstep_surface", "rain_stone")
+    # Only whitelisted physical surface tags override or confirm the chapter's footstep family.
+    var footstep_surface := _resolve_footstep_surface(data)
+    if not footstep_surface.is_empty():
+        body.set_meta("footstep_surface", footstep_surface)
     if collision_streaming:
         body.disable_mode = CollisionObject2D.DISABLE_MODE_KEEP_ACTIVE
     add_child(body)
@@ -124,6 +140,23 @@ func _build_landform(data: Dictionary) -> void:
         edge.add_point(Vector2(float(point[0]),float(point[1])))
     edge.z_index = -1
     body.add_child(edge)
+
+func _resolve_footstep_surface(data: Dictionary) -> String:
+    var explicit := String(data.get("footstep_surface", ""))
+    if not explicit.is_empty():
+        return PLATFORM_BODY.footstep_surface_for_material(explicit)
+    var material := String(data.get("material", ""))
+    if not material.is_empty():
+        return PLATFORM_BODY.footstep_surface_for_material(material)
+    var linked_surface := String(terrain_materials.get(String(data.get("id", "")), ""))
+    if PLATFORM_BODY.is_bridge_footstep_surface(linked_surface):
+        return linked_surface
+    var theme_surfaces: Dictionary = TERRAIN_SURFACE_BY_THEME.get(material_theme, {})
+    if String(data.get("kind", "ground")).to_lower() == "bridge":
+        return String(theme_surfaces.get("bridge", ""))
+    if not linked_surface.is_empty():
+        return linked_surface
+    return String(theme_surfaces.get("ground", ""))
 
 func _register_visual_face(body: StaticBody2D, left: Vector2, right: Vector2, depth: float) -> void:
     var points := PackedVector2Array([left, right, right + Vector2(0, depth), left + Vector2(0, depth)])

@@ -135,7 +135,9 @@ static func background_layer(level: Node, node_name: String, sprite_key: String,
 
 
 static func platform(level: Node, node_name: String, rect: Rect2, color: Color, material: String = "moss_stone", collision_role: String = "", warmed: StaticBody2D = null) -> StaticBody2D:
-    var body: StaticBody2D = warmed if warmed != null else PLATFORM_BODY.create(node_name, rect, collision_role)
+    var body: StaticBody2D = warmed if warmed != null else PLATFORM_BODY.create(node_name, rect, collision_role, material)
+    if collision_role.to_lower() not in ["decorative", "no_collision"]:
+        PLATFORM_BODY.apply_footstep_surface(body, material)
     if level.flat_map_art != null and level.flat_map_art.ready_for_platforms():
         level.flat_map_art.add_platform_visual(body,rect.size,material)
     else:
