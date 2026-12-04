@@ -3,11 +3,13 @@ extends RefCounted
 ## Moved out of player_controller.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 
+const STREAM_SOURCE := preload("res://scripts/audio_stream_source.gd")
+
 static func play_attack_swing_sfx(player: Node) -> void:
     var variant_keys := ["attack_v1", "attack_v2", "attack_v3"]
     var key: String = variant_keys[player.attack_sample_index % variant_keys.size()]
     player.attack_sample_index = (player.attack_sample_index + 1) % variant_keys.size()
-    if not FileAccess.file_exists(String(player.SFX.get(key, ""))):
+    if not STREAM_SOURCE.exists(String(player.SFX.get(key, ""))):
         key = "attack"
     player._play_sfx(key, -5.0, randf_range(0.96, 1.04), "player_attack")
 

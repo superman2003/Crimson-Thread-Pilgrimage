@@ -14,6 +14,19 @@ class ProbePlayer extends "res://scripts/player_controller.gd":
             "hp": hp, "heal": heal_timer, "air": not is_on_floor(), "voice": voice})
         return voice
 
+class SwingSelectionProbe extends Node:
+    var SFX := {
+        "attack_v1": "res://__swing_selection/raw.ogg",
+        "attack_v2": "res://__swing_selection/imported.ogg",
+        "attack_v3": "res://__swing_selection/missing.ogg",
+    }
+    var attack_sample_index := 0
+    var played: Array[String] = []
+    func _play_sfx(key: String, _db: float, _pitch: float, _voice_key: String) -> void:
+        played.append(key)
+
+const INPUT_BUFFER := preload("res://scripts/player_input_buffer.gd")
+
 var checks := 0
 var failures: Array[String] = []
 var player: ProbePlayer
@@ -71,7 +84,45 @@ func _body(center: Vector2, size: Vector2) -> void:
     body.add_child(collision)
     fixture.add_child(body)
 
+func _swing_source_selection() -> void:
+    var probe := SwingSelectionProbe.new()
+    var raw: String = probe.SFX["attack_v1"]
+    var imported: String = probe.SFX["attack_v2"]
+    var stream_path := "res://__swing_selection/stream.tres"
+    var source := "res://assets/audio/sfx/generated/player_attack_01.ogg"
+    var stream := AudioStreamOggVorbis.load_from_file(source)
+    var saved := "user://swing_selection.tres"
+    var remap := "user://swing_selection.remap"
+    var pack_path := ProjectSettings.globalize_path("user://swing_selection.pck")
+    var remap_file := FileAccess.open(remap, FileAccess.WRITE)
+    _check(stream != null and remap_file != null, "prepare swing source fixture")
+    if stream == null or remap_file == null:
+        probe.free()
+        return
+    remap_file.store_string('[remap]\npath="%s"\n' % stream_path)
+    remap_file.close()
+    var pack := PCKPacker.new()
+    var packed := ResourceSaver.save(stream, saved) == OK \
+        and pack.pck_start(pack_path) == OK \
+        and pack.add_file(raw, ProjectSettings.globalize_path(source)) == OK \
+        and pack.add_file(stream_path, ProjectSettings.globalize_path(saved)) == OK \
+        and pack.add_file(imported + ".remap", ProjectSettings.globalize_path(remap)) == OK \
+        and pack.flush() == OK
+    var mounted := packed and ProjectSettings.load_resource_pack(pack_path)
+    _check(mounted, "mount raw and remapped swing sources")
+    if mounted:
+        _check(FileAccess.file_exists(raw) and not ResourceLoader.exists(raw, "AudioStream"),
+            "raw swing has no imported counterpart")
+        _check(not FileAccess.file_exists(imported) and ResourceLoader.exists(imported, "AudioStream"),
+            "imported swing has no raw counterpart")
+        for index in 4:
+            INPUT_BUFFER.play_attack_swing_sfx(probe)
+        _check(probe.played == ["attack_v1", "attack_v2", "attack", "attack_v1"],
+            "swing rotates through raw and imported samples, falling back only when absent: %s" % [probe.played])
+    probe.free()
+
 func _run() -> void:
+    _swing_source_selection()
     fixture = Node2D.new()
     root.add_child(fixture)
     _body(Vector2(1000, 310), Vector2(5000, 20))
