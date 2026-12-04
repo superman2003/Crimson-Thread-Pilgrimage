@@ -38,6 +38,7 @@ var tactical_names: Array[Label]=[]
 var tactical_values: Array[Label]=[]
 var mechanism_status: Label
 var quick_actions: Array[Button]=[]
+var quick_action_recent_timers: Array[float]=[0.0,0.0,0.0,0.0]
 var build_heading: Label
 var build_emblem: TextureRect
 var build_art: Control
@@ -134,7 +135,7 @@ var settings_persistence:=preload("res://scripts/settings_persistence.gd").new()
 var settings_save_notice: Label
 var settings_save_retry: Button
 var accessibility_toggles: Dictionary={}
-var accessibility: Dictionary={"hitstop_duration":preload("res://scripts/controller_preferences.gd").DEFAULT_HITSTOP_DURATION,"danger_captions":false,"danger_caption_limit":2,"danger_caption_contrast":true,"npc_landmarks":true,"controller_deadzone":0.2,"subtitle_speed":1.0,"subtitle_size":21,"flash_enabled":true,"vibration_enabled":true,"vibration_strength":1.0,"camera_shake":1.0,"camera_lookahead":1.0,"observation_mode":0,"observation_delay":0.35,"observation_distance":1.0,"tutorial_hints":true,"navigation_assist":false}
+var accessibility: Dictionary={"hitstop_duration":preload("res://scripts/controller_preferences.gd").DEFAULT_HITSTOP_DURATION,"danger_captions":false,"danger_caption_limit":2,"danger_caption_contrast":true,"npc_landmarks":true,"controller_deadzone":0.2,"subtitle_speed":1.0,"subtitle_size":21,"flash_enabled":true,"vibration_enabled":true,"vibration_strength":1.0,"camera_shake":1.0,"camera_lookahead":1.0,"observation_mode":0,"observation_delay":0.35,"observation_distance":1.0,"tutorial_hints":true,"navigation_assist":false,"compact_hud":true}
 ## Fixture hook for the reading stick; NAN reads real connected pads.
 var reading_axis_override := NAN
 var remap_target := ""
@@ -504,8 +505,8 @@ func _finish_settings_refresh() -> void:
     INTERFACE_SETTINGS.finish_settings_refresh(self)
 
 
-func _accessibility_toggle(key: String, title: String, point: Vector2) -> void:
-    INTERFACE_SETTINGS.accessibility_toggle(self, key, title, point)
+func _accessibility_toggle(key: String, title: String, point: Vector2, size_value: Vector2 = Vector2(206, 35), font_size: int = 0) -> void:
+    INTERFACE_SETTINGS.accessibility_toggle(self, key, title, point, size_value, font_size)
 
 func get_accessibility(key: String, fallback: Variant=null) -> Variant:
     return INTERFACE_SETTINGS.get_accessibility(self, key, fallback)
@@ -757,6 +758,7 @@ func _sync_overlay_visibility_and_focus(delta: float) -> void:
     if applied_player != level.player:
         _apply_accessibility()
     if last_overlay != String(level.active_overlay):
+        var previous_overlay := last_overlay
         last_overlay = String(level.active_overlay)
         if last_overlay == "build":
             refresh_build()
@@ -767,6 +769,7 @@ func _sync_overlay_visibility_and_focus(delta: float) -> void:
         elif last_overlay in ["backpack", "map", "dialogue"]:
             _focus_overlay(last_overlay)
         elif last_overlay == "":
+            INTERFACE_HUD.mark_overlay_quick_action_recent(self, previous_overlay)
             var focused := get_viewport().gui_get_focus_owner()
             if focused != null:
                 focused.release_focus()
@@ -800,7 +803,7 @@ func _refresh_player_vitals_hud(delta: float) -> void:
     energy_status.text = "%d / %d" % [int(player.energy), int(player.max_energy)]
     INTERFACE_HUD.refresh_thread_thresholds(self, player)
     _refresh_combat_status(player)
-    INTERFACE_HUD.apply_opening_hud(self, FIRST_COURT.hud_active(level))
+    INTERFACE_HUD.apply_compact_hud(self, INTERFACE_HUD.compact_hud_enabled(self), delta)
     INTERFACE_HUD.refresh_hud_occlusion(self, delta)
 
 

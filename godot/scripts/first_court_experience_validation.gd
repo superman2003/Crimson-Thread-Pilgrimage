@@ -255,6 +255,11 @@ func _first_court() -> void:
             check(not world.ui_shell.tutorial_hint.visible, "Opening leaves room for the contextual lesson")
         else:
             check(not world.ui_shell.tactical_cards[3].visible, "Empty slots stay hidden beyond the pilot")
+            check(world.ui_shell.tutorial_hint.visible, String(view[0])+" restores the standard tutorial hint outside the opening rooms")
+            check(not world.ui_shell.hearts.visible and not world.ui_shell.energy_status.visible, String(view[0])+" keeps full-resource numbers hidden under default compact HUD")
+            check(not world.ui_shell.mechanism_status.visible, String(view[0])+" keeps unrepaired crest slot silent under default compact HUD")
+            for button: Button in world.ui_shell.quick_actions:
+                check(is_equal_approx(button.self_modulate.a, 0.70), String(view[0])+" dims idle shortcut button under default compact HUD")
         check(absf(camera.get_screen_center_position().y-world.player.global_position.y)<270,String(view[0])+" player footing stays in view")
         if String(view[0]) == "entry":
             for child in LEVEL_HOST.children(world):
@@ -294,6 +299,46 @@ func _first_court() -> void:
         "Overlay hides mechanism and tactical cards even if no player is attached")
     world.player = player
     world.active_overlay = ""
+    # Verify global compact HUD transitions (injury/spend/full-HUD toggle) and
+    # distant physical portal sign dimming outside the opening three rooms.
+    player.global_position = Vector2(2580, 3892)
+    world._update_room_visit()
+    await frames(4)
+    check(not PRESENTATION.hud_active(world), "Hub view sits outside the opening three rooms")
+    player.hp = player.max_hp - 1
+    player.energy = player.max_energy - 10
+    ui._process(0.0)
+    check(ui.hearts.visible and ui.energy_status.visible, "Injury and thread spend immediately surface numeric HUD readouts")
+    player.hp = player.max_hp
+    player.energy = player.max_energy
+    ui._process(0.0)
+    check(not ui.hearts.visible and not ui.energy_status.visible, "Full health and thread return to compact numeric silence")
+    ui.accessibility["compact_hud"] = false
+    ui._apply_accessibility()
+    ui._process(0.0)
+    check(ui.hearts.visible and ui.energy_status.visible and ui.mechanism_status.visible, "Turning compact HUD off restores full persistent readouts outside the opening")
+    for button: Button in ui.quick_actions:
+        check(is_equal_approx(button.self_modulate.a, 1.0), "Turning compact HUD off restores full shortcut opacity")
+    player.global_position = Vector2(350, 3400)
+    world._update_room_visit()
+    ui._process(0.0)
+    check(PRESENTATION.hud_active(world) and ui.hearts.visible and ui.energy_status.visible and ui.mechanism_status.visible and not ui.tutorial_hint.visible,
+        "Turning compact HUD off restores full readouts in opening rooms while preserving opening tutorial_hint rhythm")
+    ui.accessibility["compact_hud"] = true
+    ui._apply_accessibility()
+    var hub_portal: Area2D = LEVEL_HOST.find(world, "moss_rain_pipe") as Area2D
+    check(is_instance_valid(hub_portal), "Hub-adjacent physical portal exists for wayfinding dimming check")
+    if is_instance_valid(hub_portal):
+        var hub_sign: Node2D = hub_portal.get_node("Wayfinding")
+        player.global_position = Vector2(2580, 3892)
+        world._update_room_visit()
+        hub_sign._process(0.0)
+        check(not PRESENTATION.hud_active(world) and hub_sign.physical_sign and not hub_sign.nearby and is_equal_approx(hub_sign.self_modulate.a, 0.63),
+            "Distant physical portal sign dims to 0.63 outside the opening rooms")
+        player.global_position = hub_portal.global_position
+        hub_sign._process(0.0)
+        check(hub_sign.nearby and is_equal_approx(hub_sign.self_modulate.a, 1.0),
+            "Approaching physical portal sign restores full opacity outside the opening rooms")
     var route_art: Node = world.flat_map_art.get_node_or_null("OpeningRouteLamps")
     check(route_art != null and route_art.get_child_count() == 4, "Four non-colliding lamps mark the designed main route")
     var shrine: Area2D = LEVEL_HOST.find(world, "save_first_bell") as Area2D

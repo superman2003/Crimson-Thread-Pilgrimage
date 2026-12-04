@@ -76,10 +76,12 @@ static func build_settings_accessibility(ui: Node) -> void:
 
 static func build_settings_accessibility_tail(ui: Node) -> void:
     accessibility_slider(ui, "vibration_strength","手柄力度",Vector2(512,272),0,1,0.25)
-    ui._accessibility_toggle("flash_enabled","受击闪光",Vector2(512,305))
-    ui._accessibility_toggle("vibration_enabled","手柄震动",Vector2(725,305))
-    ui._accessibility_toggle("tutorial_hints","探索提示",Vector2(512,339))
-    ui._accessibility_toggle("navigation_assist","导航辅助",Vector2(725,339))
+    ui._accessibility_toggle("flash_enabled","受击闪光",Vector2(510,305),Vector2(138,34),TYPE.CONTROL)
+    ui._accessibility_toggle("compact_hud","紧凑 HUD",Vector2(654,305),Vector2(154,34),TYPE.CONTROL)
+    ui.accessibility_toggles["compact_hud"].tooltip_text="开启时在满血、满绯线与未修复契印时隐藏多余常驻文字，非悬停快捷栏降透明；关闭后恢复完整数字读数与完整常驻 HUD。"
+    ui._accessibility_toggle("tutorial_hints","探索提示",Vector2(814,305),Vector2(168,34),TYPE.CONTROL)
+    ui._accessibility_toggle("vibration_enabled","手柄震动",Vector2(510,339),Vector2(232,34),TYPE.CONTROL)
+    ui._accessibility_toggle("navigation_assist","导航辅助",Vector2(750,339),Vector2(232,34),TYPE.CONTROL)
 
 
 static func finish_settings(ui: Node) -> void:
@@ -143,13 +145,15 @@ static func accessibility_slider(ui: Node, key: String, title: String, point: Ve
     ui.accessibility_controls[key]={"slider":slider,"label":value_label,"title":title}
 
 
-static func accessibility_toggle(ui: Node, key: String, title: String, point: Vector2) -> void:
+static func accessibility_toggle(ui: Node, key: String, title: String, point: Vector2, size_value: Vector2 = Vector2(206, 35), font_size: int = 0) -> void:
     var toggle:=CheckButton.new()
+    if font_size > 0:
+        toggle.add_theme_font_size_override("font_size", font_size)
+    toggle.position=point
+    toggle.size=size_value
+    toggle.button_pressed=bool(ui.accessibility.get(key, key == "compact_hud"))
     ui.settings.add_child(toggle)
     toggle.text=title
-    toggle.position=point
-    toggle.size=Vector2(206,35)
-    toggle.button_pressed=bool(ui.accessibility[key])
     ui.accessibility_toggles[key]=toggle
     toggle.toggled.connect(func(value: bool):
         ui.accessibility[key]=value
@@ -169,7 +173,7 @@ static func load_accessibility(ui: Node) -> void:
     var config:=ConfigFile.new()
     if config.load(ui.accessibility_path)!=OK:return
     # A malformed preference must not prevent the settings screen from opening.
-    for key in ["flash_enabled","vibration_enabled","tutorial_hints","navigation_assist","npc_landmarks","danger_captions","danger_caption_contrast"]:
+    for key in ["flash_enabled","vibration_enabled","tutorial_hints","navigation_assist","npc_landmarks","danger_captions","danger_caption_contrast","compact_hud"]:
         var value: Variant=config.get_value("accessibility",key,ui.accessibility[key])
         if value is bool:ui.accessibility[key]=value
     ui.accessibility["danger_caption_limit"]=int(ui._finite_setting(config,"danger_caption_limit",1,3))
@@ -336,7 +340,7 @@ static func sync_accessibility_controls(ui: Node) -> void:
         if is_instance_valid(row.slider):row.slider.set_value_no_signal(float(ui.accessibility[key]))
         if is_instance_valid(row.label):row.label.text=String(row.title)+"  "+str(ui.accessibility[key])
     for key in ui.accessibility_toggles:
-        if is_instance_valid(ui.accessibility_toggles[key]):ui.accessibility_toggles[key].set_pressed_no_signal(bool(ui.accessibility[key]))
+        if is_instance_valid(ui.accessibility_toggles[key]):ui.accessibility_toggles[key].set_pressed_no_signal(bool(ui.accessibility.get(key, key == "compact_hud")))
 
 
 static func open_controller_comfort(ui: Node) -> void:
@@ -374,6 +378,8 @@ static func apply_accessibility(ui: Node) -> void:
     if ui.level!=null and is_instance_valid(ui.level.player):
         ui.level.player.set_meta("accessibility",ui.accessibility.duplicate())
         ui.applied_player=ui.level.player
+    if ui.level!=null and is_instance_valid(ui.level) and ui.hearts!=null and ui.energy_status!=null and ui.mechanism_status!=null:
+        ui.INTERFACE_HUD.apply_compact_hud(ui, ui.INTERFACE_HUD.compact_hud_enabled(ui), 0.0)
 
 
 static func record_default_bindings(ui: Node) -> void:

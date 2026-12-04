@@ -173,6 +173,20 @@ func run() -> void:
     check(is_equal_approx(float(ui.accessibility.camera_shake),0.25), "accessibility slider still changes its authored preference")
     ui.accessibility_toggles.flash_enabled.button_pressed = false
     check(not bool(ui.accessibility.flash_enabled), "accessibility toggle keeps its original callback")
+    check(ui.accessibility_toggles.has("compact_hud") and bool(ui.accessibility.get("compact_hud", false)) and ui.accessibility_toggles.compact_hud.button_pressed, "compact HUD preference defaults on")
+    ui.accessibility_toggles.compact_hud.button_pressed = false
+    check(not bool(ui.accessibility.compact_hud), "compact HUD toggle updates preference through settings callback")
+    ui.accessibility_toggles.compact_hud.button_pressed = true
+    check(bool(ui.accessibility.compact_hud), "compact HUD toggle restores default preference")
+    var settings_bounds := Rect2(Vector2.ZERO, ui.settings.size)
+    var right_toggles: Array[Rect2] = []
+    for toggle_key in ["flash_enabled", "compact_hud", "tutorial_hints", "vibration_enabled", "navigation_assist"]:
+        var toggle: Control = ui.accessibility_toggles[toggle_key]
+        var rect := Rect2(toggle.position, toggle.size)
+        check(settings_bounds.encloses(rect), "settings toggle fits panel: " + toggle_key)
+        for existing in right_toggles:
+            check(not existing.intersects(rect), "settings toggles do not overlap: " + toggle_key)
+        right_toggles.append(rect)
     ui.remap_buttons.jump.pressed.emit()
     check(ui.remap_target == "jump", "completed remap button enters the original capture flow")
     ui._input(key(KEY_ESCAPE))
