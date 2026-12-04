@@ -76,6 +76,7 @@ func run() -> void:
     node.free()
     _check_attack_travel_block(stage, target)
     _check_wax_trail_travel(stage, target)
+    _check_page_combo_travel(stage, target)
     target.position = Vector2(150, 0)
     var wall := StaticBody2D.new(); wall.position = Vector2(100, -60)
     var collider := CollisionShape2D.new(); var shape := RectangleShape2D.new(); shape.size = Vector2(10, 240)
@@ -984,3 +985,65 @@ func _check_crown_nook_roll_recovery() -> void:
             "the trial heavy recovers at its first blocked roll tick without a duplicate wound")
         actor.free()
     arena.free()
+
+func _check_page_combo_travel(stage: Node2D, target: Target) -> void:
+    var chapter: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch03_saltwhite_archive.json"))
+    for id: String in ["E04", "E07", "E14"]:
+        var spawn: Dictionary = {}
+        for entry: Dictionary in chapter.get("enemy_spawns", []):
+            if entry.get("id") == id:
+                spawn = entry
+                break
+        var configured := Enemy.new()
+        configured.configure(spawn, "")
+        var combo: Dictionary = {}
+        var feint: Dictionary = {}
+        var flurry: Dictionary = {}
+        for attack: Dictionary in configured.ai_commands:
+            match attack.get("id"):
+                "page_combo": combo = attack
+                "page_feint": feint = attack
+                "page_elite_flurry": flurry = attack
+        var recover := 1.15 if id == "E04" else 0.7
+        check(combo.get("recover_on_travel_block") == true and combo.get("recover") == recover, id + " inherits shared travel policy without changing recovery")
+        check(not feint.is_empty() and not feint.has("recover_on_travel_block"), id + " short feint unchanged")
+        if id == "E04":
+            check(combo.get("start_cooldown") == 1.6, "opening cooldown remains authored")
+        if id == "E14":
+            check(not flurry.is_empty() and not flurry.has("recover_on_travel_block"), "elite flurry unchanged")
+        configured.free()
+        if combo.is_empty():
+            continue
+        for side: int in [-1, 1]:
+            for at_edge: bool in [false, true]:
+                var actor := enemy(stage, "combo")
+                actor.active_attack = combo.duplicate(true)
+                actor.attack_direction = side
+                actor.direction = side
+                actor.state_timer = float(combo.active)
+                actor.set_platform_movement_bounds(-80.0, 80.0)
+                actor.position.x = side * (80.0 if at_edge else 79.0)
+                target.position = Vector2(side * 155.0, 0)
+                target.hits = 0
+                actor._update_active(1.0 / 60.0)
+                if not at_edge:
+                    check(actor.state == "active" and is_equal_approx(actor.position.x, side * 80.0) and target.hits == 1,
+                        id + " final moving step keeps real contact")
+                    actor._update_active(1.0 / 60.0)
+                check(actor.state == "recover" and is_equal_approx(actor.state_timer, recover) and actor.recovery_velocity_x == 0.0 and target.hits == 1,
+                    id + " first blocked step keeps valid contact once and enters original recovery")
+                actor.free()
+        if id != "E04":
+            continue
+        var open := enemy(stage, "combo")
+        open.active_attack = combo.duplicate(true)
+        open.attack_direction = 1
+        open.state_timer = float(combo.active)
+        target.hits = 0
+        for tick: int in range(34):
+            target.position = open.position + Vector2(75.0, 0.0)
+            if open.state == "active":
+                open._update_active(1.0 / 60.0)
+        check(open.state == "recover" and is_equal_approx(open.position.x, 96.25) and target.hits > 1,
+            "clear terrain preserves full combo distance and successive valid beats")
+        open.free()
