@@ -3,8 +3,10 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Verify every region uses one continuous stone material, without touching collision.
 const ROCK := preload("res://scripts/world_rock_material.gd")
 const MAP_ART := preload("res://scripts/flat_map_art.gd")
+const PLATFORM_BODY := preload("res://scripts/world_platform_body.gd")
 var failures := 0
 var checks := 0
+var one_way_verified := 0
 func _initialize() -> void: call_deferred("run")
 func check(ok: bool, message: String) -> void:
     checks += 1
@@ -89,13 +91,62 @@ func run() -> void:
                 if child is Sprite2D and child.has_meta("original_map_asset"): sprites.append(child)
             if sprites.size()>1:
                 for sprite in sprites: check(sprite.flip_h==sprites[0].flip_h,id+" platform segments keep one orientation")
+            var is_one_way := String(data.get("collision_role", "")).to_lower() == "one_way"
+            var rect_arr: Array = data.get("rect", [])
+            var grammar := platform.get_node_or_null("OneWayLedgeGrammar") as Node2D
+            var walkable := platform.get_node_or_null("WalkableEdge") as Line2D
+            if is_one_way:
+                one_way_verified += 1
+                var expected_size := Vector2(float(rect_arr[2]), float(rect_arr[3]))
+                check(bool(platform.get_meta("platform_one_way_visual", false)), id + " one-way platform marks visual grammar: " + String(data.id))
+                check(grammar != null and grammar.z_index < 0 and grammar.get_child_count() == 0 and grammar.dimensions == expected_size, id + " one-way grammar matches platform bounds without adding collision: " + String(data.id))
+                check(walkable != null and walkable.width >= 2.0 and walkable.default_color.a >= 0.85, id + " one-way platform raises walkable top edge contrast: " + String(data.id))
+                var has_rock_polygon := false
+                var shape_matches := false
+                for child in platform.get_children():
+                    if child is Polygon2D:
+                        has_rock_polygon = true
+                    if child is CollisionShape2D and child.shape is RectangleShape2D and child.one_way_collision and (child.shape as RectangleShape2D).size == expected_size:
+                        shape_matches = true
+                check(not has_rock_polygon, id + " one-way platform omits solid rock underside fill: " + String(data.id))
+                check(shape_matches, id + " one-way visual grammar preserves exact collision box size: " + String(data.id))
+            else:
+                check(not bool(platform.get_meta("platform_one_way_visual", false)) and grammar == null, id + " solid platform does not wear one-way ledge grammar: " + String(data.id))
         # V03: a region's ordinary ledges no longer repeat one silhouette.
         var most := 0
         for count in ledge_counts.values(): most=maxi(most,int(count))
         check(ledge_total>=10 and ledge_counts.size()>=3,id+" ordinary ledges use at least three slices (%d ledges, %d slices)" % [ledge_total,ledge_counts.size()])
         check(most*2<=ledge_total,id+" no single slice covers more than half the ordinary ledges (%d/%d)" % [most,ledge_total])
         check(flips.size()==2,id+" ordinary ledges appear in both orientations")
+        _check_synthetic_one_way_grammar(scene.flat_map_art, theme, id)
         scene.queue_free()
         for i in 3: await process_frame
+    check(one_way_verified >= 6, "verified authored one-way canopy shelves across regions (%d)" % one_way_verified)
     print("WORLD_MATERIAL_VALIDATION regions=6 checks=%d failures=%d" % [checks,failures])
     quit(0 if failures==0 else 1)
+
+
+func _check_synthetic_one_way_grammar(art: Node2D, theme: String, id: String) -> void:
+    var rect := Rect2(0, 0, 160, 22)
+    var one_way_body: StaticBody2D = PLATFORM_BODY.create("synthetic_one_way_" + theme, rect, "one_way")
+    var solid_body: StaticBody2D = PLATFORM_BODY.create("synthetic_solid_" + theme, rect, "floor")
+    check(art.add_platform_visual(one_way_body, rect.size, "moss_stone"), id + " synthetic one-way visual builds")
+    check(art.add_platform_visual(solid_body, rect.size, "moss_stone"), id + " synthetic solid visual builds")
+    var ow_grammar := one_way_body.get_node_or_null("OneWayLedgeGrammar") as Node2D
+    var ow_edge := one_way_body.get_node_or_null("WalkableEdge") as Line2D
+    var solid_edge := solid_body.get_node_or_null("WalkableEdge") as Line2D
+    var ow_has_polygon := false
+    var solid_has_polygon := false
+    var ow_shape_ok := false
+    for child in one_way_body.get_children():
+        if child is Polygon2D: ow_has_polygon = true
+        if child is CollisionShape2D and child.shape is RectangleShape2D and child.one_way_collision and (child.shape as RectangleShape2D).size == rect.size:
+            ow_shape_ok = true
+    for child in solid_body.get_children():
+        if child is Polygon2D: solid_has_polygon = true
+    check(ow_grammar != null and ow_grammar.theme_id == theme and ow_grammar.get_child_count() == 0, id + " theme auto-attaches one-way visual grammar")
+    check(not ow_has_polygon and solid_has_polygon, id + " one-way ordinary ledge omits solid rock underside while solid ledge keeps it")
+    check(ow_edge != null and solid_edge != null and ow_edge.width > solid_edge.width and ow_edge.default_color.a > solid_edge.default_color.a, id + " one-way walkable rim is visually distinct from solid ledge")
+    check(ow_shape_ok and solid_body.get_node_or_null("OneWayLedgeGrammar") == null, id + " collision size untouched and solid counterpart stays clean")
+    one_way_body.free()
+    solid_body.free()

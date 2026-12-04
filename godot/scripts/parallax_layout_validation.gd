@@ -6,11 +6,20 @@ extends SceneTree
 ## compared with FlatMapArt's prediction and layout.
 const ROUTES := preload("res://scripts/world_routes.gd")
 const ART := preload("res://scripts/flat_map_art.gd")
+const MOTION := preload("res://scripts/decorative_motion.gd")
+const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const RETIRE := preload("res://scripts/audio_retirement.gd")
 const REGIONS := ["demo_ch01_moss_bell_court", "demo_ch02_rain_foundry_canal", "demo_ch03_saltwhite_archive", "demo_ch04_broken_string_greenhouse", "demo_ch05_obsidian_pilgrim_road", "demo_ch06_silent_crown_core"]
 const VIEWS := [Vector2i(1280, 720), Vector2i(1706, 720), Vector2i(1280, 960)]
 var checks := 0
 var failures := 0
+
+class CombatFoeProbe extends Node2D:
+	var state := "patrol"
+	var engage_announced := false
+	var last_ai_decision := "patrol"
+	var dying := false
+	var is_boss := false
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -62,6 +71,7 @@ func verify_region(level: Node, id: String) -> void:
 	check(tile.y >= 959.0 and plain.scale.x <= 1.25, id + " backdrop scale %.3f stays between the old size and +25%%" % plain.scale.x)
 	verify_ornaments(art, id)
 	verify_rebuild(level, art, id)
+	await verify_near_occlusion(level, art, id)
 	await verify_sweep(level, art, id, tile)
 
 func verify_ornaments(art: Node2D, id: String) -> void:
@@ -167,3 +177,123 @@ func verify_sweep(level: Node, art: Node2D, id: String, tile: Vector2) -> void:
 	level.set_process(true)
 	level.player.set_physics_process(true)
 	await frames(2)
+
+
+func verify_near_occlusion(level: Node, art: Node2D, id: String) -> void:
+	var near_layer: Parallax2D = art.get_node_or_null("FlatNearEdges")
+	var landmarks: Array[Sprite2D] = []
+	for child in art.get_children():
+		if child is Sprite2D and String(child.name).begins_with("Landmark_"):
+			landmarks.append(child)
+	check(near_layer != null and near_layer.get_child_count() > 0, id + " near edge layer has ornaments for occlusion fade")
+	check(landmarks.size() >= 2, id + " region exposes room landmarks for local occlusion fade")
+	if landmarks.size() < 2:
+		return
+	var saved_motion: bool = MOTION.enabled
+	var saved_overlay := String(level.active_overlay)
+	var saved_player_pos: Vector2 = level.player.global_position
+	var saved_level_process: bool = level.is_processing()
+	var saved_player_physics: bool = level.player.is_physics_processing()
+	level.set_process(false)
+	level.player.set_physics_process(false)
+	level.active_overlay = ""
+	MOTION.enabled = true
+	# Pick two well-separated landmarks so local fade can be verified against a distant peer.
+	var target: Sprite2D = landmarks[0]
+	var far_peer: Sprite2D = landmarks[1]
+	var best_sep := 0.0
+	for candidate in landmarks:
+		var sep := target.global_position.distance_to(candidate.global_position)
+		if sep > best_sep:
+			best_sep = sep
+			far_peer = candidate
+	var target_base := float(target.get_meta("near_fade_base_alpha", -1.0))
+	var far_base := float(far_peer.get_meta("near_fade_base_alpha", -1.0))
+	check(target_base > 0.0 and far_base > 0.0, id + " near landmarks record base opacity")
+	var target_center: Vector2 = target.global_position + target.region_rect.size * target.scale * 0.5
+	# Park player far from both landmarks and ensure full recovery.
+	level.player.global_position = Vector2(-20000.0, -20000.0)
+	for step in 16:
+		art.update_near_occlusion(0.05)
+	check(is_equal_approx(target.modulate.a, target_base) and is_equal_approx(far_peer.modulate.a, far_base), id + " near landmarks rest at authored opacity when clear")
+	# Move player onto target landmark: smooth progressive local fade, distant landmark stays full.
+	level.player.global_position = target_center - ART.PLAYER_OCCLUSION_OFFSET
+	art.update_near_occlusion(0.04)
+	var mid_alpha: float = target.modulate.a
+	check(mid_alpha < target_base and mid_alpha > target_base * ART.NEAR_OCCLUDED_SCALE, id + " player overlap fades near landmark smoothly rather than snapping")
+	for step in 12:
+		art.update_near_occlusion(0.05)
+	check(target.modulate.a <= target_base * (ART.NEAR_OCCLUDED_SCALE + 0.05), id + " player overlap completes local near-layer fade")
+	check(is_equal_approx(far_peer.modulate.a, far_base), id + " distant landmark stays un-faded during local player occlusion")
+	# Also verify a FlatNearEdges parallax ornament directly behind the player fades locally.
+	var camera: Camera2D = level.player.get_node("Camera2D")
+	var saved_cam_top: bool = camera.top_level
+	var saved_cam_pos: Vector2 = camera.global_position
+	level.player.reset_camera_after_arrival()
+	camera.force_update_scroll()
+	await process_frame
+	camera.top_level = true
+	var near_target: Sprite2D = near_layer.get_child(0) as Sprite2D
+	var near_base := float(near_target.get_meta("near_fade_base_alpha", 0.0))
+	check(near_base > 0.0, id + " FlatNearEdges registers base opacity for fade")
+	var near_screen: Vector2 = near_target.get_global_transform_with_canvas() * (near_target.region_rect.size * 0.5)
+	var near_world: Vector2 = level.get_viewport().get_canvas_transform().affine_inverse() * near_screen
+	level.player.global_position = near_world - ART.PLAYER_OCCLUSION_OFFSET
+	for step in 12:
+		art.update_near_occlusion(0.05)
+	check(near_target.modulate.a <= near_base * (ART.NEAR_OCCLUDED_SCALE + 0.05), id + " FlatNearEdges ornament fades locally when player overlaps it on screen")
+	camera.top_level = saved_cam_top
+	camera.global_position = saved_cam_pos
+	camera.force_update_scroll()
+	# Move player away: smooth recovery back to full base opacity.
+	level.player.global_position = target_center - ART.PLAYER_OCCLUSION_OFFSET
+	for step in 12:
+		art.update_near_occlusion(0.05)
+	level.player.global_position = Vector2(-20000.0, -20000.0)
+	art.update_near_occlusion(0.04)
+	var recovering_alpha: float = target.modulate.a
+	check(recovering_alpha > target_base * ART.NEAR_OCCLUDED_SCALE and recovering_alpha < target_base, id + " leaving near landmark recovers smoothly")
+	for step in 16:
+		art.update_near_occlusion(0.05)
+	check(is_equal_approx(target.modulate.a, target_base), id + " leaving near landmark restores authored opacity")
+	# Combat-active enemy triggers local fade; calm enemy does not.
+	var foe := CombatFoeProbe.new()
+	foe.add_to_group("enemy")
+	foe.position = target_center
+	LEVEL_HOST.region_parent(level).add_child(foe)
+	for step in 10:
+		art.update_near_occlusion(0.05)
+	check(is_equal_approx(target.modulate.a, target_base), id + " calm patrolling enemy does not fade near ornaments")
+	foe.state = "windup"
+	foe.engage_announced = true
+	foe.last_ai_decision = "attack"
+	for step in 14:
+		art.update_near_occlusion(0.05)
+	check(target.modulate.a <= target_base * (ART.NEAR_OCCLUDED_SCALE + 0.05), id + " combat-active enemy windup fades occluding near ornament")
+	foe.free()
+	for step in 16:
+		art.update_near_occlusion(0.05)
+	check(is_equal_approx(target.modulate.a, target_base), id + " ornament recovers after combat enemy clears")
+	# Overlay freezes occlusion animation.
+	level.player.global_position = target_center - ART.PLAYER_OCCLUSION_OFFSET
+	level.active_overlay = "map"
+	art.update_near_occlusion(0.1)
+	check(is_equal_approx(target.modulate.a, target_base), id + " open overlay freezes near-layer occlusion fade")
+	level.active_overlay = ""
+	# Reduced motion settles to steady quiet opacity with zero movement-driven fade.
+	MOTION.enabled = false
+	art.update_near_occlusion(0.05)
+	var reduced_alpha := target_base * ART.NEAR_REDUCED_MOTION_SCALE
+	check(is_equal_approx(target.modulate.a, reduced_alpha), id + " reduced motion settles near ornament to quiet steady opacity")
+	level.player.global_position = Vector2(-20000.0, -20000.0)
+	for step in 6:
+		art.update_near_occlusion(0.05)
+	check(is_equal_approx(target.modulate.a, reduced_alpha), id + " reduced motion performs zero dynamic opacity animation on movement")
+	MOTION.enabled = saved_motion
+	level.active_overlay = saved_overlay
+	level.player.global_position = saved_player_pos
+	level.player.reset_camera_after_arrival()
+	for step in 16:
+		art.update_near_occlusion(0.05)
+	level.set_process(saved_level_process)
+	level.player.set_physics_process(saved_player_physics)
