@@ -30,6 +30,7 @@ func _run() -> void:
     _assert(String(scene.backpack_text.text).contains("苔光镜"), "backpack lists map relic")
     await _bag_focus_flow(scene)
     _compact_late_relics(scene)
+    _compact_remaining_lore_cards(scene)
 
     scene._toggle_map()
     _assert(not scene.backpack_panel.visible, "map hides backpack overlay")
@@ -243,6 +244,92 @@ func _compact_late_relics(scene: Node) -> void:
         details.pressed.emit()
     bag.show_inventory_detail(ui, "testimony_01")
     _assert(ui.bag_description.text == expected["testimony_01"] and not bool(details.get_meta("expanded")), "changing cards does not carry expanded text across")
+    for key: String in saved_entries:
+        if saved_entries[key] == null:
+            catalog.erase(key)
+        else:
+            catalog[key] = saved_entries[key]
+    ui.refresh_inventory()
+
+
+func _compact_remaining_lore_cards(scene: Node) -> void:
+    var bag = preload("res://scripts/interface_bag.gd")
+    var lang = preload("res://scripts/ui_language.gd")
+    var english: Dictionary = lang.catalogue().get("messages", {})
+    var ui: Node = scene.ui_shell
+    var details: Button = ui.bag.get_node("BagItemDetails")
+    var catalog: Dictionary = scene.config["inventory"]["catalog"]
+    var lore_items: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/item_lore.json")).get("items", {})
+    var summary_items: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/item_use_summaries.json")).get("items", {})
+    _assert(not lore_items.is_empty(), "item_lore catalogue loads all long-form items")
+    var saved_entries := {}
+    for chapter_path: String in [
+        "res://data/demo_ch01_moss_bell_court.json",
+        "res://data/demo_ch02_rain_foundry_canal.json",
+        "res://data/demo_ch03_saltwhite_archive.json",
+        "res://data/demo_ch04_broken_string_greenhouse.json",
+        "res://data/demo_ch05_obsidian_pilgrim_road.json",
+        "res://data/demo_ch06_silent_crown_core.json",
+    ]:
+        var chapter: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(chapter_path))
+        var ch_catalog: Dictionary = chapter.get("inventory", {}).get("catalog", {})
+        for key: String in ch_catalog:
+            if lore_items.has(key):
+                if not saved_entries.has(key):
+                    saved_entries[key] = catalog.get(key)
+                catalog[key] = ch_catalog[key]
+    var expected := {
+        "silent_mark_moss": "苔钟庭的第一枚失声印记。",
+        "silent_mark_rainforge": "铸雨渠的第二枚失声印记。",
+        "silent_mark_saltwhite": "盐白书库的第三枚失声印记，击败灰冠螳将取得。",
+        "silent_mark_greenhouse": "断弦温室的第四枚失声印记，击败铜根主教取得。",
+        "silent_mark_obsidian": "黑曜巡礼道的第五枚失声印记，击败镜池新娘取得。",
+        "silent_mark_crown": "无声王冠的第六枚失声印记，击败百钥守门人取得。",
+        "moss_chitin": "用于补给与改制「铜铃投罐」、校习线技分支及材料互换。",
+        "crown_splinter": "击败苔钟守母取得的王冠残片，留有被凿断的刻字线索。",
+        "pollen_filter": "蜜岚所制的断弦温室蜂蜡滤网，滤芯粘着碎掉的求声帖残纸。",
+        "burned_banner_ash": "黑曜巡礼道焚毁复活旗留下的余灰信物，记着拒令者的名册。",
+        "final_charm_crimson_loop": "相传由缮首尾相接织成的绯线护符，见证无声王冠之行的纪念信物。",
+        "contract_original_fragment": "盐白书库契约原件残片，可向逃亡书记与盐页管理员叶核对旧案。",
+        "salt_page_1_3": "盐白书库留下的三张结晶档案页，封存着禁写之字的笔迹线索。",
+        "living_cover_vein": "断弦温室留下的书封根脉信物，记录着一个名字的后半段线索。",
+        "greenhouse_song_page": "断弦温室留下的无词指法歌页，记录着断弦歌者的残谱线索。",
+        "worker_badge": "可出示给失聪铁匠柳核认工名并获赠「防潮线结」，不消耗。",
+        "silent_order": "巡礼军墓旧军令，可出示给逃旗手与灯影修女核实，不消耗。",
+        "seventh_name_parts": "五件信物拼出的第七签署者真名偏旁，记录无声王冠旧约线索。",
+        "redline_gate_token": "走完无声王冠巡礼留存的红线门凭记，象征已行遍全路的见证。",
+    }
+    for item_id: String in expected:
+        var short_text: String = expected[item_id]
+        var full: String = scene._item_display_description(item_id)
+        bag.show_inventory_detail(ui, item_id)
+        _assert(details.visible and ui.bag_description.text == short_text, item_id + " opens with the short item use")
+        _assert(not full.is_empty() and full != short_text, item_id + " keeps distinct full text")
+        _assert(not String(english.get(short_text, "")).strip_edges().is_empty(), item_id + " short item use has an English translation")
+        details.pressed.emit()
+        _assert(ui.bag_description.text == full and bool(details.get_meta("expanded")), item_id + " Details reveals unchanged full text")
+        details.pressed.emit()
+        _assert(ui.bag_description.text == short_text and not bool(details.get_meta("expanded")), item_id + " Collapse returns to the short text")
+        details.pressed.emit()
+    bag.show_inventory_detail(ui, "moss_chitin")
+    _assert(ui.bag_description.text == expected["moss_chitin"] and not bool(details.get_meta("expanded")), "changing lore cards does not carry expanded text across")
+    for lore_id: String in lore_items:
+        var lore_entry: Dictionary = lore_items[lore_id]
+        if (lore_entry.get("lore", []) as Array).is_empty():
+            continue
+        var summary_source: String = String(summary_items.get(lore_id, {}).get("short_use", "")).strip_edges()
+        var function_source: String = String(lore_entry.get("function", "")).strip_edges()
+        _assert(not summary_source.is_empty() or not function_source.is_empty(), lore_id + " lore item has short_use or item_lore.function")
+        bag.show_inventory_detail(ui, lore_id)
+        var resolved_short: String = bag.short_item_use(ui, lore_id)
+        var resolved_full: String = scene._item_display_description(lore_id)
+        _assert(not resolved_short.is_empty() and details.visible and ui.bag_description.text == resolved_short, lore_id + " lore item starts on its short summary")
+        _assert(not resolved_full.is_empty() and resolved_full != resolved_short, lore_id + " lore item preserves full multi-line lore")
+        _assert(not String(english.get(resolved_short, "")).strip_edges().is_empty(), lore_id + " lore item short summary has English translation")
+        details.pressed.emit()
+        _assert(ui.bag_description.text == resolved_full and bool(details.get_meta("expanded")), lore_id + " lore item expands to full text")
+        details.pressed.emit()
+        _assert(ui.bag_description.text == resolved_short and not bool(details.get_meta("expanded")), lore_id + " lore item collapses back to short summary")
     for key: String in saved_entries:
         if saved_entries[key] == null:
             catalog.erase(key)
