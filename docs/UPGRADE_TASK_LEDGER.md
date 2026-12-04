@@ -60,6 +60,12 @@
 - 修复 `C2_B01` `boss_shears_knots` 三枚结阵按 `[arena_min_x + radius, arena_max_x - radius]` 约束且靠墙不叠点，保留开阔位原间距与 `shared_wound_receipt`；将 `boss_shears_thread`（`scissor_crosscut`）仰角由 `-0.1` 收小至 `-0.02`，使其在 `cut_escape_lane`（`dx > 225`）全射程实际封住站立退路并保持可跳过。
 - 本地 Godot 4.6.1 全量通过：`boss_behavior`（1032/1032）、`sparring_hall`（74/74，含 `boss_06` 站立命中与 `boss_04`/`boss_05`/`field_06` 空中触发接地）、`boss_move_matrix`（115/115）、`boss_move_matrix_late`（113/113）、`boss_combat_identity`（337/337）、`boss_skill_art`（813/813）、`boss_heal_windows`（62/62）、`boss_heal_windows_late`（62/62）、`boss_trial`、`sparring_tool_acceptance`（4/4）；`build_ledger.py --validate`、`contracts.py lint`（180/13, 0 errors）与 `test_contracts.py` 全绿。
 
+## 2026-12-04：背包剩余 19 件三段长文物品首屏短句收口（#728 C3）
+
+- 核对 `godot/data/item_lore.json` 全量 32 件三段长文物品，扣除 `item_lore.function` 已覆盖的 6 件与既有摘要已覆盖的 `currency` 及 6 份证词后，在 `godot/data/item_use_summaries.json` 补齐剩余全部 19 件物品（6 枚 `silent_mark_*` 失声印记及 `moss_chitin`、`crown_splinter`、`pollen_filter`、`burned_banner_ash`、`final_charm_crimson_loop`、`contract_original_fragment`、`salt_page_1_3`、`living_cover_vein`、`greenhouse_song_page`、`worker_badge`、`silent_order`、`seventh_name_parts`、`redline_gate_token`）的一句话首屏用途/来源摘要，严格依据 `build_catalog.json`、`material_exchange.json`、`world_narrative.json` 与六章真实交互编写，不编造未实现机制，完整三段原文均保留在「详情」展开中。
+- 在 `godot/data/ui_en_hints.json` 同步补齐全部 19 条新增中文首屏短句的英文翻译，器物名、工匠名、Boss 名与区域名与现有英文词表完全一致，且无重复键值或禁译词。
+- 在 `godot/scripts/inventory_map_validation.gd` 新增 `_compact_remaining_lore_cards` 回归验证，覆盖全部 19 件新增物品及 `item_lore.json` 全量 32 件三段长文物品的首屏短句、完整详情展开/收起、跨卡片复位、`item_use_summaries`/`item_lore.function` 100% 覆盖断言及英文词表非空校验。
+
 ## 2026-12-04：全六区默认紧凑常驻 HUD、偏好开关与远距门牌降权（#728 C1）
 
 - 将原本仅限第一章开场三房的紧凑 HUD 减噪规则推广为全六区默认行为：满血／满绯线时隐藏重复数字读数、受伤或消耗绯线时即时浮现；未修复契印槽静默不常驻灰字；非悬停、非焦点且非最近使用的右下快捷栏降至 `0.70` 透明度，点击或关闭对应页面后短时保持高亮再回退；完整保留第一章开场三房原有的 `tutorial_hint` 教学接力节奏。
