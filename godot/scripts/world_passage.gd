@@ -37,13 +37,12 @@ var support_material: ShaderMaterial
 var rear_wall: Node2D
 var ornament_texture: Texture2D
 const WAYFINDING := preload("res://scripts/world_wayfinding.gd")
-const DRAINPIPE := "moss_rain_drainpipe"
 const CUE_CLEAR_DISTANCE := 96.0
 var source_portal_id := ""
 var suppressed_caption: Node2D
 var suppressed_caption_visible := false
 var passage_cue: Node2D
-var cue_entry_x := 0.0
+var cue_entry_point := Vector2.ZERO
 var terminal_world_point := Vector2.ZERO
 var previous_position := Vector2.ZERO
 var travelled := 0.0
@@ -180,7 +179,6 @@ func begin(portal_id: String) -> bool:
     destination_config_path = target_config_path
     route = connection.passage.duplicate(true)
     source_id = String(host.config.id)
-    source_portal_id = portal_id
     source_point = Vector2(portal.position[0], portal.position[1])
     destination_point = COORDINATES.to_local(source_id, COORDINATES.to_world(destination_id, entry))
     # Directional mouth entry may begin up to 52px before the marker. Measure
@@ -200,6 +198,7 @@ func begin(portal_id: String) -> bool:
         host._toast(host.world_loader.last_error)
         return false
     failed_departure_action = ""
+    source_portal_id = portal_id
     original_layer = host.player.collision_layer
     original_mask = host.player.collision_mask
     host.player.collision_layer = TRANSIT_LAYER
@@ -210,8 +209,7 @@ func begin(portal_id: String) -> bool:
     _build_tube()
     retry_blocked = false
     active = true
-    if String(route.get("id", "")) == DRAINPIPE:
-        _show_direction_cue()
+    _show_direction_cue()
     host.world_loading = true # source Area signals and saves remain inert
     staged = staging_enabled and String(route.get("id", "")) in STAGED_PASSAGES and host.world_loader.phase == "idle"
     staged_wait_frames = 0
@@ -404,18 +402,33 @@ func _painted_ornament(node_name: String, region: Rect2, anchor: Vector2,
     sprite.set_meta("original_map_asset", DECOR_ATLAS)
     rear_wall.add_child(sprite)
 
-## Replace the frozen F caption with one temporary bronze sign. Passage
+func _entry_direction() -> Vector2:
+    var delta := destination_point - source_point
+    if absf(delta.x) >= absf(delta.y):
+        return Vector2(1.0 if delta.x >= 0.0 else -1.0, 0.0)
+    return Vector2(0.0, 1.0 if delta.y >= 0.0 else -1.0)
+
+
+## Replace the frozen portal caption with one temporary bronze sign. Passage
 ## guidance stays in-world and readable without a HUD or a specific device.
 func _show_direction_cue() -> void:
-    cue_entry_x = host.player.global_position.x
-    var direction := signf(destination_point.x - source_point.x)
+    if is_instance_valid(passage_cue):
+        remove_child(passage_cue)
+        passage_cue.queue_free()
+        passage_cue = null
+    cue_entry_point = host.player.global_position
+    var entry_dir := _entry_direction()
+    var offset := entry_dir * 104.0
+    var delta := destination_point - source_point
+    if entry_dir.x != 0.0 and absf(delta.x) > 0.001:
+        offset.y = offset.x * (delta.y / delta.x)
     var sign := WAYFINDING.new()
     sign.name = "PassageEntryCue"
     sign.symbol = WAYFINDING.region_symbol(destination_id)
     sign.physical_sign = true
     sign.mount = "wall"
-    sign.direction = Vector2(direction, 0)
-    sign.position = Vector2(cue_entry_x + 104.0 * direction, host.player.global_position.y + 1.0)
+    sign.direction = entry_dir
+    sign.position = cue_entry_point + offset + Vector2(0.0, 1.0)
     sign.z_index = WAYFINDING.CAPTION_Z
     add_child(sign)
     # This sign is not an interactable and has no source area to poll.
@@ -423,11 +436,11 @@ func _show_direction_cue() -> void:
     passage_cue = sign
 
 
-func _update_direction_cue(player_x: float) -> void:
-    if passage_cue == null or not passage_cue.visible:
+func _update_direction_cue(player_position: Vector2) -> void:
+    if not is_instance_valid(passage_cue) or not passage_cue.visible:
         return
-    var direction := signf(destination_point.x - source_point.x)
-    if (player_x - cue_entry_x) * direction >= CUE_CLEAR_DISTANCE:
+    var entry_dir := _entry_direction()
+    if (player_position - cue_entry_point).dot(entry_dir) >= CUE_CLEAR_DISTANCE:
         passage_cue.hide()
 
 
@@ -444,7 +457,7 @@ func step() -> void:
     var point: Vector2 = host.player.global_position
     travelled += point.distance_to(previous_position)
     previous_position = point
-    _update_direction_cue(point.x)
+    _update_direction_cue(point)
     var direction := signf(destination_point.x - source_point.x)
     if retry_blocked and (absf(point.x - destination_point.x) > 128 or Input.is_action_just_pressed("move_right" if direction > 0 else "move_left")):
         retry_blocked = false
@@ -600,12 +613,32 @@ func _freeze_current_region() -> void:
             record["visible"] = node.visible
             node.visible = false
         frozen.append(record)
-    if String(route.get("id", "")) == DRAINPIPE:
-        var portal := LEVEL_HOST.find(host, NodePath(source_portal_id))
-        suppressed_caption = portal.get_node_or_null("Wayfinding/Caption") as Node2D if portal != null else null
-        if is_instance_valid(suppressed_caption):
-            suppressed_caption_visible = suppressed_caption.visible
-            suppressed_caption.hide()
+    _suppress_source_portal_caption()
+
+
+func _suppress_source_portal_caption() -> void:
+    _restore_source_portal_caption()
+    if source_portal_id.is_empty():
+        return
+    var portal := LEVEL_HOST.find(host, NodePath(source_portal_id))
+    var wayfinding := portal.get_node_or_null("Wayfinding") if portal != null else null
+    if wayfinding == null:
+        return
+    var caption := wayfinding.get_node_or_null("Caption") as Node2D
+    if caption == null and wayfinding.has_method("_caption_layer"):
+        caption = wayfinding._caption_layer() as Node2D
+    if is_instance_valid(caption):
+        suppressed_caption = caption
+        suppressed_caption_visible = caption.visible
+        caption.hide()
+
+
+func _restore_source_portal_caption() -> void:
+    if is_instance_valid(suppressed_caption):
+        suppressed_caption.visible = suppressed_caption_visible
+        suppressed_caption.queue_redraw()
+    suppressed_caption = null
+    suppressed_caption_visible = false
 
 
 static func _hidden_in_transit(node: Node) -> bool:
@@ -657,10 +690,10 @@ func _clear() -> void:
     active = false
     settling = false
     frozen.clear()
-    if is_instance_valid(suppressed_caption):
-        suppressed_caption.visible = suppressed_caption_visible
-    suppressed_caption = null
+    _restore_source_portal_caption()
+    source_portal_id = ""
     passage_cue = null
+    cue_entry_point = Vector2.ZERO
     ornament_texture = null
     support_material = null
     rear_wall = null

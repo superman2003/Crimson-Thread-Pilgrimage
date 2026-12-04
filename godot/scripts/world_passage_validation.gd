@@ -6,6 +6,8 @@ const SAVE := "user://world_passage_validation.json"
 const ROUTES := preload("res://scripts/world_routes.gd")
 const COORD := preload("res://scripts/world_coordinates.gd")
 const STATE := preload("res://scripts/world_state.gd")
+const UI_LANGUAGE := preload("res://scripts/ui_language.gd")
+const WAYFINDING := preload("res://scripts/world_wayfinding.gd")
 var scene: Node
 var checks := 0
 var failures: Array[String] = []
@@ -57,8 +59,11 @@ func _run() -> void:
     var enemy_visibility_before := {}
     for enemy in get_nodes_in_group("enemy"):
         if LEVEL_HOST.owns(scene, enemy): enemy_visibility_before[enemy.get_instance_id()] = enemy.visible
-    var mouth_caption: Node2D = portal.get_node("Wayfinding")._caption_layer()
-    _check(mouth_caption.visible, "mouth caption starts locally available")
+    var mouth_wayfinding: Node2D = portal.get_node("Wayfinding")
+    mouth_wayfinding._process(0)
+    var zh_caption: String = mouth_wayfinding.interaction_caption
+    var mouth_caption: Node2D = mouth_wayfinding._caption_layer()
+    _check(mouth_caption.visible and zh_caption.begins_with("F · 通行："), "mouth caption starts locally available")
     _check(passage.begin("moss_rain_pipe"), "physical pipe enters at authored endpoint")
     _check(scene.player_world_position() == COORD.to_world(origin_id, portal.global_position), "entry does not teleport")
     _check(not passage.begin("moss_rain_pipe"), "double entry rejected")
@@ -67,7 +72,8 @@ func _run() -> void:
     _check(not scene.ui_canvas.visible, "source UI hidden in pipe")
     _check(not mouth_caption.visible, "frozen mouth F caption is explicitly hidden")
     _check(passage.passage_cue != null and passage.passage_cue.visible
-        and passage.passage_cue.direction == Vector2.RIGHT and passage.passage_cue.symbol == "forge",
+        and passage.passage_cue.direction == Vector2.RIGHT and passage.passage_cue.symbol == "forge"
+        and _cue_is_text_free(passage.passage_cue),
         "stationary player sees one in-world forward sign without a text HUD")
     # W00 stage 6: the room stays on screen at the mouth; it only stops.
     _check(scene.chapter_terrain.visible and scene.cave_world.visible and scene.chapter_terrain.process_mode == Node.PROCESS_MODE_DISABLED and scene.cave_world.process_mode == Node.PROCESS_MODE_DISABLED, "source terrain stays visible but stopped in the pipe")
@@ -106,6 +112,31 @@ func _run() -> void:
     _check(scene.ui_canvas.visible and scene.player.collision_layer == 1, "cancel restores UI and collision")
     _check(mouth_caption.visible and passage.passage_cue == null and not passage.has_node("PassageEntryCue"),
         "cancel retires the passage cue and restores the source caption")
+    mouth_wayfinding._process(0)
+    _check(mouth_wayfinding.interaction_caption == zh_caption, "cancel keeps Chinese source portal caption intact")
+    # English locale: hide frozen English caption in transit, show pure-icon cue,
+    # and restore the translated caption cleanly on cancel.
+    _check(UI_LANGUAGE.apply("en"), "English translation applies for passage cue check")
+    mouth_wayfinding._process(0)
+    var en_caption: String = mouth_wayfinding.interaction_caption
+    _check(en_caption.begins_with("F · Travel:") and en_caption != zh_caption,
+        "English locale translates source portal caption before entry")
+    _check(passage.begin("moss_rain_pipe"), "English locale enters physical pipe at authored endpoint")
+    _check(not mouth_caption.visible, "English locale hides frozen mouth caption during transit")
+    _check(passage.passage_cue != null and passage.passage_cue.visible
+        and passage.passage_cue.direction == Vector2.RIGHT and passage.passage_cue.symbol == "forge"
+        and _cue_is_text_free(passage.passage_cue),
+        "English locale shows the same text-free direction cue")
+    passage._return_to_source(true)
+    await _frames(3)
+    mouth_wayfinding._process(0)
+    _check(mouth_caption.visible and mouth_wayfinding.interaction_caption == en_caption
+        and passage.passage_cue == null and not passage.has_node("PassageEntryCue"),
+        "English cancel restores translated source caption and clears the cue")
+    UI_LANGUAGE.apply("zh_CN")
+    mouth_wayfinding._process(0)
+    _check(mouth_wayfinding.interaction_caption == zh_caption, "restoring Chinese returns original source caption")
+    _check_cardinal_direction_cues(passage)
 
     var changed_after := 0
     for enemy in get_nodes_in_group("enemy"):
@@ -114,8 +145,12 @@ func _run() -> void:
     _check(scene.player._can_start_action(), "cancel restores combat input")
     # Walk back over the mouth rather than teleporting: real collision/input.
     _check(passage.begin("moss_rain_pipe"), "reenter for physical reversal")
+    _check(not mouth_caption.visible and passage.passage_cue != null and passage.passage_cue.visible,
+        "reentry hides source caption and shows entry cue before reversal")
     await _walk(-1, false)
     _check(String(scene.config.id) == origin_id and not passage.active, "walking backwards exits into source")
+    _check(mouth_caption.visible and passage.passage_cue == null and not passage.has_node("PassageEntryCue"),
+        "walking backwards restores the source caption and clears the entry cue")
     for portal_id in ["moss_rain_pipe", "rain_moss_pipe"]:
         portal = LEVEL_HOST.find(scene, portal_id)
         if portal == null:
@@ -131,6 +166,10 @@ func _run() -> void:
         scene.player.process_mode = Node.PROCESS_MODE_ALWAYS
         await _frames(12)
         var direction := 1 if portal_id == "moss_rain_pipe" else -1
+        var loop_wayfinding: Node2D = portal.get_node("Wayfinding")
+        loop_wayfinding._process(0)
+        var loop_caption: Node2D = loop_wayfinding._caption_layer()
+        _check(loop_caption.visible, portal_id + ": source caption starts visible before entry")
         if bool(portal.get_meta("world_portal_data", {}).get("interact_to_enter", false)):
             scene._try_interact()
         else:
@@ -141,9 +180,11 @@ func _run() -> void:
                     break
                 await _frames()
         _check(passage.active, "authored entry admits " + portal_id)
+        _check(not loop_caption.visible, portal_id + ": frozen source caption is hidden in transit")
         _check(passage.passage_cue != null and passage.passage_cue.visible
-            and passage.passage_cue.direction.x == direction
-            and passage.passage_cue.symbol == ("forge" if direction > 0 else "bell"),
+            and passage.passage_cue.direction == Vector2(direction, 0)
+            and passage.passage_cue.symbol == ("forge" if direction > 0 else "bell")
+            and _cue_is_text_free(passage.passage_cue),
             "each authored mouth points to the correct destination")
         scene.player.process_mode = Node.PROCESS_MODE_INHERIT
         # Invalidate after admission while ordinary prefetch is suspended.
@@ -226,6 +267,10 @@ func _run() -> void:
     _check(scene.player.collision_mask == 64 and not scene.ui_canvas.visible, "cancelled terminal resumes tube isolation")
     passage._return_to_source(true)
     _check(not passage.active and scene.ui_canvas.visible and scene.player.collision_layer == 1, "Esc after rollback restores rebuilt source UI and physics")
+    var rebuilt_portal: Node = LEVEL_HOST.find(scene, "moss_rain_pipe")
+    var rebuilt_caption: Node2D = rebuilt_portal.get_node("Wayfinding")._caption_layer() if rebuilt_portal != null else null
+    _check(rebuilt_caption != null and rebuilt_caption.visible and passage.passage_cue == null and not passage.has_node("PassageEntryCue"),
+        "Esc after rollback clears the passage cue and leaves rebuilt source caption visible")
     _check(String(scene.audio_director._explore_path) == source_explore_path
         and (not source_audio_was_playing or scene.bgm_player.playing),
         "cancelled segmented transition resumes source exploration audio")
@@ -268,6 +313,7 @@ func _run() -> void:
             paused = false
     await _frames(3)
     _check(passage.begin("moss_rain_pipe"), "active-passage teardown fixture")
+    UI_LANGUAGE.apply("zh_CN")
     scene.free()
     current_scene = null
     await _frames(3)
@@ -347,6 +393,48 @@ func _frames(count: int = 1) -> void:
     for i in range(count):
         await physics_frame
         await process_frame
+
+func _cue_is_text_free(cue: Node2D) -> bool:
+    if cue == null or not cue.physical_sign or cue.interact_to_enter or cue.is_processing():
+        return false
+    if not cue.interaction_caption.is_empty() or not cue.key_hint.is_empty():
+        return false
+    for child in cue.get_children():
+        if child is Label or child is CanvasLayer:
+            return false
+    return true
+
+func _check_cardinal_direction_cues(passage: Node) -> void:
+    var saved_source: Vector2 = passage.source_point
+    var saved_dest: Vector2 = passage.destination_point
+    var saved_dest_id: String = passage.destination_id
+    var saved_player_pos: Vector2 = scene.player.global_position
+    passage.destination_id = "demo_ch03_saltwhite_archive"
+    for case_data in [
+        {"delta": Vector2(400.0, 20.0), "dir": Vector2.RIGHT},
+        {"delta": Vector2(-400.0, -20.0), "dir": Vector2.LEFT},
+        {"delta": Vector2(20.0, -400.0), "dir": Vector2.UP},
+        {"delta": Vector2(-20.0, 400.0), "dir": Vector2.DOWN},
+    ]:
+        var expected_dir: Vector2 = case_data.dir
+        passage.source_point = saved_player_pos
+        passage.destination_point = saved_player_pos + case_data.delta
+        passage._show_direction_cue()
+        var cue: Node2D = passage.passage_cue
+        _check(cue != null and cue.visible and cue.direction == expected_dir
+            and cue.symbol == WAYFINDING.region_symbol(passage.destination_id)
+            and _cue_is_text_free(cue),
+            "cardinal entry cue matches direction %s" % str(expected_dir))
+        passage._update_direction_cue(saved_player_pos + expected_dir * (passage.CUE_CLEAR_DISTANCE - 8.0))
+        _check(cue != null and cue.visible, "entry cue stays visible before CUE_CLEAR_DISTANCE for %s" % str(expected_dir))
+        passage._update_direction_cue(saved_player_pos + expected_dir * passage.CUE_CLEAR_DISTANCE)
+        _check(cue != null and not cue.visible, "entry cue hides at CUE_CLEAR_DISTANCE for %s" % str(expected_dir))
+        passage._clear()
+        _check(passage.passage_cue == null and not passage.has_node("PassageEntryCue"),
+            "cardinal cue clears cleanly for %s" % str(expected_dir))
+    passage.source_point = saved_source
+    passage.destination_point = saved_dest
+    passage.destination_id = saved_dest_id
 
 func _check(ok: bool, label: String) -> void:
     checks += 1

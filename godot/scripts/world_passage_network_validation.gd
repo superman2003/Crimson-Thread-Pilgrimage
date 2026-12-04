@@ -4,7 +4,15 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const PASSAGE := preload("res://scripts/world_passage.gd")
 const ROUTES := preload("res://scripts/world_routes.gd")
 const STATE := preload("res://scripts/world_state.gd")
+const WAYFINDING := preload("res://scripts/world_wayfinding.gd")
+const UI_LANGUAGE := preload("res://scripts/ui_language.gd")
 const SAVE := "user://passage_network_validation.json"
+const EXPECTED_INTERACT_MOUTHS := [
+    "moss_rain_pipe",
+    "rain_archive_riser",
+    "upgrade_archive_obsidian_branch_b",
+    "upgrade_greenhouse_crown_branch_b",
+]
 var scene: Node
 var checks := 0
 var failures: Array[String] = []
@@ -43,6 +51,17 @@ func spawn_region(region: String, point: Vector2) -> void:
     scene.process_mode=Node.PROCESS_MODE_DISABLED
 
 var walk_loading_frames := 0
+var walk_cue_hidden := false
+
+func _cue_is_text_free(cue: Node2D) -> bool:
+    if cue == null or not cue.physical_sign or cue.interact_to_enter or cue.is_processing():
+        return false
+    if not cue.interaction_caption.is_empty() or not cue.key_hint.is_empty():
+        return false
+    for child in cue.get_children():
+        if child is Label or child is CanvasLayer:
+            return false
+    return true
 
 func walk(direction: int) -> bool:
     release()
@@ -53,6 +72,7 @@ func walk(direction: int) -> bool:
     var movement_frames := 0
     var loading_deadline := 0
     walk_loading_frames = 0
+    walk_cue_hidden = false
     while movement_frames < 4200:
         await frames()
         if scene.world_loader.loading_canvas != null: walk_loading_frames += 1
@@ -68,6 +88,9 @@ func walk(direction: int) -> bool:
         var point: Vector2=scene.player_world_position()
         max_step=maxf(max_step,point.distance_to(previous))
         previous=point
+        var cue: Node2D = scene.world_passage.passage_cue
+        if cue != null and not cue.visible and (scene.player.global_position - scene.world_passage.cue_entry_point).dot(Vector2(direction, 0)) >= PASSAGE.CUE_CLEAR_DISTANCE:
+            walk_cue_hidden = true
         if not scene.world_passage.active: break
     release()
     scene.player.process_mode=Node.PROCESS_MODE_INHERIT
@@ -79,6 +102,7 @@ func walk(direction: int) -> bool:
 func _run() -> void:
     var definitions := PASSAGE.routes()
     check(definitions.size()==5,"Five physical links connect the six-region network")
+    var interact_mouths_checked: Array[String] = []
     for route in definitions:
         var portal: Dictionary=ROUTES.portal(String(route.a.region),String(route.a.portal))
         await spawn_region(String(route.a.region),Vector2(portal.position[0],portal.position[1]))
@@ -92,6 +116,7 @@ func _run() -> void:
         for ability in ["silk_wall_grip","double_thread_jump","lantern_phase"]:
             scene._add_inventory_item(ability,1,false)
         scene._sync_player_abilities()
+        scene._refresh_world_portals()
         scene.player.hp=3
         scene.player.energy=41
         scene.currency_count=97
@@ -108,6 +133,15 @@ func _run() -> void:
             await frames(12)
             var glyph: String=PASSAGE.glyph(String(mouth.region),String(mouth.portal))
             var direction := 1 if glyph=="→" else -1
+            var expected_dir := Vector2(direction, 0)
+            var expected_symbol := WAYFINDING.region_symbol(String(other.region))
+            var is_interact_mouth := bool(area.get_meta("world_portal_data", {}).get("interact_to_enter", false))
+            var wayfinding: Node2D = area.get_node("Wayfinding")
+            wayfinding._process(0)
+            var zh_caption: String = wayfinding.interaction_caption
+            var mouth_caption: Node2D = wayfinding._caption_layer()
+            check(mouth_caption.visible and not zh_caption.is_empty(),
+                String(mouth.portal)+": source portal caption is visible before entry")
             if String(mouth.portal)=="upgrade_archive_obsidian_branch_b":
                 # This mouth shares the walk to the outpost guide: walking
                 # toward the pass must not hide the HUD or start a crossing.
@@ -120,7 +154,7 @@ func _run() -> void:
                 passage.try_walk_entry()
                 check(not passage.active and scene.ui_canvas.visible,"Crown entrance stays in the chapter when walking left from the return sign")
                 release()
-            if bool(area.get_meta("world_portal_data", {}).get("interact_to_enter", false)):
+            if is_interact_mouth:
                 scene._try_interact()
             else:
                 Input.action_press("move_right" if direction>0 else "move_left")
@@ -130,19 +164,65 @@ func _run() -> void:
                     await frames()
             check(passage.active,String(route.id)+" "+side+": the authored entry action enters the correct mouth")
             if not passage.active:
+                UI_LANGUAGE.apply("zh_CN")
                 quit(1)
                 return
             check(passage.route.id==route.id,"Selected connector descriptor matches mouth")
-            if side=="a":
+            check(not mouth_caption.visible,
+                String(mouth.portal)+": frozen source portal caption is hidden during transit")
+            check(passage.passage_cue!=null and passage.passage_cue.visible
+                and passage.passage_cue.direction==expected_dir
+                and passage.passage_cue.symbol==expected_symbol
+                and _cue_is_text_free(passage.passage_cue),
+                String(mouth.portal)+": text-free entry cue matches real walking direction and destination emblem")
+            if side=="a" or is_interact_mouth:
                 Input.action_press("close_overlay")
                 passage.step()
                 release()
                 check(not passage.active and not scene.world_loading and scene.player.collision_layer==1,"Esc restores source region and ordinary collision")
+                check(mouth_caption.visible and passage.passage_cue==null and not passage.has_node("PassageEntryCue"),
+                    String(mouth.portal)+": Esc restores source caption and clears entry cue")
+                wayfinding._process(0)
+                check(wayfinding.interaction_caption==zh_caption,
+                    String(mouth.portal)+": Esc preserves Chinese source portal caption")
                 var cancelled := STATE.new()
                 check(cancelled.read(SAVE) and cancelled.data.current_region==mouth.region,"Cancellation retains the source saved region")
                 scene.player.process_mode=Node.PROCESS_MODE_INHERIT
                 await frames(2)
+                if is_interact_mouth:
+                    check(UI_LANGUAGE.apply("en"), String(mouth.portal)+": English translation applies")
+                    wayfinding._process(0)
+                    var en_caption: String = wayfinding.interaction_caption
+                    check(en_caption.begins_with("F · Travel:") and en_caption!=zh_caption,
+                        String(mouth.portal)+": English source portal caption translates before entry")
+                    scene._try_interact()
+                    check(passage.active, String(mouth.portal)+": English interact_to_enter mouth enters via interact")
+                    check(not mouth_caption.visible, String(mouth.portal)+": English frozen source caption is hidden in transit")
+                    check(passage.passage_cue!=null and passage.passage_cue.visible
+                        and passage.passage_cue.direction==expected_dir
+                        and passage.passage_cue.symbol==expected_symbol
+                        and _cue_is_text_free(passage.passage_cue),
+                        String(mouth.portal)+": English entry keeps the text-free direction cue")
+                    Input.action_press("close_overlay")
+                    passage.step()
+                    release()
+                    check(not passage.active and mouth_caption.visible
+                        and passage.passage_cue==null and not passage.has_node("PassageEntryCue"),
+                        String(mouth.portal)+": English cancel restores source caption and clears cue")
+                    wayfinding._process(0)
+                    check(wayfinding.interaction_caption==en_caption,
+                        String(mouth.portal)+": English cancel restores translated source portal caption")
+                    UI_LANGUAGE.apply("zh_CN")
+                    wayfinding._process(0)
+                    check(wayfinding.interaction_caption==zh_caption,
+                        String(mouth.portal)+": restoring Chinese returns source portal caption")
+                    await frames(2)
+                    interact_mouths_checked.append(String(mouth.portal))
                 check(passage.begin(String(mouth.portal)),"Cancelled connector can be entered again")
+                check(not mouth_caption.visible and passage.passage_cue!=null and passage.passage_cue.visible
+                    and passage.passage_cue.direction==expected_dir
+                    and passage.passage_cue.symbol==expected_symbol,
+                    String(mouth.portal)+": reentry hides source caption and shows entry cue")
 
             var world_span: float=passage.source_point.distance_to(passage.destination_point)
             var save_before := FileAccess.get_file_as_string(SAVE)
@@ -151,10 +231,15 @@ func _run() -> void:
             var arrived := await walk(direction)
             check(arrived,String(route.id)+" "+side+": physical traversal reaches terminal")
             if not arrived:
+                UI_LANGUAGE.apply("zh_CN")
                 quit(1)
                 return
+            check(walk_cue_hidden,String(mouth.portal)+": walking past CUE_CLEAR_DISTANCE dismisses the entry cue")
+            check(passage.passage_cue==null and not passage.has_node("PassageEntryCue"),
+                String(mouth.portal)+": arrival clears the entry cue")
             check(String(scene.config.id)==String(other.region),String(route.id)+" "+side+": terminal commits expected region")
             if String(scene.config.id)!=String(other.region):
+                UI_LANGUAGE.apply("zh_CN")
                 quit(1)
                 return
             check(passage.last_result.get("arrived",false) and float(passage.last_result.distance)>=world_span-65,"Authored world span is traversed by physics")
@@ -171,6 +256,9 @@ func _run() -> void:
                 check(walk_loading_frames==0,String(route.id)+" "+side+": no loading screen at any frame (%d)" % walk_loading_frames)
             print("PASSAGE_NETWORK route=",route.id," side=",side," distance=",passage.last_result.distance," staged=",passage.last_result.get("staged",false)," loading_frames=",walk_loading_frames," terminal_wait_frames=",passage.last_result.get("terminal_wait_frames",-1))
         roundtrips+=1
+    for expected_portal in EXPECTED_INTERACT_MOUTHS:
+        check(expected_portal in interact_mouths_checked, "interact_to_enter mouth covered: " + expected_portal)
+    UI_LANGUAGE.apply("zh_CN")
     scene.free()
     scene=null
     current_scene=null
