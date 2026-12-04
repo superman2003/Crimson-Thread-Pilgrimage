@@ -468,7 +468,8 @@
         "mechanic": "渠虫弧跃",
         "jump_height": 105,
         "lunge_speed": 210,
-        "blockable": false
+        "blockable": false,
+        "min_runway": 40
       }
     ],
     "lure_eligible": true
@@ -662,7 +663,8 @@
         "mechanic": "锈枪跃刺",
         "jump_height": 135,
         "lunge_speed": 250,
-        "blockable": false
+        "blockable": false,
+        "min_runway": 40
       },
       {
         "id": "diver_splash",
@@ -1401,7 +1403,8 @@
         "mechanic": "根笼扑刺",
         "jump_height": 100,
         "lunge_speed": 290,
-        "blockable": false
+        "blockable": false,
+        "min_runway": 40
       }
     ],
     "lure_eligible": true,

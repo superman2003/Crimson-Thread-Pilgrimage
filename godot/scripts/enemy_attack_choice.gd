@@ -131,7 +131,19 @@ static func attack_can_reach_target(actor: Node, command: Dictionary, target: Ch
     var id := String(command.get("id", "attack"))
     if not ignore_cooldown and float(actor.cooldowns.get(id, 0.0)) > 0.0:
         return false
-    var dx := absf(target.global_position.x - actor.global_position.x)
+    var signed_dx: float = target.global_position.x - actor.global_position.x
+    if String(command.get("type", "")) == "vault" and not actor.is_boss and actor.locomotion == "ground":
+        # Ground vaults require horizontal runway inside the actor's own limits
+        # instead of hopping vertically against a ledge boundary.
+        var minimum_runway := float(actor.ai_profile.get("vault_min_runway", command.get("min_runway", 0.0)))
+        if is_finite(minimum_runway) and minimum_runway > 0.0:
+            var limits: Vector2 = actor.movement_limits()
+            if limits.x < limits.y:
+                var aim: int = actor.direction if signed_dx == 0.0 else (-1 if signed_dx < 0.0 else 1)
+                var runway: float = limits.y - actor.global_position.x if aim > 0 else actor.global_position.x - limits.x
+                if runway < minimum_runway:
+                    return false
+    var dx := absf(signed_dx)
     var dy := absf(target.global_position.y - actor.global_position.y)
     var max_range := float(command.get("range", 70.0))
     var min_range := float(command.get("min_range", 0.0))

@@ -104,6 +104,9 @@ static func inherit_species_motion_policy(overrides: Array, species_attacks: Arr
                     var policy: Variant = authored.get(policy_key)
                     if not command.has(policy_key) and policy is bool:
                         command[policy_key] = policy
+                var runway_policy: Variant = authored.get("min_runway")
+                if not command.has("min_runway") and (runway_policy is int or runway_policy is float) and is_finite(float(runway_policy)) and float(runway_policy) > 0.0:
+                    command["min_runway"] = runway_policy
                 break
     return commands
 
