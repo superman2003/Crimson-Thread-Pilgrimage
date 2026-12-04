@@ -339,7 +339,7 @@ var encounter_role := ""
 var is_elite := false
 ## 首次进战宣告一次性标记（Boss 开场吼 / 精英仪式起手）。
 var engage_announced := false
-## Boss 半血相变音一次性标记（纯音频钩子，无 HP 阶段行为机）。
+## Boss 二阶段相变音一次性标记（与 _check_boss_phase_transition 同帧触发）。
 var boss_phase_shift_played := false
 
 
@@ -453,13 +453,21 @@ func _step_enemy(delta: float) -> void:
 
 
 func _check_boss_phase_transition() -> void:
-    if not (is_boss and battle_phase == 1 and hp <= max_hp * float(ai_profile.get("phase_threshold", 0.55))):
+    if not (is_boss and battle_phase == 1 and hp > 0 and hp <= max_hp * float(ai_profile.get("phase_threshold", 0.55))):
         return
     var interrupted_vault: bool = state == "active" and String(active_attack.get("type", "")) == "vault"
     if boss_brain != null:
         boss_brain.reset_plan()
     battle_phase = 2
     phase_pause = 0.9
+    if not boss_phase_shift_played:
+        # Boss 二阶段相变音（音频规格 §4.4）：与相变定格同帧触发（终 Boss 音乐另走 director 三乐章）。
+        boss_phase_shift_played = true
+        _play_sfx(_boss_sfx_key("phase_shift"), -5.0, 1.0, 0)
+        # ch6 beat `crown_resonance`（manifest ch06_beat_02）：线之冠核心相变时
+        # 三线绷响+低频脉冲叠层（D–A–B♭ 动机）。
+        if kind == "silent_crown_core":
+            _play_sfx("ch06_beat_crown_resonance", -7.0)
     _cancel_attack_effects()
     _clear_telegraph()
     if interrupted_vault:
@@ -589,15 +597,6 @@ func take_hit(amount: int, hit_direction: int) -> void:
             _set_enemy_animation("hurt")
             _pose_sprite("hurt")
     hp -= amount
-    if is_boss and not boss_phase_shift_played and hp > 0 and hp * 2 <= max_hp:
-        # Boss 半血相变音（音频规格 §4.4）：纯音频钩子，不改战术行为机；
-        # 正式 HP 阶段系统落地后迁移到相变处（终 Boss 走 director 三乐章）。
-        boss_phase_shift_played = true
-        _play_sfx(_boss_sfx_key("phase_shift"), -5.0, 1.0, 0)
-        # ch6 beat `crown_resonance`（manifest ch06_beat_02）：线之冠核心相变时
-        # 三线绷响+低频脉冲叠层（D–A–B♭ 动机）。
-        if kind == "silent_crown_core":
-            _play_sfx("ch06_beat_crown_resonance", -7.0)
     var base_speed := 140.0 if is_boss else (460.0 if amount >= 2 else 320.0)
     knockback_velocity = float(hit_direction) * base_speed * (1.4 if hp <= 0 else 1.0)
     _set_flash_amount(1.0)

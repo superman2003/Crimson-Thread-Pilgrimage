@@ -100,13 +100,14 @@ static func inherit_species_motion_policy(overrides: Array, species_attacks: Arr
             continue
         for authored in species_attacks:
             if authored is Dictionary and authored.get("id", "") == key and authored.get("type", "") == type:
-                for policy_key in ["recover_on_travel_block", "land_on_rise_block"]:
+                for policy_key in ["recover_on_travel_block", "land_on_rise_block", "shallow_underside_release"]:
                     var policy: Variant = authored.get(policy_key)
                     if not command.has(policy_key) and policy is bool:
                         command[policy_key] = policy
-                var runway_policy: Variant = authored.get("min_runway")
-                if not command.has("min_runway") and (runway_policy is int or runway_policy is float) and is_finite(float(runway_policy)) and float(runway_policy) > 0.0:
-                    command["min_runway"] = runway_policy
+                for numeric_key in ["min_runway", "face_after_landing", "face_after_landing_min_dx"]:
+                    var numeric_policy: Variant = authored.get(numeric_key)
+                    if not command.has(numeric_key) and (numeric_policy is int or numeric_policy is float) and is_finite(float(numeric_policy)) and float(numeric_policy) > 0.0:
+                        command[numeric_key] = numeric_policy
                 break
     return commands
 

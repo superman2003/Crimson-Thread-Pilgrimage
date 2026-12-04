@@ -122,7 +122,7 @@
   "bronze_moth": {
     "locomotion": "flight",
     "combat_identity": "横向掠飞后锁定俯冲，翼粉呈弧形散开",
-    "recovery_face_moves": {"moth_dust": 0.22},
+    "recovery_face_moves": {"moth_dust": 0.22, "moth_dive": 0.32},
     "tactical_role": "aerial",
     "move_speed": 62,
     "aggro_range": 300,
@@ -281,6 +281,7 @@
       {
         "id": "heavy_roll",
         "recover_on_travel_block": true,
+        "share_body_and_strike_contact": true,
         "name": "钟壳滚撞",
         "type": "lunge",
         "range": 330,
@@ -450,6 +451,10 @@
       },
       {
         "id": "leech_leap",
+        "land_on_rise_block": true,
+        "face_after_landing": 0.25,
+        "face_after_landing_min_dx": 14,
+        "share_body_and_strike_contact": true,
         "name": "渠虫弧跃",
         "type": "vault",
         "range": 215,
@@ -643,6 +648,8 @@
     "attacks": [
       {
         "id": "diver_vault",
+        "land_on_rise_block": true,
+        "share_body_and_strike_contact": true,
         "name": "锈枪跃刺",
         "type": "vault",
         "face_after_landing": 0.25,
@@ -767,6 +774,7 @@
     "attacks": [
       {
         "id": "valve_roll",
+        "recover_on_travel_block": true,
         "name": "阀轮滚撞",
         "type": "lunge",
         "range": 240,
@@ -891,6 +899,7 @@
     "attacks": [
       {
         "id": "book_burrow",
+        "recover_on_travel_block": true,
         "name": "伏书钻咬",
         "type": "lunge",
         "range": 220,
@@ -1060,6 +1069,7 @@
       "attacks": [
         {
           "id": "page_elite_flurry",
+          "recover_on_travel_block": true,
           "name": "千页连刺",
           "type": "combo",
           "range": 260,
@@ -1115,6 +1125,7 @@
         "mechanic": "熔蜡冲枪",
         "lunge_speed": 300,
         "recover_on_travel_block": true,
+        "share_body_and_strike_contact": true,
         "trail": true,
         "blockable": true
       },
@@ -1231,6 +1242,7 @@
   "summoned_page": {
     "locomotion": "flight",
     "combat_identity": "绕飞纸刃散射后俯掠",
+    "recovery_face_moves": {"page_skim": 0.29},
     "tactical_role": "aerial",
     "move_speed": 62,
     "aggro_range": 300,
@@ -1386,6 +1398,7 @@
       {
         "id": "cage_pounce",
         "land_on_rise_block": true,
+        "face_after_landing": 0.25,
         "name": "根笼扑刺",
         "type": "vault",
         "range": 280,
@@ -1447,6 +1460,7 @@
   "wax_bee": {
     "locomotion": "flight",
     "combat_identity": "快速蜂刺俯冲，双针封住后撤方向",
+    "recovery_face_moves": {"bee_dive": 0.32},
     "tactical_role": "aerial",
     "move_speed": 80,
     "aggro_range": 300,
@@ -1760,6 +1774,7 @@
       "attacks": [
         {
           "id": "obsidian_elite_impale",
+          "land_on_rise_block": true,
           "name": "跃空贯地",
           "type": "vault",
           "range": 320,
@@ -1780,7 +1795,8 @@
           "blockable": false,
           "elite_only": true,
           "jump_height": 160,
-          "lunge_speed": 280
+          "lunge_speed": 280,
+          "min_runway": 40
         }
       ]
     }
@@ -2078,6 +2094,7 @@
     "attacks": [
       {
         "id": "imp_flurry",
+        "recover_on_travel_block": true,
         "name": "旗枪三连",
         "type": "combo",
         "range": 160,
@@ -2135,6 +2152,7 @@
     "attacks": [
       {
         "id": "bellwheel_roll",
+        "recover_on_travel_block": true,
         "name": "黑钟滚撞",
         "type": "lunge",
         "range": 330,
@@ -2465,6 +2483,7 @@
   "falling_clapper": {
     "locomotion": "flight",
     "combat_identity": "高悬钟舌先标记俯冲，再放低位钟浪",
+    "recovery_face_moves": {"clapper_fall": 0.35},
     "tactical_role": "aerial",
     "move_speed": 35,
     "aggro_range": 300,
@@ -2476,6 +2495,7 @@
     "attacks": [
       {
         "id": "clapper_fall",
+        "shallow_underside_release": true,
         "name": "标记落锤",
         "type": "dive",
         "range": 300,
@@ -2598,6 +2618,7 @@
     "attacks": [
       {
         "id": "minor_lances",
+        "recover_on_travel_block": true,
         "name": "巡礼三枪",
         "type": "combo",
         "range": 260,
