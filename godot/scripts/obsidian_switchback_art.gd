@@ -1,12 +1,98 @@
 extends Node2D
-## Wind-scoured basalt faces only, and a distant buttress at the west ascent.
+## Wind-scoured basalt faces, distant west buttress, and localized warm
+## brazier pools in upper_switchback / watch_tower / mirror_approach casting
+## directional ember light onto the next landing step without brightening rooms.
 const REGION := "demo_ch05_obsidian_pilgrim_road"
 const STONE_RECORDS := [&"terrain_lower_scree_0_1", &"terrain_lower_scree_0_2"]
 const DARK_JOINT := Color(0.105, 0.095, 0.15, 0.78)
 const LIT_FACET := Color(0.35, 0.32, 0.40, 0.64)
 const SLATE := Color(0.20, 0.18, 0.25, 0.73)
+const BRAZIER_IRON := Color(0.14, 0.12, 0.17, 0.90)
+const BRAZIER_RIM := Color(0.48, 0.34, 0.28, 0.78)
+const EMBER_CORE := Color(0.95, 0.59, 0.26, 0.88)
+const EMBER_POOL := Color(0.90, 0.48, 0.20, 0.24)
+const NEXT_LEDGE_CATCH := Color(0.95, 0.64, 0.32, 0.64)
+## Pairs each grounded brazier post with the authored next landing segment it illuminates.
+const BRAZIERS := [
+    # upper_switchback: ascending steps toward watch_tower
+    {"room": "upper_switchback", "base": Vector2(1232, 1798), "target_a": Vector2(1404, 1682), "target_b": Vector2(1540, 1682)},
+    {"room": "upper_switchback", "base": Vector2(1896, 1596), "target_a": Vector2(2094, 1482), "target_b": Vector2(2236, 1482)},
+    {"room": "upper_switchback", "base": Vector2(2514, 1398), "target_a": Vector2(2704, 1284), "target_b": Vector2(2856, 1284)},
+    # watch_tower: zig-zag vertical steps leading up to lantern sister & mirror_approach
+    {"room": "watch_tower", "base": Vector2(3178, 1224), "target_a": Vector2(3216, 1122), "target_b": Vector2(3396, 1122)},
+    {"room": "watch_tower", "base": Vector2(3196, 1014), "target_a": Vector2(3278, 906), "target_b": Vector2(3430, 906)},
+    {"room": "watch_tower", "base": Vector2(3224, 796), "target_a": Vector2(3294, 690), "target_b": Vector2(3460, 690)},
+    # mirror_approach: warm ceremonial lead-in across mirror_rest_b toward boss_threshold
+    {"room": "mirror_approach", "base": Vector2(3892, 662), "target_a": Vector2(4024, 618), "target_b": Vector2(4170, 618)},
+    {"room": "mirror_approach", "base": Vector2(4256, 618), "target_a": Vector2(4384, 656), "target_b": Vector2(4540, 656)}
+]
 var faces: Array[Dictionary] = []
 var far_buttress := false
+
+
+## Background wrought-iron braziers and directional ember pools (zero room tint).
+class SwitchbackBrazierBack extends Node2D:
+    var items: Array[Dictionary] = []
+
+    func _draw() -> void:
+        for item in items:
+            var base: Vector2 = item.base
+            var target_mid: Vector2 = (item.target_a + item.target_b) * 0.5
+            var bowl := base + Vector2(0, -34.0)
+            var reach := (target_mid - bowl).normalized()
+            # Directional warm ember wash cast forward toward the next landing.
+            _ember_fan(bowl + reach * 34.0, Vector2(138.0, 92.0), EMBER_POOL)
+            _ember_fan(target_mid + Vector2(0, -16.0), Vector2(124.0, 64.0), Color(EMBER_POOL, 0.18))
+            # Grounded wrought-iron tripod & flared ember bowl.
+            draw_line(base + Vector2(-9.0, 2.0), bowl + Vector2(-5.0, 4.0), BRAZIER_IRON, 3.4, true)
+            draw_line(base + Vector2(9.0, 2.0), bowl + Vector2(5.0, 4.0), BRAZIER_IRON, 3.4, true)
+            draw_line(base + Vector2(0.0, 2.0), bowl + Vector2(0.0, 5.0), BRAZIER_IRON, 3.8, true)
+            var cup := PackedVector2Array([
+                bowl + Vector2(-14.0, -3.0), bowl + Vector2(14.0, -3.0),
+                bowl + Vector2(9.0, 7.0), bowl + Vector2(-9.0, 7.0)
+            ])
+            draw_colored_polygon(cup, BRAZIER_IRON)
+            draw_line(bowl + Vector2(-14.0, -3.0), bowl + Vector2(14.0, -3.0), BRAZIER_RIM, 2.2, true)
+            draw_colored_polygon(PackedVector2Array([
+                bowl + Vector2(-9.0, -3.0), bowl + Vector2(-3.0, -11.0),
+                bowl + Vector2(2.0, -7.0), bowl + Vector2(6.0, -12.0), bowl + Vector2(9.0, -3.0)
+            ]), EMBER_CORE)
+            draw_circle(bowl + Vector2(0.0, -6.0), 4.0, Color(1.0, 0.80, 0.48, 0.82), true, -1.0, true)
+
+    func _ember_fan(center: Vector2, extent: Vector2, shade: Color) -> void:
+        var rim := PackedVector2Array([
+            center + Vector2(-extent.x, 0.0),
+            center + Vector2(-extent.x * 0.66, -extent.y * 0.72),
+            center + Vector2(0.0, -extent.y),
+            center + Vector2(extent.x * 0.66, -extent.y * 0.72),
+            center + Vector2(extent.x, 0.0),
+            center + Vector2(extent.x * 0.58, extent.y * 0.56),
+            center + Vector2(-extent.x * 0.58, extent.y * 0.56)
+        ])
+        var clear := Color(shade, 0.0)
+        for i in rim.size():
+            draw_polygon(PackedVector2Array([center, rim[i], rim[(i + 1) % rim.size()]]),
+                PackedColorArray([shade, clear, clear]))
+
+
+## Crisp warm rim-catch highlight drawn along the walkable edge of the next landing.
+class SwitchbackBrazierRimLight extends Node2D:
+    var items: Array[Dictionary] = []
+
+    func _draw() -> void:
+        for item in items:
+            var a: Vector2 = item.target_a
+            var b: Vector2 = item.target_b
+            var mid := a.lerp(b, 0.5)
+            # Softened ends with brightest ember catch near the arrival lip.
+            var p0 := a + Vector2(0.0, 1.5)
+            var p1 := a.lerp(b, 0.28) + Vector2(0.0, 1.5)
+            var p2 := mid + Vector2(0.0, 1.5)
+            var p3 := b + Vector2(0.0, 1.5)
+            draw_line(p0, p1, NEXT_LEDGE_CATCH, 2.8, true)
+            draw_line(p1, p2, Color(NEXT_LEDGE_CATCH, 0.46), 2.2, true)
+            draw_line(p2, p3, Color(NEXT_LEDGE_CATCH, 0.18), 1.6, true)
+            draw_line(p0 + Vector2(0.0, 3.0), p1 + Vector2(0.0, 3.0), Color(EMBER_POOL, 0.36), 4.0, true)
 
 
 static func attach(terrain: Node2D, backdrop: Node2D, chapter: Dictionary) -> void:
@@ -29,6 +115,24 @@ static func attach(terrain: Node2D, backdrop: Node2D, chapter: Dictionary) -> vo
     west.z_index = -83
     west.far_buttress = true
     backdrop.add_child(west)
+    var present_rooms: Dictionary = {}
+    for room in chapter.get("map_rooms", []):
+        present_rooms[String(room.get("id", ""))] = true
+    var active_braziers: Array[Dictionary] = []
+    for entry in BRAZIERS:
+        if present_rooms.has(String(entry.room)):
+            active_braziers.append(entry)
+    if not active_braziers.is_empty():
+        var back_glow := SwitchbackBrazierBack.new()
+        back_glow.name = "SwitchbackBrazierBack"
+        back_glow.items = active_braziers
+        back_glow.z_index = -82
+        backdrop.add_child(back_glow)
+        var rim_light := SwitchbackBrazierRimLight.new()
+        rim_light.name = "SwitchbackBrazierRimLight"
+        rim_light.items = active_braziers
+        rim_light.z_index = -2
+        terrain.add_child(rim_light)
 
 
 func _draw() -> void:

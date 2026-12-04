@@ -1,8 +1,217 @@
 extends RefCounted
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
+const MOTION := preload("res://scripts/decorative_motion.gd")
 ## Ending gates: placing them after the final gatekeeper, what each still needs, choosing one, and the aftermath.
-## Moved out of main_level.gd unchanged in behaviour; the level keeps one-line
-## methods of the same names, so callers and validations are unaffected.
+## Each gate renders a bespoke crown-craftsmanship silhouette (sealed bell-crown,
+## fractured split-crown arch, or woven loom-crown gateway) readable even in greyscale.
+
+
+## Procedural bespoke architectural crown silhouette for each of the three ending doors.
+## Zero collision; subtle glow pulse strictly obeys DecorativeMotion (reduced motion).
+class EndingGateCraft extends Node2D:
+    const STONE_DARK := Color(0.08, 0.09, 0.14, 0.94)
+    const STONE_MID := Color(0.16, 0.18, 0.25, 0.94)
+    const CRIMSON := Color(0.92, 0.25, 0.34, 0.92)
+    var ending := "ending_a"
+    var craft_kind := "sealed_bell_crown"
+    var tint := Color(1.0, 0.84, 0.38, 0.92)
+    var silhouette_polygon := PackedVector2Array()
+    var crown_points := PackedVector2Array()
+    var emblem_segments := 0
+    var glow_node: Line2D = null
+    var elapsed := 0.0
+    var clock := MOTION.new()
+
+    func configure(ending_id: String, gate_tint: Color, glow: Line2D) -> void:
+        ending = ending_id
+        tint = gate_tint
+        glow_node = glow
+        if ending == "ending_a":
+            craft_kind = "sealed_bell_crown"
+            # Tall, closed, symmetric bell-cupola crown monolith.
+            silhouette_polygon = PackedVector2Array([
+                Vector2(-56, 68), Vector2(-52, 54), Vector2(-46, 54), Vector2(-46, -16),
+                Vector2(-52, -24), Vector2(-44, -44), Vector2(-26, -68), Vector2(0, -86),
+                Vector2(26, -68), Vector2(44, -44), Vector2(52, -24), Vector2(46, -16),
+                Vector2(46, 54), Vector2(52, 54), Vector2(56, 68)
+            ])
+            crown_points = PackedVector2Array([
+                Vector2(-36, -42), Vector2(-24, -64), Vector2(-12, -52), Vector2(0, -82),
+                Vector2(12, -52), Vector2(24, -64), Vector2(36, -42)
+            ])
+            emblem_segments = 9
+        elif ending == "ending_b":
+            craft_kind = "severed_crown_arch"
+            # Fractured, split-open twin-wing broken crown (no closed apex).
+            silhouette_polygon = PackedVector2Array([
+                Vector2(-58, 68), Vector2(-52, 22), Vector2(-48, -28), Vector2(-54, -52),
+                Vector2(-44, -78), Vector2(-24, -56), Vector2(-14, -30), Vector2(0, -22),
+                Vector2(14, -34), Vector2(26, -54), Vector2(48, -72), Vector2(54, -44),
+                Vector2(48, -22), Vector2(52, 24), Vector2(58, 68)
+            ])
+            crown_points = PackedVector2Array([
+                Vector2(-46, -48), Vector2(-44, -78), Vector2(-22, -56), Vector2(-14, -30),
+                Vector2(14, -34), Vector2(26, -54), Vector2(48, -72), Vector2(46, -42)
+            ])
+            emblem_segments = 8
+        else:
+            craft_kind = "woven_loom_crown"
+            # Tallest diamond-halo & outstretched shuttle-arm loom gateway.
+            silhouette_polygon = PackedVector2Array([
+                Vector2(-54, 68), Vector2(-50, -14), Vector2(-62, -34), Vector2(-48, -56),
+                Vector2(-26, -64), Vector2(0, -92), Vector2(26, -64), Vector2(48, -56),
+                Vector2(62, -34), Vector2(50, -14), Vector2(54, 68)
+            ])
+            crown_points = PackedVector2Array([
+                Vector2(0, -92), Vector2(22, -62), Vector2(58, -34), Vector2(24, -12),
+                Vector2(0, -6), Vector2(-24, -12), Vector2(-58, -34), Vector2(-22, -62)
+            ])
+            emblem_segments = 12
+        set_meta("craft_kind", craft_kind)
+        queue_redraw()
+
+    func _process(delta: float) -> void:
+        if not clock.step(self, delta):
+            return
+        elapsed = clock.elapsed
+        if is_instance_valid(glow_node):
+            var pulse := 0.5 + 0.5 * sin(elapsed * 2.4)
+            var scale_factor := lerpf(0.98, 1.05, pulse)
+            glow_node.scale = Vector2(scale_factor, scale_factor)
+            glow_node.modulate.a = lerpf(0.62, 1.0, pulse)
+
+    func _draw() -> void:
+        var accent := Color(tint.r, tint.g, tint.b, 0.90)
+        var highlight := Color(minf(1.0, tint.r + 0.16), minf(1.0, tint.g + 0.16), minf(1.0, tint.b + 0.16), 0.92)
+        var inner_stone := STONE_MID.lerp(tint.darkened(0.68), 0.28)
+        if ending == "ending_a":
+            _draw_sealed_bell_crown(inner_stone, accent, highlight)
+        elif ending == "ending_b":
+            _draw_severed_crown_arch(inner_stone, accent, highlight)
+        else:
+            _draw_woven_loom_crown(inner_stone, accent, highlight)
+
+    func _draw_sealed_bell_crown(inner_stone: Color, accent: Color, highlight: Color) -> void:
+        # Solid closed bell-cupola stonework & stepped plinth.
+        draw_colored_polygon(silhouette_polygon, STONE_DARK)
+        draw_polyline(silhouette_polygon, accent, 2.8, true)
+        draw_line(silhouette_polygon[silhouette_polygon.size() - 1], silhouette_polygon[0], accent, 2.8, true)
+        # Closed twin bronze-shutter door leaves inside the arch.
+        var door_panel := PackedVector2Array([
+            Vector2(-30, 58), Vector2(-30, -18), Vector2(-20, -40), Vector2(0, -50),
+            Vector2(20, -40), Vector2(30, -18), Vector2(30, 58)
+        ])
+        draw_colored_polygon(door_panel, inner_stone)
+        draw_polyline(door_panel, Color(accent, 0.72), 2.0, true)
+        draw_line(Vector2(0, -48), Vector2(0, 58), STONE_DARK, 3.0, true)
+        for strap_y: float in [-6.0, 20.0, 44.0]:
+            draw_line(Vector2(-30, strap_y), Vector2(30, strap_y), Color(accent, 0.68), 2.4, true)
+        # Closed three-point crown diadem wrapping the cupola.
+        draw_polyline(crown_points, highlight, 2.6, true)
+        draw_circle(Vector2(0, -86), 5.0, highlight, true, -1.0, true)
+        # Central suspended bronze bell & locked clapper.
+        var bell := PackedVector2Array([
+            Vector2(-7, -36), Vector2(-16, -6), Vector2(-21, 8), Vector2(21, 8),
+            Vector2(16, -6), Vector2(7, -36)
+        ])
+        draw_colored_polygon(bell, Color(accent.darkened(0.18), 0.90))
+        draw_polyline(bell, highlight, 1.8, true)
+        draw_line(Vector2(0, -34), Vector2(0, 18), highlight, 2.4, true)
+        draw_circle(Vector2(0, 19), 4.0, highlight, true, -1.0, true)
+        # Quiet concentric resonance arcs engraved in the closed tympanum.
+        draw_arc(Vector2(0, -18), 38.0, PI * 1.15, PI * 1.85, 20, Color(accent, 0.44), 1.6, true)
+        draw_arc(Vector2(0, -18), 46.0, PI * 1.22, PI * 1.78, 18, Color(accent, 0.30), 1.4, true)
+
+    func _draw_severed_crown_arch(inner_stone: Color, accent: Color, highlight: Color) -> void:
+        # Left and right split pillars & jagged fractured crown wings (open central rift).
+        var left_wing := PackedVector2Array([
+            Vector2(-58, 68), Vector2(-52, 22), Vector2(-48, -28), Vector2(-54, -52),
+            Vector2(-44, -78), Vector2(-22, -56), Vector2(-14, -30), Vector2(-26, -12),
+            Vector2(-32, 58)
+        ])
+        var right_wing := PackedVector2Array([
+            Vector2(58, 68), Vector2(52, 24), Vector2(48, -22), Vector2(54, -44),
+            Vector2(48, -72), Vector2(26, -54), Vector2(14, -34), Vector2(26, -10),
+            Vector2(32, 58)
+        ])
+        # Wide dark open breach between the severed wings.
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(-34, 62), Vector2(-28, -14), Vector2(-14, -30), Vector2(14, -34),
+            Vector2(28, -12), Vector2(34, 62)
+        ]), Color(0.03, 0.03, 0.06, 0.86))
+        draw_colored_polygon(left_wing, STONE_DARK)
+        draw_colored_polygon(right_wing, STONE_DARK)
+        draw_polyline(left_wing, accent, 2.6, true)
+        draw_polyline(right_wing, accent, 2.6, true)
+        # Exposed stepped shear-crack facets along the broken inner edges.
+        draw_polyline(PackedVector2Array([
+            Vector2(-44, -78), Vector2(-34, -58), Vector2(-22, -56), Vector2(-14, -30)
+        ]), highlight, 2.8, true)
+        draw_polyline(PackedVector2Array([
+            Vector2(48, -72), Vector2(36, -54), Vector2(26, -54), Vector2(14, -34)
+        ]), highlight, 2.8, true)
+        # Severed iron chain links hanging loose from each broken cusp (no bridge across).
+        for side: float in [-1.0, 1.0]:
+            var top_pt := Vector2(side * 22.0, -40.0)
+            for link in 3:
+                var y := top_pt.y + 10.0 + link * 12.0
+                var x := top_pt.x - side * float(link) * 2.5
+                draw_rect(Rect2(x - 3.5, y - 4.5, 7.0, 9.0), Color(inner_stone.lightened(0.28), 0.90), false, 1.8)
+        # Cracked stone threshold sill at the bottom of the open breach.
+        draw_line(Vector2(-46, 62), Vector2(-8, 62), accent, 3.0, true)
+        draw_line(Vector2(10, 62), Vector2(46, 62), accent, 3.0, true)
+        draw_polyline(PackedVector2Array([Vector2(-6, 56), Vector2(1, 63), Vector2(-3, 69)]), highlight, 2.0, true)
+
+    func _draw_woven_loom_crown(inner_stone: Color, accent: Color, highlight: Color) -> void:
+        # Tall twin needle-spindle posts flanking a wide parted archway.
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(-40, 64), Vector2(-38, -22), Vector2(0, -64), Vector2(38, -22), Vector2(40, 64)
+        ]), Color(STONE_DARK, 0.88))
+        for side: float in [-1.0, 1.0]:
+            var sx := side * 46.0
+            # Slender loom spindle shaft with needle eye near the top.
+            draw_colored_polygon(PackedVector2Array([
+                Vector2(sx - 6.0, 68), Vector2(sx - 4.0, -52), Vector2(sx, -68),
+                Vector2(sx + 4.0, -52), Vector2(sx + 6.0, 68)
+            ]), inner_stone)
+            draw_polyline(PackedVector2Array([
+                Vector2(sx - 6.0, 68), Vector2(sx - 4.0, -52), Vector2(sx, -68),
+                Vector2(sx + 4.0, -52), Vector2(sx + 6.0, 68)
+            ]), accent, 2.2, true)
+            draw_line(Vector2(sx, -56), Vector2(sx, -44), STONE_DARK, 2.6, true)
+            # Outstretched horizontal loom shuttle arms.
+            draw_polyline(PackedVector2Array([
+                Vector2(side * 34.0, -34.0), Vector2(side * 62.0, -34.0), Vector2(side * 44.0, -24.0)
+            ]), highlight, 2.4, true)
+        # Radiant upper diamond-crown loom halo soaring to (0, -92).
+        var halo := PackedVector2Array([
+            Vector2(0, -92), Vector2(24, -64), Vector2(42, -34), Vector2(22, -10),
+            Vector2(0, -2), Vector2(-22, -10), Vector2(-42, -34), Vector2(-24, -64)
+        ])
+        draw_polyline(halo, highlight, 2.6, true)
+        draw_line(halo[halo.size() - 1], halo[0], highlight, 2.6, true)
+        # Six radial testimony-stitch pins set around the upper loom crown arc.
+        for i in 6:
+            var angle := lerpf(PI * 1.12, PI * 1.88, float(i) / 5.0)
+            var dir := Vector2.from_angle(angle)
+            draw_line(Vector2(0, -40) + dir * 24.0, Vector2(0, -40) + dir * 36.0, accent, 2.0, true)
+            draw_circle(Vector2(0, -40) + dir * 38.0, 2.2, highlight, true, -1.0, true)
+        # Taut crimson warp-and-weft threads converging on the central rewoven knot.
+        var knot := Vector2(0, -38)
+        for anchor: Vector2 in [
+            Vector2(-56, -34), Vector2(56, -34), Vector2(-46, -50), Vector2(46, -50),
+            Vector2(-32, 18), Vector2(32, 18), Vector2(0, -86)
+        ]:
+            draw_line(anchor, knot, CRIMSON, 1.9, true)
+        draw_circle(knot, 6.2, STONE_DARK, true, -1.0, true)
+        draw_circle(knot, 4.4, CRIMSON, true, -1.0, true)
+        draw_circle(knot, 1.8, highlight, true, -1.0, true)
+        # Parted woven curtain edges framing the open rewoven doorway.
+        for side: float in [-1.0, 1.0]:
+            draw_polyline(PackedVector2Array([
+                Vector2(side * 12.0, -4.0), Vector2(side * 28.0, 20.0), Vector2(side * 34.0, 58.0)
+            ]), Color(CRIMSON, 0.72), 2.0, true)
+
 
 static func spawn_ending_aftermath(level: Node) -> void:
     if level.ending_aftermath != null and is_instance_valid(level.ending_aftermath):
@@ -87,55 +296,67 @@ static func spawn_ending_gates(level: Node, announce: bool = false) -> void:
         var tint: Color = level.ENDING_GATE_TINTS.get(ending, Color(0.82, 0.90, 1.0, 0.90))
         var sprite := Sprite2D.new()
         sprite.name = "EndingGateSprite"
-        sprite.z_index = 7
+        sprite.z_index = 6
         level._apply_original_prop(sprite, "gate_closed" if ending == "ending_a" else "gate_open", 150.0)
-        sprite.modulate = tint
+        sprite.modulate = Color(tint.r * 0.45 + 0.14, tint.g * 0.45 + 0.14, tint.b * 0.45 + 0.14, 0.50)
         area.add_child(sprite)
 
         var glow := Line2D.new()
         glow.name = "EndingGateGlow"
-        glow.width = 3.0
+        glow.width = 2.8
+        glow.antialiased = true
         glow.closed = ending != "ending_b"
         glow.default_color = Color(tint.r, tint.g, tint.b, 0.72)
         if ending == "ending_a":
             glow.points = PackedVector2Array([
-                Vector2(-32, 46), Vector2(-34, -18), Vector2(-20, -48), Vector2(0, -56),
-                Vector2(20, -48), Vector2(34, -18), Vector2(32, 46)
+                Vector2(-48, 56), Vector2(-48, -16), Vector2(-42, -44), Vector2(-26, -68),
+                Vector2(0, -86), Vector2(26, -68), Vector2(42, -44), Vector2(48, -16),
+                Vector2(48, 56)
             ])
         elif ending == "ending_b":
             glow.points = PackedVector2Array([
-                Vector2(-40, 26), Vector2(-34, -22), Vector2(-10, -48), Vector2(-4, -16),
-                Vector2(8, -46), Vector2(34, -20), Vector2(40, 26)
+                Vector2(-52, 54), Vector2(-48, -28), Vector2(-54, -52), Vector2(-44, -78),
+                Vector2(-22, -56), Vector2(-14, -30), Vector2(14, -34), Vector2(26, -54),
+                Vector2(48, -72), Vector2(54, -44), Vector2(48, -22), Vector2(52, 54)
             ])
         else:
             glow.points = PackedVector2Array([
-                Vector2(0, -56), Vector2(18, -22), Vector2(46, -24), Vector2(24, 4),
-                Vector2(38, 42), Vector2(0, 22), Vector2(-38, 42), Vector2(-24, 4),
-                Vector2(-46, -24), Vector2(-18, -22)
+                Vector2(0, -92), Vector2(24, -64), Vector2(62, -34), Vector2(48, -10),
+                Vector2(50, 56), Vector2(0, 44), Vector2(-50, 56), Vector2(-48, -10),
+                Vector2(-62, -34), Vector2(-24, -64)
             ])
         glow.z_index = 8
         area.add_child(glow)
 
+        var craft := EndingGateCraft.new()
+        craft.name = "EndingGateCraft"
+        craft.z_index = 7
+        craft.configure(ending, tint, glow)
+        area.add_child(craft)
+
         var crest := Line2D.new()
         crest.name = "EndingGateCrest"
-        crest.width = 2.0
-        crest.default_color = Color(minf(1.0, tint.r + 0.14), minf(1.0, tint.g + 0.14), minf(1.0, tint.b + 0.14), 0.82)
+        crest.width = 2.2
+        crest.antialiased = true
+        crest.default_color = Color(minf(1.0, tint.r + 0.14), minf(1.0, tint.g + 0.14), minf(1.0, tint.b + 0.14), 0.86)
         if ending == "ending_a":
-            crest.points = PackedVector2Array([Vector2(0, -42), Vector2(0, 18), Vector2(-10, 28), Vector2(10, 28), Vector2(0, 18)])
+            crest.points = PackedVector2Array([
+                Vector2(-16, 8), Vector2(-12, -20), Vector2(0, -36), Vector2(12, -20),
+                Vector2(16, 8), Vector2(0, 8), Vector2(0, 22)
+            ])
         elif ending == "ending_b":
-            crest.points = PackedVector2Array([Vector2(-24, -10), Vector2(-6, 8), Vector2(6, -12), Vector2(24, 6)])
+            crest.points = PackedVector2Array([
+                Vector2(-32, -46), Vector2(-18, -28), Vector2(-8, -12), Vector2(8, -20),
+                Vector2(20, -34), Vector2(34, -44)
+            ])
         else:
             crest.closed = true
-            crest.points = PackedVector2Array([Vector2(0, -28), Vector2(24, 0), Vector2(0, 28), Vector2(-24, 0)])
+            crest.points = PackedVector2Array([
+                Vector2(0, -64), Vector2(18, -46), Vector2(32, -38), Vector2(18, -28),
+                Vector2(0, -10), Vector2(-18, -28), Vector2(-32, -38), Vector2(-18, -46)
+            ])
         crest.z_index = 9
         area.add_child(crest)
-
-        var tween: Tween = level._region_tween()
-        tween.set_loops()
-        tween.tween_property(glow, "scale", Vector2(1.12, 1.12), 0.8)
-        tween.parallel().tween_property(glow, "modulate:a", 0.42, 0.8)
-        tween.tween_property(glow, "scale", Vector2(0.96, 0.96), 0.8)
-        tween.parallel().tween_property(glow, "modulate:a", 1.0, 0.8)
 
         level._add_wayfinding(area)
         area.body_entered.connect(level._on_interactable_entered.bind(area))
