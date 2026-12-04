@@ -94,6 +94,8 @@ func run() -> void:
     var command_count := 0
     var execution_count := 0
     var elite_count := 0
+    var dive_count := 0
+    var fan_count := 0
     for kind in registry.creatures:
         check(catalogue.has(kind),kind + " has a live combat profile")
         if not catalogue.has(kind): continue
@@ -125,6 +127,10 @@ func run() -> void:
                 execution_count += 1
                 check(entry.has("execution"),cid + " has dedicated execution artwork")
                 if entry.has("execution"): verify_cels(image,entry.execution,cid+" execution")
+            var is_dive := String(command.type) == "dive"
+            var is_fan := String(command.type) == "fan" or (String(command.type) == "projectile" and int(command.get("shot_count", 1)) > 1 and command.has("spread"))
+            if is_dive: dive_count += 1
+            if is_fan: fan_count += 1
             for facing in [-1,1]:
                 actor.direction = facing
                 actor.attack_direction = facing
@@ -136,31 +142,60 @@ func run() -> void:
                 var warnings := live_marks(actor,"warning")
                 check(actor.telegraph == null and actor.windup_vfx == null,cid + " authored warning replaces generic line and polygon")
                 check(warnings.is_empty() if hazards else warnings.size()==1,cid + " warning belongs to the actual actor or independent hazard")
-                var censer_axis := Vector2.ZERO
+                var fan_axis := Vector2.ZERO
+                var fan_angles := PackedFloat32Array()
                 for mark in warnings:
-                    check(mark.direction == facing and mark.z_index == POLICY.WARNING_Z,cid + " primary cue retains committed facing and danger layer")
-                    if cid == "moth_dive":
+                    check(mark.direction == facing and mark.z_index == POLICY.WARNING_Z and not mark.z_as_relative,cid + " primary cue retains committed facing and danger layer")
+                    if is_dive:
                         var previous_aim: Vector2 = actor.attack_target
                         # Aim intentionally crosses the displayed facing, as can happen with leading.
                         actor.attack_target = actor.attack_start_position + Vector2(-facing * 100, 68)
                         var placement: Transform2D = mark.source_warning_placement(actor)
                         var axis: Vector2 = actor.attack_start_position.direction_to(actor.attack_target)
                         var cel_tip := placement.basis_xform(Vector2(facing, 1).normalized())
-                        check(cel_tip.is_equal_approx(axis), "Moth dive's existing copper tip follows committed aim, even across facing")
+                        check(mark.dive_warning_heading(actor).is_equal_approx(axis), cid + " dive heading follows committed aim across facing")
+                        check(cel_tip.is_equal_approx(axis), cid + " dive cel tip follows committed aim, even across facing")
                         check(placement.origin.is_equal_approx(Vector2(0, -28) + axis * 24),
-                            "Moth dive remains a near-body tell rather than promising a clear path")
+                            cid + " dive remains a near-body tell rather than promising a clear path")
                         actor.attack_target = actor.attack_start_position
-                        check(mark.source_warning_placement(actor) == Transform2D(0.0, Vector2(facing * 24,-28)),
-                            "Degenerate dive keeps the existing local warning")
+                        check(mark.dive_warning_heading(actor) == Vector2.ZERO and mark.source_warning_placement(actor) == Transform2D(0.0, Vector2(facing * 24,-28)),
+                            cid + " degenerate dive keeps the existing local warning")
                         actor.attack_target = previous_aim
-                    if cid == "censer_rain":
+                    else:
+                        check(mark.dive_warning_heading(actor) == Vector2.ZERO and mark.source_warning_placement(actor) == Transform2D(0.0, Vector2(facing * 24, -28)),
+                            cid + " non-dive warning keeps default local source placement")
+                    if is_fan:
                         var muzzle: Vector2 = actor.global_position + Vector2(facing * 18, -22)
+                        var expected_axis := Vector2(-facing * 99, 117).normalized()
                         actor.attack_target = muzzle + Vector2(-facing * 99, 117)
-                        check(mark.has_method("censer_warning_heading"),"rain-censer has an actual led-direction cue")
-                        if mark.has_method("censer_warning_heading"):
-                            censer_axis=mark.censer_warning_heading(actor)
-                            check(censer_axis.is_equal_approx(Vector2(-facing * 99,117).normalized()),
-                                "rain-censer fan points where the committed shot will go, across the old facing")
+                        fan_axis = mark.fan_warning_heading(actor)
+                        check(fan_axis.is_equal_approx(expected_axis),
+                            cid + " fan points where the committed shots will go, across the old facing")
+                        if cid == "censer_rain":
+                            check(mark.censer_warning_heading(actor).is_equal_approx(expected_axis),
+                                "rain-censer retains backwards-compatible heading helper")
+                        else:
+                            check(mark.censer_warning_heading(actor) == Vector2.ZERO,
+                                cid + " keeps censer helper scoped to censer_rain")
+                        fan_angles = mark.fan_warning_angles()
+                        var expected_count := int(command.get("shot_count", 1))
+                        var spread := float(command.get("spread", 0.5))
+                        check(fan_angles.size() == expected_count, cid + " fan warning matches authored shot count")
+                        if not fan_angles.is_empty():
+                            check(is_equal_approx(fan_angles[0], -spread * 0.5) and is_equal_approx(fan_angles[fan_angles.size() - 1], spread * 0.5),
+                                cid + " fan outer strands match authored spread bounds")
+                        if expected_count % 2 == 0:
+                            var has_center_stroke := false
+                            for strand_angle in fan_angles:
+                                if is_zero_approx(strand_angle):
+                                    has_center_stroke = true
+                            check(not has_center_stroke, cid + " even-shot fan keeps its center safe gap unobstructed")
+                        actor.attack_target = muzzle
+                        check(mark.fan_warning_heading(actor) == Vector2.ZERO, cid + " degenerate fan aim suppresses stray strands")
+                        actor.attack_target = muzzle + Vector2(-facing * 99, 117)
+                    else:
+                        check(mark.fan_warning_heading(actor) == Vector2.ZERO and mark.fan_warning_angles().is_empty(),
+                            cid + " non-fan command does not emit fan strands")
                 check(is_equal_approx(actor.state_timer,float(command.windup)),cid + " preserves configured windup")
                 if hazards:
                     check(actor.owned_attack_effects.size()==int(command.get("shot_count",1)),cid + " creates exactly the authored hazard count")
@@ -188,15 +223,19 @@ func run() -> void:
                 freeze_effects(actor)
                 check(actor.state=="active" and live_marks(actor,"warning").is_empty(),cid + " warning switches at release")
                 check(is_equal_approx(actor.state_timer,float(command.active)),cid + " preserves configured active time")
-                if cid == "censer_rain" and not censer_axis.is_zero_approx():
+                if is_fan and not fan_axis.is_zero_approx():
                     var launches: Array = actor.owned_attack_effects
-                    check(launches.size()==4, "rain-censer still emits all four original shots")
-                    if launches.size()==4:
+                    var expected_count := int(command.get("shot_count", 1))
+                    check(launches.size() == expected_count, cid + " still emits all authored fan shots")
+                    if launches.size() == expected_count and fan_angles.size() == expected_count:
                         var mean := Vector2.ZERO
-                        for shot in launches:
+                        for index in range(expected_count):
+                            var shot: Node2D = launches[index]
                             mean += shot.velocity
-                        check(mean.normalized().is_equal_approx(censer_axis),
-                            "painted fan center matches the actual first projectile headings")
+                            check(shot.velocity.normalized().is_equal_approx(fan_axis.rotated(fan_angles[index])),
+                                cid + " strand %d matches actual projectile launch angle" % index)
+                        check(mean.normalized().is_equal_approx(fan_axis),
+                            cid + " painted fan center matches the actual first projectile headings")
                 if EXECUTION_TYPES.has(String(command.type)):
                     check(not live_marks(actor,"execution").is_empty(),cid + " release shows dedicated active material")
                 for effect in actor.owned_attack_effects:
@@ -246,7 +285,9 @@ func run() -> void:
     await verify_secondary_hazards(arena,catalogue,registry)
     await verify_support(arena,catalogue,registry)
     await verify_contact_attacks(arena,catalogue,registry)
+    await verify_reduced_flash_and_interruption(arena,catalogue)
     check(command_count==90 and execution_count==42 and elite_count==10,"all eighty base and ten elite commands covered, with forty-two missing executions supplied")
+    check(dive_count==5 and fan_count==12,"all five flight dives and twelve multi-shot spread fans covered by directional warnings")
     check(ART.frame_for(0)==0 and ART.frame_for(.5)==1 and ART.frame_for(.999)==2 and ART.frame_for(1)==2,"warning never fades to invisible before release")
     RETIREMENT.retire_tree(arena)
     arena.queue_free()
@@ -419,4 +460,75 @@ func verify_support(arena: Arena,catalogue: Dictionary,registry: Dictionary) -> 
     RETIREMENT.retire_tree(ally)
     imp.queue_free()
     ally.queue_free()
+    await process_frame
+
+func verify_reduced_flash_and_interruption(arena: Arena, catalogue: Dictionary) -> void:
+    var viewer := PausedTarget.new()
+    viewer.ui_input_locked = false
+    viewer.set_meta("accessibility", {"flash_enabled": false})
+    arena.add_child(viewer)
+    viewer.add_to_group("player")
+    var probes := [
+        ["wax_bee", "bee_dive", false, "hit"],
+        ["bell_mote", "mote_peck", false, "trip"],
+        ["summoned_page", "page_skim", false, "hit"],
+        ["falling_clapper", "clapper_fall", false, "trip"],
+        ["bronze_moth", "moth_dust", false, "hit"],
+        ["wax_bee", "bee_stingers", false, "trip"],
+        ["pollen_lutist", "pollen_arcs", false, "hit"],
+        ["silent_bugbler", "bugle_volley", false, "trip"],
+        ["echo_waterwheel_knight", "echo_wheel_elite", true, "hit"],
+        ["falling_clapper", "clapper_wave", false, "trip"]
+    ]
+    for probe in probes:
+        var kind := String(probe[0])
+        var cid := String(probe[1])
+        var elite := bool(probe[2])
+        var interrupt_kind := String(probe[3])
+        var actor = ENEMY.new()
+        actor.configure({"kind": kind, "hp": 40, "elite": elite}, "res://assets/sprites/original_creatures/" + kind + "/manifest.json", false, catalogue[kind])
+        actor.position = Vector2(400, 300)
+        arena.add_child(actor)
+        actor.set_physics_process(false)
+        var chosen: Dictionary = {}
+        for command in commands_for(catalogue[kind]):
+            if String(command.id) == cid:
+                chosen = command
+                break
+        check(not chosen.is_empty(), cid + " probe resolves from combat profile")
+        if not chosen.is_empty():
+            var contacts_before := get_nodes_in_group(POLICY.CONTACT_GROUP).size()
+            var secondary_before := get_nodes_in_group(POLICY.SECONDARY_GROUP).size()
+            actor.direction = 1
+            actor.attack_direction = 1
+            actor._begin_attack(chosen)
+            freeze_effects(actor)
+            actor.attack_target = actor.global_position + Vector2(-120, 88)
+            var warnings := live_marks(actor, "warning")
+            check(warnings.size() == 1, cid + " reduced-flash warning stays single-node")
+            if warnings.size() == 1:
+                var mark: Node2D = warnings[0]
+                mark.queue_redraw()
+                await process_frame
+                check(is_instance_valid(mark) and mark.z_index == POLICY.WARNING_Z and not mark.z_as_relative,
+                    cid + " reduced-flash warning draws cleanly on danger layer")
+                check(get_nodes_in_group(POLICY.CONTACT_GROUP).size() == contacts_before and get_nodes_in_group(POLICY.SECONDARY_GROUP).size() == secondary_before,
+                    cid + " directional warning consumes zero contact or secondary decoration budget")
+                if interrupt_kind == "hit":
+                    actor.take_hit(1, -1)
+                else:
+                    actor.apply_trip(0.4)
+                await process_frame
+                await process_frame
+                check(live_marks(actor).is_empty() and not is_instance_valid(mark),
+                    cid + " " + interrupt_kind + " interruption cleans up directional warning node")
+        actor._clear_telegraph()
+        actor._cancel_attack_effects()
+        RETIREMENT.retire_tree(actor)
+        actor.queue_free()
+        await process_frame
+    for token in get_nodes_in_group(POLICY.CONTACT_GROUP):
+        token.queue_free()
+    viewer.remove_from_group("player")
+    viewer.queue_free()
     await process_frame

@@ -238,21 +238,35 @@ class SkillVisual extends Node2D:
             return
         queue_redraw()
 
-    func source_warning_placement(actor: Node) -> Transform2D:
-        var fallback := Transform2D(0.0, Vector2(direction * 24, -28))
-        if mode != "warning" or String(command.get("id", "")) != "moth_dive":
-            return fallback
-        # The copper cel points down-forward. The dive commits a led target,
-        # which can be across the moth from its current facing.
+    func dive_warning_heading(actor: Node) -> Vector2:
+        if mode != "warning" or String(command.get("type", "")) != "dive":
+            return Vector2.ZERO
+        # Every authored dive cel points down-forward. The dive commits a led
+        # target, which can be across the flyer from its current facing.
         var delta: Vector2 = actor.attack_target - actor.attack_start_position
         if not delta.is_finite() or delta.length_squared() < 1.0:
+            return Vector2.ZERO
+        return delta.normalized()
+
+    func source_warning_placement(actor: Node) -> Transform2D:
+        var fallback := Transform2D(0.0, Vector2(direction * 24, -28))
+        var heading := dive_warning_heading(actor)
+        if heading.is_zero_approx():
             return fallback
-        var heading := delta.normalized()
         var authored := Vector2(direction, 1.0)
         return Transform2D(authored.angle_to(heading), Vector2(0, -28) + heading * 24.0)
 
-    func censer_warning_heading(actor: Node) -> Vector2:
-        if mode != "warning" or String(command.get("id", "")) != "censer_rain":
+    func _is_fan_warning() -> bool:
+        if mode != "warning":
+            return false
+        var attack_type := String(command.get("type", ""))
+        var count := int(command.get("shot_count", 1))
+        if count < 2:
+            return false
+        return attack_type == "fan" or (attack_type == "projectile" and command.has("spread"))
+
+    func fan_warning_heading(actor: Node) -> Vector2:
+        if not _is_fan_warning():
             return Vector2.ZERO
         # Match the real fan muzzle and precommitted led target, not the sprite.
         # Nominal starting heading only: gravity or terrain can bend/stop a shot.
@@ -262,22 +276,55 @@ class SkillVisual extends Node2D:
             return Vector2.ZERO
         return aim.normalized()
 
-    func _draw_censer_warning(actor: Node, reduced: bool) -> void:
-        var heading := censer_warning_heading(actor)
+    func censer_warning_heading(actor: Node) -> Vector2:
+        return fan_warning_heading(actor) if String(command.get("id", "")) == "censer_rain" else Vector2.ZERO
+
+    func fan_warning_angles() -> PackedFloat32Array:
+        var angles := PackedFloat32Array()
+        if not _is_fan_warning():
+            return angles
+        var count := int(command.get("shot_count", 1))
+        var spread := float(command.get("spread", 0.5))
+        if not is_finite(spread):
+            spread = 0.5
+        if absf(spread) <= 0.001:
+            angles.append(0.0)
+        elif count <= 5:
+            for index in range(count):
+                angles.append((float(index) / float(maxi(1, count - 1)) - 0.5) * spread)
+        else:
+            angles.append(-spread * 0.5)
+            angles.append(0.0)
+            angles.append(spread * 0.5)
+        return angles
+
+    func _draw_fan_warning(actor: Node, reduced: bool) -> void:
+        var heading := fan_warning_heading(actor)
         if heading.is_zero_approx():
             return
+        var angles := fan_warning_angles()
+        if angles.is_empty():
+            return
         var muzzle := Vector2(direction * 18, -22)
-        var spread := float(command.get("spread", .64))
-        var pigment := Color("#f2bd73")
-        pigment.a = .87 if reduced else .73
-        # Keep the original charge cel. Three short strokes indicate the
-        # direction from the muzzle, not a ray or a guaranteed landing spot.
-        for angle: float in [-spread * .5, 0.0, spread * .5]:
+        var half_spread := absf(float(command.get("spread", 0.5))) * 0.5
+        var blockable := bool(command.get("blockable", true))
+        var pigment := Color("#f2bd73") if blockable else Color("#f08256")
+        pigment.a = 0.87 if reduced else 0.73
+        var shadow := Color(0.08, 0.04, 0.03, 0.65)
+        # Keep the original charge cel. Short strokes near the muzzle show the
+        # committed spread angles and safe gaps, not rays or guaranteed landings.
+        var starts := PackedVector2Array()
+        var ends := PackedVector2Array()
+        for angle in angles:
+            var edge_ratio := clampf(absf(angle) / maxf(0.001, half_spread), 0.0, 1.0) if half_spread > 0.001 else 0.0
+            var reach := lerpf(60.0, 47.0, edge_ratio) if angles.size() > 2 else 54.0
             var strand := heading.rotated(angle)
-            var begin := muzzle + strand * 24.0
-            var end := muzzle + strand * (60.0 if is_zero_approx(angle) else 47.0)
-            draw_line(begin, end, Color(0.08, 0.04, 0.03, .65), 4.0, true)
-            draw_line(begin, end, pigment, 2.0, true)
+            starts.append(muzzle + strand * 24.0)
+            ends.append(muzzle + strand * reach)
+        for index in range(starts.size()):
+            draw_line(starts[index], ends[index], shadow, 4.0, true)
+        for index in range(starts.size()):
+            draw_line(starts[index], ends[index], pigment, 2.0, true)
 
     func _draw() -> void:
         var actor: Node = actor_ref.get_ref()
@@ -313,7 +360,7 @@ class SkillVisual extends Node2D:
             opacity = .31 if reduced else .39
             _draw_bailiff_sweep_edges(strike, reduced, progress)
         paint.call(self,texture,entry,frame,center,footprint,direction,opacity,angle)
-        _draw_censer_warning(actor, reduced)
+        _draw_fan_warning(actor, reduced)
 
     func _draw_bailiff_sweep_edges(strike: Rect2, reduced: bool, progress: float) -> void:
         var alpha := .73 if reduced else lerpf(.52,.83,smoothstep(.12,.86,progress))
