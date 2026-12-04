@@ -4,12 +4,16 @@ extends SceneTree
 const MELEE := preload("res://scripts/player_melee_feedback.gd")
 const CONTACT_ART := preload("res://scripts/player_contact_art.gd")
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
+const AUDIO_RETIREMENT := preload("res://scripts/audio_retirement.gd")
+const AUDIO_DIRECTOR := preload("res://scripts/audio_director.gd")
 
 class RecordingFeel extends "res://scripts/feel_kit.gd":
     var devices: Array[int] = [3, 7]
     var starts: Array[Dictionary] = []
     var stops: Array[int] = []
     var stop_requests: Array[float] = []
+    var trauma_requests: Array[float] = []
+    var flash_requests: Array[Dictionary] = []
     var clock_usec := 1000000
     func _joy_devices() -> Array[int]:
         return devices
@@ -21,6 +25,12 @@ class RecordingFeel extends "res://scripts/feel_kit.gd":
         return clock_usec
     func hitstop(ms: float, _time_scale: float = 0.05) -> void:
         stop_requests.append(ms)
+    func add_trauma(amount: float) -> void:
+        trauma_requests.append(amount)
+        super.add_trauma(amount)
+    func flash_screen(color: Color, alpha: float, frames: int = 1) -> void:
+        flash_requests.append({"color":color, "alpha":alpha, "frames":frames})
+        super.flash_screen(color, alpha, frames)
 
 class ProbePlayer extends "res://scripts/player_controller.gd":
     func _play_sfx(_key: String, _volume: float = -5.0, _pitch: float = 1.0, _voice_key: String = "", _priority: int = 1) -> void:
@@ -348,11 +358,17 @@ func _run() -> void:
     _check(arena.get_node_or_null("HitConfirmVfx") != null, "Accepted production hit creates the compact contact mark")
     target.remove_from_group("enemy")
     _check_bell_contact(arena, player, feel)
+    await _check_multi_target_dedup(arena, player, feel)
+    _check_generalized_melee_contact(arena, player, feel)
     feel.cancel_rumble()
+    AUDIO_RETIREMENT.retire_tree(arena)
     arena.queue_free()
     feel.queue_free()
     await process_frame
     await process_frame
+    AUDIO_DIRECTOR._stream_cache.clear()
+    AUDIO_DIRECTOR._npc_voice_cache.clear()
+    _check(await AUDIO_RETIREMENT.drain(self), "Audio players retire cleanly before exit")
     if failures.is_empty():
         print("PLAYER_MELEE_FEEDBACK_PASS checks=%d hardware=simulated physical_feel=unverified" % checks)
         quit(0)
@@ -390,3 +406,226 @@ func _check_bell_contact(arena: Node2D, player: ProbePlayer, feel: RecordingFeel
     for direction: float in [-1.0, 1.0]:
         _check(MELEE.bell_contact_point(Rect2(0,0,10,10), Rect2(8,3,20,10), direction, backup) == Vector2(9,6.5),
             "Tight overlap insets safely in both directions")
+
+
+func _check_multi_target_dedup(arena: Node2D, player: ProbePlayer, feel: RecordingFeel) -> void:
+    # 1. Same-frame multi-target non-lethal sweep pays feedback exactly once.
+    var squad: Array[HitTarget] = []
+    for offset_x in [40.0, 52.0, 64.0]:
+        var foe := HitTarget.new()
+        arena.add_child(foe)
+        foe.add_to_group("enemy")
+        foe.hp = 20
+        foe.global_position = player.global_position + Vector2(offset_x, -42.0)
+        squad.append(foe)
+    player.facing = 1
+    player.build_profile = {}
+    player.energy = 0
+    _joy_press(feel, 3)
+    feel.starts.clear()
+    feel.stop_requests.clear()
+    feel.trauma_requests.clear()
+    feel.flash_requests.clear()
+    await _new_frame(feel)
+    player._start_attack(&"attack_1", true, Vector2.RIGHT)
+    player._update_attack(player.attack_windup + 0.001)
+    _check(squad.all(func(foe): return foe.hp == 19) and player.energy == 3 * player.energy_per_hit,
+        "Multi-target sweep still damages every hit enemy and preserves energy awards")
+    _check(feel.stop_requests == [45.0] and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.16)
+        and feel.starts.size() == 1 and feel.flash_requests.is_empty(),
+        "Same-frame multi-target non-lethal sweep consumes hitstop, trauma and rumble once")
+    for foe in squad:
+        foe.free()
+
+    # 2. Same-frame non-lethal + lethal sweep upgrades directly to a single kill feedback.
+    var survivor := HitTarget.new()
+    var finisher := HitTarget.new()
+    for foe in [survivor, finisher]:
+        arena.add_child(foe)
+        foe.add_to_group("enemy")
+    survivor.hp = 20
+    finisher.hp = 1
+    survivor.global_position = player.global_position + Vector2(44.0, -42.0)
+    finisher.global_position = player.global_position + Vector2(58.0, -42.0)
+    feel.starts.clear()
+    feel.stop_requests.clear()
+    feel.trauma_requests.clear()
+    feel.flash_requests.clear()
+    await _new_frame(feel)
+    player._start_attack(&"attack_1", true, Vector2.RIGHT)
+    player._update_attack(player.attack_windup + 0.001)
+    _check(survivor.hp == 19 and finisher.hp == 0, "Mixed lethal sweep resolves both targets")
+    _check(feel.stop_requests == [90.0] and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.16)
+        and feel.starts.size() == 1 and is_equal_approx(feel.starts[0].weak, 0.22) and feel.flash_requests.size() == 1,
+        "Same-frame non-lethal plus lethal sweep pays one kill-tier hitstop, rumble, trauma and flash")
+    survivor.free()
+    finisher.free()
+
+    # 3. Cross-frame hits within one heavy swing: primary once, kill upgrade delta only once.
+    var first := HitTarget.new()
+    var second := HitTarget.new()
+    var third_kill := HitTarget.new()
+    var fourth_kill := HitTarget.new()
+    for foe in [first, second, third_kill, fourth_kill]:
+        arena.add_child(foe)
+        foe.add_to_group("enemy")
+        foe.global_position = player.global_position + Vector2(500.0, -42.0)
+    first.hp = 20
+    second.hp = 20
+    third_kill.hp = 2
+    fourth_kill.hp = 2
+    first.global_position = player.global_position + Vector2(54.0, -42.0)
+    player.build_profile = {"crest_id": "bell"}
+    feel.starts.clear()
+    feel.stop_requests.clear()
+    feel.trauma_requests.clear()
+    feel.flash_requests.clear()
+    await _new_frame(feel)
+    player._start_attack(&"attack_1", true, Vector2.RIGHT)
+    player._update_attack(player.attack_windup + 0.001)
+    _check(first.hp == 18 and feel.stop_requests == [75.0] and feel.trauma_requests.size() == 1
+        and is_equal_approx(feel.trauma_requests[0], 0.30) and feel.starts.size() == 1 and feel.flash_requests.is_empty(),
+        "First non-lethal heavy hit pays primary feedback once")
+    second.global_position = player.global_position + Vector2(60.0, -42.0)
+    await _new_frame(feel)
+    player._update_attack(0.016)
+    _check(second.hp == 18 and feel.stop_requests == [75.0] and feel.trauma_requests.size() == 1
+        and feel.starts.size() == 1 and feel.flash_requests.is_empty(),
+        "Second non-lethal hit in the same swing adds zero hitstop, trauma or rumble")
+    third_kill.global_position = player.global_position + Vector2(64.0, -42.0)
+    await _new_frame(feel)
+    player._update_attack(0.016)
+    _check(third_kill.hp == 0 and feel.stop_requests == [75.0, 45.0] and feel.trauma_requests.size() == 1
+        and feel.starts.size() == 1 and feel.flash_requests.size() == 1,
+        "Later kill in the same swing pays only the +45ms hitstop upgrade delta and kill flash, never double trauma or rumble")
+    fourth_kill.global_position = player.global_position + Vector2(68.0, -42.0)
+    await _new_frame(feel)
+    player._update_attack(0.016)
+    _check(fourth_kill.hp == 0 and feel.stop_requests == [75.0, 45.0] and feel.trauma_requests.size() == 1
+        and feel.starts.size() == 1 and feel.flash_requests.size() == 1,
+        "A second kill in the same swing cannot replay the kill upgrade")
+    for foe in [first, second, third_kill, fourth_kill]:
+        foe.free()
+
+    # 4. Cross-frame hook_throw kill (zero hitstop delta: 50ms -> 50ms) never adds extra hitstop.
+    var hook_a := HitTarget.new()
+    var hook_b := HitTarget.new()
+    for foe in [hook_a, hook_b]:
+        arena.add_child(foe)
+        foe.add_to_group("enemy")
+    hook_a.hp = 10
+    hook_b.hp = 1
+    hook_a.global_position = player.global_position + Vector2(70.0, -42.0)
+    hook_b.global_position = player.global_position + Vector2(500.0, -42.0)
+    player.build_profile = {}
+    feel.starts.clear()
+    feel.stop_requests.clear()
+    feel.trauma_requests.clear()
+    feel.flash_requests.clear()
+    await _new_frame(feel)
+    player._start_attack(&"hook_throw", false)
+    player._update_attack(player.attack_windup + 0.001)
+    hook_b.global_position = player.global_position + Vector2(90.0, -42.0)
+    await _new_frame(feel)
+    player._update_attack(0.016)
+    _check(hook_a.hp == 9 and hook_b.hp == 0 and feel.stop_requests == [50.0]
+        and feel.trauma_requests.size() == 1 and feel.starts.size() == 1 and feel.flash_requests.size() == 1,
+        "Hook throw later kill keeps single 50ms hitstop and single trauma while emitting one kill flash")
+    hook_a.free()
+    hook_b.free()
+    player.attack_timer = 0.0
+    for mark in get_nodes_in_group(VISUAL_POLICY.CONTACT_GROUP):
+        mark.free()
+
+
+func _check_generalized_melee_contact(arena: Node2D, player: ProbePlayer, _feel: RecordingFeel) -> void:
+    var backup := Vector2(-1.0, -2.0)
+    _check(MELEE.melee_contact_point(Rect2(0, 0, 20, 30), Rect2(4, 10, 12, 30), Vector2.DOWN, backup) == Vector2(10.0, 15.0),
+        "Downslash contact point insets from the incoming top overlap edge")
+    _check(MELEE.melee_contact_point(Rect2(0, 10, 20, 30), Rect2(4, 0, 12, 30), Vector2.UP, backup) == Vector2(10.0, 25.0),
+        "Upslash contact point insets from the incoming bottom overlap edge")
+    for dir_y in [Vector2.UP, Vector2.DOWN]:
+        _check(MELEE.melee_contact_point(Rect2(0, 10, 20, 4), Rect2(4, 10, 12, 30), dir_y, backup) == Vector2(10.0, 12.0),
+            "Tight vertical overlap insets safely in both directions: %s" % dir_y)
+    _check(MELEE.melee_contact_point(Rect2(0, 0, 10, 10), Rect2(0, 0, 10, 10), Vector2(NAN, 0.0), backup) == backup,
+        "Non-finite strike direction keeps the existing fallback")
+
+    # Basic attack_1 (non-bell crest) horizontal and vertical incoming overlap edges.
+    for crest in ["crimson", "salt"]:
+        for direction: int in [-1, 1]:
+            var foe := BellReceiver.new()
+            arena.add_child(foe)
+            foe.add_to_group("enemy")
+            foe.position = player.position + Vector2(75.0 * direction, -40.0)
+            player.facing = direction
+            player.build_profile = {"crest_id": crest}
+            player.active_skill.clear()
+            player._start_attack(&"attack_1", false, Vector2(direction, 0))
+            player._update_attack(player.attack_windup + 0.001)
+            var marks := get_nodes_in_group(VISUAL_POLICY.CONTACT_GROUP).filter(
+                func(mark: Node): return mark.get_meta("receiver_id", 0) == foe.get_instance_id())
+            var overlap := Rect2(player.global_position + player._attack_center_offset() - player._attack_size() * 0.5,
+                player._attack_size()).intersection(foe.get_hurtbox_rect())
+            var inset := minf(5.0, overlap.size.x * 0.5)
+            var expected := Vector2(overlap.position.x + inset if direction > 0 else overlap.end.x - inset, overlap.get_center().y)
+            _check(marks.size() == 1 and marks[0].global_position.is_equal_approx(expected),
+                "Horizontal basic %s attack_1 places spark on incoming edge (%d)" % [crest, direction])
+            foe.free()
+
+    # Vertical upslash and downslash (both attack_1 and attack_2).
+    for case in [
+        {"crest": "crimson", "anim": &"attack_1", "dir": Vector2.UP, "offset": Vector2(0.0, -110.0)},
+        {"crest": "crimson", "anim": &"attack_1", "dir": Vector2.DOWN, "offset": Vector2(0.0, 28.0)},
+        {"crest": "salt", "anim": &"attack_2", "dir": Vector2.DOWN, "offset": Vector2(0.0, 32.0)},
+    ]:
+        var foe := BellReceiver.new()
+        arena.add_child(foe)
+        foe.add_to_group("enemy")
+        foe.position = player.position + case.offset
+        player.facing = 1
+        player.build_profile = {"crest_id": case.crest}
+        player.active_skill.clear()
+        player._start_attack(case.anim, false, case.dir)
+        player._update_attack(player.attack_windup + 0.001)
+        var marks := get_nodes_in_group(VISUAL_POLICY.CONTACT_GROUP).filter(
+            func(mark: Node): return mark.get_meta("receiver_id", 0) == foe.get_instance_id())
+        var overlap := Rect2(player.global_position + player._attack_center_offset() - player._attack_size() * 0.5,
+            player._attack_size()).intersection(foe.get_hurtbox_rect())
+        var inset_y := minf(5.0, overlap.size.y * 0.5)
+        var expected_y := overlap.position.y + inset_y if case.dir.y > 0.0 else overlap.end.y - inset_y
+        var expected := Vector2(overlap.get_center().x, expected_y)
+        _check(marks.size() == 1 and marks[0].global_position.is_equal_approx(expected),
+            "Vertical %s/%s (%s) places spark on incoming vertical overlap edge" % [case.crest, case.anim, case.dir])
+        foe.free()
+
+    # Melee thread skills: crosscut resolves incoming edge for both front and rear receivers.
+    var front := BellReceiver.new()
+    var rear := BellReceiver.new()
+    for foe in [front, rear]:
+        arena.add_child(foe)
+        foe.add_to_group("enemy")
+    front.position = player.position + Vector2(85.0, -40.0)
+    rear.position = player.position + Vector2(-85.0, -40.0)
+    player.facing = 1
+    player.build_profile = {"crest_id": "crimson"}
+    player.energy = player.max_energy
+    player.skill_cooldown = 0.0
+    player.attack_timer = 0.0
+    player.selected_skill = {"id": "crosscut", "kind": "crosscut", "energy_cost": 10, "damage": 2, "range": 120.0, "windup": 0.08, "active": 0.16, "recovery": 0.12, "cooldown": 0.2}
+    _check(player.cast_selected_skill(), "Crosscut melee thread skill casts cleanly")
+    player._update_attack(player.attack_windup + 0.001)
+    var skill_rect := Rect2(player.global_position + player._attack_center_offset() - player._attack_size() * 0.5, player._attack_size())
+    for side in [{"foe": front, "sign": 1.0, "label": "front"}, {"foe": rear, "sign": -1.0, "label": "rear"}]:
+        var foe: BellReceiver = side.foe
+        var marks := get_nodes_in_group(VISUAL_POLICY.CONTACT_GROUP).filter(
+            func(mark: Node): return mark.get_meta("receiver_id", 0) == foe.get_instance_id())
+        var overlap := skill_rect.intersection(foe.get_hurtbox_rect())
+        var inset_x := minf(5.0, overlap.size.x * 0.5)
+        var expected := Vector2(overlap.position.x + inset_x if side.sign > 0.0 else overlap.end.x - inset_x, overlap.get_center().y)
+        _check(marks.size() == 1 and marks[0].global_position.is_equal_approx(expected),
+            "Crosscut melee skill places %s receiver spark on player-facing incoming edge" % side.label)
+    front.free()
+    rear.free()
+    player.active_skill.clear()
+    player.attack_timer = 0.0
+    player.build_profile = {}

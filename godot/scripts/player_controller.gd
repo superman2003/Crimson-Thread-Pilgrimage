@@ -11,6 +11,7 @@ const PLAYER_ABILITIES := preload("res://scripts/player_abilities.gd")
 const PLAYER_SPRITES := preload("res://scripts/player_sprites.gd")
 const PLAYER_DAMAGE := preload("res://scripts/player_damage.gd")
 const PLAYER_INPUT_BUFFER := preload("res://scripts/player_input_buffer.gd")
+const STREAM_SOURCE := preload("res://scripts/audio_stream_source.gd")
 
 signal hp_changed(value: int)
 signal player_respawned
@@ -373,6 +374,8 @@ var hit_targets: Dictionary = {}
 var attack_started_as_basic := false
 var confirmed_basic_wound := false
 var attack_pogo_paid := false
+var attack_primary_feedback_paid := false
+var attack_kill_feedback_paid := false
 var feel: Node = null
 var flash_material: ShaderMaterial = null
 var self_flash_timer: float = 0.0
@@ -1012,23 +1015,25 @@ static func _load_stream_for_path(path: String, looped: bool = false) -> AudioSt
 
 
 static func _load_stream_direct(path: String, looped: bool = false) -> AudioStream:
-    if not FileAccess.file_exists(path):
+    var stream: AudioStream = STREAM_SOURCE.load_stream(path)
+    if stream == null and not path.is_empty() and not (path.ends_with(".ogg") or path.ends_with(".wav") or path.ends_with(".tres")) \
+            and ResourceLoader.exists(path, "AudioStream"):
+        var fallback := ResourceLoader.load(path, "AudioStream") as AudioStream
+        stream = fallback.duplicate() as AudioStream if fallback != null else null
+    if stream == null:
         return null
-    if path.ends_with(".ogg"):
-        var ogg := AudioStreamOggVorbis.load_from_file(path)
-        if ogg != null and looped:
-            ogg.loop = true
-        return ogg
-    if path.ends_with(".wav"):
-        # 自产 SFX 包走 WAV 直读（Godot 4.6 headless 安全，无需 import 资源）。
-        var wav := AudioStreamWAV.load_from_file(path)
-        if wav != null and looped:
-            wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+    var ogg := stream as AudioStreamOggVorbis
+    if ogg != null:
+        ogg.loop = looped
+    var wav := stream as AudioStreamWAV
+    if wav != null:
+        wav.loop_mode = AudioStreamWAV.LOOP_FORWARD if looped else AudioStreamWAV.LOOP_DISABLED
+        if looped:
             wav.loop_begin = 0
-            # 16bit 帧数按实际声道数折算，避免立体声 loop_end 超界一倍。
-            wav.loop_end = wav.data.size() / (4 if wav.stereo else 2)
-        return wav
-    return load(path) as AudioStream
+            var bytes_per_sample := 2 if wav.format == AudioStreamWAV.FORMAT_16_BITS else 1
+            var channels := 2 if wav.stereo else 1
+            wav.loop_end = wav.data.size() / (bytes_per_sample * channels)
+    return stream
 
 
 ## 蹬墙攀滑音频（音频规格 §4.2 wall_grip/wall_slide_loop）：
@@ -1082,11 +1087,20 @@ func _spawn_skill_slash_vfx() -> void:
 
 func _spawn_hit_confirm_vfx(world_position: Vector2, animation: StringName, receiver: Node2D = null, contact_call: int = -1) -> void:
     var contact := world_position + Vector2(0.0, -28.0)
-    if contact_call >= 0 and animation == &"attack_2" and active_skill.is_empty() and _crest() == "bell" \
-            and absf(current_attack_direction.y) <= 0.5 and is_instance_valid(receiver) and receiver.has_method("get_hurtbox_rect"):
+    var is_melee_skill := active_skill.is_empty() or String(active_skill.get("kind", "melee")) in ["melee", "thrust", "crosscut"]
+    if is_melee_skill and animation in [&"attack_1", &"attack_2", &"hook_throw"] \
+            and is_instance_valid(receiver) and receiver.has_method("get_hurtbox_rect"):
         var size := _attack_size()
         var attack_rect := Rect2(global_position + _attack_center_offset() - size * 0.5, size)
-        contact = MELEE_FEEDBACK.bell_contact_point(attack_rect, receiver.get_hurtbox_rect(), current_attack_direction.x, contact)
+        var hurtbox: Rect2 = receiver.get_hurtbox_rect()
+        var strike_dir := current_attack_direction
+        if String(active_skill.get("id", "")) == "crosscut" and absf(strike_dir.y) <= 0.5:
+            var dx: float = hurtbox.get_center().x - global_position.x
+            if absf(dx) > 0.001:
+                strike_dir = Vector2(signf(dx), 0.0)
+        elif strike_dir.is_zero_approx():
+            strike_dir = Vector2(float(facing), 0.0)
+        contact = MELEE_FEEDBACK.melee_contact_point(attack_rect, hurtbox, strike_dir, contact)
     MELEE_FEEDBACK.spawn_hit(get_parent() as Node2D, contact, current_attack_direction, animation, _accessibility(), receiver, contact_call, self)
 
 
