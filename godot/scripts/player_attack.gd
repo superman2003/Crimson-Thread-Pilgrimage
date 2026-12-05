@@ -7,6 +7,7 @@ const HOOK_ART := preload("res://scripts/player_hook_art.gd")
 const PLAYER_SEALS := preload("res://scripts/player_seals.gd")
 const BOSS_KILL_FLASH_COLOR := Color(1.0, 0.94, 0.76, 1.0)
 const ELITE_KILL_FLASH_COLOR := Color(1.0, 0.96, 0.86, 1.0)
+const RECOIL_BACKSPEED_CAP := 200.0
 
 static func start_attack(player: Node, animation: StringName, allow_traversal_action: bool = true, queued_direction: Vector2 = Vector2.ZERO) -> void:
     player._release_guard_contact_grace()
@@ -99,20 +100,31 @@ static func attack_line_clear(player: Node, target: Vector2) -> bool:
 
 
 static func update_attack(player: Node, delta: float) -> void:
-    # Aerial Silk Bind hover (crimson heal_airborne): damp vertical fall after gravity, before move_and_slide.
+    # Aerial Silk Bind hover (crimson heal_airborne): damp vertical fall after gravity, before move_and_slide, with zero upward lift.
     if player.heal_timer > 0.0 and not player.is_on_floor() and player._heal_airborne():
-        player.velocity.y = clampf(player.velocity.y, -35.0, 36.0)
-    # Next-physics-frame horizontal melee recoil: preserves hit-frame move_and_slide & spark anchors.
+        player.velocity.y = clampf(player.velocity.y, 0.0, 36.0)
+    # Next-physics-frame horizontal melee recoil: preserves hit-frame move_and_slide & spark anchors,
+    # cancels cleanly across guard/wall-jump/dash/grapple/heal/hurt/overlay, and caps retreat speed.
     if player.has_meta(&"pending_hit_recoil_x"):
         var recoil_x := float(player.get_meta(&"pending_hit_recoil_x", 0.0))
         var recoil_gen := int(player.get_meta(&"pending_hit_recoil_gen", -1))
         player.remove_meta(&"pending_hit_recoil_x")
         if player.has_meta(&"pending_hit_recoil_gen"):
             player.remove_meta(&"pending_hit_recoil_gen")
-        if is_finite(recoil_x) and recoil_gen == int(player.combat_effect_generation) \
+        if is_finite(recoil_x) and not is_zero_approx(recoil_x) \
+                and recoil_gen == int(player.combat_effect_generation) \
+                and not player.ui_input_locked \
                 and player.hurt_timer <= 0.0 and player.dash_timer <= 0.0 and player.grapple_timer <= 0.0 \
+                and player.guard_timer <= 0.0 and player.wall_jump_lock <= 0.0 \
                 and player.heal_timer <= 0.0 and player.death_timer <= 0.0:
-            player.velocity.x += recoil_x
+            var recoil_dir: float = signf(recoil_x)
+            var prior_along: float = maxf(0.0, float(player.velocity.x) * recoil_dir)
+            var base_cap: float = maxf(absf(recoil_x), minf(RECOIL_BACKSPEED_CAP, float(player.speed) * 0.75))
+            var max_along: float = maxf(prior_along, base_cap)
+            var next_vx: float = float(player.velocity.x) + recoil_x
+            if next_vx * recoil_dir > max_along:
+                next_vx = recoil_dir * max_along
+            player.velocity.x = next_vx
     if player.attack_timer <= 0.0:
         player.attack_shape.disabled = true
         player.active_skill.clear()
@@ -356,7 +368,7 @@ static func trigger_hit_feedback(player: Node, killed: bool, boss_killed: bool =
             if player.feel.has_method("melee_rumble"):
                 player.feel.melee_rumble(&"boss_kill", true, strike_dir)
             player._add_trauma(0.42)
-            _apply_camera_kick(player, strike_dir, 7.0, 0.11)
+            _apply_camera_kick(player, strike_dir, 7.0, 0.26)
             player._flash_screen(BOSS_KILL_FLASH_COLOR, 0.12, 2)
             return
         var stop_ms: float = float(profile.kill_stop_ms) if killed else float(profile.stop_ms)
@@ -389,7 +401,7 @@ static func trigger_hit_feedback(player: Node, killed: bool, boss_killed: bool =
         if player.feel.has_method("melee_rumble"):
             player.feel.melee_rumble(&"boss_kill", true, strike_dir)
         player._add_trauma(0.42)
-        _apply_camera_kick(player, strike_dir, 7.0, 0.11)
+        _apply_camera_kick(player, strike_dir, 7.0, 0.26)
         player._flash_screen(BOSS_KILL_FLASH_COLOR, 0.12, 2)
         return
     if elite_killed and not bool(player.get_meta(&"_attack_elite_kill_feedback_paid", false)):

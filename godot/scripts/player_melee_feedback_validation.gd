@@ -966,14 +966,18 @@ func _check_r3_hierarchy_kick_recoil_and_aoe(arena: Node2D, player: ProbePlayer,
         "Boss kill upgrades to 200ms hitstop at 0.06 time_scale via extend_hitstop")
     _check(feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.42),
         "Boss kill emits 0.42 trauma")
-    _check(feel.kick_requests.size() == 1 and is_equal_approx(float(feel.kick_requests[0].pixels), 7.0),
-        "Boss kill emits 7px directional camera kick")
+    _check(feel.kick_requests.size() == 1 and is_equal_approx(float(feel.kick_requests[0].pixels), 7.0) and is_equal_approx(float(feel.kick_requests[0].decay_s), 0.26),
+        "Boss kill emits 7px directional camera kick with 0.26s decay outlasting 200ms hitstop")
     _check(feel.flash_requests.size() == 1 and is_equal_approx(float(feel.flash_requests[0].alpha), 0.12) and int(feel.flash_requests[0].frames) == 2 and feel.flash_requests[0].color.b < 0.85,
         "Boss kill emits warm gold-white flash within 0.12 budget")
     _check(feel.starts.size() == 1 and feel.starts[0].weak >= 0.40 and feel.starts[0].duration <= 0.09,
         "Boss kill triggers bounded heavy controller rumble")
     boss.free()
     feel.cancel_hitstop()
+    feel._process(0.20)
+    _check(feel._kick_remaining > 0.04 and feel._kick_offset.x > 0.0,
+        "Boss kill camera kick retains directional offset when emerging from 200ms freeze")
+    feel._clear_camera_shake()
 
     # 3. Elite kill hierarchy: +35ms hitstop, +0.08 trauma, 5.5px kick.
     var elite := BellReceiver.new()
@@ -1099,46 +1103,204 @@ func _check_r3_hierarchy_kick_recoil_and_aoe(arena: Node2D, player: ProbePlayer,
     solid_foe.free()
     feel.cancel_hitstop()
 
-    # 7. Heal completion tactile burst (crimson 1-mask vs bell 2-mask) & active-move interrupt trauma.
+    # 6b. Real _physics_process + move_and_slide against a real CollisionObject2D enemy:
+    #     guard cancellation, wall_jump_lock preservation, ui_input_locked purge, and kiting retreat speed cap.
+    var recoil_floor := StaticBody2D.new()
+    var recoil_floor_shape := CollisionShape2D.new()
+    var recoil_floor_rect := RectangleShape2D.new()
+    recoil_floor_rect.size = Vector2(2000.0, 24.0)
+    recoil_floor_shape.shape = recoil_floor_rect
+    recoil_floor.position = Vector2(300.0, 212.0)
+    recoil_floor.add_child(recoil_floor_shape)
+    arena.add_child(recoil_floor)
+    var real_foe = load("res://scripts/enemy_actor.gd").new()
+    real_foe.configure({"id": "recoil_body_foe", "hp": 120, "kind": "moss_larva"}, "", false, {})
+    arena.add_child(real_foe)
+    real_foe.set_physics_process(false)
+    feel.set_accessibility({"hitstop_duration": 0.0, "camera_shake": 1.0, "flash_enabled": true, "vibration_enabled": true, "vibration_strength": 1.0})
     player._reset_traversal_state()
-    player.build_profile = {"crest_id": "crimson", "heal_airborne": true}
+    player.ui_input_locked = false
+    player.position = Vector2(300.0, 200.0)
+    player.velocity = Vector2.ZERO
+    player.facing = 1
+    player.build_profile = {"crest_id": "crimson"}
+    player.set_physics_process(true)
+    for _settle in range(6):
+        await physics_frame
+    _check(player.is_on_floor(), "Real recoil fixture settles player onto StaticBody2D floor")
+
+    # (i) Real CollisionObject2D hit defers recoil on hit tick and slides player backward on next tick.
+    real_foe.global_position = player.global_position + Vector2(54.0, -20.0)
+    var foe_hp_before: int = real_foe.hp
+    player._start_attack(&"attack_1", true, Vector2.RIGHT)
+    for _step in range(12):
+        await physics_frame
+        if real_foe.hp < foe_hp_before:
+            break
+    var x_on_hit_frame: float = player.global_position.x
+    _check(real_foe.hp < foe_hp_before and player.has_meta(&"pending_hit_recoil_x"),
+        "Real _physics_process queues pending_hit_recoil_x against CollisionObject2D enemy on hit frame")
+    await physics_frame
+    _check(not player.has_meta(&"pending_hit_recoil_x") and player.velocity.x < -60.0 and player.global_position.x < x_on_hit_frame,
+        "Next real _physics_process + move_and_slide shifts player backward and clears pending recoil")
+    while player.attack_timer > 0.0:
+        await physics_frame
+
+    # (ii) Bell guard cancels pending recoil cleanly without backward slide.
+    player.position = Vector2(300.0, 200.0)
+    player.velocity = Vector2.ZERO
+    await physics_frame
+    real_foe.global_position = player.global_position + Vector2(54.0, -20.0)
+    foe_hp_before = real_foe.hp
+    player._start_attack(&"attack_1", true, Vector2.RIGHT)
+    for _step in range(12):
+        await physics_frame
+        if real_foe.hp < foe_hp_before:
+            break
+    _check(player.has_meta(&"pending_hit_recoil_x"), "Guard-cancel fixture queues hit recoil")
+    player.bell_guard_unlocked = true
+    player.guard_cooldown = 0.0
+    player.energy = 100
+    player.guard_timer = 0.42
+    player.guard_initial_duration = 0.42
+    player.velocity.x = 0.0
+    var guard_x: float = player.global_position.x
+    await physics_frame
+    _check(not player.has_meta(&"pending_hit_recoil_x") and is_equal_approx(player.velocity.x, 0.0) and is_equal_approx(player.global_position.x, guard_x),
+        "Active bell_guard discards pending hit recoil with zero backward slide in _physics_process")
+    player.guard_timer = 0.0
+    player.attack_timer = 0.04
+    player.set_meta(&"pending_hit_recoil_x", -135.0)
+    player.set_meta(&"pending_hit_recoil_gen", int(player.combat_effect_generation))
+    _check(player._try_guard() and not player.has_meta(&"pending_hit_recoil_x"),
+        "_try_guard immediately clears pending_hit_recoil_x when cutting recovery into guard")
+    player.guard_timer = 0.0
+    player.attack_timer = 0.0
+    player.attack_cancel_lock = 0.0
+
+    # (iii) wall_jump_lock preserves fixed wall-jump trajectory without recoil contamination.
+    player.set_meta(&"pending_hit_recoil_x", -135.0)
+    player.set_meta(&"pending_hit_recoil_gen", int(player.combat_effect_generation))
+    player.position = Vector2(300.0, 140.0)
+    player.wall_jump_lock = 0.16
+    player.velocity = Vector2(420.0, -640.0)
+    await physics_frame
+    _check(not player.has_meta(&"pending_hit_recoil_x") and is_equal_approx(player.velocity.x, 420.0),
+        "wall_jump_lock discards pending hit recoil and preserves exact 420 px/s wall-jump arc")
+    player.wall_jump_lock = 0.0
+
+    # (iv) Opening UI overlay (ui_input_locked = true) purges pending recoil immediately; closing overlay never recoils.
+    player.position = Vector2(300.0, 200.0)
+    player.velocity = Vector2.ZERO
+    for _s in range(6):
+        await physics_frame
+    real_foe.global_position = player.global_position + Vector2(54.0, -20.0)
+    foe_hp_before = real_foe.hp
+    player._start_attack(&"attack_1", true, Vector2.RIGHT)
+    for _step in range(12):
+        await physics_frame
+        if real_foe.hp < foe_hp_before:
+            break
+    player.velocity = Vector2.ZERO
+    player.ui_input_locked = true
+    _check(not player.has_meta(&"pending_hit_recoil_x"),
+        "Setting ui_input_locked=true immediately purges pending_hit_recoil_x")
+    for _wait in range(5):
+        await physics_frame
+    player.attack_timer = 0.0
+    player.ui_input_locked = false
+    var post_menu_x: float = player.global_position.x
+    await physics_frame
+    _check(absf(player.velocity.x) < 0.01 and is_equal_approx(player.global_position.x, post_menu_x),
+        "Closing UI overlay never triggers stale post-menu recoil")
+
+    # (v) Retreating / kiting slash caps backward velocity (never stacks -285 + -135 = -420 px/s).
+    player.build_profile = {"crest_id": "bell"}
+    player.position = Vector2(300.0, 200.0)
+    player.velocity = Vector2.ZERO
+    await physics_frame
+    real_foe.global_position = player.global_position + Vector2(64.0, -20.0)
+    foe_hp_before = real_foe.hp
+    Input.action_press("move_left")
+    player._start_attack(&"attack_1", true, Vector2.RIGHT)
+    for _step in range(12):
+        await physics_frame
+        if real_foe.hp < foe_hp_before:
+            break
+    await physics_frame
+    Input.action_release("move_left")
+    _check(player.velocity.x <= -135.0 and player.velocity.x >= -200.5,
+        "Grounded back-pedal heavy slash caps backward speed at 200 px/s (got %.1f)" % player.velocity.x)
+    player.attack_timer = 0.0
+    player.position = Vector2(300.0, 150.0)
+    player.velocity = Vector2(-285.0, 0.0)
+    player.set_meta(&"pending_hit_recoil_x", -135.0)
+    player.set_meta(&"pending_hit_recoil_gen", int(player.combat_effect_generation))
+    player.attack_timer = 0.12
+    player.wall_jump_lock = 0.0
+    # Test direct full-speed -285 px/s retreat entering _update_attack before move_and_slide:
+    player.set_physics_process(false)
+    player.velocity = Vector2(-285.0, 0.0)
+    player._update_attack(0.016)
+    _check(is_equal_approx(player.velocity.x, -285.0) and absf(player.velocity.x) <= player.speed + 0.01,
+        "Full-speed -285 px/s kiting retreat never stacks heavy recoil beyond run speed (-420 px/s prevented)")
+    real_foe.free()
+    recoil_floor.free()
+    player.position = Vector2(300.0, 200.0)
+    player.velocity = Vector2.ZERO
+    feel.set_accessibility({"hitstop_duration": 1.0, "camera_shake": 1.0, "flash_enabled": true, "vibration_enabled": true, "vibration_strength": 1.0})
+
+    # 7. Heal completion tactile burst (zero hitstop, trauma + warm flash + rumble), #844 overlay freeze, & C02 partial refund.
+    player._reset_traversal_state()
+    player.build_profile = {"crest_id": "crimson", "heal_airborne": true, "heal_interrupt_loss_ratio": 0.5}
     player.heal_amount = 1
     player.heal_duration = 0.55
     player.heal_energy_cost = 60
     player.hp = player.max_hp - 2
     player.energy = 100
     player.heal_cooldown = 0.0
-    feel.starts.clear(); feel.stop_extend_requests.clear(); feel.trauma_requests.clear(); feel.flash_requests.clear()
+    feel.starts.clear(); feel.stop_requests.clear(); feel.stop_extend_requests.clear(); feel.trauma_requests.clear(); feel.flash_requests.clear()
     feel.clock_usec += 250000
     await _new_frame(feel)
     _check(player._try_heal(), "Heal feedback fixture starts crimson bind")
     player._update_heal(player.heal_duration)
-    _check(feel.stop_extend_requests == [32.0] and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.10)
+    _check(feel.stop_requests.is_empty() and feel.stop_extend_requests.is_empty() and is_equal_approx(Engine.time_scale, 1.0)
+        and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.10)
         and feel.flash_requests.size() == 1 and is_equal_approx(float(feel.flash_requests[0].alpha), 0.07) and feel.starts.size() == 1,
-        "Single-mask heal completion emits 32ms hitstop, 0.10 trauma, 0.07 warm flash and light rumble")
-    feel.cancel_hitstop()
+        "Single-mask heal completion emits zero hitstop, 0.10 trauma, 0.07 warm flash and light rumble")
     player.heal_amount = 2
     player.hp = player.max_hp - 2
     player.energy = 100
     player.heal_cooldown = 0.0
-    feel.starts.clear(); feel.stop_extend_requests.clear(); feel.trauma_requests.clear(); feel.flash_requests.clear()
+    feel.starts.clear(); feel.stop_requests.clear(); feel.stop_extend_requests.clear(); feel.trauma_requests.clear(); feel.flash_requests.clear()
     feel.clock_usec += 250000
     await _new_frame(feel)
     _check(player._try_heal(), "Heal feedback fixture starts 2-mask bind")
     player._update_heal(player.heal_duration)
-    _check(feel.stop_extend_requests == [45.0] and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.14),
-        "Two-mask heal completion emits 45ms hitstop and 0.14 trauma")
-    feel.cancel_hitstop()
+    _check(feel.stop_requests.is_empty() and feel.stop_extend_requests.is_empty() and is_equal_approx(Engine.time_scale, 1.0)
+        and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.14),
+        "Two-mask heal completion emits zero hitstop and 0.14 trauma")
+    # Multi-step channel across #844 ui_input_locked freeze + C02 partial refund on active-move cancel:
+    player.heal_amount = 1
     player.hp = player.max_hp - 2
-    player.energy = 100
+    player.energy = 80
     player.heal_cooldown = 0.0
     feel.trauma_requests.clear()
-    _check(player._try_heal(), "Active-move interrupt fixture starts bind")
+    _check(player._try_heal() and player.energy == 20 and player.heal_reserved_cost == 60,
+        "Active-move interrupt fixture reserves 60 thread up front")
+    player._update_heal(0.25)
+    var remaining_mid_bind: float = player.heal_timer
+    player.ui_input_locked = true
+    player._tick_ui_locked_state()
+    player._tick_ui_locked_state()
+    _check(is_equal_approx(player.heal_timer, remaining_mid_bind) and player.heal_reserved_cost == 60 and player.energy == 20,
+        "Overlay lock (#844) freezes active heal channel without premature settlement")
+    player.ui_input_locked = false
     Input.action_press("move_right")
     player._update_heal(0.016)
     Input.action_release("move_right")
-    _check(player.heal_timer <= 0.0 and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.08),
-        "Active movement heal cancellation emits 0.08 snap trauma")
+    _check(player.heal_timer <= 0.0 and player.energy == 50 and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.08),
+        "Post-overlay movement cancellation settles C02 50% refund (20->50) and emits 0.08 snap trauma")
 
     for mark in get_nodes_in_group(VISUAL_POLICY.CONTACT_GROUP):
         mark.free()

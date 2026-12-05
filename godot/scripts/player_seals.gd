@@ -4,19 +4,47 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const SEAL_AURA := preload("res://scripts/player_seal_aura.gd")
 const AURA_NODE_NAME := &"PlayerSealAura"
+const AURA_META := &"_seal_aura_node"
+
+
+static func get_cached_aura(player: Node) -> Node2D:
+    if not is_instance_valid(player) or player.is_queued_for_deletion():
+        return null
+    if player.has_meta(AURA_META):
+        var cached: Variant = player.get_meta(AURA_META)
+        if cached is Node2D and is_instance_valid(cached) and not cached.is_queued_for_deletion() and cached.get_parent() == player:
+            return cached as Node2D
+    return null
 
 
 static func ensure_aura(player: Node) -> Node2D:
     if not is_instance_valid(player) or not player.is_inside_tree() or player.is_queued_for_deletion():
         return null
+    var cached := get_cached_aura(player)
+    if cached != null:
+        return cached
     var existing := player.get_node_or_null(NodePath(AURA_NODE_NAME)) as Node2D
     if is_instance_valid(existing) and not existing.is_queued_for_deletion():
+        player.set_meta(AURA_META, existing)
         return existing
     var aura := SEAL_AURA.new() as Node2D
     aura.name = AURA_NODE_NAME
     aura.owner_ref = weakref(player)
     player.add_child(aura)
+    player.set_meta(AURA_META, aura)
     return aura
+
+
+static func set_aura_paused(player: Node, paused: bool) -> void:
+    if not is_instance_valid(player) or player.is_queued_for_deletion():
+        return
+    var aura := get_cached_aura(player)
+    if aura == null and player.is_inside_tree():
+        aura = player.get_node_or_null(NodePath(AURA_NODE_NAME)) as Node2D
+        if is_instance_valid(aura) and not aura.is_queued_for_deletion():
+            player.set_meta(AURA_META, aura)
+    if aura != null and aura.has_method("set_paused"):
+        aura.set_paused(player, paused)
 
 
 static func sync_aura(player: Node, allow_chime: bool = true, force_ready: bool = false) -> void:

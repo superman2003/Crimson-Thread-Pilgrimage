@@ -137,12 +137,14 @@ static func try_heal(player: Node) -> bool:
     player.velocity.x = 0.0
     if player.has_meta(&"pending_hit_recoil_x"):
         player.remove_meta(&"pending_hit_recoil_x")
+    if player.has_meta(&"pending_hit_recoil_gen"):
+        player.remove_meta(&"pending_hit_recoil_gen")
     player.gain_energy(-player.heal_reserved_cost)
     # A payment listener may cancel, change build, or begin a newer channel.
     if player.heal_reservation_generation != reservation_generation or player.heal_timer <= 0.0:
         return false
     if not player.is_on_floor():
-        player.velocity.y = clampf(player.velocity.y * 0.15, -35.0, 28.0)
+        player.velocity.y = clampf(player.velocity.y * 0.15, 0.0, 28.0)
     HEAL_ART.start(player)
     player._seal_present(player._crest(), "prepare")
     player.heal_voice = player._play_sfx_voice("heal", -5.0)
@@ -154,6 +156,12 @@ static func try_heal(player: Node) -> bool:
 
 
 static func set_heal_audio_paused(player: Node, paused: bool) -> void:
+    if paused and is_instance_valid(player):
+        if player.has_meta(&"pending_hit_recoil_x"):
+            player.remove_meta(&"pending_hit_recoil_x")
+        if player.has_meta(&"pending_hit_recoil_gen"):
+            player.remove_meta(&"pending_hit_recoil_gen")
+    PLAYER_SEALS.set_aura_paused(player, paused)
     var should_pause: bool = paused and float(player.heal_timer) > 0.0
     if is_instance_valid(player.bind_channel_audio):
         player.bind_channel_audio.stream_paused = should_pause
@@ -189,10 +197,6 @@ static func update_heal(player: Node, delta: float) -> void:
         player._seal_hit(player._crest(), player.global_position)
         if player.feel != null:
             var heavy_heal: bool = player.heal_amount >= 2
-            if player.feel.has_method("extend_hitstop"):
-                player.feel.extend_hitstop(45.0 if heavy_heal else 32.0)
-            elif player.feel.has_method("hitstop"):
-                player.feel.hitstop(45.0 if heavy_heal else 32.0)
             player._add_trauma(0.14 if heavy_heal else 0.10)
             player._flash_screen(HEAL_COMPLETE_FLASH_COLOR, 0.07, 1)
             if player.feel.has_method("melee_rumble"):
@@ -265,6 +269,8 @@ static func apply_build_stats(player: Node, stats: Dictionary) -> void:
     player.active_skill.clear()
     if player.has_meta(&"pending_hit_recoil_x"):
         player.remove_meta(&"pending_hit_recoil_x")
+    if player.has_meta(&"pending_hit_recoil_gen"):
+        player.remove_meta(&"pending_hit_recoil_gen")
     for enemy in player.get_tree().get_nodes_in_group("enemy"):
         if enemy.has_method("clear_salt_mark"):
             enemy.clear_salt_mark()
@@ -303,6 +309,10 @@ static func try_guard(player: Node) -> bool:
         return false
     PLAYER_INPUT_BUFFER.cancel_attack_recovery(player)
     player._clear_action_buffer()
+    if player.has_meta(&"pending_hit_recoil_x"):
+        player.remove_meta(&"pending_hit_recoil_x")
+    if player.has_meta(&"pending_hit_recoil_gen"):
+        player.remove_meta(&"pending_hit_recoil_gen")
     player.gain_energy(-8)
     player.guard_timer = 0.42
     player.guard_initial_duration = player.guard_timer

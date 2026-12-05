@@ -309,7 +309,7 @@ func _emit_contact_feedback(enemy: Node2D, enemy_alive: bool, hit_pos: Vector2, 
                 feel.hitstop(200.0, 0.06)
             if owner_player.has_method("_add_trauma"):
                 owner_player._add_trauma(0.42)
-            _apply_owner_kick(feel, kick_dir, 7.0, 0.11)
+            _apply_owner_kick(feel, kick_dir, 7.0, 0.26)
             if feel.has_method("melee_rumble"):
                 feel.melee_rumble(&"boss_kill", true, kick_dir)
             if owner_player.has_method("_flash_screen"):
@@ -345,7 +345,7 @@ func _emit_contact_feedback(enemy: Node2D, enemy_alive: bool, hit_pos: Vector2, 
             feel.hitstop(200.0, 0.06)
         if owner_player.has_method("_add_trauma"):
             owner_player._add_trauma(0.42)
-        _apply_owner_kick(feel, kick_dir, 7.0, 0.11)
+        _apply_owner_kick(feel, kick_dir, 7.0, 0.26)
         if feel.has_method("melee_rumble"):
             feel.melee_rumble(&"boss_kill", true, kick_dir)
         if owner_player.has_method("_flash_screen"):

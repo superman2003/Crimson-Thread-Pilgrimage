@@ -516,7 +516,10 @@ func verify_r2_reach_cleave_pressure_and_seals(player, enemy, catalog: Dictionar
 func verify_r3_bind_aura_crosscut_and_shard(player, catalog: Dictionary) -> void:
     var policy := preload("res://scripts/combat_visual_policy.gd")
     _end_hitstop()
-    # 1. Aerial Silk Bind (crimson): clamps fall velocity during channel without upward lift, restores gravity after.
+    if player.feel != null and player.feel.has_method("cancel_hitstop"):
+        player.feel.cancel_hitstop()
+    check(is_equal_approx(Engine.time_scale, 1.0), "FeelKit hitstop cleared to 1.0x time_scale before R3 physics checks")
+    # 1. Aerial Silk Bind (crimson): clamps fall velocity during channel with zero upward lift, and never freezes post-heal gravity.
     player._reset_traversal_state()
     player.apply_build_stats({"crest_id": "crimson", "crimson_repaired": true, "heal_airborne": true, "heal_duration": 0.55, "heal_cost": 60, "heal_amount": 1, "heal_move_duration": 2.0})
     player.restore_at_save_point()
@@ -529,31 +532,55 @@ func verify_r3_bind_aura_crosscut_and_shard(player, catalog: Dictionary) -> void
     await frames(1)
     var start_y: float = player.global_position.y
     check(not player.is_on_floor() and player._try_heal(), "aerial silk bind begins mid-fall on crimson crest")
-    check(player.velocity.y >= -35.0 and player.velocity.y <= 28.0 and player.velocity.y >= 0.0,
-        "aerial bind startup damps falling velocity cleanly without upward lift")
+    check(player.velocity.y >= 0.0 and player.velocity.y <= 28.0,
+        "aerial bind startup damps falling velocity cleanly with zero upward lift")
+    var min_channel_vy := INF
     var max_channel_vy := -INF
     var bind_ticks := 0
-    var max_bind_ticks := int(ceil(player.heal_duration * float(Engine.physics_ticks_per_second))) + 180
+    var max_bind_ticks := int(ceil(player.heal_duration * float(Engine.physics_ticks_per_second))) + 6
     while player.heal_timer > 0.0 and bind_ticks < max_bind_ticks:
         await frames(1)
         bind_ticks += 1
         if player.heal_timer > 0.0:
+            min_channel_vy = minf(min_channel_vy, player.velocity.y)
             max_channel_vy = maxf(max_channel_vy, player.velocity.y)
     var drop_distance: float = player.global_position.y - start_y
     check(player.hp == player.max_hp and not player.is_on_floor(), "aerial silk bind completes while airborne")
-    check(bind_ticks > 0 and max_channel_vy >= -35.5 and max_channel_vy <= 36.5 and drop_distance < 48.0,
-        "aerial silk bind hovers during channel (max_vy=%.1f drop=%.1fpx)" % [max_channel_vy, drop_distance])
-    # Heal completion triggers a wall-clock FeelKit hitstop; clear it before
-    # measuring normal 1.0x gravity resumption over 6 physics frames.
-    _end_hitstop()
+    check(is_equal_approx(Engine.time_scale, 1.0), "heal completion keeps 1.0x Engine.time_scale without hitstop freeze")
+    check(bind_ticks >= 30 and min_channel_vy >= 0.0 and max_channel_vy <= 36.5 and drop_distance >= 0.0 and drop_distance < 48.0,
+        "aerial silk bind hovers during channel with zero upward lift (min_vy=%.1f max_vy=%.1f drop=%.1fpx)" % [min_channel_vy, max_channel_vy, drop_distance])
     await frames(6)
     check(player.velocity.y > 120.0, "normal gravity resumes immediately once aerial bind finishes")
+
+    # 1b. Upward jump ascent (vy = -710) aerial bind: strictly zero negative vy (no super-jump climb).
+    player.hp = player.max_hp - 1
+    player.energy = 100
+    player.heal_cooldown = 0.0
+    player.global_position = Vector2(0.0, -600.0)
+    player.velocity = Vector2(0.0, -710.0)
+    var jump_bind_start_y: float = player.global_position.y
+    check(not player.is_on_floor() and player._try_heal(), "aerial silk bind starts during upward jump ascent")
+    check(player.velocity.y >= 0.0 and is_equal_approx(player.velocity.y, 0.0),
+        "upward jump vy=-710 clamps to >= 0.0 immediately when aerial bind starts")
+    var ascent_min_vy: float = float(player.velocity.y)
+    var highest_y: float = float(player.global_position.y)
+    for _tick in range(8):
+        await frames(1)
+        ascent_min_vy = minf(ascent_min_vy, player.velocity.y)
+        highest_y = minf(highest_y, player.global_position.y)
+    check(ascent_min_vy >= 0.0 and highest_y >= jump_bind_start_y - 0.05,
+        "aerial bind from jump ascent never produces upward velocity or climb (min_vy=%.2f dy=%.2f)" % [ascent_min_vy, highest_y - jump_bind_start_y])
+    player._interrupt_heal()
+    _end_hitstop()
     player.set_physics_process(false)
 
-    # 2. PlayerSealAura: directly on player (never sprite), zero-draw when idle, full-stack chime, reduced-flash, death hide & clear.
+    # 2. PlayerSealAura: directly on player (never sprite), relative z=1, cached ref, phase/reveal alpha, ui_input_locked freeze.
     player._reset_traversal_state()
     player.global_position = Vector2(0.0, -2.0)
     player.velocity = Vector2.ZERO
+    player.ui_input_locked = false
+    player.phase_active = false
+    player.respawn_reveal_timer = 0.0
     player.set_meta("accessibility", {"flash_enabled": true, "camera_shake": 1.0})
     player.apply_build_stats({"crest_id": "crimson", "crimson_repaired": true, "heal_move_duration": 2.0})
     player.restore_at_save_point()
@@ -561,10 +588,12 @@ func verify_r3_bind_aura_crosscut_and_shard(player, catalog: Dictionary) -> void
     var aura: Node2D = player.get_node_or_null("PlayerSealAura")
     check(aura != null and aura.get_parent() == player and player.sprite.get_child_count() == 0,
         "PlayerSealAura attaches directly to player without adding children under AnimatedSprite2D")
-    check(aura != null and aura.z_index == 44 and not aura.z_as_relative and not aura.is_in_group(policy.SECONDARY_GROUP) and not aura.is_in_group(policy.ACTION_TRACE_GROUP),
-        "PlayerSealAura stays at absolute z=44 outside secondary and action-trace budgets")
-    check(aura != null and not aura.visible and not aura.has_active_aura(),
-        "PlayerSealAura stays hidden with zero draw when stacks and heal buffs are zero")
+    check(aura != null and player.has_meta(&"_seal_aura_node") and player.get_meta(&"_seal_aura_node") == aura,
+        "PlayerSealAura reference is cached on player to avoid per-tick NodePath lookups")
+    check(aura != null and aura.z_as_relative and aura.z_index == 1 and aura.z_index < 12 and not aura.is_in_group(policy.SECONDARY_GROUP) and not aura.is_in_group(policy.ACTION_TRACE_GROUP),
+        "PlayerSealAura uses relative z=1 below passage/rock foregrounds and outside secondary/action-trace budgets")
+    check(aura != null and not aura.visible and not aura.has_active_aura() and not aura.is_processing(),
+        "PlayerSealAura stays hidden and asleep with zero draw when stacks and heal buffs are zero")
     var chimes_before: int = aura.ready_chime_count if aura != null else 0
     player._basic_seal_hit()
     player._basic_seal_hit()
@@ -575,10 +604,43 @@ func verify_r3_bind_aura_crosscut_and_shard(player, catalog: Dictionary) -> void
         "Crimson stack 2->3 closes aura ring and fires ready chime once")
     check(player.seal_presentation == null or player.seal_presentation.active_effect_count() == 0,
         "PlayerSealAura keeps seal_presentation pure audio with active_effect_count == 0")
+    # Lantern Phase & respawn reveal alpha guards:
+    player.phase_active = true
+    player._seal_tick(0.016)
+    check(aura.visible and aura.phase_active and aura.visibility_alpha > 0.0 and aura.visibility_alpha <= 0.30,
+        "PlayerSealAura dims opacity during Lantern Phase semi-transparent gate pass")
+    player.phase_active = false
+    player._seal_tick(0.016)
+    check(aura.visible and not aura.phase_active and is_equal_approx(aura.visibility_alpha, 1.0),
+        "PlayerSealAura restores full opacity once Lantern Phase ends")
+    player.respawn_reveal_timer = player.RESPAWN_REVEAL_SECONDS
+    player._seal_tick(0.016)
+    check(not aura.visible and is_equal_approx(aura.visibility_alpha, 0.0),
+        "PlayerSealAura hides completely at frame 0 of respawn reveal")
+    player.respawn_reveal_timer = player.RESPAWN_REVEAL_SECONDS * 0.5
+    player._seal_tick(0.016)
+    check(aura.visible and is_equal_approx(aura.visibility_alpha, 0.5),
+        "PlayerSealAura scales opacity with respawn reveal progress")
+    player.respawn_reveal_timer = 0.0
+    player._seal_tick(0.016)
+    # UI overlay lock freezes clock rotation and stops queue_redraw():
+    var clock_before_run: float = aura.clock
+    aura._process(0.05)
+    check(aura.clock > clock_before_run, "PlayerSealAura advances orbit clock while active and unlocked")
+    player.ui_input_locked = true
+    var frozen_clock: float = aura.clock
+    var frozen_redraws: int = aura.redraw_serial
+    aura._process(0.05)
+    await frames(2)
+    check(aura.ui_locked and not aura.is_processing() and is_equal_approx(aura.clock, frozen_clock) and aura.redraw_serial == frozen_redraws,
+        "PlayerSealAura freezes clock rotation and stops per-frame redraws while ui_input_locked")
+    player.ui_input_locked = false
+    check(not aura.ui_locked and aura.is_processing(),
+        "PlayerSealAura resumes processing cleanly when ui_input_locked clears")
     player.set_meta("accessibility", {"flash_enabled": false, "camera_shake": 1.0})
     aura.sync_state(player, false)
-    check(aura.reduced_flash and is_equal_approx(aura.full_pulse, 0.0),
-        "PlayerSealAura obeys flash_enabled=false without pulse flashing")
+    check(aura.reduced_flash and is_equal_approx(aura.full_pulse, 0.0) and not aura.is_processing(),
+        "PlayerSealAura obeys flash_enabled=false without pulse flashing or per-frame redraw loop")
     player.set_meta("accessibility", {"flash_enabled": true, "camera_shake": 1.0})
     player.death_timer = 0.5
     aura.sync_state(player, false)
