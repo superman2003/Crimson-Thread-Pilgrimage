@@ -4,6 +4,27 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
+const BOSS_DEFEAT_BREATH_SECONDS := 1.8
+
+
+static func stop_boss_music_on_defeat(level: Node) -> void:
+    var director: Node = level.audio_director
+    if not is_instance_valid(director):
+        return
+    var breath_delay := 0.0 if level.boss_trial_mode or not level.is_inside_tree() else BOSS_DEFEAT_BREATH_SECONDS
+    director.stop_boss_music(breath_delay)
+
+
+static func _ensure_post_respawn_explore_music(director: Node) -> void:
+    if not is_instance_valid(director) or not bool(director.autoplay_enabled):
+        return
+    if bool(director.boss_active) or bool(director.combat_active) or bool(director.lullaby_active):
+        return
+    if bool(director.in_transit_room):
+        if not is_instance_valid(director.transit_player) or not director.transit_player.playing:
+            director._update_transit_loop(true)
+    elif is_instance_valid(director.explore_player) and bool(director.explore_player.stream_paused):
+        director._fade_explore_resume(director.BOSS_EXIT_EXPLORE_FADE_S)
 
 static func on_enemy_died(level: Node, spawn_id: String, is_boss: bool, kind: String) -> void:
     # Defeat is a production encounter, unlike offscreen residency/prewarming.
@@ -20,9 +41,8 @@ static func on_enemy_died(level: Node, spawn_id: String, is_boss: bool, kind: St
         level.demo_complete = true
         level._set_story_flag("boss_down_%s" % level._chapter_story_id())
         level._set_boss_arena_locked(false)
-        # Boss 战收尾：停 Boss 曲、恢复本章探索循环。
-        if level.audio_director != null:
-            level.audio_director.stop_boss_music()
+        # Boss 战收尾：非 boss_trial 模式下先停 Boss 曲，留 1.8s 屏息余韵再平滑恢复探索曲。
+        stop_boss_music_on_defeat(level)
         level.win_label.text = String(level.config.get("completion_message", boss_name + "已被击败"))
         level.win_label.visible = true
         level._add_currency(30)
@@ -138,14 +158,17 @@ static func reset_encounters_after_player_death(level: Node) -> void:
             level.player.reset_camera_after_arrival()
         if level.audio_director != null:
             level.audio_director.stop_boss_music()
+            _ensure_post_respawn_explore_music(level.audio_director)
         level._defer_region_call("_respawn_boss_trial_boss")
         level._toast("试炼重置 · 守门者已经归位。")
     else:
         level.pending_enemy_respawn = true
-        # 死亡重置：停 Boss 曲与普通战乐，回到本章探索循环（避免战乐滞留阻塞钟龛安魂曲）。
+        # 死亡重置：停 Boss 曲与普通战乐，回到本章探索循环（避免战乐滞留阻塞钟龛安魂曲，
+        # 且若玩家在 Boss 击杀后 1.8s 屏息窗内死亡重生，立即解除探索曲暂停）。
         if level.audio_director != null:
             level.audio_director.stop_boss_music()
             level.audio_director.exit_combat()
+            _ensure_post_respawn_explore_music(level.audio_director)
         else:
             level._switch_bgm("bgm_ch01")
         level._toast("重新开始 · 敌群已归位")
