@@ -116,6 +116,28 @@ func _validate_dynamic_map_binding_and_ch06_route_short(scene: Node) -> void:
     scene._close_overlays()
     echo_fixture.queue_free()
 
+    # Verify CH05 guide route cleanup, dynamic interact collectible note, and canonical names across CH01/CH02/CH05.
+    var ch05 := _load_json("res://data/demo_ch05_obsidian_pilgrim_road.json")
+    var ch05_guide := {}
+    for item in ch05.get("npcs", []):
+        if item is Dictionary and String(item.get("id", "")) == "npc_obsidian_guide":
+            ch05_guide = item
+            break
+    var ch05_route := String(ch05_guide.get("dialogue_topics", {}).get("route", ""))
+    _assert(not ch05_route.is_empty() and not ch05_route.contains("竖井升降笼") and not ch05_route.contains("按 F"),
+        "ch05 npc_obsidian_guide route removes residual lift-cage template")
+    var ch05_note := String(ch05.get("collectibles", [{}, {}, {}, {}])[3].get("note", ""))
+    _assert(ch05_note.contains("{key:interact}") and ch05_note.contains("逃旗手") and not ch05_note.contains("按 F"),
+        "ch05 silent_order collectible note uses dynamic {key:interact} and canonical 逃旗手")
+    _assert(not JSON.stringify(ch05).contains("逃旗者"), "ch05 removes legacy 逃旗者 naming")
+    var ch01_raw := FileAccess.get_file_as_string("res://data/demo_ch01_moss_bell_court.json")
+    var ch02_raw := FileAccess.get_file_as_string("res://data/demo_ch02_rain_foundry_canal.json")
+    _assert(not ch01_raw.contains("盐白档案馆") and not ch02_raw.contains("盐白档案馆"),
+        "ch01 and ch02 replace legacy 盐白档案馆 with canonical 盐白书库")
+    var world_routes_raw := FileAccess.get_file_as_string("res://data/world_routes.json")
+    _assert(not world_routes_raw.contains("Shift 冲刺拨开计时栅闩") and world_routes_raw.contains("{key:dash} 冲刺拨开计时栅闩"),
+        "world_routes uses dynamic {key:dash} for timed dash latch hints")
+
 
 func _validate_config(config_path: String) -> void:
     var config := _load_json(config_path)

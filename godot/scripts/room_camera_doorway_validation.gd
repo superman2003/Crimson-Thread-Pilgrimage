@@ -28,6 +28,8 @@ func run(check: Callable, require_campaign_data := false) -> void:
     check.call(rooms.current.is_empty() and not focus.locks.has(ROOMS.LOCK_ID),"Narrow room state is cleared on region reset")
 
     _drop_preview(check, rooms, focus, require_campaign_data)
+    _seam_and_arrival_rules(check, rooms, focus)
+    _six_region_doorway_and_lift_coverage(check, rooms, focus, require_campaign_data)
 
 
 func _drop_preview(check: Callable, rooms: RefCounted, focus: RefCounted, require_campaign_data: bool) -> void:
@@ -84,9 +86,11 @@ func _drop_preview(check: Callable, rooms: RefCounted, focus: RefCounted, requir
             rooms.update(focus,fixture[3],1.0/60)
         check.call(rooms.display_bounds.end.y >= landing_y + 48.0 and rooms.display_bounds.position == ordinary.position and rooms.display_bounds.size.x == ordinary.size.x,"%s reveals the physical landing edge plus bottom margin, not the other edges" % id)
         if id == "bellbone_station":
-            rooms.update(focus, Vector2(2404, 3268))
+            for tick in 180:
+                rooms.update(focus, Vector2(2404, 3268), 1.0 / 60.0)
             var before_edge: float = rooms.display_bounds.end.y
-            rooms.update(focus, Vector2(2463, 3268))
+            for tick in 180:
+                rooms.update(focus, Vector2(2463, 3268), 1.0 / 60.0)
             check.call(rooms.current.get("id", "") == id and is_equal_approx(rooms.display_bounds.end.y, before_edge),
                 "bellbone preview does not pull up along sw_top before room handoff")
         focus.push_lock("boss_arena",Rect2(0,0,5000,5000),100,true,true)
@@ -197,3 +201,149 @@ func _six_region_drop_previews(check: Callable, rooms: RefCounted, focus: RefCou
             rooms.update(focus, drop_lip.lerp(landing, float(tick) / 24.0), 1.0 / 60.0)
         check.call(rooms.current.get("id", "") == dst_id and rooms.display_bounds.end.y >= landing.y + 48.0,
             "%s dropping hands off to target room with landing visible" % label)
+
+
+func _seam_and_arrival_rules(check: Callable, rooms: RefCounted, focus: RefCounted) -> void:
+    focus.region_bounds = Rect2(0, 0, 5000, 3000)
+    rooms.configure([
+        {"id": "hall", "layout_rect": [0, 1000, 1000, 600], "camera_bounds": [0, 800, 1000, 800]},
+        {"id": "side", "layout_rect": [1060, 1000, 1000, 600], "camera_bounds": [1060, 920, 1000, 800]}
+    ], focus)
+    rooms.update(focus, Vector2(500, 1300))
+    var hall_bounds: Rect2 = rooms.display_bounds
+    rooms.update(focus, Vector2(1030, 1300), 1.0 / 60.0)
+    check.call(rooms.current.get("id", "") == "hall" and focus.locks.has(ROOMS.LOCK_ID) and rooms.display_bounds == hall_bounds,
+        "Short doorway seam retains last valid room framing instead of releasing to region bounds")
+    rooms.update(focus, Vector2(1120, 1300), 1.0 / 60.0)
+    check.call(rooms.current.get("id", "") == "side" and rooms.display_bounds.position.y > 800.0 and rooms.display_bounds.position.y < 920.0,
+        "Entering next room after a seam preserves eased framing transition")
+
+    rooms.configure([
+        {"id": "hall", "layout_rect": [0, 1000, 1000, 600], "camera_bounds": [0, 800, 1000, 800]},
+        {"id": "side", "layout_rect": [1000, 1000, 1000, 600], "camera_bounds": [1000, 920, 1000, 800]}
+    ], focus)
+    rooms.update(focus, Vector2(500, 1300))
+    rooms.update(focus, Vector2(1008, 1300))
+    check.call(rooms.current.get("id", "") == "side" and rooms.display_bounds == Rect2(1000, 920, 1000, 800),
+        "Instant arrival within EDGE_MARGIN of previous room resolves destination cleanly")
+    rooms.update(focus, Vector2(4500, 2500))
+    check.call(rooms.current.is_empty() and not focus.locks.has(ROOMS.LOCK_ID),
+        "Instant arrival outside authored rooms still releases room lock")
+    rooms.configure([], focus)
+
+
+func _any_zone_contains(rooms: RefCounted, point: Vector2) -> bool:
+    for zone in rooms.zones:
+        for rect in zone.get("triggers", []):
+            if rect.has_point(point):
+                return true
+    return false
+
+
+func _direct_gap_info(a: Rect2, b: Rect2) -> Dictionary:
+    if a.end.x < b.position.x or b.end.x < a.position.x:
+        var gx1 := a.end.x if a.end.x < b.position.x else b.end.x
+        var gx2 := b.position.x if a.end.x < b.position.x else a.position.x
+        var oy1 := maxf(a.position.y, b.position.y)
+        var oy2 := minf(a.end.y, b.end.y)
+        if oy1 <= oy2:
+            return {"rect": Rect2(gx1, oy1, gx2 - gx1, oy2 - oy1), "horizontal": true, "span": gx2 - gx1}
+    if a.end.y < b.position.y or b.end.y < a.position.y:
+        var gy1 := a.end.y if a.end.y < b.position.y else b.end.y
+        var gy2 := b.position.y if a.end.y < b.position.y else a.position.y
+        var ox1 := maxf(a.position.x, b.position.x)
+        var ox2 := minf(a.end.x, b.end.x)
+        if ox1 <= ox2:
+            return {"rect": Rect2(ox1, gy1, ox2 - ox1, gy2 - gy1), "horizontal": false, "span": gy2 - gy1}
+    return {}
+
+
+func _six_region_doorway_and_lift_coverage(check: Callable, rooms: RefCounted, focus: RefCounted, require_campaign_data: bool) -> void:
+    focus.region_bounds = Rect2(0, 0, 10000, 10000)
+    var chapters := [
+        "demo_ch01_moss_bell_court",
+        "demo_ch02_rain_foundry_canal",
+        "demo_ch03_saltwhite_archive",
+        "demo_ch04_broken_string_greenhouse",
+        "demo_ch05_obsidian_pilgrim_road",
+        "demo_ch06_silent_crown_core",
+    ]
+    for chapter in chapters:
+        var path := "res://data/%s.json" % chapter
+        if not FileAccess.file_exists(path):
+            if require_campaign_data:
+                check.call(false, "%s exists for doorway/lift coverage check" % chapter)
+            continue
+        var cfg: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+        if not cfg is Dictionary or not cfg.get("map_rooms") is Array:
+            check.call(false, "%s is readable for doorway/lift coverage check" % chapter)
+            continue
+        var source_rooms: Array = cfg.map_rooms
+        rooms.configure(source_rooms, focus)
+        var room_map := {}
+        for item in source_rooms:
+            if item is Dictionary and item.has("id"):
+                room_map[String(item.id)] = item
+        var doorway_gaps: Array[String] = []
+        var seen := {}
+        for conn in cfg.get("connections", []):
+            if not conn is Dictionary:
+                continue
+            var a_id := String(conn.get("from", ""))
+            var b_id := String(conn.get("to", ""))
+            if not room_map.has(a_id) or not room_map.has(b_id):
+                continue
+            var pair := "%s|%s" % ([a_id, b_id] if a_id < b_id else [b_id, a_id])
+            if seen.has(pair):
+                continue
+            seen[pair] = true
+            var a_raw: Array = room_map[a_id].get("visit_rects", [room_map[a_id].get("layout_rect", [])])[0]
+            var b_raw: Array = room_map[b_id].get("visit_rects", [room_map[b_id].get("layout_rect", [])])[0]
+            if a_raw.size() != 4 or b_raw.size() != 4:
+                continue
+            var a_rect := Rect2(a_raw[0], a_raw[1], a_raw[2], a_raw[3])
+            var b_rect := Rect2(b_raw[0], b_raw[1], b_raw[2], b_raw[3])
+            var info := _direct_gap_info(a_rect, b_rect)
+            if info.is_empty():
+                continue
+            var gap: Rect2 = info.rect
+            var span := float(info.span)
+            if span <= 24.0 or span > 250.0:
+                continue
+            var horizontal := bool(info.horizontal)
+            var mid := gap.get_center()
+            if not _any_zone_contains(rooms, mid):
+                doorway_gaps.append("%s<->%s@%s" % [a_id, b_id, mid])
+                continue
+            var start_pt := Vector2(gap.position.x - 10.0, mid.y) if horizontal else Vector2(mid.x, gap.position.y - 10.0)
+            var end_pt := Vector2(gap.end.x + 10.0, mid.y) if horizontal else Vector2(mid.x, gap.end.y + 10.0)
+            rooms.update(focus, start_pt)
+            for step in range(1, 11):
+                rooms.update(focus, start_pt.lerp(end_pt, float(step) / 10.0), 1.0 / 60.0)
+                if rooms.current.is_empty() or not focus.locks.has(ROOMS.LOCK_ID) or not rooms.display_bounds.has_area():
+                    doorway_gaps.append("%s<->%s@step%d" % [a_id, b_id, step])
+                    break
+        check.call(doorway_gaps.is_empty(), "%s direct doorways have continuous visit_rects and zero camera decouple (%s)" % [chapter.substr(5, 4), ",".join(doorway_gaps)])
+
+        var lift_gaps: Array[String] = []
+        for lift in cfg.get("cave_lifts", []):
+            if not lift is Dictionary:
+                continue
+            var lift_id := String(lift.get("id", "lift"))
+            var lx := float(lift.get("x", 0.0))
+            var y_min := minf(float(lift.get("top_y", 0.0)), float(lift.get("bottom_y", 0.0)))
+            var y_max := maxf(float(lift.get("top_y", 0.0)), float(lift.get("bottom_y", 0.0)))
+            rooms.update(focus, Vector2(lx, y_min))
+            var y := y_min
+            while y <= y_max + 0.5:
+                var pt := Vector2(lx, minf(y, y_max))
+                if not _any_zone_contains(rooms, pt):
+                    lift_gaps.append("%s@y=%.0f" % [lift_id, pt.y])
+                    break
+                rooms.update(focus, pt, 1.0 / 60.0)
+                if rooms.current.is_empty() or not focus.locks.has(ROOMS.LOCK_ID) or not rooms.display_bounds.has_area():
+                    lift_gaps.append("%s@decouple_y=%.0f" % [lift_id, pt.y])
+                    break
+                y += 20.0
+        check.call(lift_gaps.is_empty(), "%s lift shafts have continuous visit_rects and zero camera decouple (%s)" % [chapter.substr(5, 4), ",".join(lift_gaps)])
+    rooms.configure([], focus)

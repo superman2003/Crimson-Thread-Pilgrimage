@@ -352,7 +352,7 @@
           "to_room": "upgrade_thread_dash_1",
           "map_marker": "ability_gate",
           "gate_kind": "action_gate",
-          "action_hint": "Shift 冲刺拨开计时栅闩。"
+          "action_hint": "{key:dash} 冲刺拨开计时栅闩。"
         },
         {
           "id": "upgrade_silk_wall_grip_1_action_gate",
@@ -2445,7 +2445,7 @@
         },
         {
           "id": "first_bell_shrine",
-          "guide": "钟龛会记录你的归处。 可见旧检修入口：「排水计时闸」。Shift 冲刺拨开计时栅闩。",
+          "guide": "钟龛会记录你的归处。 可见旧检修入口：「排水计时闸」。{key:dash} 冲刺拨开计时栅闩。",
           "objective": "点亮第一座苔灯钟龛。 可选：排水计时闸。",
           "generated_by": "world_upgrade"
         },
@@ -2795,7 +2795,7 @@
           "to_room": "upgrade_thread_dash_2",
           "map_marker": "ability_gate",
           "gate_kind": "action_gate",
-          "action_hint": "Shift 冲刺拨开计时栅闩。"
+          "action_hint": "{key:dash} 冲刺拨开计时栅闩。"
         },
         {
           "id": "upgrade_silk_wall_grip_2_action_gate",
@@ -4173,7 +4173,7 @@
       "map_room_overrides": [
         {
           "id": "silt_vault",
-          "guide": "半沉工头想找回三枚工牌。 可见旧检修入口：「淤泥排压室」。Shift 冲刺拨开计时栅闩。",
+          "guide": "半沉工头想找回三枚工牌。 可见旧检修入口：「淤泥排压室」。{key:dash} 冲刺拨开计时栅闩。",
           "objective": "搜刮沉在淤泥里的库房。 可选：淤泥排压室。",
           "generated_by": "world_upgrade"
         },
@@ -7857,7 +7857,7 @@
         8132,
         528
       ],
-      "clue": "Shift 冲刺拨开计时栅闩。",
+      "clue": "{key:dash} 冲刺拨开计时栅闩。",
       "required_action": "thread_dash",
       "role": "backtrack"
     },
@@ -7889,7 +7889,7 @@
         7672,
         528
       ],
-      "clue": "Shift 冲刺拨开计时栅闩。",
+      "clue": "{key:dash} 冲刺拨开计时栅闩。",
       "required_action": "thread_dash",
       "role": "backtrack"
     },

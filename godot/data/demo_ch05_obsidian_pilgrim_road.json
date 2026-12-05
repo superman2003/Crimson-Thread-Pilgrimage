@@ -103,7 +103,7 @@
       "silent_order": {
         "name": "沉默军令",
         "category": "Tools",
-        "description": "朝圣者冢里的旧军令，可交给逃旗者核实。"
+        "description": "朝圣者冢里的旧军令，可交给逃旗手核实。"
       },
       "testimony_05": {
         "name": "证词·其五",
@@ -320,6 +320,18 @@
           1718,
           935,
           1124
+        ],
+        [
+          3595,
+          1718,
+          275,
+          962
+        ],
+        [
+          3730,
+          2680,
+          140,
+          280
         ]
       ],
       "camera_bounds": [
@@ -424,6 +436,12 @@
           1728,
           980,
           288
+        ],
+        [
+          340,
+          1688,
+          700,
+          40
         ]
       ],
       "landmark_art": {
@@ -705,6 +723,12 @@
           468,
           1060,
           284
+        ],
+        [
+          4640,
+          550,
+          40,
+          202
         ]
       ],
       "camera_bounds": [
@@ -3206,7 +3230,7 @@
       "platform_id": "graves_floor",
       "label": "沉默军令",
       "reward_role": "optional_exploration",
-      "note": "朝圣者冢碑列平台上的旧军令，按 F 收取后可交付逃旗者。"
+      "note": "朝圣者冢碑列平台上的旧军令，按 {key:interact} 收取后可交付逃旗手。"
     }
   ],
   "interactives": [
@@ -3291,7 +3315,7 @@
       },
       "dialogue_topics": {
         "route_short": "先往东找灰烬绞盘，再上瞭望塔。镜池门在塔顶暖灯后。",
-        "route": "从破旗哨站沿山根向东，灰烬绞盘接通升降笼；西侧砌道绕回营火，再沿上段石路登瞭望塔。塔顶暖灯之后才是镜池门。 洞内沿地面与缓坡前进；竖井升降笼按 F 呼叫和乘坐。寻找并接通捷径即可开启 Boss 通路，无需清空全图小怪。",
+        "route": "从破旗哨站沿山根向东，灰烬绞盘接通升降笼；西侧砌道绕回营火，再沿上段石路登瞭望塔。塔顶暖灯之后才是镜池门。",
         "wish": "看到反插的旗，请替它扶正。旗正了，迷路的人才能知道那里有人等过。"
       }
     },
@@ -7991,7 +8015,9 @@
         "item_id": "evidence_lantern_graves_echo",
         "item_amount": 1,
         "toast": "军墓首清：取得军墓灯影证据，并得额外碎钱与材料。"
-      }
+      },
+      "knockback_return_seconds": 0.55,
+      "knockback_drift_return": true
     },
     {
       "id": "ch05_ash_banner_hunt",
@@ -8074,7 +8100,9 @@
         "item_id": "evidence_ash_track",
         "item_amount": 1,
         "toast": "灰旗首清：取得灰旗爪痕证据，并得额外碎钱与黑曜碎片。图样可带给织线学徒制作「灰旗收针环」，证据不会收走。"
-      }
+      },
+      "knockback_return_seconds": 0.55,
+      "knockback_drift_return": true
     }
   ]
 }

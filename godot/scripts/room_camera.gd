@@ -72,6 +72,12 @@ func _framing_bounds(zone: Dictionary, point: Vector2) -> Rect2:
 func update(focus: RefCounted, point: Vector2, delta: float = 0.0) -> void:
     if not is_instance_valid(focus) or not point.is_finite():return
     delta = maxf(0.0, delta) if is_finite(delta) else 0.0
+    var instant := delta <= 0.0
+    if instant:
+        # Instant arrival/respawn resolves the destination cleanly instead of
+        # retaining a stale neighbouring room within EDGE_MARGIN.
+        current = {}
+        display_bounds = Rect2()
     var candidate: Dictionary = {}
     var area := INF
     for zone in zones:
@@ -83,14 +89,21 @@ func update(focus: RefCounted, point: Vector2, delta: float = 0.0) -> void:
     # decisively. Deeper nested pockets can still take precedence.
     if not current.is_empty() and _area_at(current, point, EDGE_MARGIN) < INF and (_area_at(current, point) == INF or candidate.is_empty() or not _inside_entry(candidate, point)):
         candidate = current
-    var changed := String(candidate.get("id", "")) != String(current.get("id", ""))
-    current = candidate
-    if current.is_empty():
+    if candidate.is_empty():
+        if not instant and not current.is_empty() and display_bounds.has_area():
+            # Keep the last valid room framing across short corridor/doorway/shaft
+            # seams rather than snapping to full region_bounds and losing easing.
+            if not focus.locks.has(LOCK_ID) or not display_bounds.is_equal_approx(focus.locks[LOCK_ID].bounds):
+                focus.push_lock(LOCK_ID, display_bounds, 10, false, false, true)
+            return
+        current = {}
         focus.remove_lock(LOCK_ID)
         display_bounds = Rect2()
         return
+    var changed := String(candidate.get("id", "")) != String(current.get("id", ""))
+    current = candidate
     var target := _framing_bounds(current, point)
-    if delta <= 0.0 or not display_bounds.has_area():
+    if instant or not display_bounds.has_area():
         display_bounds = target
     else:
         var weight := 1.0 - exp(-delta * 8.0)
