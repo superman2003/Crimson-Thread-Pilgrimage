@@ -11,6 +11,22 @@ const TERRAIN_SURFACE_BY_THEME := {
     "obsidian_pilgrim": {"ground": "obsidian_basalt", "bridge": "ember_bridge"},
     "silent_crown": {"ground": "crown_bone", "bridge": "void_bridge"},
 }
+## Ch2~Ch6 slope contour hues aligned to flat_map_art.ACCENTS; Ch1 keeps FIRST_COURT.edge_color verbatim.
+const CONTOUR_COLORS := {
+    "moss_cavern": FIRST_COURT.BASE_EDGE,
+    "rain_foundry": Color(0.61, 0.69, 0.67, 0.56),
+    "salt_archive": Color(0.84, 0.77, 0.67, 0.56),
+    "string_greenhouse": Color(0.64, 0.78, 0.54, 0.54),
+    "obsidian_pilgrim": Color(0.76, 0.58, 0.56, 0.58),
+    "silent_crown": Color(0.74, 0.78, 0.88, 0.58),
+}
+const CONTOUR_SHADOW_COLOR := Color(0.03, 0.04, 0.05, 0.42)
+
+
+static func contour_color_for(theme: String, region: String, surface_name: String) -> Color:
+    if region == FIRST_COURT.REGION or theme == "moss_cavern":
+        return FIRST_COURT.edge_color(region, surface_name)
+    return Color(CONTOUR_COLORS.get(theme, FIRST_COURT.BASE_EDGE))
 var prefetch: RefCounted
 var region_id := ""
 
@@ -135,10 +151,22 @@ func _build_landform(data: Dictionary) -> void:
     var edge := Line2D.new()
     edge.name = "WalkableContour"
     edge.width = 1.4
-    edge.default_color = Color(0.79,0.75,0.58,0.47)
+    edge.default_color = contour_color_for(material_theme, region_id, String(body.name))
+    var shadow: Line2D = null
+    if region_id != FIRST_COURT.REGION and material_theme != "moss_cavern":
+        shadow = Line2D.new()
+        shadow.name = "WalkableContourShadow"
+        shadow.width = 2.2
+        shadow.default_color = CONTOUR_SHADOW_COLOR
+        shadow.z_index = -2
     for point in surface:
-        edge.add_point(Vector2(float(point[0]),float(point[1])))
+        var pt := Vector2(float(point[0]), float(point[1]))
+        edge.add_point(pt)
+        if shadow != null:
+            shadow.add_point(pt + Vector2(0.0, 1.8))
     edge.z_index = -1
+    if shadow != null:
+        body.add_child(shadow)
     body.add_child(edge)
 
 func _resolve_footstep_surface(data: Dictionary) -> String:
@@ -214,16 +242,29 @@ func refresh_visual_chunks(bounds: Rect2, eager: bool = false) -> void:
             face.z_index = -5
         # Reassemble consecutive top edges without drawing joins across gaps.
         var edge: Line2D = null
+        var shadow: Line2D = null
+        var use_shadow := region_id != FIRST_COURT.REGION and material_theme != "moss_cavern"
+        var edge_col := contour_color_for(material_theme, region_id, String(record.parent.name))
         for points in record.faces:
             if edge == null or not edge.get_point_position(edge.get_point_count() - 1).is_equal_approx(points[0]):
+                if use_shadow:
+                    shadow = Line2D.new()
+                    shadow.name = "WalkableContourShadow"
+                    shadow.width = 2.2
+                    shadow.default_color = CONTOUR_SHADOW_COLOR
+                    shadow.z_index = -2
+                    chunk.add_child(shadow)
+                    shadow.add_point(points[0] + Vector2(0.0, 1.8))
                 edge = Line2D.new()
                 edge.name = "WalkableContour"
                 edge.width = 1.4
-                edge.default_color = FIRST_COURT.edge_color(region_id, String(record.parent.name))
+                edge.default_color = edge_col
                 edge.z_index = -1
                 chunk.add_child(edge)
                 edge.add_point(points[0])
             edge.add_point(points[1])
+            if shadow != null:
+                shadow.add_point(points[1] + Vector2(0.0, 1.8))
         resident_chunks[key] = chunk
         streamed_loads += 1
         created += 1

@@ -4,6 +4,10 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const ROCK := preload("res://scripts/world_rock_material.gd")
 const MAP_ART := preload("res://scripts/flat_map_art.gd")
 const PLATFORM_BODY := preload("res://scripts/world_platform_body.gd")
+const TERRAIN := preload("res://scripts/chapter_terrain.gd")
+const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
+const SURFACE_VFX := preload("res://scripts/world_surface_vfx.gd")
+const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
 var failures := 0
 var checks := 0
 var one_way_verified := 0
@@ -27,6 +31,24 @@ func run() -> void:
     check(blocks.size()==3 and blocks[0]==blocks[2],"passage pilasters use the rear wall's rock sampling")
     for bridge in ["bronze_bridge", "sluice_bridge", "vellum_bridge", "glassvine_bridge", "ember_bridge", "void_bridge"]:
         check(MAP_ART.material_variant_for(bridge) in [6,7],bridge+" selects bridge rather than fractured rock")
+    # Every authored footstep surface resolves cleanly to a themed WorldSurfaceVfx style.
+    for mat_name in PLATFORM_BODY.FOOTSTEP_SURFACE_BY_MATERIAL:
+        var surf := String(PLATFORM_BODY.FOOTSTEP_SURFACE_BY_MATERIAL[mat_name])
+        var vstyle := SURFACE_VFX.visual_style_for(surf)
+        check(SURFACE_VFX.STYLE_PALETTES.has(vstyle), "WorldSurfaceVfx covers authored material " + String(mat_name) + " -> " + vstyle)
+    # Standalone Player.tscn must keep rim_strength strictly 0.0 by default (zero pixel drift).
+    var standalone_player: Node = load("res://scenes/Player.tscn").instantiate()
+    root.add_child(standalone_player)
+    await process_frame
+    var sp_rim: Variant = standalone_player.flash_material.get_shader_parameter("rim_strength") if standalone_player.flash_material is ShaderMaterial else null
+    check(sp_rim == null or is_equal_approx(float(sp_rim), 0.0), "standalone Player.tscn defaults hit_flash rim_strength to 0.0")
+    if is_instance_valid(standalone_player.grounded_run):
+        for rmat in standalone_player.grounded_run._materials:
+            var gr_rim: Variant = (rmat as ShaderMaterial).get_shader_parameter("rim_strength")
+            check(gr_rim == null or is_equal_approx(float(gr_rim), 0.0), "standalone Player.tscn defaults grounded_run_part rim_strength to 0.0")
+    standalone_player.queue_free()
+    await process_frame
+    var cached_fade_shader_id := 0
     for id in ["demo_ch01_moss_bell_court","demo_ch02_rain_foundry_canal","demo_ch03_saltwhite_archive","demo_ch04_broken_string_greenhouse","demo_ch05_obsidian_pilgrim_road","demo_ch06_silent_crown_core"]:
         var scene: Node = load("res://scenes/Main.tscn").instantiate()
         scene.config_path="res://data/"+id+".json"
@@ -125,6 +147,58 @@ func run() -> void:
         check(most*2<=ledge_total,id+" no single slice covers more than half the ordinary ledges (%d/%d)" % [most,ledge_total])
         check(flips.size()==2,id+" ordinary ledges appear in both orientations")
         _check_synthetic_one_way_grammar(scene.flat_map_art, theme, id)
+        # R3 living-world depth, micro-ecology, surface VFX, atmosphere motes, rim light, and CaveWorld cleanup.
+        check(scene.cave_world.lights.is_empty(), id + " removes legacy z=12 CaveWorld green save-point dots")
+        check(MAP_ART.backdrop_fade_shader != null, id + " caches backdrop_fade_shader statically")
+        if cached_fade_shader_id == 0 and MAP_ART.backdrop_fade_shader != null:
+            cached_fade_shader_id = MAP_ART.backdrop_fade_shader.get_instance_id()
+        elif MAP_ART.backdrop_fade_shader != null:
+            check(MAP_ART.backdrop_fade_shader.get_instance_id() == cached_fade_shader_id, id + " reuses static backdrop_fade_shader across regions")
+        var veil := scene.flat_map_art.get_node_or_null("AtmosphericVeil") as Polygon2D
+        check(veil != null and veil.z_index == -96 and veil.color.a > 0.10, id + " attaches independent z=-96 AtmosphericVeil")
+        var motes := scene.flat_map_art.get_node_or_null("WorldAtmosphereMotes") as Node2D
+        check(motes != null and not (motes is Parallax2D) and motes.z_index == -81 and String(motes.theme) == theme, id + " attaches non-Parallax2D WorldAtmosphereMotes at z=-81")
+        var near_motes := motes.get_node_or_null("NearAtmosphereMotes") as Node2D if motes != null else null
+        check(near_motes != null and near_motes.z_index == 11 and not near_motes.z_as_relative, id + " attaches foreground mote layer at absolute z=11")
+        var region_host := LEVEL_HOST.region_parent(scene)
+        var flora := region_host.get_node_or_null("WorldReactiveFoliage") as Node2D
+        var surface_vfx := region_host.get_node_or_null("WorldSurfaceVfx") as Node2D
+        check(flora != null and flora.cluster_count > 0 and flora.z_index == -2 and not flora.is_in_group(VISUAL_POLICY.SECONDARY_GROUP), id + " mounts sibling WorldReactiveFoliage outside combat budget")
+        check(surface_vfx != null and surface_vfx.z_index == 34 and not surface_vfx.is_in_group(VISUAL_POLICY.SECONDARY_GROUP), id + " mounts sibling WorldSurfaceVfx at z=34 outside combat budget")
+        if flora != null and surface_vfx != null:
+            surface_vfx.clear_particles()
+            var target_pt: Vector2 = flora.cluster_position(0)
+            var hit_flora: int = flora.apply_wind_impulse(target_pt, Vector2(680, 0), 112.0, true)
+            flora._process(0.05)
+            check(hit_flora > 0 and flora.max_abs_angle() > 0.02 and surface_vfx.active_particle_count() >= 2, id + " blade wind bends flora and injects debris into WorldSurfaceVfx")
+        # Ch1 preserves FIRST_COURT.edge_color; Ch2~Ch6 assign biome-matched WalkableContour colors.
+        var contour_checked := false
+        for form in scene.chapter_terrain.get_children():
+            var contour := form.get_node_or_null("WalkableContour") as Line2D
+            if contour != null:
+                var expected_contour: Color = TERRAIN.contour_color_for(theme, id, String(form.name))
+                check(contour.default_color.is_equal_approx(expected_contour), id + " WalkableContour matches theme color temperature")
+                if id == FIRST_COURT.REGION:
+                    check(contour.default_color.is_equal_approx(FIRST_COURT.edge_color(id, String(form.name))), id + " preserves FIRST_COURT.edge_color verbatim")
+                else:
+                    check(not contour.default_color.is_equal_approx(FIRST_COURT.BASE_EDGE), id + " differentiates Ch2~Ch6 WalkableContour from Ch1 BASE_EDGE")
+                contour_checked = true
+                break
+        check(contour_checked, id + " verified WalkableContour color temperature")
+        if motes != null:
+            if id == FIRST_COURT.REGION:
+                scene.current_room_id = "entry_bell"
+                check(is_equal_approx(motes.sync_player_rim_light_now(), 0.0), id + " lit Ch1 room keeps rim_strength at 0.0")
+                scene.current_room_id = "fake_moss_grotto"
+                check(is_equal_approx(motes.sync_player_rim_light_now(), 0.24) and is_equal_approx(float(scene.player.flash_material.get_shader_parameter("rim_strength")), 0.24), id + " dark room enables 0.24 rim_strength")
+                scene.current_room_id = "entry_bell"
+                check(is_equal_approx(motes.sync_player_rim_light_now(), 0.0) and is_equal_approx(float(scene.player.flash_material.get_shader_parameter("rim_strength")), 0.0), id + " leaving dark room resets rim_strength to 0.0")
+            elif theme in ["rain_foundry", "string_greenhouse", "obsidian_pilgrim", "silent_crown"]:
+                check(is_equal_approx(motes.sync_player_rim_light_now(), 0.12), id + " dark-toned biome applies subtle 0.12 rim_strength")
+                if theme == "obsidian_pilgrim":
+                    motes.get_parent().remove_child(motes)
+                    check(is_equal_approx(float(scene.player.flash_material.get_shader_parameter("rim_strength")), 0.0), id + " exiting region resets player rim_strength cleanly to 0.0")
+                    motes.free()
         scene.queue_free()
         for i in 3: await process_frame
     check(one_way_verified >= 6, "verified authored one-way canopy shelves across regions (%d)" % one_way_verified)

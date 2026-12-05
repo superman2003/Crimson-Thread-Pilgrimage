@@ -3,6 +3,7 @@ extends Node2D
 ## room, so the secret is something the player sees in the world rather than a
 ## line on the map. It dims once the hidden room has been found.
 const LIGHT := Color("f3d9a0")
+const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 const MATERIAL_STYLES := {
     "ch01": {"kind": "moss", "tint": Color("c1d5a2")},
     "ch02": {"kind": "steam", "tint": Color("e7b58c")},
@@ -22,6 +23,7 @@ var found := false:
             set_process(not found and is_visible_in_tree())
             queue_redraw()
 var elapsed := 0.0
+var _motion := DECORATIVE_MOTION.new()
 var crack: PackedVector2Array
 
 func _ready() -> void:
@@ -34,26 +36,22 @@ func _ready() -> void:
         crack.append(Vector2(rng.randf_range(-7.0, 7.0), -30.0 + index * 12.0))
 
 func _process(delta: float) -> void:
-    if not is_finite(delta) or delta<0:return
-    elapsed = fposmod(elapsed+delta,3600.0)
-    var viewport := get_viewport()
-    if viewport != null:
-        var screen_pos: Vector2 = viewport.get_canvas_transform() * global_position
-        var view_rect := Rect2(Vector2.ZERO, viewport.get_visible_rect().size).grow(160.0)
-        if not view_rect.has_point(screen_pos):
-            return
+    if not _motion.step(self, delta):
+        return
+    elapsed = fposmod(_motion.elapsed, 3600.0)
     queue_redraw()
 
 func _draw() -> void:
     var style:=material_style()
     var light: Color=style.tint
     _draw_material(String(style.kind),light)
-    var strength := 0.35 if found else 0.75 + 0.25 * sin(elapsed * 2.2)
+    var motion_active := DECORATIVE_MOTION.enabled
+    var strength := 0.35 if found else (0.75 + 0.25 * sin(elapsed * 2.2) if motion_active else 0.82)
     for ring in 4:
         draw_circle(Vector2.ZERO, 46.0 - ring * 10.0, Color(light, 0.05 * strength * (ring + 1)))
     draw_polyline(crack, Color(light, strength), 3.0, true)
     # Motes drift up through the gap: the room beyond has air moving in it.
-    for mote in (0 if found else 4):
+    for mote in (0 if found or not motion_active else 4):
         var t := fmod(elapsed * 0.35 + mote * 0.25, 1.0)
         var x := sin(elapsed * 1.3 + mote * 1.7) * 9.0
         draw_circle(Vector2(x, 26.0 - t * 70.0), 2.0, Color(light, strength * (1.0 - t)))

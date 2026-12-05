@@ -3,6 +3,8 @@ extends Node2D
 ## brazier pools in upper_switchback / watch_tower / mirror_approach casting
 ## directional ember light onto the next landing step without brightening rooms.
 const REGION := "demo_ch05_obsidian_pilgrim_road"
+const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
+const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const STONE_RECORDS := [&"terrain_lower_scree_0_1", &"terrain_lower_scree_0_2"]
 const DARK_JOINT := Color(0.105, 0.095, 0.15, 0.78)
 const LIT_FACET := Color(0.35, 0.32, 0.40, 0.64)
@@ -32,14 +34,90 @@ var far_buttress := false
 
 ## Background wrought-iron braziers and directional ember pools (zero room tint).
 class SwitchbackBrazierBack extends Node2D:
+    const FRAME_SECONDS := 1.0 / 30.0
     var items: Array[Dictionary] = []
+    var _leans := PackedFloat32Array()
+    var _vels := PackedFloat32Array()
+    var _active := false
+    var _accum := 0.0
+
+    func apply_wind_impulse(origin: Vector2, dir_x: float, radius: float, strength: float) -> void:
+        if not DECORATIVE_MOTION.enabled or items.is_empty():
+            return
+        if _leans.size() != items.size():
+            _leans.resize(items.size())
+            _vels.resize(items.size())
+        var reach := radius + 68.0
+        var reach_sq := reach * reach
+        for i in items.size():
+            var bowl: Vector2 = items[i].base + Vector2(0, -34.0)
+            var dsq := bowl.distance_squared_to(origin)
+            if dsq > reach_sq:
+                continue
+            var falloff := 1.0 - sqrt(dsq) / reach
+            _vels[i] = clampf(_vels[i] + dir_x * strength * 24.0 * falloff, -42.0, 42.0)
+            _active = true
+
+    func max_flame_lean() -> float:
+        var best := 0.0
+        for i in _leans.size():
+            best = maxf(best, absf(_leans[i]))
+        return best
+
+    func _process(delta: float) -> void:
+        if not _active or not is_finite(delta) or delta <= 0.0:
+            return
+        if not DECORATIVE_MOTION.enabled:
+            for i in _leans.size():
+                _leans[i] = 0.0
+                _vels[i] = 0.0
+            _active = false
+            queue_redraw()
+            return
+        if not is_inside_tree() or not is_visible_in_tree():
+            return
+        var host := LEVEL_HOST.of(self)
+        if is_instance_valid(host):
+            if (&"world_loading" in host and host.get("world_loading") == true) or (&"chapter_transitioning" in host and host.get("chapter_transitioning") == true):
+                return
+            if &"active_overlay" in host:
+                var ov: Variant = host.get("active_overlay")
+                if ov is String and not ov.is_empty():
+                    return
+            if &"player" in host:
+                var p: Variant = host.get("player")
+                if is_instance_valid(p) and &"hp" in p and float(p.get("hp")) <= 0.0:
+                    return
+        _accum += minf(delta, 0.1)
+        if _accum + 0.00001 < FRAME_SECONDS:
+            return
+        var dt := minf(_accum, 0.1)
+        _accum = 0.0
+        var any_moving := false
+        for i in _leans.size():
+            var l := _leans[i]
+            var v := _vels[i]
+            var acc := -42.0 * l - 6.2 * v
+            v += acc * dt
+            l = clampf(l + v * dt, -6.0, 6.0)
+            if absf(l) < 0.01 and absf(v) < 0.01:
+                l = 0.0
+                v = 0.0
+            else:
+                any_moving = true
+            _leans[i] = l
+            _vels[i] = v
+        _active = any_moving
+        queue_redraw()
 
     func _draw() -> void:
-        for item in items:
+        for i in items.size():
+            var item: Dictionary = items[i]
             var base: Vector2 = item.base
             var target_mid: Vector2 = (item.target_a + item.target_b) * 0.5
             var bowl := base + Vector2(0, -34.0)
             var reach := (target_mid - bowl).normalized()
+            var lean := _leans[i] if i < _leans.size() and DECORATIVE_MOTION.enabled else 0.0
             # Directional warm ember wash cast forward toward the next landing.
             _ember_fan(bowl + reach * 34.0, Vector2(138.0, 92.0), EMBER_POOL)
             _ember_fan(target_mid + Vector2(0, -16.0), Vector2(124.0, 64.0), Color(EMBER_POOL, 0.18))
@@ -54,10 +132,10 @@ class SwitchbackBrazierBack extends Node2D:
             draw_colored_polygon(cup, BRAZIER_IRON)
             draw_line(bowl + Vector2(-14.0, -3.0), bowl + Vector2(14.0, -3.0), BRAZIER_RIM, 2.2, true)
             draw_colored_polygon(PackedVector2Array([
-                bowl + Vector2(-9.0, -3.0), bowl + Vector2(-3.0, -11.0),
-                bowl + Vector2(2.0, -7.0), bowl + Vector2(6.0, -12.0), bowl + Vector2(9.0, -3.0)
+                bowl + Vector2(-9.0, -3.0), bowl + Vector2(-3.0 + lean * 0.7, -11.0 - absf(lean) * 0.2),
+                bowl + Vector2(2.0 + lean * 0.45, -7.0), bowl + Vector2(6.0 + lean, -12.0 - absf(lean) * 0.25), bowl + Vector2(9.0, -3.0)
             ]), EMBER_CORE)
-            draw_circle(bowl + Vector2(0.0, -6.0), 4.0, Color(1.0, 0.80, 0.48, 0.82), true, -1.0, true)
+            draw_circle(bowl + Vector2(lean * 0.35, -6.0), 4.0, Color(1.0, 0.80, 0.48, 0.82), true, -1.0, true)
 
     func _ember_fan(center: Vector2, extent: Vector2, shade: Color) -> void:
         var rim := PackedVector2Array([

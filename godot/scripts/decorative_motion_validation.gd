@@ -122,6 +122,97 @@ func run() -> void:
         branch_flex._process(0.08);gate_craft._process(0.08);wheel_ref._process(0.08)
         check(is_equal_approx(float(branch_flex.get("elapsed")),b_el) and is_equal_approx(float(gate_craft.get("elapsed")),g_el) and is_equal_approx(float(wheel_ref.get("elapsed")),w_el),"player death freezes all three nested decorations")
         host.player.hp=4;host.player.grounded=false
+        # R3 living-world modules: hidden_route_clue, reactive flora, surface VFX, atmosphere motes, and wind-reactive lamps/braziers.
+        if ResourceLoader.exists("res://scripts/hidden_route_clue.gd") and ResourceLoader.exists("res://scripts/world_reactive_flora.gd") and ResourceLoader.exists("res://scripts/world_surface_vfx.gd") and ResourceLoader.exists("res://scripts/world_atmosphere_motes.gd"):
+            var clue_script=load("res://scripts/hidden_route_clue.gd")
+            var flora_script=load("res://scripts/world_reactive_flora.gd")
+            var surface_script=load("res://scripts/world_surface_vfx.gd")
+            var motes_script=load("res://scripts/world_atmosphere_motes.gd")
+            var clue: Node2D=clue_script.new()
+            clue.clue_id="validation_clue";clue.position=Vector2(220,180)
+            region_root.add_child(clue);clue.set_process(false)
+            check(LEVEL_HOST.of(clue)==host and clue.crack.size()==6,"hidden route clue resolves host and keeps static crack geometry")
+            clue._process(0.05)
+            check(clue.elapsed>0.0,"hidden route clue advances decorative clock when clear")
+            var c_el: float=clue.elapsed
+            host.active_overlay="map";clue._process(0.08)
+            check(is_equal_approx(clue.elapsed,c_el),"map overlay freezes hidden route clue")
+            host.active_overlay="";host.world_loading=true;clue._process(0.08)
+            check(is_equal_approx(clue.elapsed,c_el),"world_loading freezes hidden route clue")
+            host.world_loading=false;host.player.hp=0;clue._process(0.08)
+            check(is_equal_approx(clue.elapsed,c_el),"player death freezes hidden route clue")
+            host.player.hp=4;MOTION.enabled=false;clue._process(0.08)
+            check(is_equal_approx(clue.elapsed,c_el) and clue.crack.size()==6,"reduced motion freezes hidden route clue while preserving static crack")
+            MOTION.enabled=true;clue._process(0.05)
+            check(clue.elapsed>c_el,"hidden route clue resumes cleanly when clear")
+            var sample_chapter: Dictionary={
+                "id":"demo_ch01_moss_bell_court",
+                "boss":{"room_id":"boss_chamber"},
+                "terrain":[{"id":"t0","surface":[[0,200],[420,200]]}],
+                "platforms":[{"id":"p0","rect":[80,140,240,28],"material":"moss_stone","collision_role":"floor"}],
+                "map_rooms":[{"id":"room_a"},{"id":"boss_chamber"}],
+            }
+            var surface_vfx: Node2D=surface_script.new()
+            surface_vfx.configure("rain_foundry",sample_chapter)
+            region_root.add_child(surface_vfx);surface_vfx.set_process(false)
+            check(surface_vfx.emit_contact("land_heavy",Vector2(180,200),"wet_metal",1.0,1.0,false)>=7 and surface_vfx.active_particle_count()>=7,"WorldSurfaceVfx emits wet splash droplets and ripple into ring buffer")
+            surface_vfx._process(0.05)
+            check(surface_vfx.elapsed>0.0,"WorldSurfaceVfx advances active particles when clear")
+            var sv_el: float=surface_vfx.elapsed
+            host.active_overlay="map";surface_vfx._process(0.08)
+            check(is_equal_approx(surface_vfx.elapsed,sv_el),"map overlay freezes WorldSurfaceVfx")
+            host.active_overlay=""
+            check(surface_vfx.emit_contact("footstep",Vector2(180,200),"wet_metal",1.0,1.0,true)==0,"reduced flash suppresses rapid continuous footstep spray")
+            check(surface_vfx.emit_contact("land_heavy",Vector2(180,200),"wet_metal",1.0,1.0,true)==1,"reduced flash downgrades heavy landing into a restrained contact mark")
+            var flora: Node2D=flora_script.new()
+            flora.configure("moss_cavern",sample_chapter)
+            region_root.add_child(flora);flora.set_process(false)
+            var motes: Node2D=motes_script.new()
+            motes.configure("rain_foundry",sample_chapter)
+            flat_stub.add_child(motes);motes.set_process(false)
+            flora.bind_peers(surface_vfx,motes,flat_stub)
+            check(flora.cluster_count>0,"WorldReactiveFoliage deterministically generates spring flora from terrain/platforms")
+            surface_vfx.clear_particles()
+            motes._process(0.05)
+            check(motes.elapsed>0.0 and motes.active_mote_count==48,"WorldAtmosphereMotes steps 48 motes in normal rooms")
+            var target_pt: Vector2=flora.cluster_position(0)
+            var affected: int=flora.apply_wind_impulse(target_pt,Vector2(720,0),120.0,true)
+            flora._process(0.05)
+            check(affected>0 and flora.max_abs_angle()>0.04 and flora.cluster_cut_ratio(0)<1.0,"blade wind sweeps reactive flora and trims struck stalks")
+            check(surface_vfx.active_particle_count()>=2,"blade wind injects cut foliage debris into WorldSurfaceVfx")
+            check(motes.apply_wind_impulse(Vector2(180,180),Vector2(720,0),600.0,true)>0 and motes.swirl_energy()>0.0,"blade wind perturbs atmospheric motes with vortex swirl")
+            host.current_room_id="boss_chamber";motes._process(0.05)
+            check(motes.active_mote_count==24,"boss room reduces atmospheric mote density by 50%")
+            host.current_room_id="room_a"
+            var f_el: float=flora.elapsed;var m_el: float=motes.elapsed
+            host.active_overlay="map";flora._process(0.08);motes._process(0.08)
+            check(is_equal_approx(flora.elapsed,f_el) and is_equal_approx(motes.elapsed,m_el),"map overlay freezes reactive flora and atmospheric motes")
+            host.active_overlay="";host.world_loading=true;flora._process(0.08);motes._process(0.08)
+            check(is_equal_approx(flora.elapsed,f_el) and is_equal_approx(motes.elapsed,m_el),"world_loading freezes reactive flora and atmospheric motes")
+            host.world_loading=false;host.player.hp=0;flora._process(0.08);motes._process(0.08)
+            check(is_equal_approx(flora.elapsed,f_el) and is_equal_approx(motes.elapsed,m_el),"player death freezes reactive flora and atmospheric motes")
+            host.player.hp=4;MOTION.enabled=false;flora._process(0.08);motes._process(0.08)
+            check(is_equal_approx(flora.elapsed,f_el) and is_equal_approx(flora.max_abs_angle(),0.0) and is_equal_approx(motes.elapsed,m_el),"reduced motion settles reactive flora to rest and freezes motes")
+            MOTION.enabled=true
+        if ResourceLoader.exists("res://scripts/first_court_presentation.gd") and ResourceLoader.exists("res://scripts/obsidian_switchback_art.gd"):
+            var fc_script=load("res://scripts/first_court_presentation.gd")
+            var ob_script=load("res://scripts/obsidian_switchback_art.gd")
+            var lamp: Node2D=fc_script.PathLamp.new()
+            lamp.position=Vector2(180,180);flat_stub.add_child(lamp);lamp.set_process(false)
+            lamp.apply_wind_impulse(1.0,1.2);lamp._process(0.05)
+            check(lamp.get_child_count()==1 and absf(float(lamp.get("flame_lean")))>0.01,"PathLamp flame leans under blade wind without changing child count")
+            MOTION.enabled=false;lamp._process(0.05)
+            check(is_equal_approx(float(lamp.get("flame_lean")),0.0),"reduced motion zeroes PathLamp flame lean")
+            MOTION.enabled=true
+            var brazier: Node2D=ob_script.SwitchbackBrazierBack.new()
+            var brazier_items: Array[Dictionary]=[{"room":"upper_switchback","base":Vector2(200,220),"target_a":Vector2(300,180),"target_b":Vector2(380,180)}]
+            brazier.set("items",brazier_items)
+            flat_stub.add_child(brazier);brazier.set_process(false)
+            brazier.apply_wind_impulse(Vector2(200,186),1.0,120.0,1.3);brazier._process(0.05)
+            check(brazier.get_child_count()==0 and brazier.max_flame_lean()>0.01,"SwitchbackBrazierBack flame leans under blade wind with zero children")
+            MOTION.enabled=false;brazier._process(0.05)
+            check(is_equal_approx(brazier.max_flame_lean(),0.0),"reduced motion zeroes SwitchbackBrazierBack flame lean")
+            MOTION.enabled=true
     region_root.free()
     var ending:=ENDING.new();host.add_child(ending);ending.set_process(false);ending.position=Vector2(100,180)
     var prop:=PROP.new();prop.entry={"look":"pump_manifold","role":"artifact","title":"泵渠旧物"}

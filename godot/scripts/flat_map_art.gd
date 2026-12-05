@@ -5,8 +5,10 @@ const ROCK := preload("res://scripts/world_rock_material.gd")
 const ARCHIVE_ATRIUM := preload("res://scripts/archive_atrium_art.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
+const ATMOSPHERE_MOTES := preload("res://scripts/world_atmosphere_motes.gd")
 const ROOT := "res://assets/sprites/flat_maps/"
 const INKS := {"moss_cavern": "173c3f", "rain_foundry": "183744", "salt_archive": "564c62", "string_greenhouse": "224939", "obsidian_pilgrim": "382f46", "silent_crown": "303953"}
+const VEIL_ALPHAS := {"moss_cavern": 0.14, "rain_foundry": 0.19, "salt_archive": 0.15, "string_greenhouse": 0.18, "obsidian_pilgrim": 0.20, "silent_crown": 0.18}
 const OBSIDIAN_SWITCHBACK := preload("res://scripts/obsidian_switchback_art.gd")
 ## V03: per theme, the atlas slices that read as the same ordinary ground ledge
 ## (chosen by eye per atlas; slot numbers do not mean the same thing across themes).
@@ -60,6 +62,8 @@ var ornament_materials: Dictionary = {}
 var _opening_backdrop := false
 var _opening_tween: Tween
 var _backdrop_layers: Array[CanvasItem] = []
+var _atmospheric_veil: Polygon2D
+var atmosphere_motes: Node2D
 var _near_layer: Parallax2D
 var _near_occluders: Array[NearOccluder] = []
 var _near_update_accum := 0.0
@@ -92,6 +96,7 @@ var _player_has_hp := false
 var _enemy_script_caps: Dictionary = {}
 ## Shared by every region build so a rebuild never recompiles it.
 static var ornament_shader: Shader
+static var backdrop_fade_shader: Shader
 
 
 class NearOccluder extends RefCounted:
@@ -108,6 +113,8 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
     theme = theme_id
     region_id = String(chapter.get("id", ""))
     _near_layer = null
+    _atmospheric_veil = null
+    atmosphere_motes = null
     _near_occluders.clear()
     _near_update_accum = 0.0
     _near_has_snapshot = false
@@ -132,6 +139,9 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
     _background_layers()
     _room_landmarks(chapter)
     ARCHIVE_ATRIUM.attach_depth(self, chapter)
+    atmosphere_motes = ATMOSPHERE_MOTES.new()
+    atmosphere_motes.configure(theme, chapter)
+    add_child(atmosphere_motes)
 
 
 ## Layer-local rect a Parallax2D layer shows while the camera roams the whole
@@ -195,10 +205,11 @@ func _background_layers() -> void:
     var origin := Vector2(reach.get_center().x - tile_size.x * 0.5, main_view.get_center().y - tile_size.y * 0.5)
     layer.repeat_size = Vector2(tile_size.x * 2, tile_size.y)
     layer.repeat_times = 3
-    var fade := Shader.new()
-    fade.code = "shader_type canvas_item; uniform vec4 edge_color : source_color; varying vec4 tint_color; void vertex() { tint_color = COLOR; } void fragment() { vec4 tex = texture(TEXTURE, UV); float fade = smoothstep(0.0, 0.08, UV.y) * smoothstep(0.0, 0.08, 1.0 - UV.y); COLOR = mix(edge_color, tex, fade) * tint_color; }"
+    if backdrop_fade_shader == null:
+        backdrop_fade_shader = Shader.new()
+        backdrop_fade_shader.code = "shader_type canvas_item; uniform vec4 edge_color : source_color; varying vec4 tint_color; void vertex() { tint_color = COLOR; } void fragment() { vec4 tex = texture(TEXTURE, UV); float fade = smoothstep(0.0, 0.08, UV.y) * smoothstep(0.0, 0.08, 1.0 - UV.y); COLOR = mix(edge_color, tex, fade) * tint_color; }"
     var shader_material := ShaderMaterial.new()
-    shader_material.shader = fade
+    shader_material.shader = backdrop_fade_shader
     shader_material.set_shader_parameter("edge_color", Color(INKS.get(theme, "173c3f")))
     for i in range(2):
         var sprite := Sprite2D.new()
@@ -224,6 +235,18 @@ func _background_layers() -> void:
         _backdrop_layers.append(ornaments)
         if i == 1:
             _near_layer = ornaments
+    var veil := Polygon2D.new()
+    veil.name = "AtmosphericVeil"
+    veil.polygon = PackedVector2Array([
+        Vector2(-480, -320),
+        Vector2(region_size.x + 480, -320),
+        Vector2(region_size.x + 480, region_size.y + 320),
+        Vector2(-480, region_size.y + 320),
+    ])
+    veil.color = Color(Color(INKS.get(theme, "173c3f")), float(VEIL_ALPHAS.get(theme, 0.16)))
+    veil.z_index = -96
+    add_child(veil)
+    _atmospheric_veil = veil
 
 
 ## Change only the backdrop recipients. Terrain, silhouettes, hazards and
@@ -239,6 +262,8 @@ func set_opening_backdrop(active: bool) -> void:
     _opening_tween = create_tween().set_parallel()
     for i in _backdrop_layers.size():
         _opening_tween.tween_property(_backdrop_layers[i], "modulate", targets[i] if active else Color.WHITE, 0.33)
+    if is_instance_valid(_atmospheric_veil):
+        _opening_tween.tween_property(_atmospheric_veil, "modulate:a", 0.0 if active else 1.0, 0.33)
 
 
 ## V03: the layers used to repeat four evenly spaced ornaments every 2560x1440,
@@ -332,6 +357,9 @@ func _room_landmarks(chapter: Dictionary) -> void:
         var base_alpha := clampf(float(data.get("opacity", 0.42)), 0.0, 1.0)
         art.modulate.a = base_alpha
         art.z_index = -84
+        var motif := String(data.get("motif", ""))
+        if not motif.is_empty():
+            art.set_meta("landmark_motif", motif)
         add_child(art)
         _register_near_occluder(art, base_alpha, null)
 
