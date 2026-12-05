@@ -298,6 +298,9 @@ static func tick_timers(actor: Node, delta: float) -> void:
     actor.interference_timer = maxf(0.0, actor.interference_timer - delta)
     actor.lure_timer = maxf(0.0, actor.lure_timer - delta)
     actor.trip_timer = maxf(0.0, actor.trip_timer - delta)
+    actor.boss_stagger_cooldown = maxf(0.0, actor.boss_stagger_cooldown - delta)
+    if actor.boss_stagger_meter > 0.0:
+        actor.boss_stagger_meter = maxf(0.0, actor.boss_stagger_meter - actor.BOSS_STAGGER_DECAY_RATE * delta)
     actor.contact_timer = maxf(0.0, actor.contact_timer - delta)
     actor.ai_clock += delta
     # A committed move owns the controls through recovery. Keep already
@@ -411,10 +414,12 @@ static func reset_for_respawn(actor: Node) -> void:
             tween.kill()
     actor.combat_tweens.clear()
     for child in actor.get_children():
-        if (child is Line2D and String(child.name).begins_with("OriginalAttack")) or child.name in ["EnemyWindupVfx", "BossAttackBurstVfx", "EnemyAttackBurstVfx", "HitSpark"]:
+        if (child is Line2D and String(child.name).begins_with("OriginalAttack")) or child.name in ["EnemyWindupVfx", "BossAttackBurstVfx", "EnemyAttackBurstVfx", "HitSpark", "GuardDeflectSpark"] or String(child.name).begins_with("UnblockablePresentation") or child.has_meta("unblockable_presentation"):
             child.queue_free()
     actor.battle_phase = 1
     actor.phase_pause = 0.0
+    actor.boss_stagger_meter = 0.0
+    actor.boss_stagger_cooldown = 0.0
     actor.attack_elapsed = 0.0
     actor.vault_rise_blocked = false
     actor.vault_needs_ground_landing = false

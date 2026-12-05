@@ -1774,6 +1774,7 @@ func _check_boss_settle_and_phase_sfx() -> void:
         ["sunken_hammer_smith", "boss_shears_knots", 0.32, 1.1],
         ["saltwhite_contract_judge", "boss_mantis_overhead", 0.32, 1.02],
         ["saltwhite_contract_judge", "boss_mantis_flurry", 0.32, 1.24],
+        ["silent_crown_core", "boss_key_rings", 0.32, 1.2],
     ]:
         var boss := BossSfxProbe.new()
         boss.configure({"id":"settle_" + String(row[1]), "kind":row[0], "hp":22}, "", true)
@@ -1849,9 +1850,13 @@ func _check_boss_settle_and_phase_sfx() -> void:
             check(boss.played.count("ch06_beat_crown_resonance") == 1,
                 "silent_crown_core layers ch06_beat_crown_resonance on the exact 55% phase freeze frame")
         boss.played.clear()
+        var hp_before_pause_hit: int = boss.hp
+        boss.take_hit(2, 1)
+        check(boss.hp == hp_before_pause_hit, String(row[0]) + " phase_pause blocks free damage during phase shift")
+        boss.phase_pause = 0.0
         boss.take_hit(2, 1)
         boss._physics_process(1.0 / 60.0)
-        check(boss.played.count(String(row[4])) == 0 and boss.played.count("ch06_beat_crown_resonance") == 0,
+        check(boss.hp == hp_before_pause_hit - 2 and boss.played.count(String(row[4])) == 0 and boss.played.count("ch06_beat_crown_resonance") == 0,
             String(row[0]) + " crossing 50% on a later hit never replays phase_shift")
         boss.reset_for_respawn()
         check(boss.battle_phase == 1 and not boss.boss_phase_shift_played,

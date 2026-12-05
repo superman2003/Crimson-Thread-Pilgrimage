@@ -113,8 +113,15 @@ func run() -> void:
     var judge: Node=actors.saltwhite_contract_judge
     var flurry:=command(judge,"boss_mantis_flurry")
     judge.direction=1;judge._begin_attack(flurry);judge._update_windup(float(flurry.windup))
-    for frame in 130:judge._update_active(minf(1.0/120.0,maxf(0,judge.state_timer)))
+    var sub_warnings := {}
+    for frame in 130:
+        judge._update_active(minf(1.0/120.0,maxf(0,judge.state_timer)))
+        if judge.combo_visual_stage in ["prepare1", "prepare2"]:
+            for child in judge.get_children():
+                if not child.is_queued_for_deletion() and child.get_meta("boss_skill_art", "") == "warning":
+                    sub_warnings[judge.combo_visual_stage] = int(child.direction)
     check(judge.release_count==3,"three-beat flurry owns exactly three release events")
+    check(sub_warnings.get("prepare1") == -1 and sub_warnings.get("prepare2") == 1,"second and third flurry beats show flipped 180-degree warning visuals")
     var directions:={};var beat_count:={}
     for contact in judge.contacts:
         var beat:=STYLE.combo_stage(flurry,float(contact.progress))

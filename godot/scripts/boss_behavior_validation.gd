@@ -233,6 +233,10 @@ func run() -> void:
     check_bride_low_skim(stage,target)
     check_phase_two_openings(stage,target)
     check_shears_bounds_and_thread(stage,target)
+    check_boss_ground_pattern_bounds(stage,target)
+    check_boss_stagger_and_guard_counter(stage,target)
+    check_phase_transition_protection(stage,target)
+    check_unblockable_presentation_cleanup(stage)
     check_crown_gate_fallback()
     await check_bride_mirror_blink(stage,target)
     RETIRE.retire_tree(stage)
@@ -629,16 +633,18 @@ func bride_low_skim_input(stage: Stage, target: Target, move: Dictionary, side: 
 
 func check_phase_two_openings(stage: Stage, target: Target) -> void:
     var cases: Array = [
-        {"kind": "sunken_hammer_smith", "branch": "shears_turn_opening", "move": "boss_shears_turn", "hp": 26},
-        {"kind": "saltwhite_contract_judge", "branch": "mantis_flurry_opening", "move": "boss_mantis_flurry", "hp": 22},
-        {"kind": "broken_string_gardener", "branch": "bishop_cage_opening", "move": "boss_bishop_cage", "hp": 22},
-        {"kind": "silent_pilgrim_commander", "branch": "bride_dash_opening", "move": "boss_bride_dash", "hp": 22},
+        {"kind": "sunken_hammer_smith", "branch": "shears_turn_opening", "move": "boss_shears_turn", "hp": 26, "airborne": false},
+        {"kind": "saltwhite_contract_judge", "branch": "mantis_flurry_opening", "move": "boss_mantis_flurry", "hp": 22, "airborne": false},
+        {"kind": "broken_string_gardener", "branch": "bishop_cage_opening", "move": "boss_bishop_cage", "hp": 22, "airborne": false},
+        {"kind": "silent_pilgrim_commander", "branch": "bride_dash_opening", "move": "boss_bride_dash", "hp": 22, "airborne": false},
+        {"kind": "silent_crown_core", "branch": "crown_gate_opening", "move": "boss_key_gate", "hp": 28, "airborne": true},
     ]
     for entry: Dictionary in cases:
         var kind: String = entry.kind
         var branch: String = entry.branch
         var move_id: String = entry.move
         var max_hp: int = entry.hp
+        var test_airborne: bool = bool(entry.get("airborne", false))
         var actor := NativeSoundBoss.new()
         actor.configure({"id": "phase_opener_" + kind, "kind": kind, "hp": max_hp}, "", true)
         actor.position = Vector2(500, 300)
@@ -662,13 +668,18 @@ func check_phase_two_openings(stage: Stage, target: Target) -> void:
         check(actor.battle_phase == 1 and actor.attack_execution_serial == before + 1 and actor.state == "windup",
             kind + " commits a real Phase 1 attack before crossing the threshold")
         before = actor.attack_execution_serial
+        if test_airborne:
+            target.position = Vector2(650, 220)
+            target.velocity = Vector2(0.0, -180.0)
         actor.hp = int(floor(float(max_hp) * 0.5))
         for i in 240:
             actor._physics_process(1.0 / 60.0)
             if actor.attack_execution_serial != before:
                 break
         check(actor.battle_phase == 2 and actor.attack_execution_serial == before + 1 and actor.last_attack_id == move_id and brain.last_branch == branch,
-            kind + " opens Phase 2 with its signature move " + move_id + " against a close grounded player")
+            kind + " opens Phase 2 with its signature move " + move_id + (" even against an airborne player" if test_airborne else " against a close grounded player"))
+        target.position = Vector2(650, 340)
+        target.velocity = Vector2.ZERO
         check(actor.state == "windup" and not brain.intent_allowed(branch),
             kind + " phase-two opener does not repeat after committing")
         target.position.y = actor.position.y - 260
@@ -785,6 +796,208 @@ func check_shears_bounds_and_thread(stage: Stage, target: Target) -> void:
     actor._cancel_attack_effects()
     RETIRE.retire_tree(actor)
     actor.queue_free()
+
+func check_boss_ground_pattern_bounds(stage: Stage, _target: Target) -> void:
+    # 1. broken_string_gardener: garden_staggered_roots and garden_side_cage inside CH04 arena [5670, 6250].
+    var bishop := NativeSoundBoss.new()
+    bishop.configure({"id": "bishop_bounds", "kind": "broken_string_gardener", "hp": 22}, "", true)
+    stage.add_child(bishop)
+    bishop.set_physics_process(false)
+    bishop.arena_min_x = 5670.0
+    bishop.arena_max_x = 6250.0
+    bishop.position = Vector2(6070.0, 300.0)
+    var roots_move := {}
+    var cage_move := {}
+    for cmd: Dictionary in bishop.ai_commands:
+        if cmd.id == "boss_bishop_roots": roots_move = cmd
+        if cmd.id == "boss_bishop_cage": cage_move = cmd
+    var roots_r := float(roots_move.get("radius", 25.0))
+    for sample_x: float in [5670.0, 5830.0, 5960.0, 6210.0]:
+        bishop.attack_target = Vector2(sample_x, 298.0)
+        bishop._spawn_command_effects(roots_move, true)
+        var fx := bishop.owned_attack_effects.duplicate()
+        var xs: Array[float] = []
+        var ok := fx.size() == 4
+        for node in fx:
+            xs.append(node.global_position.x)
+            ok = ok and node.global_position.x >= bishop.arena_min_x + roots_r - 0.05 and node.global_position.x <= bishop.arena_max_x - roots_r + 0.05
+        xs.sort()
+        for i in range(1, xs.size()):
+            ok = ok and (xs[i] - xs[i - 1]) >= roots_r * 2.0 - 0.5
+        if fx.size() == 4:
+            fx[0].shared_wound_receipt[0] = true
+            ok = ok and fx[1].shared_wound_receipt[0] and fx[2].shared_wound_receipt[0] and fx[3].shared_wound_receipt[0]
+            fx[0].shared_wound_receipt[0] = false
+        check(ok, "garden_staggered_roots stays bounded, separated, and shares wound receipt at x=%.0f" % sample_x)
+        bishop._cancel_attack_effects()
+    var cage_r := float(cage_move.get("radius", 32.0))
+    for sample_x: float in [5670.0, 5830.0, 5960.0, 6210.0]:
+        bishop.attack_target = Vector2(sample_x, 298.0)
+        bishop._spawn_command_effects(cage_move, true)
+        var fx := bishop.owned_attack_effects.duplicate()
+        var xs: Array[float] = []
+        var ok := fx.size() == 4
+        var keeps_exit := true
+        for node in fx:
+            xs.append(node.global_position.x)
+            ok = ok and node.global_position.x >= bishop.arena_min_x + cage_r - 0.05 and node.global_position.x <= bishop.arena_max_x - cage_r + 0.05
+            keeps_exit = keeps_exit and absf(node.global_position.x - sample_x) >= 124.5
+        xs.sort()
+        for i in range(1, xs.size()):
+            ok = ok and (xs[i] - xs[i - 1]) >= cage_r * 2.0 - 0.5
+        if fx.size() == 4:
+            fx[0].shared_wound_receipt[0] = true
+            ok = ok and fx[1].shared_wound_receipt[0] and fx[2].shared_wound_receipt[0] and fx[3].shared_wound_receipt[0]
+            fx[0].shared_wound_receipt[0] = false
+        check(ok and keeps_exit, "garden_side_cage stays bounded, separated, leaves safe exit, and shares wound receipt at x=%.0f" % sample_x)
+        bishop._cancel_attack_effects()
+    RETIRE.retire_tree(bishop)
+    bishop.queue_free()
+
+    # 2. silent_pilgrim_commander: mirror_position_echo inside CH05 arena [4750, 5330] (stationary, short, empty history).
+    var bride := NativeSoundBoss.new()
+    bride.configure({"id": "bride_echo_bounds", "kind": "silent_pilgrim_commander", "hp": 22}, "", true)
+    stage.add_child(bride)
+    bride.set_physics_process(false)
+    bride.arena_min_x = 4750.0
+    bride.arena_max_x = 5330.0
+    bride.position = Vector2(5150.0, 300.0)
+    var pools_move := {}
+    for cmd: Dictionary in bride.ai_commands:
+        if cmd.id == "boss_bride_pools": pools_move = cmd
+    var pool_r := float(pools_move.get("radius", 31.0))
+    var echo_cases: Array = [
+        {"label": "stationary_west", "target": Vector2(4760.0, 298.0), "hist": [Vector2(4760.0, 298.0), Vector2(4760.0, 298.0), Vector2(4760.0, 298.0)]},
+        {"label": "stationary_center", "target": Vector2(5040.0, 298.0), "hist": [Vector2(5040.0, 298.0)]},
+        {"label": "empty_east", "target": Vector2(5320.0, 298.0), "hist": []},
+    ]
+    for item: Dictionary in echo_cases:
+        bride.attack_target = item.target
+        bride.boss_attack_history.clear()
+        for pt: Vector2 in item.hist:
+            bride.boss_attack_history.append(pt)
+        bride._spawn_command_effects(pools_move, true)
+        var fx := bride.owned_attack_effects.duplicate()
+        var xs: Array[float] = []
+        var ok := fx.size() == 3
+        for node in fx:
+            xs.append(node.global_position.x)
+            ok = ok and node.global_position.x >= bride.arena_min_x + pool_r - 0.05 and node.global_position.x <= bride.arena_max_x - pool_r + 0.05
+        xs.sort()
+        for i in range(1, xs.size()):
+            ok = ok and (xs[i] - xs[i - 1]) >= pool_r * 2.0 - 0.5
+        if fx.size() == 3:
+            fx[0].shared_wound_receipt[0] = true
+            ok = ok and fx[1].shared_wound_receipt[0] and fx[2].shared_wound_receipt[0]
+            fx[0].shared_wound_receipt[0] = false
+        check(ok, "mirror_position_echo stays bounded, anti-stacked, and shares wound receipt for " + String(item.label))
+        bride._cancel_attack_effects()
+    RETIRE.retire_tree(bride)
+    bride.queue_free()
+
+func check_boss_stagger_and_guard_counter(stage: Stage, target: Target) -> void:
+    var judge := NativeSoundBoss.new()
+    judge.configure({"id": "judge_stagger_guard", "kind": "saltwhite_contract_judge", "hp": 22}, "", true)
+    judge.position = Vector2(520, 300)
+    stage.add_child(judge)
+    judge.set_physics_process(false)
+    judge.arena_min_x = 100.0
+    judge.arena_max_x = 1100.0
+    # 1. Cumulative stagger threshold + cooldown prevents stunlock while letting Bell seal stagger Bosses.
+    var guard_move := {}
+    for cmd: Dictionary in judge.ai_commands:
+        if cmd.id == "boss_mantis_guard": guard_move = cmd
+    judge._begin_attack(guard_move)
+    judge.apply_stagger(0.6)
+    check(judge.state == "windup" and judge.trip_timer <= 0.0 and judge.boss_stagger_meter > 0.5,
+        "partial boss stagger preserves poise below threshold")
+    judge.apply_stagger(0.45)
+    check(judge.state == "recover" and judge.trip_timer >= 0.45 and judge.boss_stagger_cooldown >= 5.0 and judge.active_attack.is_empty(),
+        "cumulative boss stagger triggers short ~0.5s stagger and enters anti-stunlock cooldown")
+    judge.trip_timer = 0.0
+    judge.state = "patrol"
+    judge.apply_stagger(1.0)
+    check(judge.state == "patrol" and judge.trip_timer == 0.0 and judge.boss_stagger_meter == 0.0,
+        "boss stagger cooldown prevents immediate repeat stunlock")
+
+    # 2. saltwhite_contract_judge front_guard deflects frontal hit, sparks, and shortens windup into immediate riposte.
+    judge.reset_for_respawn()
+    judge.position = Vector2(520, 300)
+    judge.direction = 1
+    judge._begin_attack(guard_move)
+    var windup_before: float = judge.state_timer
+    var hp_before: int = judge.hp
+    judge.take_hit(2, -1)
+    check(judge.hp == hp_before and judge.state == "windup" and judge.state_timer <= 0.085 and judge.state_timer < windup_before,
+        "saltwhite_contract_judge front_guard deflects frontal attack and shortens windup for counter")
+    check(judge.get_node_or_null("GuardDeflectSpark") != null,
+        "saltwhite_contract_judge front_guard spawns GuardDeflectSpark feedback")
+    judge._update_windup(0.09)
+    check(judge.state == "active", "shortened front_guard windup transitions straight into counter-slash")
+    judge.reset_for_respawn()
+    check(judge.get_node_or_null("GuardDeflectSpark") == null or judge.get_node_or_null("GuardDeflectSpark").is_queued_for_deletion(),
+        "respawn cleans up GuardDeflectSpark")
+    RETIRE.retire_tree(judge)
+    judge.queue_free()
+
+func check_phase_transition_protection(stage: Stage, target: Target) -> void:
+    var boss := NativeSoundBoss.new()
+    boss.configure({"id": "phase_protect_probe", "kind": "silent_crown_core", "hp": 28}, "", true)
+    boss.position = Vector2(500, 300)
+    stage.add_child(boss)
+    boss.set_physics_process(false)
+    boss.arena_min_x = 100.0
+    boss.arena_max_x = 1100.0
+    boss.vault_needs_ground_landing = true
+    boss.knockback_velocity = 220.0
+    boss.snare_timer = 3.0
+    boss.hp = 14
+    boss._check_boss_phase_transition()
+    check(boss.battle_phase == 2 and boss.phase_pause > 0.8 and not boss.vault_needs_ground_landing and boss.knockback_velocity == 0.0 and boss.snare_timer == 0.0,
+        "phase transition clears residual vault/knockback/snare state")
+    var hp_at_shift: int = boss.hp
+    boss.take_hit(3, 1)
+    check(boss.hp == hp_at_shift, "phase_pause > 0 protects Boss from free damage")
+    target.probe_hits.clear()
+    boss.contact_timer = 0.0
+    boss._on_body_entered(target)
+    check(target.probe_hits.is_empty(), "phase_pause > 0 suppresses passive body contact damage")
+    boss.phase_pause = 0.0
+    boss.take_hit(2, 1)
+    check(boss.hp == hp_at_shift - 2, "Boss takes normal damage once phase_pause finishes")
+    # world_residency_active rejects hidden or detached nodes (WT-01).
+    check(boss.world_residency_active(), "visible in-tree Boss is resident")
+    boss.visible = false
+    check(not boss.world_residency_active(), "hidden Boss is excluded by world_residency_active")
+    boss.visible = true
+    stage.remove_child(boss)
+    check(not boss.world_residency_active(), "detached Boss is excluded by world_residency_active")
+    boss.free()
+
+func check_unblockable_presentation_cleanup(stage: Stage) -> void:
+    var boss := NativeSoundBoss.new()
+    boss.configure({"id": "unblockable_cleanup_probe", "kind": "rust_crown_guardian", "hp": 22}, "", true)
+    boss.position = Vector2(500, 300)
+    stage.add_child(boss)
+    boss.set_physics_process(false)
+    var unblockable := {}
+    for cmd: Dictionary in boss.ai_commands:
+        if not bool(cmd.get("blockable", true)):
+            unblockable = cmd
+            break
+    check(not unblockable.is_empty(), "boss exposes an unblockable command")
+    if not unblockable.is_empty():
+        var tweens_before: int = boss.combat_tweens.size()
+        boss._begin_attack(unblockable)
+        var cue: Node = boss.get_node_or_null("UnblockablePresentation")
+        check(cue != null and boss.combat_tweens.size() > tweens_before,
+            "unblockable cue mounts named UnblockablePresentation with tracked _combat_tween")
+        boss.reset_for_respawn()
+        check(cue == null or cue.is_queued_for_deletion(),
+            "reset_for_respawn clears UnblockablePresentation cleanly")
+        check(boss.combat_tweens.is_empty(), "reset_for_respawn clears tracked unblockable tween")
+    RETIRE.retire_tree(boss)
+    boss.queue_free()
 
 func check_crown_gate_fallback() -> void:
     var no_terrain := Node2D.new()
