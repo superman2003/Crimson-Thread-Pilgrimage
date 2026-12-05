@@ -6,6 +6,15 @@ var failures := 0
 const PLAYER_SCENE := preload("res://scenes/Player.tscn")
 const ENEMY_SCRIPT := preload("res://scripts/enemy_actor.gd")
 
+class PogoBellProbe extends Node2D:
+	var struck_count := 0
+	var last_contact := Vector2.ZERO
+	func get_pogo_surface_rect() -> Rect2:
+		return Rect2(global_position - Vector2(28.0, 28.0), Vector2(56.0, 56.0))
+	func on_pogo_struck(_player: Node, contact: Vector2) -> void:
+		struck_count += 1
+		last_contact = contact
+
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -102,6 +111,7 @@ func _run() -> void:
 	await _frames(2)
 
 	await _recovery_cancel(player)
+	await _verify_r4_hornet_combat(player)
 
 	# Each crest shares the same heal reservation behavior: movement interrupts
 	# the channel, no healing is applied, and the authored interruption loss is
@@ -292,6 +302,182 @@ func _recovery_cancel(player: CharacterBody2D) -> void:
 	_check(player.guard_timer > 0.0 and player.attack_timer == 0.0 and player.attack_cancel_lock > 0.0 and player.recovery_cancel_count == 5,
 		"bell_guard cancels melee recovery and retains owed strike lock")
 	await _until(func() -> bool: return player.guard_timer <= 0.0 and player.is_on_floor(), 60)
+	player._reset_traversal_state()
+	await _frames(2)
+
+
+func _verify_r4_hornet_combat(player: CharacterBody2D) -> void:
+	for action in ["attack", "dash", "hook", "skill_1", "bell_guard", "jump", "aim_up", "aim_down", "move_left", "move_right"]:
+		Input.action_release(action)
+	player._reset_traversal_state()
+	player.apply_build_stats({})
+	player.global_position = Vector2(100, 180)
+	player.velocity = Vector2.ZERO
+	player.dash_unlocked = true
+	player.double_jump_unlocked = true
+	player.thorn_downstrike_unlocked = true
+	await _frames(4)
+	_check(player.is_on_floor(), "R4 combat fixture starts grounded")
+
+	# 1. Same-tick Jump + AimDown + Attack treats player as airborne and emits thorn_downstrike.
+	var downstrike_events := {"count": 0}
+	var on_ability := func(ability_id: String, _origin: Vector2, _dir: Vector2) -> void:
+		if ability_id == "thorn_downstrike":
+			downstrike_events.count += 1
+	player.ability_action.connect(on_ability)
+	Input.action_press("aim_down")
+	await _frames(2)
+	Input.action_press("jump")
+	Input.action_press("attack")
+	await _until(func() -> bool: return player.attack_timer > 0.0, 4)
+	Input.action_release("attack")
+	Input.action_release("jump")
+	Input.action_release("aim_down")
+	_check(player.velocity.y < -500.0 and player.attack_timer > 0.0, "same-tick jump + attack launches jump and starts swing")
+	_check(not player.attack_started_grounded and player.traversal_downstrike_active and downstrike_events.count == 1,
+		"same-tick jump + down + attack activates airborne thorn_downstrike instead of swallowing it as grounded")
+	_check(player.sprite.animation == &"down_attack", "same-tick jump + down + attack plays airborne down_attack pose")
+	player.ability_action.disconnect(on_ability)
+	await _until(func() -> bool: return player.attack_timer <= 0.0 and player.is_on_floor(), 90)
+
+	# 2. 0.28s (0.035 + 0.125 + 0.120) 3-beat fast needle cadence + semitone pitch climb + unchanged damage.
+	player._reset_traversal_state()
+	player.global_position = Vector2(100, 180)
+	await _frames(3)
+	var steps: Array[int] = []
+	var pitches: Array[float] = []
+	for _beat in 3:
+		Input.action_press("attack")
+		await _until(func() -> bool: return player.attack_timer > 0.0, 4)
+		Input.action_release("attack")
+		_check(is_equal_approx(player.attack_duration, 0.28) and is_equal_approx(player.attack_windup, 0.035) and is_equal_approx(player.attack_active_time, 0.125),
+			"fast needle uses exact 0.035s windup + 0.125s active + 0.120s recovery (0.28s total)")
+		_check(player.attack_damage == 1, "3-beat needle rhythm preserves base attack damage")
+		steps.append(player.combo_step)
+		pitches.append(player.last_attack_pitch_mult)
+		await _until(func() -> bool: return player.attack_timer <= 0.0, 24)
+		await _frames(1)
+	_check(steps == [0, 1, 2], "chained slashes advance 3-beat combo_step 0 -> 1 -> 2: %s" % [steps])
+	_check(pitches[0] < pitches[1] and pitches[1] < pitches[2], "3-beat needle ascends swing pitch by semitones")
+	await _frames(32)
+	_check(player.combo_step == 0, "combo_step resets to 0 after combo window expires")
+
+	# 3a. Recovery reverse-direction turn-cancel (preserving C01 owed strike lock).
+	player._reset_traversal_state()
+	player.global_position = Vector2(200, 180)
+	player.facing = 1
+	await _frames(3)
+	Input.action_press("attack")
+	await _until(func() -> bool: return player.attack_timer > 0.0, 4)
+	Input.action_release("attack")
+	await _until(func() -> bool: return player.attack_timer > 0.0 and player._attack_recovery_cancelable(), 20)
+	var cancels_before: int = player.recovery_cancel_count
+	await _tap("move_left")
+	_check(player.attack_timer == 0.0 and player.facing == -1 and player.attack_cancel_lock > 0.0 and player.recovery_cancel_count == cancels_before + 1,
+		"reverse movement in recovery immediately turn-cancels while preserving C01 attack_cancel_lock")
+	await _frames(12)
+
+	# 3b. Hit-Confirm early dash cancel at windup + active * 0.65 (before whiff recovery opens).
+	player._reset_traversal_state()
+	player.global_position = Vector2(100, 180)
+	player.facing = 1
+	player.dash_cooldown = 0.0
+	var dummy := _spawn_enemy(Vector2(160, 140), 10)
+	await _frames(3)
+	Input.action_press("attack")
+	await _until(func() -> bool: return player.attack_timer > 0.0, 4)
+	Input.action_release("attack")
+	await _until(func() -> bool:
+		var el: float = player.attack_duration - player.attack_timer
+		return player.attack_hit_confirmed and el >= player.attack_windup + player.attack_active_time * 0.65 and not player._attack_recovery_cancelable(), 16)
+	_check(player.attack_hit_confirmed and not player._attack_recovery_cancelable(), "hit-confirm window opens before ordinary whiff recovery")
+	await _tap("dash")
+	_check(player.dash_timer > 0.0 and player.attack_timer == 0.0 and player.attack_cancel_lock > 0.0,
+		"confirmed enemy hit unlocks early Hit-Confirm dash cancel with owed C01 lock")
+	dummy.queue_free()
+	await _until(func() -> bool: return player.dash_timer <= 0.0 and player.is_on_floor(), 40)
+
+	# 3c. Pogo immediate cancel (keeps attack_timer live if uncancelled, cancels immediately on dash).
+	player._reset_traversal_state()
+	player.global_position = Vector2(145, 76)
+	player.velocity = Vector2(0, 200)
+	player.dash_cooldown = 0.0
+	var pogo_foe := _spawn_enemy(Vector2(145, 145), 10)
+	await _frames(1)
+	Input.action_press("aim_down")
+	await _frames(2)
+	Input.action_press("attack")
+	await _until(func() -> bool: return player.attack_pogo_paid, 12)
+	Input.action_release("attack")
+	Input.action_release("aim_down")
+	_check(player.attack_pogo_paid and player.attack_timer > 0.0,
+		"pogo bounce sets attack_pogo_paid without prematurely zeroing attack_timer")
+	await _tap("dash")
+	_check(player.dash_timer > 0.0 and player.attack_timer == 0.0, "attack_pogo_paid opens immediate midair dash cancel")
+	pogo_foe.queue_free()
+	await _until(func() -> bool: return player.dash_timer <= 0.0 and player.is_on_floor(), 60)
+
+	# 4. Diagonal Dive-Slash + pogo_bell group bounce (zero energy, +24px forward hitbox, >=1.15x surge).
+	player._reset_traversal_state()
+	player.energy = 0
+	player.global_position = Vector2(100, 52)
+	player.velocity = Vector2(0, 40)
+	var bell := PogoBellProbe.new()
+	bell.global_position = Vector2(212, 152)
+	bell.add_to_group("pogo_bell")
+	root.add_child(bell)
+	await _frames(2)
+	Input.action_press("aim_down")
+	await _frames(2)
+	_check(player._read_attack_direction() == Vector2.DOWN, "aim_down alone stays strictly orthogonal Vector2.DOWN")
+	Input.action_press("move_right")
+	await _frames(2)
+	var diag_dir: Vector2 = player._read_attack_direction()
+	_check(diag_dir.y > 0.5 and diag_dir.x > 0.5 and is_equal_approx(diag_dir.length(), 1.0),
+		"airborne aim_down + move_right produces normalized Diagonal Dive-Slash vector")
+	Input.action_press("attack")
+	var peak_dive_vx := 0.0
+	var forward_offset_x := 0.0
+	for _tick in range(14):
+		await _frames(1)
+		if player.attack_timer > 0.0:
+			forward_offset_x = maxf(forward_offset_x, player._attack_center_offset().x)
+		if not player.attack_pogo_paid:
+			peak_dive_vx = maxf(peak_dive_vx, player.velocity.x)
+		else:
+			break
+	Input.action_release("attack")
+	Input.action_release("move_right")
+	Input.action_release("aim_down")
+	_check(is_equal_approx(forward_offset_x, 24.0), "Diagonal Dive-Slash shifts hitbox center +24px forward")
+	_check(peak_dive_vx >= player.speed * 1.15, "Diagonal Dive-Slash grants >=1.15x forward surge on active frame")
+	_check(bell.struck_count == 1 and player.attack_pogo_paid and player.velocity.y < -500.0 and player.energy == 0,
+		"pogo_bell triggers bounce and on_pogo_struck once with zero thread energy gain")
+	bell.queue_free()
+	await _until(func() -> bool: return player.is_on_floor(), 60)
+
+	# 5. Hitstun shortened by 43% (hurt_timer=0.35s preserved; <=0.15s opens basic actions while skills stay locked).
+	player._reset_traversal_state()
+	player.global_position = Vector2(200, 180)
+	player.hp = 5
+	player.energy = 100
+	player.skill_cooldown = 0.0
+	player.dash_cooldown = 0.0
+	player.hurt_timer = 0.0
+	await _frames(3)
+	_check(player.take_damage(1, Vector2(260, 180), false) and is_equal_approx(player.hurt_timer, 0.35),
+		"accepted hit preserves exact hurt_timer = 0.35s invulnerability contract")
+	player.hurt_timer = 0.14
+	_check(not player.cast_selected_skill() and not player.cast_tool({"id": "lure", "kind": "tool", "damage": 0, "range": 120.0, "duration": 0.4}),
+		"active skills and tools still strictly obey hurt_timer <= 0")
+	Input.action_press("dash")
+	player.hurt_timer = 0.14
+	await _frames(1)
+	player.hurt_timer = 0.14
+	await _frames(1)
+	Input.action_release("dash")
+	_check(player.dash_timer > 0.0 and player.hurt_timer > 0.0, "early hurt window (<=0.15s) unlocks invincible dash counter-play")
+	await _until(func() -> bool: return player.dash_timer <= 0.0 and player.hurt_timer <= 0.0 and player.is_on_floor(), 40)
 	player._reset_traversal_state()
 	await _frames(2)
 

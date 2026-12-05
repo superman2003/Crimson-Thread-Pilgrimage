@@ -11,7 +11,9 @@ static func play_attack_swing_sfx(player: Node) -> void:
     player.attack_sample_index = (player.attack_sample_index + 1) % variant_keys.size()
     if not STREAM_SOURCE.exists(String(player.SFX.get(key, ""))):
         key = "attack"
-    player._play_sfx(key, -5.0, randf_range(0.96, 1.04), "player_attack")
+    var semitone_mult := pow(2.0, float(player.combo_step) / 12.0)
+    player.last_attack_pitch_mult = semitone_mult
+    player._play_sfx(key, -5.0, semitone_mult * randf_range(0.97, 1.03), "player_attack")
 
 
 static func clear_action_buffer(player: Node) -> void:
@@ -91,14 +93,15 @@ static func consume_action_input(player: Node, action: StringName) -> bool:
         return false
     var dash := action == &"dash"
     var guard := action == &"bell_guard"
-    var can_cancel_recovery := dash or guard
+    var can_cancel_swing := can_cancel_attack_for(player, action)
     var allow_guard_grace := action in [&"attack", &"hook", &"skill_1", &"dash"]
+    var allow_early_hurt := action in [&"attack", &"dash"]
     if not dash and not guard and action != &"skill_1" and player.attack_cancel_lock > 0.0:
         # The buffered swing or hook waits out the cut recovery instead of being
         # lost, even when that recovery is longer than the input buffer and the
         # dash that cut it is still running.
         player.action_buffer_timer = maxf(player.action_buffer_timer, player.attack_cancel_lock + 0.05)
-    if not player._can_start_action(dash, can_cancel_recovery, allow_guard_grace):
+    if not can_start_action(player, dash, false, allow_guard_grace, allow_early_hurt, can_cancel_swing):
         return false
     if dash and (not player.dash_unlocked or player.dash_cooldown > 0.0):
         return false
@@ -123,11 +126,25 @@ static func consume_action_input(player: Node, action: StringName) -> bool:
         if not player._try_start_grapple():
             player._start_attack(&"hook_throw")
     elif guard:
+        cancel_attack_recovery(player)
         player._try_guard()
     else:
         cancel_attack_recovery(player)
         player._start_dash()
     return true
+
+
+static func can_cancel_attack_for(player: Node, action: StringName) -> bool:
+    if player.attack_timer <= 0.0:
+        return true
+    if player._attack_recovery_cancelable():
+        return action in [&"dash", &"bell_guard", &"jump"]
+    if player.active_skill.is_empty() and player.current_attack in [&"attack_1", &"attack_2"]:
+        if player.attack_pogo_paid and action in [&"dash", &"jump"]:
+            return true
+        if player.attack_hit_confirmed and action in [&"dash", &"bell_guard"]:
+            return player.attack_duration - player.attack_timer >= player.attack_windup + player.attack_active_time * 0.65
+    return false
 
 
 static func attack_recovery_cancelable(player: Node) -> bool:
@@ -154,12 +171,21 @@ static func cancel_attack_recovery(player: Node) -> void:
     player.skill_effect_started = false
     player.traversal_downstrike_active = false
     player.run_attack_pose = false
+    player.attack_pogo_paid = false
+    player.attack_hit_confirmed = false
 
 
 static func start_dash(player: Node) -> void:
     player._release_guard_contact_grace()
     player._clear_action_buffer()
     player._stop_grapple()
+    player.ledge_mantle_timer = 0.0
+    player.mantle_air_armed = true
+    player.min_air_feet_y = player.global_position.y
+    player.dash_started_grounded = player.is_on_floor()
+    player.swift_stepping = false
+    player.swift_step_air_grace = 0.0
+    player.swift_jump_active = false
     player.dash_timer = player.dash_time
     player.dash_cooldown = player.dash_cooldown_time
     player.velocity.y = 0.0
@@ -174,11 +200,14 @@ static func start_dash(player: Node) -> void:
     player._play_sfx("dash", -7.0)
 
 
-static func can_start_action(player: Node, allow_grapple: bool = false, allow_recovery_cancel: bool = false, allow_guard_grace_cancel: bool = false) -> bool:
+static func can_start_action(player: Node, allow_grapple: bool = false, allow_recovery_cancel: bool = false, allow_guard_grace_cancel: bool = false, allow_early_hurt_recovery: bool = false, attack_open_override: bool = false) -> bool:
     if player.get_parent().has_method("_walking_world_passage") and player.get_parent()._walking_world_passage():
         return false
-    var hurt_clear: bool = player.hurt_timer <= 0.0 or (allow_guard_grace_cancel and player.guard_contact_grace and player.guard_grace_cancelable)
-    return player.death_timer <= 0.0 and hurt_clear and (player.attack_timer <= 0.0 or (allow_recovery_cancel and player._attack_recovery_cancelable())) and player.dash_timer <= 0.0 and (allow_grapple or player.grapple_timer <= 0.0) and player.heal_timer <= 0.0 and player.guard_timer <= 0.0 and not player.phase_active and not player.ui_input_locked
+    var hurt_clear: bool = player.hurt_timer <= 0.0 \
+        or (allow_guard_grace_cancel and player.guard_contact_grace and player.guard_grace_cancelable) \
+        or (allow_early_hurt_recovery and player.hurt_timer <= player.EARLY_HURT_RECOVERY_TIME and not player.guard_contact_grace)
+    var attack_clear: bool = player.attack_timer <= 0.0 or attack_open_override or (allow_recovery_cancel and player._attack_recovery_cancelable())
+    return player.death_timer <= 0.0 and hurt_clear and attack_clear and player.dash_timer <= 0.0 and player.ledge_mantle_timer <= 0.0 and (allow_grapple or player.grapple_timer <= 0.0) and player.heal_timer <= 0.0 and player.guard_timer <= 0.0 and not player.phase_active and not player.ui_input_locked
 
 
 static func apply_thread_balance(player: Node, next_energy: int, next_practice: int) -> void:
