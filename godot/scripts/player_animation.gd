@@ -120,7 +120,7 @@ static func sync_sprite_pose_anchor(player: Node) -> void:
     player.sprite.rotation = pitch * (-1.0 if player.sprite.flip_h else 1.0)
     var pogo_active: bool = is_instance_valid(player.pogo_squash_tween) and player.pogo_squash_tween.is_running()
     var land_squash := _current_land_squash(player)
-    if not pogo_active:
+    if player.sprite_base_initialized and not pogo_active:
         if player.sprite.animation == &"land" and land_squash != Vector2.ONE:
             player.sprite.scale = Vector2(player.sprite_base_scale.x * land_squash.x, player.sprite_base_scale.y * land_squash.y)
             player.sprite.position = Vector2(player.sprite_base_position.x, player.sprite_base_position.y * land_squash.y)

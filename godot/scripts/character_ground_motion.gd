@@ -2,12 +2,12 @@ extends RefCounted
 
 const GRAVITY := 1850.0
 const ACCELERATION := 9.5
-const PLAYER_GROUND_ACCEL := 13.0
-const PLAYER_GROUND_DECEL := 12.5
+const PLAYER_GROUND_ACCEL := 11.5
+const PLAYER_GROUND_DECEL := 9.6
 const PLAYER_GROUND_TURN := 16.5
 const PLAYER_AIR_ACCEL := 10.5
-const PLAYER_AIR_DECEL := 5.5
-const PLAYER_AIR_TURN := 12.0
+const PLAYER_AIR_DECEL := 9.8
+const PLAYER_AIR_TURN := 13.5
 
 
 static func configure_floor(body: CharacterBody2D) -> void:

@@ -403,6 +403,7 @@ var flash_material: ShaderMaterial = null
 var self_flash_timer: float = 0.0
 var sprite_base_scale: Vector2 = Vector2.ONE
 var sprite_base_position: Vector2 = Vector2.ZERO
+var sprite_base_initialized: bool = false
 var pogo_squash_tween: Tween = null
 var land_squash_timer: float = 0.0
 var land_squash_duration: float = 0.0
@@ -475,6 +476,7 @@ func _ready() -> void:
     PLAYER_SPRITES.load_sprite_frames(self)
     sprite_base_scale = sprite.scale
     sprite_base_position = sprite.position
+    sprite_base_initialized = true
     sprite.frame_changed.connect(_sync_sprite_pose_anchor)
     sprite.animation_changed.connect(_sync_sprite_pose_anchor)
     _sync_sprite_pose_anchor()
@@ -515,7 +517,7 @@ func _physics_process(delta: float) -> void:
     var input_axis := _move_axis()
     _sample_action_input(delta)
     var new_jump := Input.is_action_just_pressed("jump") or jump_buffer_timer > 0.0
-    _update_wall_slide_and_jumps(input_axis)
+    _update_wall_slide_and_jumps(input_axis, delta)
     _step_combat_and_horizontal_motion(delta, input_axis)
     _finish_physics_frame(delta, input_axis, was_on_floor)
     _record_damage_drift(delta, input_axis, new_jump)
@@ -603,11 +605,11 @@ func _just_resumed_from_pause() -> bool:
 
 
 func _is_in_jump_apex() -> bool:
+    if not jump_apex_eligible:
+        return false
     if is_on_floor() or grapple_timer > 0.0 or dash_timer > 0.0 or heal_timer > 0.0 or hurt_timer > 0.0 or wall_sliding or traversal_downstrike_active:
         return false
-    if absf(velocity.y) >= apex_velocity_threshold:
-        return false
-    return jump_apex_eligible or Input.is_action_pressed("jump")
+    return velocity.y > -25.0 and velocity.y < apex_velocity_threshold
 
 
 func _tick_movement_timers_and_gravity(delta: float) -> void:
@@ -652,12 +654,13 @@ func _tick_movement_timers_and_gravity(delta: float) -> void:
             wall_coyote_timer = 0.0
             wall_coyote_dir = 0
         if grapple_timer <= 0.0:
-            if heal_timer > 0.0:
-                velocity.y = minf(velocity.y + gravity * 0.05 * delta, 40.0)
+            if heal_timer > 0.0 and _heal_airborne():
+                velocity.y = clampf(maxf(0.0, velocity.y) + gravity * 0.05 * delta, 0.0, 36.0)
             elif _is_in_jump_apex():
                 velocity.y += gravity * apex_gravity_mult * delta
-            elif velocity.y > 0.0 and not wall_sliding and not traversal_downstrike_active:
-                velocity.y += gravity * fall_gravity_mult * delta
+            elif velocity.y > 260.0 and not wall_sliding and not traversal_downstrike_active:
+                var fall_blend := smoothstep(260.0, 420.0, velocity.y)
+                velocity.y += gravity * lerpf(1.0, fall_gravity_mult, fall_blend) * delta
             else:
                 velocity.y += gravity * delta
     dash_cooldown = maxf(0.0, dash_cooldown - delta)
@@ -675,7 +678,7 @@ func _tick_movement_timers_and_gravity(delta: float) -> void:
     hazard_pogo_guard_timer = maxf(0.0, hazard_pogo_guard_timer - delta)
 
 
-func _update_wall_slide_and_jumps(input_axis: float) -> void:
+func _update_wall_slide_and_jumps(input_axis: float, delta: float = 1.0 / 60.0) -> void:
     if input_axis != 0.0 and attack_timer <= 0.0 and dash_timer <= 0.0 and heal_timer <= 0.0 and guard_timer <= 0.0:
         facing = signi(input_axis)
         sprite.flip_h = facing < 0
@@ -701,10 +704,11 @@ func _update_wall_slide_and_jumps(input_axis: float) -> void:
     var air_jump_requested := jump_buffer_timer > 0.0 or (not _just_resumed_from_pause() and Input.is_action_just_pressed("jump"))
     var on_grippable_wall := is_on_wall() and PLAYER_TRAVERSAL.can_grip_current_wall(self)
     var can_wall_coyote := not is_on_wall() and wall_coyote_timer > 0.0 and wall_coyote_dir != 0
+    var step_dt := clampf(delta, 1.0 / 240.0, 1.0 / 20.0) if is_finite(delta) and delta > 0.0 else 1.0 / 60.0
     if jump_buffer_timer > 0.0 and coyote_timer > 0.0 and dash_timer <= 0.0 and heal_timer <= 0.0 and guard_timer <= 0.0 and recovery_open and jump_hurt_open:
         _release_guard_contact_grace()
         PLAYER_INPUT_BUFFER.cancel_attack_recovery(self)
-        velocity.y = jump_velocity
+        velocity.y = jump_velocity + 0.5 * gravity * (step_dt - 1.0 / 60.0)
         coyote_timer = 0.0
         jump_buffer_timer = 0.0
         jump_apex_eligible = true
@@ -749,7 +753,7 @@ func _update_wall_slide_and_jumps(input_axis: float) -> void:
         MOVEMENT_ART.double_jump(self)
 
     if Input.is_action_just_released("jump") and velocity.y < 0.0:
-        if velocity.y < -apex_velocity_threshold:
+        if velocity.y <= -25.0:
             jump_apex_eligible = false
         velocity.y *= jump_cut_multiplier
 
@@ -811,7 +815,7 @@ func _start_landing_weight(fall_speed: float, was_downstrike: bool) -> void:
         if feel != null:
             _add_trauma(0.16)
             if feel.has_method("melee_rumble"):
-                feel.melee_rumble(&"land", false, Vector2.DOWN)
+                feel.melee_rumble(&"down_attack", false, Vector2.DOWN)
     elif fall_speed >= 620.0:
         land_squash_tier = 2
         land_squash_peak = Vector2(1.12, 0.88)
@@ -1068,6 +1072,8 @@ func _attack_center_offset() -> Vector2:
 
 func _apply_downslash_bounce(_target_position: Vector2) -> void:
     PLAYER_ATTACK.apply_downslash_bounce(self, _target_position)
+    if current_attack != &"hook_throw" and current_attack_direction.y > 0.5 and velocity.y < 0.0:
+        jump_apex_eligible = true
 
 
 ## pogo 压缩–弹射形变（规格 §2.2）：压缩 → 拉伸 → 弹性回正。

@@ -133,11 +133,71 @@ func _r3_locomotion_checks(player: CharacterBody2D) -> void:
         elif tick > 10:
             break
     Input.action_release("jump")
+    var jump_height := 300.0 - min_y
     _assert(apex_frames >= 10, "full jump widens apex hangtime window (%d frames)" % apex_frames)
-    _assert(300.0 - min_y > 120.0 and 300.0 - min_y < 160.0, "full single jump stays within intended height band (%.1fpx)" % (300.0 - min_y))
+    _assert(jump_height >= 140.5 and jump_height <= 142.4, "60Hz full single jump peak height stays locked inside [140.5, 142.4]px (%.2fpx)" % jump_height)
     _assert(peak_fall >= 620.0 and peak_fall < 1050.0, "full single jump lands in tier 2 speed band (%.1f px/s)" % peak_fall)
 
-    # Airborne heal micro-gravity hover (<= 40 px/s).
+    # Multi-tick-rate single-jump peak height drift (< 2.5px across 30/60/120Hz).
+    var rate_heights: Array[float] = []
+    for rate in [30, 60, 120]:
+        Engine.physics_ticks_per_second = rate
+        player.respawn_at(Vector2(100, 300))
+        await _frames(4)
+        var rate_min_y := player.global_position.y
+        Input.action_press("jump")
+        for tick in range(rate * 2):
+            await _frames(1)
+            rate_min_y = minf(rate_min_y, player.global_position.y)
+            if tick > 4 and player.is_on_floor():
+                break
+        Input.action_release("jump")
+        rate_heights.append(300.0 - rate_min_y)
+    Engine.physics_ticks_per_second = 60
+    var min_rate_h: float = minf(rate_heights[0], minf(rate_heights[1], rate_heights[2]))
+    var max_rate_h: float = maxf(rate_heights[0], maxf(rate_heights[1], rate_heights[2]))
+    _assert(max_rate_h - min_rate_h < 2.5, "single jump peak height drift across 30/60/120Hz stays < 2.5px (30=%.2f 60=%.2f 120=%.2f drift=%.2f)" % [rate_heights[0], rate_heights[1], rate_heights[2], max_rate_h - min_rate_h])
+
+    # Walking off a ledge while holding jump must NOT trigger fake apex hangtime; pogo bounce MUST enable it.
+    var walkoff_ledge := _floor(Vector2(150, 210), Vector2(80, 20)) # top y=200, right edge x=190
+    await _frames(2)
+    player.respawn_at(Vector2(160, 200))
+    await _frames(5)
+    Input.action_press("jump")
+    await _frames(30)
+    # Wait until landed back on walkoff_ledge while still holding jump (no fresh just_pressed).
+    for tick in range(40):
+        await _frames(1)
+        if player.is_on_floor():
+            break
+    player.jump_buffer_timer = 0.0
+    Input.action_press("move_right")
+    var fake_walkoff_apex := false
+    for tick in range(18):
+        await _frames(1)
+        if not player.is_on_floor() and player._is_in_jump_apex():
+            fake_walkoff_apex = true
+    _release_all()
+    walkoff_ledge.queue_free()
+    _assert(not fake_walkoff_apex, "walking off a ledge while holding jump never triggers fake apex hangtime")
+    await _frames(25)
+
+    player.respawn_at(Vector2(150, 220))
+    await _frames(2)
+    player.current_attack = &"attack_1"
+    player.current_attack_direction = Vector2.DOWN
+    player._apply_downslash_bounce(Vector2(150, 260))
+    _assert(player.jump_apex_eligible and player.velocity.y < -500.0, "downslash pogo bounce sets jump_apex_eligible without holding jump")
+    var saw_pogo_apex := false
+    for tick in range(30):
+        await _frames(1)
+        if player._is_in_jump_apex():
+            saw_pogo_apex = true
+            break
+    _assert(saw_pogo_apex, "pogo bounce activates apex hangtime near bounce peak")
+    await _frames(30)
+
+    # Airborne heal micro-gravity hover (<= 36 px/s) AND zero upward lift from jump takeoff (vy = -710).
     player.build_profile = {"heal_airborne": true}
     player.hp = player.max_hp - 1
     player.energy = player.max_energy
@@ -149,10 +209,33 @@ func _r3_locomotion_checks(player: CharacterBody2D) -> void:
         await _frames(1)
         if player.heal_timer > 0.0:
             max_heal_vy = maxf(max_heal_vy, player.velocity.y)
-    _assert(heal_started and player.heal_timer > 0.0 and max_heal_vy <= 40.5 and not player.is_on_floor(), "airborne heal applies micro-gravity hover (max_vy=%.1f)" % max_heal_vy)
+    _assert(heal_started and player.heal_timer > 0.0 and max_heal_vy <= 36.5 and not player.is_on_floor(), "airborne heal applies micro-gravity hover (max_vy=%.1f)" % max_heal_vy)
+    player._interrupt_heal()
+
+    player.hp = player.max_hp - 1
+    player.energy = player.max_energy
+    player.heal_cooldown = 0.0
+    player.respawn_at(Vector2(100, 300))
+    await _frames(5)
+    Input.action_press("jump")
+    await _frames(1)
+    Input.action_release("jump")
+    _assert(not player.is_on_floor() and player.velocity.y < -600.0, "super-jump probe launches at full upward velocity")
+    var y_at_heal := player.global_position.y
+    var min_y_during_heal := y_at_heal
+    var jump_heal_started: bool = player._try_heal()
+    var vy_after_first_heal_tick := -999.0
+    for tick in range(20):
+        await _frames(1)
+        if tick == 0:
+            vy_after_first_heal_tick = player.velocity.y
+        if player.heal_timer > 0.0:
+            min_y_during_heal = minf(min_y_during_heal, player.global_position.y)
+    _assert(jump_heal_started and vy_after_first_heal_tick >= 0.0 and (y_at_heal - min_y_during_heal) < 2.0, "starting airborne heal at vy=-710 kills upward velocity immediately (climb=%.2fpx, vy=%.2f)" % [y_at_heal - min_y_during_heal, vy_after_first_heal_tick])
     player._interrupt_heal()
     player.build_profile = {}
     player.hp = player.max_hp
+    await _frames(25)
 
     # 2. Separated ground/air/turn curves + upper-body lean + skid dust.
     var dt := 1.0 / 60.0
@@ -236,10 +319,42 @@ func _r3_locomotion_checks(player: CharacterBody2D) -> void:
             pushed_left = true
     _release_all()
     _assert(not pushed_left, "head-bonk corner correction refuses to push against held player input")
-    ceiling.queue_free()
-    await _frames(35)
+    await _frames(25)
 
-    # Dash ledge nudge (3px lip) vs tall wall rejection.
+    # Hazard Area2D on the open side suppresses head-bonk corner correction.
+    var corner_spike := _hazard_area(Vector2(180, 195), Vector2(36, 40), 1, true)
+    await _frames(2)
+    player.respawn_at(Vector2(200, 300))
+    await _frames(5)
+    Input.action_press("jump")
+    var pushed_into_spike := false
+    for tick in range(18):
+        await _frames(1)
+        if player.global_position.x < 199.5:
+            pushed_into_spike = true
+    Input.action_release("jump")
+    _assert(not pushed_into_spike, "head-bonk corner correction never nudges player into damage Area2D")
+    corner_spike.queue_free()
+    await _frames(25)
+
+    # Hidden-room trigger Area2D on the open side suppresses head-bonk corner correction.
+    var secret_area := _secret_trigger_area(Vector2(180, 195), Vector2(36, 40))
+    await _frames(2)
+    player.respawn_at(Vector2(200, 300))
+    await _frames(5)
+    Input.action_press("jump")
+    var pushed_into_secret := false
+    for tick in range(18):
+        await _frames(1)
+        if player.global_position.x < 199.5:
+            pushed_into_secret = true
+    Input.action_release("jump")
+    _assert(not pushed_into_secret, "head-bonk corner correction never nudges player into hidden-room trigger Area2D")
+    secret_area.queue_free()
+    ceiling.queue_free()
+    await _frames(30)
+
+    # Dash ledge nudge (3px lip) vs tall wall, fragile/locked gate, and spike-topped ledge rejection.
     var low_ledge := _floor(Vector2(600, 307), Vector2(200, 20)) # top at y=297 (3px above y=300), left edge x=500
     await _frames(2)
     player.respawn_at(Vector2(455, 300))
@@ -250,6 +365,44 @@ func _r3_locomotion_checks(player: CharacterBody2D) -> void:
     Input.action_release("dash")
     await _frames(16)
     _assert(player.global_position.x > 510.0 and absf(player.global_position.y - 297.0) < 2.5, "dash ledge nudge lifts smoothly over 3px lip onto solid support")
+
+    # Fragile terrain and locked_gate lips must NOT be dash-lifted onto.
+    low_ledge.add_to_group("fragile_terrain")
+    player.dash_cooldown = 0.0
+    player.respawn_at(Vector2(455, 300))
+    player.facing = 1
+    await _frames(5)
+    Input.action_press("dash")
+    await _frames(1)
+    Input.action_release("dash")
+    await _frames(16)
+    _assert(player.global_position.x < 490.0 and absf(player.global_position.y - 300.0) < 2.5, "dash ledge nudge excludes fragile_terrain lip")
+    low_ledge.remove_from_group("fragile_terrain")
+
+    low_ledge.set_meta("required_ability", "silk_wall_grip")
+    player.dash_cooldown = 0.0
+    player.respawn_at(Vector2(455, 300))
+    player.facing = 1
+    await _frames(5)
+    Input.action_press("dash")
+    await _frames(1)
+    Input.action_release("dash")
+    await _frames(16)
+    _assert(player.global_position.x < 490.0 and absf(player.global_position.y - 300.0) < 2.5, "dash ledge nudge excludes locked_gate lip")
+    low_ledge.set_meta("required_ability", "")
+
+    var ledge_spike := _hazard_area(Vector2(512, 285), Vector2(36, 24), 1, true)
+    await _frames(2)
+    player.dash_cooldown = 0.0
+    player.respawn_at(Vector2(455, 300))
+    player.facing = 1
+    await _frames(5)
+    Input.action_press("dash")
+    await _frames(1)
+    Input.action_release("dash")
+    await _frames(16)
+    _assert(player.global_position.x < 490.0 and absf(player.global_position.y - 300.0) < 2.5, "dash ledge nudge refuses to lift player into spike Area2D")
+    ledge_spike.queue_free()
     low_ledge.queue_free()
     await _frames(4)
 
@@ -267,6 +420,7 @@ func _r3_locomotion_checks(player: CharacterBody2D) -> void:
     await _frames(4)
 
     # 4. Three-tier foot-anchored landing weight.
+    _assert(player.sprite_base_initialized and is_equal_approx(player.sprite_base_scale.x, 0.66) and is_equal_approx(player.sprite_base_scale.y, 0.66) and player.sprite_base_position.y < -40.0 and is_equal_approx(player.sprite_base_position.y, -58.08) and is_equal_approx(player.sprite.scale.x, 0.66) and is_equal_approx(player.sprite.position.y, -58.08), "manifest sprite base scale (0.66) and foot anchor (-58.08) survive initial idle pose sync")
     # Tier 1 (< 620)
     player.respawn_at(Vector2(150, 300))
     await _frames(6)
@@ -447,6 +601,37 @@ func _floor(center: Vector2, size: Vector2) -> StaticBody2D:
     root.add_child(body)
     body.position = center
     return body
+
+
+func _hazard_area(center: Vector2, size: Vector2, damage: int = 1, pogo: bool = false) -> Area2D:
+    var area := Area2D.new()
+    area.set_meta("damage", damage)
+    area.set_meta("kind", "spikes")
+    if pogo:
+        area.add_to_group("pogo_surface")
+    var shape := CollisionShape2D.new()
+    var rectangle := RectangleShape2D.new()
+    rectangle.size = size
+    shape.shape = rectangle
+    area.add_child(shape)
+    root.add_child(area)
+    area.position = center
+    return area
+
+
+func _secret_trigger_area(center: Vector2, size: Vector2) -> Area2D:
+    var area := Area2D.new()
+    area.set_meta("hidden", true)
+    area.set_meta("kind", "hidden_room")
+    area.add_to_group("hidden_room")
+    var shape := CollisionShape2D.new()
+    var rectangle := RectangleShape2D.new()
+    rectangle.size = size
+    shape.shape = rectangle
+    area.add_child(shape)
+    root.add_child(area)
+    area.position = center
+    return area
 
 func _frames(count: int) -> void:
     for index in range(count):

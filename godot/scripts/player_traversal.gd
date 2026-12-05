@@ -14,15 +14,87 @@ const HOOK_ART := preload("res://scripts/player_hook_art.gd")
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const HEAD_CORNER_MAX := 8.0
 const HEAD_CORNER_STEP := 2.0
+const HEAD_CORNER_PROBE_Y := 6.0
 const DASH_LEDGE_MAX := 4.0
 const DASH_LEDGE_STEP := 2.0
+const DASH_LEDGE_PROBE_X := 12.0
 const BOSS_DUAL_FOCUS_WEIGHT := 0.22
 const BOSS_DUAL_FOCUS_MAX_X := 96.0
 const BOSS_DUAL_FOCUS_MAX_Y := 36.0
 
 
-static func _is_phase_gate_collider(collider: Object) -> bool:
-    return collider is Node and (collider as Node).is_in_group("phase_gate")
+static func _is_excluded_gate_or_fragile(player: Node, collider: Object) -> bool:
+    if not (collider is Node) or not is_instance_valid(collider):
+        return false
+    var node := collider as Node
+    if node.is_in_group("phase_gate") or node.is_in_group("fragile_terrain") or node.is_in_group("locked_gate"):
+        return true
+    if not String(node.get_meta("required_ability", "")).is_empty() or not String(node.get_meta("requires_action", "")).is_empty():
+        return true
+    var host := LEVEL_HOST.of(player)
+    if is_instance_valid(host) and host.get("locked_gate_bodies") is Dictionary:
+        if (host.locked_gate_bodies as Dictionary).values().has(node):
+            return true
+    return false
+
+
+static func _is_unsafe_nudge_area(player: Node, area: Area2D) -> bool:
+    if not is_instance_valid(area) or area == player.get("attack_hitbox") or player.is_ancestor_of(area):
+        return false
+    if area.is_in_group("pogo_surface") or area.is_in_group("hazard") or area.is_in_group("enemy") \
+            or area.is_in_group("enemy_projectile") or area.is_in_group("trap") \
+            or area.is_in_group("secret_room") or area.is_in_group("hidden_room") \
+            or area.is_in_group("room_trigger") or area.is_in_group("world_portal"):
+        return true
+    if area.has_meta("damage") and float(area.get_meta("damage", 0.0)) > 0.0:
+        return true
+    var dmg_prop: Variant = area.get("damage")
+    if (dmg_prop is int or dmg_prop is float) and float(dmg_prop) > 0.0:
+        return true
+    if area.get("boss_command_id") != null:
+        return true
+    if bool(area.get_meta("hidden", false)) or area.has_meta("hidden_route") or area.has_meta("secret_room"):
+        return true
+    var kind := String(area.get_meta("kind", ""))
+    if kind in ["hazard", "spikes", "trap", "secret", "hidden_room", "world_portal", "chapter_exit", "ending_exit", "ending_gate", "boss_gate"]:
+        return true
+    return false
+
+
+static func _nudge_destination_safe(player: CharacterBody2D, offset: Vector2) -> bool:
+    var world := player.get_world_2d()
+    if world == null or world.direct_space_state == null:
+        return true
+    var space := world.direct_space_state
+    var body_shape := player.get_node_or_null("CollisionShape2D") as CollisionShape2D
+    if body_shape != null and body_shape.shape != null:
+        var shape_query := PhysicsShapeQueryParameters2D.new()
+        shape_query.shape = body_shape.shape
+        shape_query.transform = body_shape.global_transform.translated(offset)
+        shape_query.collision_mask = 0x7FFFFFFF
+        shape_query.collide_with_areas = true
+        shape_query.collide_with_bodies = false
+        for hit in space.intersect_shape(shape_query, 16):
+            if hit.collider is Area2D and _is_unsafe_nudge_area(player, hit.collider as Area2D):
+                return false
+    var point_query := PhysicsPointQueryParameters2D.new()
+    point_query.collision_mask = 0x7FFFFFFF
+    point_query.collide_with_areas = true
+    point_query.collide_with_bodies = false
+    for sample in [Vector2(0.0, -4.0), Vector2(0.0, -42.0), Vector2(0.0, -80.0)]:
+        point_query.position = player.global_position + offset + sample
+        for hit in space.intersect_point(point_query, 16):
+            if hit.collider is Area2D and _is_unsafe_nudge_area(player, hit.collider as Area2D):
+                return false
+    var host := LEVEL_HOST.of(player)
+    if is_instance_valid(host) and host.has_method("_room_for_position") and host.has_method("_is_hidden_room"):
+        var cur_room: Dictionary = host._room_for_position(player.global_position)
+        var dst_room: Dictionary = host._room_for_position(player.global_position + offset)
+        var cur_id := String(cur_room.get("id", ""))
+        var dst_id := String(dst_room.get("id", ""))
+        if not dst_id.is_empty() and dst_id != cur_id and bool(host._is_hidden_room(dst_id)):
+            return false
+    return true
 
 
 static func apply_corner_correction(player: CharacterBody2D, delta: float) -> void:
@@ -31,13 +103,15 @@ static func apply_corner_correction(player: CharacterBody2D, delta: float) -> vo
     if player.death_timer > 0.0 or player.hurt_timer > 0.0:
         return
     if player.velocity.y < 0.0 and not player.is_on_floor() and player.dash_timer <= 0.0 and player.grapple_timer <= 0.0:
-        var rise_motion := Vector2(0.0, player.velocity.y * delta)
+        var rise_y := minf(player.velocity.y * delta, -HEAD_CORNER_PROBE_Y)
+        var rise_motion := Vector2(0.0, rise_y)
         var head_hit := KinematicCollision2D.new()
         var blocked := player.test_move(player.global_transform, rise_motion, head_hit)
         if not blocked and not is_zero_approx(player.velocity.x):
-            rise_motion = Vector2(player.velocity.x * delta, player.velocity.y * delta)
+            var rise_x := clampf(player.velocity.x * delta, -HEAD_CORNER_MAX, HEAD_CORNER_MAX)
+            rise_motion = Vector2(rise_x, rise_y)
             blocked = player.test_move(player.global_transform, rise_motion, head_hit)
-        if blocked and head_hit.get_normal().y > 0.7 and not _is_phase_gate_collider(head_hit.get_collider()):
+        if blocked and head_hit.get_normal().y > 0.7 and not _is_excluded_gate_or_fragile(player, head_hit.get_collider()):
             var left_shift := 0.0
             var right_shift := 0.0
             var step := HEAD_CORNER_STEP
@@ -56,27 +130,33 @@ static func apply_corner_correction(player: CharacterBody2D, delta: float) -> vo
                 var nudge_amount := left_shift if left_shift > 0.0 else right_shift
                 var input_axis: float = player._move_axis()
                 if absf(input_axis) <= 0.1 or signf(input_axis) == float(nudge_dir):
-                    player.global_position.x += float(nudge_dir) * nudge_amount
+                    var shift := Vector2(float(nudge_dir) * nudge_amount, 0.0)
+                    if _nudge_destination_safe(player, shift) and _nudge_destination_safe(player, shift + rise_motion):
+                        player.global_position.x += shift.x
         return
     if player.dash_timer > 0.0 and player.velocity.y >= 0.0 and not is_zero_approx(player.velocity.x):
-        var horiz_step := Vector2(player.velocity.x * delta, 0.0)
+        var dir_x := signf(player.velocity.x)
+        var horiz_probe := Vector2(dir_x * DASH_LEDGE_PROBE_X, 0.0)
         var side_hit := KinematicCollision2D.new()
-        if not player.test_move(player.global_transform, horiz_step, side_hit):
+        if not player.test_move(player.global_transform, horiz_probe, side_hit):
             return
-        if absf(side_hit.get_normal().x) <= 0.7 or _is_phase_gate_collider(side_hit.get_collider()):
+        if absf(side_hit.get_normal().x) <= 0.7 or _is_excluded_gate_or_fragile(player, side_hit.get_collider()):
             return
+        var wall_dist := absf(side_hit.get_travel().x)
+        var step_onto := Vector2(dir_x * (wall_dist + 4.0), 0.0)
         var floor_dot := cos(player.floor_max_angle)
         var lift := DASH_LEDGE_STEP
         while lift <= DASH_LEDGE_MAX + 0.01:
             if player.test_move(player.global_transform, Vector2(0.0, -lift)):
                 return
             var lifted := player.global_transform.translated(Vector2(0.0, -lift))
-            if not player.test_move(lifted, horiz_step):
+            if not player.test_move(lifted, step_onto):
                 var floor_hit := KinematicCollision2D.new()
-                if player.test_move(lifted.translated(horiz_step), Vector2(0.0, lift + 4.0), floor_hit) \
+                if player.test_move(lifted.translated(step_onto), Vector2(0.0, lift + 4.0), floor_hit) \
                         and floor_hit.get_normal().dot(player.up_direction) >= floor_dot \
-                        and not _is_phase_gate_collider(floor_hit.get_collider()):
-                    player.global_position.y -= lift
+                        and not _is_excluded_gate_or_fragile(player, floor_hit.get_collider()):
+                    if _nudge_destination_safe(player, Vector2(0.0, -lift)) and _nudge_destination_safe(player, Vector2(step_onto.x, -lift)):
+                        player.global_position.y -= lift
                     return
             lift += DASH_LEDGE_STEP
 
@@ -225,7 +305,7 @@ static func reset_traversal_state(player: Node) -> void:
     player.land_duration = 0.14
     player.run_body_lean = 0.0
     player.skid_dust_cooldown = 0.0
-    if player.sprite != null:
+    if player.sprite != null and player.sprite_base_initialized:
         player.sprite.scale = player.sprite_base_scale
         player.sprite.position = player.sprite_base_position
     if is_instance_valid(player.grounded_run) and is_instance_valid(player.grounded_run.body):

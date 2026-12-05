@@ -255,6 +255,30 @@ func _r3_lookahead_and_boss_focus() -> void:
     _check(player.camera_focus.follow_dual_focus.x > 85.0 and player.camera_focus.follow_dual_focus.x <= 96.01, "Boss dual-focus horizontal offset clamps to 96px")
     _check(player.camera_focus.follow_dual_focus.y < -30.0 and player.camera_focus.follow_dual_focus.y >= -36.01, "Boss dual-focus vertical offset clamps to 36px")
 
+    # Dashing toward the Boss inside boss_arena attenuates follow_look_x and caps combined horizontal lead.
+    player.facing = 1
+    Input.action_press("move_right")
+    Input.action_press("dash")
+    var arena_look_peak := 0.0
+    var arena_combined_peak := 0.0
+    for tick in range(14):
+        await _frames(1)
+        arena_look_peak = maxf(arena_look_peak, absf(player.camera_focus.follow_look_x))
+        arena_combined_peak = maxf(arena_combined_peak, absf(camera.position.x))
+    Input.action_release("dash")
+    Input.action_release("move_right")
+    _check(arena_look_peak <= 16.0 and arena_combined_peak <= 104.5, "Boss arena attenuates horizontal dash lookahead and caps combined lead (look=%.2f combined=%.2f)" % [arena_look_peak, arena_combined_peak])
+    await _frames(12)
+
+    # Instant Boss cross-arena teleport is slew-rate limited to prevent single-frame camera whip.
+    var dual_x_before_tp: float = player.camera_focus.follow_dual_focus.x
+    boss.position = Vector2(200, 1400)
+    await _frames(1)
+    var tp_first_step := absf(player.camera_focus.follow_dual_focus.x - dual_x_before_tp)
+    _check(tp_first_step > 0.5 and tp_first_step <= 6.0, "Boss cross-arena teleport slew-limits single-frame dual-focus step (%.2fpx)" % tp_first_step)
+    boss.position = Vector2(2400, 1000)
+    await _frames(45)
+
     player.set_meta("accessibility", {"camera_lookahead": 0.0})
     await _frames(3)
     _check(player.camera_focus.follow_dual_focus == Vector2.ZERO and camera.position.x == 0.0, "Zero camera_lookahead scales boss dual-focus to zero")
@@ -332,8 +356,26 @@ func _world_integration() -> void:
         _check(point.x - 24 > center.x - half.x and point.x + 24 < center.x + half.x, String(id) + " player fits visible arena width")
         _check(float(boss.arena_min_x) >= center.x - half.x and float(boss.arena_max_x) <= center.x + half.x, String(id) + " both patrol ends remain visible")
         _check(point.y - 220 >= center.y - half.y and point.y + 40 <= center.y + half.y, String(id) + " jump apex and floor remain visible")
-        if capture and String(id) in ["demo_ch01_moss_bell_court", "demo_ch06_silent_crown_core"]:
+        if String(id) == "demo_ch01_moss_bell_court":
             world._spawn_boss()
+            if is_instance_valid(world.boss_actor):
+                world.boss_actor.set_physics_process(false)
+                world.boss_actor.global_position = Vector2(float(boss.arena_max_x) - 80.0, point.y)
+                world.player.global_position = Vector2(float(boss.arena_min_x) + 120.0, point.y)
+                world.player.camera_focus.reset_horizontal_look(world.player.global_position.x)
+                for step_i in range(30):
+                    preload("res://scripts/player_traversal.gd").update_camera(world.player, 1.0 / 60.0)
+                var pre_tp_x: float = world.player.camera_focus.follow_dual_focus.x
+                world.boss_actor.global_position = Vector2(float(boss.arena_min_x) + 40.0, point.y)
+                preload("res://scripts/player_traversal.gd").update_camera(world.player, 1.0 / 60.0)
+                var real_tp_step := absf(world.player.camera_focus.follow_dual_focus.x - pre_tp_x)
+                _check(pre_tp_x > 40.0 and real_tp_step <= 6.0, "Real World boss actor drives slew-limited dual-focus framing")
+                if not capture:
+                    world.boss_actor.queue_free()
+                    world.boss_actor = null
+        if capture and String(id) in ["demo_ch01_moss_bell_court", "demo_ch06_silent_crown_core"]:
+            if not is_instance_valid(world.boss_actor):
+                world._spawn_boss()
             if is_instance_valid(world.boss_actor): world.boss_actor.set_physics_process(false)
             world.player.global_position = Vector2(float(boss.arena_min_x) + 100.0, point.y + 40.0)
             camera.reset_smoothing()

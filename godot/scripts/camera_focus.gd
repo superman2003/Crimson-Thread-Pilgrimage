@@ -18,6 +18,9 @@ const LOOK_X_RETURN_RESPONSE := 6.0
 const DUAL_FOCUS_MAX_X := 96.0
 const DUAL_FOCUS_MAX_Y := 36.0
 const DUAL_FOCUS_RESPONSE := 4.5
+const DUAL_FOCUS_MAX_SPEED := 260.0
+const BOSS_ARENA_LOOK_X_SCALE := 0.45
+const BOSS_ARENA_COMBINED_MAX_X := 104.0
 # World-space center, separate from the Camera2D's inherited player transform.
 # A jump inside the safe band must not move this target at all.
 var follow_ready := false
@@ -190,6 +193,8 @@ func follow_position(camera: Camera2D, point: Vector2, motion: Vector2, grounded
     if strength <= 0.0:
         reset_horizontal_look(point.x)
     else:
+        var in_boss_arena := active_lock == "boss_arena"
+        var look_scale := BOSS_ARENA_LOOK_X_SCALE if in_boss_arena else 1.0
         var speed_x := absf(motion.x)
         var move_dir := 0 if speed_x < LOOK_X_SPEED_THRESHOLD else (-1 if motion.x < 0.0 else 1)
         var dashing := speed_x >= LOOK_X_DASH_SPEED
@@ -206,23 +211,27 @@ func follow_position(camera: Camera2D, point: Vector2, motion: Vector2, grounded
             follow_look_x_travel = speed_x * delta
             if follow_look_x_hold >= LOOK_X_HOLD_TIME or follow_look_x_travel >= LOOK_X_DEADZONE:
                 var lead := LOOK_X_DASH_MAX if dashing else LOOK_X_WALK_MAX * clampf(speed_x / 285.0, 0.0, 1.0)
-                target_look_x = float(move_dir) * lead * strength
+                target_look_x = float(move_dir) * lead * look_scale * strength
         else:
             follow_look_x_hold += delta
             follow_look_x_travel = maxf(follow_look_x_travel + speed_x * delta, absf(point.x - follow_look_x_origin_x))
             if follow_look_x_hold >= LOOK_X_HOLD_TIME or follow_look_x_travel >= LOOK_X_DEADZONE:
                 var lead := LOOK_X_DASH_MAX if dashing else LOOK_X_WALK_MAX * clampf(speed_x / 285.0, 0.0, 1.0)
-                target_look_x = float(move_dir) * lead * strength
+                target_look_x = float(move_dir) * lead * look_scale * strength
         var look_rate := LOOK_X_DASH_RESPONSE if dashing else (LOOK_X_RESPONSE if absf(target_look_x) > absf(follow_look_x) else LOOK_X_RETURN_RESPONSE)
         follow_look_x = lerpf(follow_look_x, target_look_x, 1.0 - exp(-delta * look_rate))
-        follow_look_x = clampf(follow_look_x, -LOOK_X_DASH_MAX * strength, LOOK_X_DASH_MAX * strength)
+        follow_look_x = clampf(follow_look_x, -LOOK_X_DASH_MAX * look_scale * strength, LOOK_X_DASH_MAX * look_scale * strength)
         if is_zero_approx(target_look_x) and absf(follow_look_x) < 0.01:
             follow_look_x = 0.0
-        follow_dual_focus = follow_dual_focus.lerp(dual_focus, 1.0 - exp(-delta * DUAL_FOCUS_RESPONSE))
+        var desired_dual := follow_dual_focus.lerp(dual_focus, 1.0 - exp(-delta * DUAL_FOCUS_RESPONSE))
+        follow_dual_focus = follow_dual_focus.move_toward(desired_dual, DUAL_FOCUS_MAX_SPEED * strength * delta)
         if dual_focus == Vector2.ZERO and follow_dual_focus.length_squared() < 0.0001:
             follow_dual_focus = Vector2.ZERO
     var lag_x := maxf(0.0, 1.0 / maxf(camera.position_smoothing_speed, 0.01) - delta) if camera.position_smoothing_enabled else 0.0
-    var horizontal := motion.x * lag_x + follow_look_x + follow_dual_focus.x
+    var combined_lead_x := follow_look_x + follow_dual_focus.x
+    if active_lock == "boss_arena":
+        combined_lead_x = clampf(combined_lead_x, -BOSS_ARENA_COMBINED_MAX_X * strength, BOSS_ARENA_COMBINED_MAX_X * strength)
+    var horizontal := motion.x * lag_x + combined_lead_x
     follow_observation = lerpf(follow_observation, observation, weight)
     if grounded:
         # Reframe a new platform layer, but ignore tiny floor-contact corrections.
