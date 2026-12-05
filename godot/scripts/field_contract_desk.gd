@@ -1,6 +1,5 @@
 extends Node
 const CONTRACTS := preload("res://scripts/field_contracts.gd")
-const TYPE := preload("res://scripts/ui_type_scale.gd")
 var ui: Control
 var launcher: Button
 var window: AcceptDialog
@@ -25,7 +24,7 @@ func setup(shell: Control) -> void:
     scroll.size.y=minf(scroll.size.y,298.0)
     var button: Button=ui._button(ui.build_panel,"六区巡礼契约",Vector2(34,535),Vector2(180,30),open)
     button.name="FieldContractButton"
-    button.add_theme_font_size_override("font_size",TYPE.CONTROL)
+    button.add_theme_font_size_override("font_size",14)
     button.clip_text=true
     button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
     button.set_meta("field_contract_normal_style",button.get_theme_stylebox("normal"))
