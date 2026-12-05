@@ -367,8 +367,9 @@ static func refresh_thread_thresholds(ui: Node, player: Node) -> void:
         if not skill.is_empty():skill_cost=maxi(0,int(skill.get("energy_cost",0)))
     var energy:=int(player.energy)
     var maximum:=maxi(1,int(player.max_energy))
+    var is_hurt := "hp" in player and "max_hp" in player and int(player.hp) > 0 and int(player.hp) < int(player.max_hp)
     if ui.thread_thresholds.has_method("sync_thresholds"):
-        ui.thread_thresholds.sync_thresholds(energy, heal_cost, skill_cost, maximum)
+        ui.thread_thresholds.sync_thresholds(energy, heal_cost, skill_cost, maximum, is_hurt)
     elif ui.thread_thresholds.energy!=energy or ui.thread_thresholds.heal_cost!=heal_cost or ui.thread_thresholds.skill_cost!=skill_cost or ui.thread_thresholds.maximum!=maximum:
         ui.thread_thresholds.energy=energy
         ui.thread_thresholds.heal_cost=heal_cost

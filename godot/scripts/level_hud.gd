@@ -143,15 +143,17 @@ static func tick_win_label(level: Node, delta: float) -> void:
     if String(level.win_label.get_meta("win_display_text", "")) != text:
         level.win_label.set_meta("win_display_text", text)
         level.win_label.set_meta("win_display_age", 0.0)
-        level.win_label.modulate.a = 1.0
+        level.win_label.modulate.a = 0.0 if not active_overlay.is_empty() else 1.0
         if is_instance_valid(backing):
             backing.visible = active_overlay.is_empty()
-            backing.size.y = maxf(92.0, level.win_label.get_combined_minimum_size().y + 32.0)
+            if backing.visible:
+                backing.size.y = maxf(92.0, level.win_label.get_combined_minimum_size().y + 32.0)
             backing.modulate.a = 1.0
         return
     if not active_overlay.is_empty():
-        # Freeze display ageing while a modal overlay (e.g. EndingStoryDesk) is open,
-        # so players see the complete victory/ending inscription after returning to the world.
+        # Freeze display ageing and suppress shadow ghosting while a modal overlay
+        # (e.g. EndingStoryDesk) is open, keeping visible = true for callers.
+        level.win_label.modulate.a = 0.0
         if is_instance_valid(backing):
             backing.visible = false
         return

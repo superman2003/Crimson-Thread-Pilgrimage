@@ -9,6 +9,7 @@ var seal_id := "crimson"
 var energy := 0
 var heal_cost := 0
 var skill_cost := 0
+var hurt := false
 ## kind "boss_trail" / "boss_frame" / "area_banner": decorative HUD state.
 var hp_ratio := 1.0
 var trail_ratio := 1.0
@@ -67,7 +68,7 @@ func sync_health(next_hp: int, next_maximum: int) -> void:
     if changed:
         queue_redraw()
 
-func sync_thresholds(next_energy: int, next_heal_cost: int, next_skill_cost: int, next_maximum: int) -> void:
+func sync_thresholds(next_energy: int, next_heal_cost: int, next_skill_cost: int, next_maximum: int, next_hurt: bool = false) -> void:
     var clamped_max := maxi(1, next_maximum)
     var next_heal_lit := next_heal_cost > 0 and next_energy >= next_heal_cost
     var next_skill_lit := next_skill_cost > 0 and next_energy >= next_skill_cost
@@ -79,11 +80,12 @@ func sync_thresholds(next_energy: int, next_heal_cost: int, next_skill_cost: int
     elif not MOTION.enabled:
         _heal_flash_timer = 0.0
         _skill_flash_timer = 0.0
-    var changed := energy != next_energy or heal_cost != next_heal_cost or skill_cost != next_skill_cost or maximum != clamped_max or not _thresholds_initialized
+    var changed := energy != next_energy or heal_cost != next_heal_cost or skill_cost != next_skill_cost or maximum != clamped_max or hurt != next_hurt or not _thresholds_initialized
     energy = next_energy
     heal_cost = next_heal_cost
     skill_cost = next_skill_cost
     maximum = clamped_max
+    hurt = next_hurt
     _prev_heal_lit = next_heal_lit
     _prev_skill_lit = next_skill_lit
     _thresholds_initialized = true
@@ -97,7 +99,7 @@ func has_active_motion() -> bool:
         return hp == 1 or not _damage_timers.is_empty() or not _heal_timers.is_empty()
     if kind == "thresholds":
         var state := threshold_state()
-        var breathing := energy > 0 and (bool(state.heal_lit) or energy >= maximum)
+        var breathing := hurt and energy > 0 and bool(state.heal_lit)
         return breathing or _heal_flash_timer > 0.0 or _skill_flash_timer > 0.0
     return false
 
@@ -268,7 +270,7 @@ func _thresholds() -> void:
     var span := maxf(1.0,float(maximum))
     var mid := size.y*.5+2.0
     var state := threshold_state()
-    var breathing := energy > 0 and (bool(state.heal_lit) or energy >= maximum)
+    var breathing := hurt and energy > 0 and bool(state.heal_lit)
     if breathing:
         var tip_x := clampf(size.x * float(energy) / span, 2.0, size.x - 1.0)
         var breath := (0.5 + 0.5 * sin(_pulse_elapsed * TAU * 1.15)) if MOTION.enabled else 0.35

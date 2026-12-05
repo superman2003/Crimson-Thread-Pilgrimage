@@ -95,6 +95,8 @@ static func build_hud_labels(level: Node) -> void:
         if not is_instance_valid(lbl) or not is_instance_valid(bg):
             return
         var overlay := String(host.get("active_overlay")) if is_instance_valid(host) and "active_overlay" in host else ""
+        if lbl.visible and not overlay.is_empty():
+            lbl.modulate.a = 0.0
         bg.visible = lbl.visible and overlay.is_empty()
         if bg.visible:
             bg.size.y = maxf(92.0, lbl.get_combined_minimum_size().y + 32.0)

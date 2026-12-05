@@ -1,5 +1,7 @@
 extends ConfirmationDialog
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
+const LEVEL_HUD := preload("res://scripts/level_hud.gd")
+const WINDOW_LAYOUT := preload("res://scripts/journey_window_layout.gd")
 ## Full-screen manuscript ending theater: choice preview, multi-page epilogue,
 ## structured completion ledger, in-theater rolling credits, and same-save
 ## alternate crown gate revisit without mutating the canonical ending choice.
@@ -27,6 +29,8 @@ const ENDING_TINTS := {
     "ending_c": Color(0.52, 0.95, 1.0, 0.94),
 }
 const CREDITS_SCROLL_SPEED := 36.0
+const CREDITS_MANUAL_PAUSE_SECONDS := 1.5
+const CREDITS_STEP_PIXELS := 48
 const PAGE_FADE_SECONDS := 0.26
 
 var host_ref: WeakRef
@@ -55,9 +59,14 @@ var summary_bosses_value: Label
 var revisit_hint_label: Label
 var credits_scroll: ScrollContainer
 var credits_content: VBoxContainer
+var credits_en_subtitle: Label
 var _credits_scroll_pos := 0.0
+var _last_applied_scroll := 0
+var _credits_manual_pause := 0.0
 var _page_fade_timer := 0.0
 var _last_summary_data: Dictionary = {}
+var _refitting_layout := false
+var _layout_refresh_pending := false
 
 
 class EndingCrownEmblem extends Control:
@@ -110,24 +119,35 @@ class EndingTheaterCurtain extends Control:
     var curtain_tint: Color = CURTAIN_EPILOGUE
     var pulse := 0.0
     var _clock := 0.0
+    var _motion_redraws := 0
 
     func _ready() -> void:
         mouse_filter = Control.MOUSE_FILTER_IGNORE
         set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        visibility_changed.connect(_on_visibility_changed)
+        set_process(is_visible_in_tree() and MOTION.enabled)
+
+    func _on_visibility_changed() -> void:
+        _clock = 0.0
+        set_process(is_visible_in_tree() and MOTION.enabled)
 
     func configure(tint: Color, backdrop_color: Color) -> void:
         accent = tint
         curtain_tint = backdrop_color
+        set_process(is_visible_in_tree() and MOTION.enabled)
         queue_redraw()
 
     func _process(delta: float) -> void:
-        if not visible or not MOTION.enabled:
+        if not is_visible_in_tree() or not MOTION.enabled:
+            _clock = 0.0
+            set_process(false)
             return
         var step := minf(maxf(delta, 0.0), 0.1)
         pulse += step
         _clock += step
         if _clock >= 1.0 / 30.0:
             _clock = fmod(_clock, 1.0 / 30.0)
+            _motion_redraws += 1
             queue_redraw()
 
     func _draw() -> void:
@@ -176,6 +196,7 @@ func _make_stat_card(parent: Node, caption_text: String, value_color: Color) -> 
     parent.add_child(card)
     var cap := Label.new()
     cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    cap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     cap.add_theme_font_size_override("font_size", TYPE.CAPTION)
     cap.add_theme_color_override("font_color", MUTED)
     card.add_child(cap)
@@ -191,20 +212,14 @@ func _make_stat_card(parent: Node, caption_text: String, value_color: Color) -> 
 func _ready() -> void:
     dialog_hide_on_ok = false
     min_size = Vector2i(740, 510)
-    backdrop_layer = CanvasLayer.new()
-    backdrop_layer.name = "EndingTheaterBackdrop"
-    backdrop_layer.layer = 18
-    backdrop_layer.visible = false
-    add_child(backdrop_layer)
-    backdrop_curtain = EndingTheaterCurtain.new()
-    backdrop_curtain.name = "Curtain"
-    backdrop_layer.add_child(backdrop_curtain)
 
     # Keep exactly one top-level Control child so dialog_reading_adapter.gd
     # scales text and clamps viewport bounds cleanly at 960x600 and 1280x720.
+    # Never parent backdrop_layer to this ConfirmationDialog subwindow viewport.
     theater_frame = PanelContainer.new()
     theater_frame.name = "EndingTheaterFrame"
     theater_frame.add_theme_stylebox_override("panel", _folio_style(COPPER, FOLIO_BG, 16))
+    theater_frame.minimum_size_changed.connect(_on_theater_min_size_changed)
     add_child(theater_frame)
 
     var column := VBoxContainer.new()
@@ -272,6 +287,7 @@ func _ready() -> void:
 
     revisit_hint_label = Label.new()
     revisit_hint_label.name = "RevisitHintLabel"
+    revisit_hint_label.custom_minimum_size = Vector2(560, 0)
     revisit_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     revisit_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     revisit_hint_label.add_theme_font_size_override("font_size", TYPE.CAPTION)
@@ -285,7 +301,7 @@ func _ready() -> void:
     credits_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     credits_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
     credits_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-    credits_scroll.focus_mode = Control.FOCUS_ALL
+    credits_scroll.focus_mode = Control.FOCUS_NONE
     credits_scroll.visible = false
     column.add_child(credits_scroll)
 
@@ -307,6 +323,108 @@ func _ready() -> void:
     canceled.connect(hide)
     close_requested.connect(hide)
     visibility_changed.connect(_visibility_changed)
+    window_input.connect(_on_window_input)
+
+
+func _exit_tree() -> void:
+    if is_instance_valid(backdrop_curtain):
+        backdrop_curtain.visible = false
+        backdrop_curtain.set_process(false)
+    if is_instance_valid(backdrop_layer) and not backdrop_layer.is_queued_for_deletion():
+        backdrop_layer.visible = false
+        backdrop_layer.queue_free()
+
+
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_PREDELETE:
+        if is_instance_valid(backdrop_layer) and backdrop_layer.get_parent() == null:
+            backdrop_layer.free()
+    elif what == NOTIFICATION_TRANSLATION_CHANGED:
+        if is_instance_valid(credits_en_subtitle):
+            credits_en_subtitle.visible = credits_en_subtitle.atr("绯线巡礼") != "Crimson Thread Pilgrimage"
+        if visible:
+            _schedule_layout_refresh()
+
+
+func _ensure_backdrop(level: Node = null) -> void:
+    var host := level if is_instance_valid(level) else (host_ref.get_ref() as Node if host_ref != null else null)
+    var parent_node: Node = LEVEL_HOST.region_parent(host) if is_instance_valid(host) else get_parent()
+    if parent_node == null or parent_node == self:
+        return
+    if not is_instance_valid(backdrop_layer) or backdrop_layer.is_queued_for_deletion():
+        backdrop_layer = CanvasLayer.new()
+        backdrop_layer.name = "EndingTheaterBackdrop"
+        backdrop_layer.layer = 18
+        backdrop_layer.visible = false
+        backdrop_curtain = EndingTheaterCurtain.new()
+        backdrop_curtain.name = "Curtain"
+        backdrop_curtain.visible = false
+        backdrop_curtain.set_process(false)
+        backdrop_layer.add_child(backdrop_curtain)
+    if backdrop_layer.get_parent() != parent_node:
+        if backdrop_layer.get_parent() != null:
+            backdrop_layer.get_parent().remove_child(backdrop_layer)
+        parent_node.add_child(backdrop_layer)
+
+
+func _sync_backdrop_visibility() -> void:
+    var show_backdrop := visible
+    if is_instance_valid(backdrop_layer):
+        backdrop_layer.visible = show_backdrop
+    if is_instance_valid(backdrop_curtain):
+        backdrop_curtain.visible = show_backdrop
+        if show_backdrop:
+            backdrop_curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        backdrop_curtain.set_process(show_backdrop and backdrop_curtain.is_visible_in_tree() and MOTION.enabled)
+
+
+func _on_theater_min_size_changed() -> void:
+    if visible and not _refitting_layout:
+        _schedule_layout_refresh()
+
+
+func _schedule_layout_refresh() -> void:
+    if not _layout_refresh_pending:
+        _layout_refresh_pending = true
+        call_deferred("_apply_adapter_refresh")
+
+
+func _refresh_dialog_layout() -> void:
+    if not visible:
+        return
+    _apply_adapter_refresh()
+    _schedule_layout_refresh()
+
+
+func _apply_adapter_refresh() -> void:
+    _layout_refresh_pending = false
+    if not visible or _refitting_layout:
+        return
+    _refitting_layout = true
+    if is_instance_valid(reader):
+        reader.remove_meta("dialog_reading_min_height")
+        reader.custom_minimum_size.y = 260.0 if reader.visible else 0.0
+    if is_instance_valid(credits_scroll):
+        credits_scroll.remove_meta("dialog_reading_min_height")
+        credits_scroll.custom_minimum_size.y = 320.0 if credits_scroll.visible else 0.0
+    var level = host_ref.get_ref() if host_ref != null else null
+    var shell: Control = level.get("ui_shell") as Control if is_instance_valid(level) else null
+    var reading_size := WINDOW_LAYOUT.reading_size(shell.get_accessibility("subtitle_size", 21) if is_instance_valid(shell) and shell.has_method("get_accessibility") else 21)
+    for btn: Button in [credits_button, back_epilogue_button, licenses_button]:
+        if is_instance_valid(btn):
+            WINDOW_LAYOUT.apply_reading(btn, reading_size)
+    var adapter: Node = shell.get("dialog_reading") if is_instance_valid(shell) else null
+    if is_instance_valid(adapter) and adapter.has_method("refresh"):
+        adapter.refresh()
+    var host_vp := get_parent().get_viewport() if get_parent() != null else null
+    if host_vp != null:
+        var view_rect := host_vp.get_visible_rect()
+        var frame := WINDOW_LAYOUT.frame(view_rect, Vector2i(size))
+        if bool(frame.get("ok", false)):
+            var centered_rect: Rect2i = frame.rect
+            size = centered_rect.size
+            position = centered_rect.position
+    _refitting_layout = false
 
 
 func _ending_tint() -> Color:
@@ -323,13 +441,60 @@ func _apply_theater_visuals() -> void:
         theater_heading.add_theme_color_override("font_color", ENDING_TINTS.get(ending, GOLD) if phase != "preview" else GOLD)
     if is_instance_valid(backdrop_curtain):
         backdrop_curtain.configure(tint, CURTAIN_PREVIEW if phase == "preview" else CURTAIN_EPILOGUE)
-    if is_instance_valid(backdrop_layer):
-        backdrop_layer.visible = visible
+    _sync_backdrop_visibility()
+
+
+func _update_credits_return_label() -> void:
+    if phase != "credits_roll" or not is_instance_valid(credits_scroll) or not credits_scroll.visible:
+        return
+    var bar := credits_scroll.get_v_scroll_bar()
+    var max_scroll := maxf(0.0, bar.max_value - bar.page)
+    if bar.max_value > 0.0 and (max_scroll <= 0.5 or float(credits_scroll.scroll_vertical) >= max_scroll - 1.0):
+        if get_ok_button().text != "回到六城":
+            get_ok_button().text = "回到六城"
+
+
+func _step_credits_scroll(delta_px: int) -> void:
+    if not is_instance_valid(credits_scroll) or not credits_scroll.visible:
+        return
+    var bar := credits_scroll.get_v_scroll_bar()
+    var max_scroll := maxi(0, int(ceil(maxf(0.0, bar.max_value - bar.page))))
+    var next_scroll := clampi(credits_scroll.scroll_vertical + delta_px, 0, max_scroll)
+    credits_scroll.scroll_vertical = next_scroll
+    _last_applied_scroll = credits_scroll.scroll_vertical
+    _credits_scroll_pos = float(_last_applied_scroll)
+    _credits_manual_pause = CREDITS_MANUAL_PAUSE_SECONDS
+    _update_credits_return_label()
+
+
+func _on_window_input(event: InputEvent) -> void:
+    if not visible or phase != "credits_roll" or not is_instance_valid(credits_scroll) or not credits_scroll.visible:
+        return
+    if not event.is_pressed():
+        return
+    var bar := credits_scroll.get_v_scroll_bar()
+    var page_step := maxi(120, int(round(maxf(bar.page, 160.0) * 0.75)))
+    if event.is_action("ui_up"):
+        _step_credits_scroll(-CREDITS_STEP_PIXELS)
+        set_input_as_handled()
+    elif event.is_action("ui_down"):
+        _step_credits_scroll(CREDITS_STEP_PIXELS)
+        set_input_as_handled()
+    elif event.is_action("ui_page_up"):
+        _step_credits_scroll(-page_step)
+        set_input_as_handled()
+    elif event.is_action("ui_page_down"):
+        _step_credits_scroll(page_step)
+        set_input_as_handled()
 
 
 func _process(delta: float) -> void:
     if not visible:
         return
+    if is_instance_valid(backdrop_curtain):
+        var want_curtain := backdrop_curtain.is_visible_in_tree() and MOTION.enabled
+        if backdrop_curtain.is_processing() != want_curtain:
+            backdrop_curtain.set_process(want_curtain)
     var step := maxf(delta, 0.0) if is_finite(delta) else 0.0
     if _page_fade_timer > 0.0 and is_instance_valid(reader):
         if MOTION.enabled:
@@ -338,17 +503,21 @@ func _process(delta: float) -> void:
         else:
             _page_fade_timer = 0.0
             reader.self_modulate.a = 1.0
-    if phase == "credits_roll" and is_instance_valid(credits_scroll) and credits_scroll.visible and MOTION.enabled and step > 0.0:
+    if phase == "credits_roll" and is_instance_valid(credits_scroll) and credits_scroll.visible:
         var bar := credits_scroll.get_v_scroll_bar()
         var max_scroll := maxf(0.0, bar.max_value - bar.page)
-        if max_scroll > 0.0:
-            if absf(float(credits_scroll.scroll_vertical) - _credits_scroll_pos) > 24.0:
-                _credits_scroll_pos = float(credits_scroll.scroll_vertical)
-            if _credits_scroll_pos < max_scroll:
-                _credits_scroll_pos = minf(max_scroll, _credits_scroll_pos + CREDITS_SCROLL_SPEED * step)
-                credits_scroll.scroll_vertical = int(round(_credits_scroll_pos))
-                if _credits_scroll_pos >= max_scroll:
-                    get_ok_button().text = "回到六城"
+        var current_scroll := credits_scroll.scroll_vertical
+        if current_scroll != _last_applied_scroll:
+            _last_applied_scroll = current_scroll
+            _credits_scroll_pos = float(current_scroll)
+            _credits_manual_pause = CREDITS_MANUAL_PAUSE_SECONDS
+        if step > 0.0 and _credits_manual_pause > 0.0:
+            _credits_manual_pause = maxf(0.0, _credits_manual_pause - step)
+        if MOTION.enabled and step > 0.0 and _credits_manual_pause <= 0.0 and max_scroll > 0.0 and _credits_scroll_pos < max_scroll:
+            _credits_scroll_pos = minf(max_scroll, _credits_scroll_pos + CREDITS_SCROLL_SPEED * step)
+            credits_scroll.scroll_vertical = int(round(_credits_scroll_pos))
+            _last_applied_scroll = credits_scroll.scroll_vertical
+        _update_credits_return_label()
 
 
 static func open(level: Node, gate: Area2D) -> void:
@@ -372,15 +541,20 @@ static func open(level: Node, gate: Area2D) -> void:
         desk = load("res://scripts/ending_story_desk.gd").new()
         desk.name = NAME
         desk.theme = level.ui_shell.theme
+        desk.host_ref = weakref(level)
         LEVEL_HOST.region_parent(level).add_child(desk)
         level.ui_shell.register_text_entry_window(desk)
+        if is_instance_valid(level.ui_shell.dialog_reading) and level.ui_shell.dialog_reading.has_method("scan"):
+            level.ui_shell.dialog_reading.scan()
     desk.host_ref = weakref(level)
+    desk._ensure_backdrop(level)
     desk.gate_ref = weakref(gate)
     desk.ending = requested
     desk.region = String(level.config.get("id", ""))
     desk.revisit_mode = alternate_revisit
     level.active_overlay = "ending_story"
     level._sync_ui_input_lock()
+    LEVEL_HUD.tick_win_label(level, 0.0)
     if selected == requested:
         desk._show_epilogue(level)
     elif alternate_revisit:
@@ -389,6 +563,7 @@ static func open(level: Node, gate: Area2D) -> void:
         desk._show_preview(level)
     desk.popup_centered()
     desk._apply_theater_visuals()
+    desk._refresh_dialog_layout()
     if selected == requested:
         desk.get_ok_button().grab_focus()
     else:
@@ -445,6 +620,7 @@ func _show_preview(level: Node, notice: String = "") -> void:
     if is_instance_valid(licenses_button):
         licenses_button.visible = false
     _apply_theater_visuals()
+    _refresh_dialog_layout()
 
 
 func _show_revisit_preview(level: Node, selected: String, alternate_info: Dictionary) -> void:
@@ -480,6 +656,7 @@ func _show_revisit_preview(level: Node, selected: String, alternate_info: Dictio
     if is_instance_valid(licenses_button):
         licenses_button.visible = false
     _apply_theater_visuals()
+    _refresh_dialog_layout()
 
 
 func _show_epilogue(level: Node) -> void:
@@ -571,9 +748,10 @@ func _show_page() -> void:
     if is_instance_valid(licenses_button):
         licenses_button.visible = false
     _apply_theater_visuals()
+    _refresh_dialog_layout()
 
 
-func _add_credit_line(text_value: String, font_size: int, color_value: Color) -> void:
+func _add_credit_line(text_value: String, font_size: int, color_value: Color) -> Label:
     var label := Label.new()
     label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -582,16 +760,20 @@ func _add_credit_line(text_value: String, font_size: int, color_value: Color) ->
     label.add_theme_color_override("font_color", color_value)
     credits_content.add_child(label)
     label.text = text_value
+    return label
 
 
 func _build_credits_roll(level: Node) -> void:
+    credits_en_subtitle = null
     for child in credits_content.get_children():
+        credits_content.remove_child(child)
         child.queue_free()
     var top_pad := Control.new()
     top_pad.custom_minimum_size = Vector2(0, 32)
     credits_content.add_child(top_pad)
     _add_credit_line("绯线巡礼", TYPE.BANNER, ENDING_TINTS.get(ending, GOLD))
-    _add_credit_line("Crimson Thread Pilgrimage", TYPE.CAPTION, MUTED)
+    credits_en_subtitle = _add_credit_line("Crimson Thread Pilgrimage", TYPE.CAPTION, MUTED)
+    credits_en_subtitle.visible = credits_en_subtitle.atr("绯线巡礼") != "Crimson Thread Pilgrimage"
     if not _last_summary_data.is_empty():
         _add_credit_line("巡礼完成度 %d%%  ·  用时 %s  ·  守门者 %d / 6" % [
             int(_last_summary_data.completion),
@@ -636,6 +818,8 @@ func _show_credits_roll(level: Node) -> void:
     summary_panel.visible = false
     credits_scroll.visible = true
     _credits_scroll_pos = 0.0
+    _last_applied_scroll = 0
+    _credits_manual_pause = 0.0
     credits_scroll.scroll_vertical = 0
     get_ok_button().disabled = false
     get_ok_button().text = "跳过致谢"
@@ -647,6 +831,8 @@ func _show_credits_roll(level: Node) -> void:
     if is_instance_valid(licenses_button):
         licenses_button.visible = true
     _apply_theater_visuals()
+    _refresh_dialog_layout()
+    _update_credits_return_label()
     get_ok_button().grab_focus()
 
 
@@ -713,6 +899,7 @@ func _confirm() -> void:
     level._activate_ending_gate(gate)
     level.active_overlay = "ending_story"
     level._sync_ui_input_lock()
+    LEVEL_HUD.tick_win_label(level, 0.0)
     if String(level.story_flags.get("ending_chosen", "")) == ending:
         _show_epilogue(level)
     else:
@@ -720,13 +907,15 @@ func _confirm() -> void:
 
 
 func _visibility_changed() -> void:
-    if is_instance_valid(backdrop_layer):
-        backdrop_layer.visible = visible
+    _sync_backdrop_visibility()
     if visible:
         _apply_theater_visuals()
+        _refresh_dialog_layout()
         return
     _page_fade_timer = 0.0
+    _credits_manual_pause = 0.0
     var level = host_ref.get_ref() if host_ref != null else null
     if is_instance_valid(level) and level.active_overlay == "ending_story":
         level.active_overlay = ""
         level._sync_ui_input_lock()
+        LEVEL_HUD.tick_win_label(level, 0.0)

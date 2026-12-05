@@ -159,6 +159,20 @@ func boss_hud_retirement(main: Node) -> void:
     check(ui.boss_bar.visible and ui.boss_name.visible and ui.boss_bar.value==actor.hp,"Boss HUD reads the actual live actor")
     check(ui.boss_bar_chrome.visible and ui.boss_bar_trail.visible,"Boss HUD mounts engraved copper frame and delayed trail bar")
     check(ui.boss_intro_banner.visible and ui.boss_intro_banner.mouse_filter == Control.MOUSE_FILTER_IGNORE,"Boss entry triggers non-blocking carved nameplate")
+    main._toast("试炼开始 · 守门者已苏醒。")
+    ui._process(0.016)
+    check(ui.toast.visible and not ui.toast.get_rect().intersects(ui.boss_intro_banner.get_rect()) and ui.toast.position.y >= ui.boss_intro_banner.position.y + ui.boss_intro_banner.size.y,
+        "toast dynamically clears BossIntroBanner without overlapping it (toast_y=%.1f intro_end=%.1f)" % [ui.toast.position.y, ui.boss_intro_banner.position.y + ui.boss_intro_banner.size.y])
+    var had_phase_thresh: bool = actor.ai_profile.has("phase_threshold")
+    var saved_phase_thresh: Variant = actor.ai_profile.get("phase_threshold", 0.55)
+    actor.ai_profile["phase_threshold"] = 0.65
+    ui._process(0.016)
+    check(ui.boss_bar_chrome.phase_marks.size() == 1 and is_equal_approx(ui.boss_bar_chrome.phase_marks[0], 0.65),
+        "regular Boss bar notch reads actor.ai_profile.phase_threshold dynamically")
+    if had_phase_thresh:
+        actor.ai_profile["phase_threshold"] = saved_phase_thresh
+    else:
+        actor.ai_profile.erase("phase_threshold")
     # Delayed gold damage trail catches up smoothly over ~350ms.
     var saved_hp: int = int(actor.hp)
     actor.hp = maxi(1, saved_hp - maxi(2, int(actor.max_hp / 5)))
@@ -245,7 +259,7 @@ func r3_hud_vitality_and_banners(main: Node) -> void:
     MOTION.enabled = false
     ui._process(0.05)
     check(not ui.health_glyphs.has_active_motion(),"reduced motion freezes bone-needle micro-motion cleanly")
-    # 2. Thread threshold starburst & breathing glow.
+    # 2. Thread threshold starburst, zero redraw at full HP + full thread, & injured ready-to-heal glow.
     MOTION.enabled = true
     player.hp = player.max_hp
     player.energy = 0
@@ -253,11 +267,27 @@ func r3_hud_vitality_and_banners(main: Node) -> void:
     player.energy = player.heal_energy_cost
     ui._process(0.016)
     check(ui.thread_thresholds.threshold_flash_active() and ui.thread_thresholds.has_active_motion(),
-        "crossing heal threshold triggers 0.4s starburst and breathing tip glow")
+        "crossing heal threshold triggers 0.4s starburst")
+    player.energy = player.max_energy
+    ui._process(0.016)
     for step in 7:
         ui._process(0.08)
-    check(not ui.thread_thresholds.threshold_flash_active() and ui.thread_thresholds.has_active_motion(),
-        "threshold starburst settles while ready-to-heal glow continues gently")
+    check(not ui.thread_thresholds.threshold_flash_active() and not ui.thread_thresholds.has_active_motion(),
+        "at full HP and full thread, thread_thresholds settles to idle once starburst completes")
+    var steady_thread_redraws: int = ui.thread_thresholds._motion_redraws
+    for step in 6:
+        ui._process(0.08)
+    check(ui.thread_thresholds._motion_redraws == steady_thread_redraws,
+        "full HP + full thread exploration state incurs strictly zero extra thread_thresholds redraws")
+    player.hp = maxi(1, player.max_hp - 1)
+    player.energy = player.heal_energy_cost
+    ui._process(0.016)
+    check(ui.thread_thresholds.has_active_motion(),
+        "injured player with enough thread to heal activates gentle ready-to-heal breathing glow")
+    player.hp = player.max_hp
+    ui._process(0.016)
+    check(not ui.thread_thresholds.has_active_motion(),
+        "returning to full HP silences ready-to-heal breathing glow immediately")
     # 3. Currency rolling counter & settled text format.
     main.currency_count = saved_currency
     ui._process(0.0)
@@ -320,6 +350,39 @@ func r3_hud_vitality_and_banners(main: Node) -> void:
     check(ui.area_banner_phase() == "fade_out" and ui.area_banner.modulate.a < 1.0 and ui.area_banner.modulate.a > 0.0,"AreaBanner enters graceful fade-out")
     ui._process(1.0)
     check(ui.area_banner_phase() == "idle" and not ui.area_banner.visible,"AreaBanner hides cleanly after fade-out completes")
+    # 6. Top-center banner collision avoidance: boss_trial_mode skips AreaBanner; DangerCaptionPanel yields AreaBanner; toast avoids win_label.
+    const CATALOGUE := preload("res://scripts/level_catalogue.gd")
+    var saved_trial: bool = bool(main.boss_trial_mode)
+    main.boss_trial_mode = true
+    CATALOGUE.show_chapter_entry_message(main)
+    ui._process(0.1)
+    check(not ui.area_banner.visible and ui.area_banner_phase() == "idle",
+        "boss_trial_mode / BossRush skips AreaBanner so BossRush.Clock stays unobstructed")
+    main.boss_trial_mode = saved_trial
+    ui.show_area_banner("苔钟庭", "第一巡礼域  ·  静默钟庭")
+    ui._process(0.2)
+    check(ui.area_banner.visible, "AreaBanner shows normally outside boss_trial_mode")
+    var danger_panel := ui.get_node_or_null("DangerCaptionPanel") as Control
+    if danger_panel != null:
+        danger_panel.visible = true
+        main._toast("前方强敌蓄力")
+        ui._process(0.05)
+        check(not ui.area_banner.visible and ui.toast.position.y >= danger_panel.position.y + maxf(danger_panel.size.y, danger_panel.get_combined_minimum_size().y),
+            "DangerCaptionPanel visibility yields AreaBanner and pushes toast clear")
+        danger_panel.visible = false
+    ui._dismiss_area_banner()
+    main.win_label.text = "守门者已败"
+    main.win_label.visible = true
+    preload("res://scripts/level_hud.gd").tick_win_label(main, 0.0)
+    main._toast("旧路已开")
+    ui._process(0.016)
+    var win_backing := main.win_label.get_meta("win_backing") as Control
+    check(ui.toast.position.y >= win_backing.position.y + win_backing.size.y,
+        "toast dynamically clears WinLabelBacking when win_label is visible")
+    main.win_label.visible = false
+    preload("res://scripts/level_hud.gd").tick_win_label(main, 0.0)
+    main.toast_label.text = ""
+    ui._process(0.016)
     # Restore fixture state.
     LANGUAGE.uninstall()
     LANGUAGE.installed = saved_catalogue

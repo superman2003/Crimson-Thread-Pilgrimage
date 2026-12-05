@@ -104,8 +104,8 @@ func _ending_banner(level: Node) -> void:
     level.active_overlay = "ending_story"
     HUD.tick_win_label(level, 0.0)
     HUD.tick_win_label(level, 10.0)
-    _check(label.visible and is_equal_approx(float(label.get_meta("win_display_age", -1.0)), 0.0) and is_equal_approx(label.modulate.a, 1.0),
-        "win_label freezes win_display_age while ending_story overlay is open")
+    _check(label.visible and is_equal_approx(float(label.get_meta("win_display_age", -1.0)), 0.0) and is_equal_approx(label.modulate.a, 0.0),
+        "win_label freezes win_display_age and suppresses text alpha while ending_story overlay is open")
     _check(backing != null and not backing.visible,
         "win_label backing stays hidden while a modal overlay covers the HUD")
     level.active_overlay = ""
@@ -162,15 +162,27 @@ func _ending_theater_and_revisit() -> void:
         var desk = LEVEL_HOST.find(world, DESK.NAME)
         _check(is_instance_valid(desk) and desk.visible and desk.backdrop_layer != null and desk.backdrop_layer.visible,
             "EndingStoryDesk raises its full-screen theater backdrop layer")
+        _check(desk.backdrop_layer.get_viewport() != desk.get_viewport() and desk.backdrop_layer.get_viewport() == world.get_viewport() and not desk.is_ancestor_of(desk.backdrop_layer),
+            "EndingTheaterBackdrop mounts on the main viewport behind EndingStoryDesk rather than blinding its subwindow")
+        _check(desk.backdrop_curtain != null and desk.backdrop_curtain.visible and desk.backdrop_curtain.size == world.get_viewport_rect().size,
+            "EndingTheaterCurtain spans the entire main viewport (%s vs %s)" % [desk.backdrop_curtain.size if desk.backdrop_curtain != null else Vector2.ZERO, world.get_viewport_rect().size])
+        var prev_curtain_motion := MOTION.enabled
+        MOTION.enabled = true
+        desk._process(0.016)
+        var curtain_open_redraws: int = desk.backdrop_curtain._motion_redraws
+        desk.backdrop_curtain._process(0.05)
+        _check(desk.backdrop_curtain._motion_redraws > curtain_open_redraws,
+            "EndingTheaterCurtain advances 30Hz pulse while theater is open and DecorativeMotion is enabled")
+        MOTION.enabled = prev_curtain_motion
         desk._confirm()
         await process_frame
         _check(String(world.story_flags.get("ending_chosen", "")) == "ending_b" and desk.phase == "epilogue",
             "confirming inside EndingStoryDesk commits ending_b and enters the epilogue theater")
-        # win_label must not expire while player reads epilogue + credits inside the theater.
+        # win_label must not expire or ghost through modal shade while player reads epilogue + credits.
         HUD.tick_win_label(world, 0.0)
         HUD.tick_win_label(world, 12.0)
-        _check(world.win_label.visible and is_equal_approx(float(world.win_label.get_meta("win_display_age", -1.0)), 0.0),
-            "win_label stays frozen while EndingStoryDesk epilogue is open")
+        _check(world.win_label.visible and is_equal_approx(world.win_label.modulate.a, 0.0) and is_equal_approx(float(world.win_label.get_meta("win_display_age", -1.0)), 0.0),
+            "win_label stays frozen with zero ghosting alpha while EndingStoryDesk epilogue is open")
         while desk.page + 1 < desk.pages.size():
             desk._confirm()
         await process_frame
@@ -182,13 +194,42 @@ func _ending_theater_and_revisit() -> void:
         await process_frame
         _check(desk.phase == "credits_roll" and desk.visible and world.active_overlay == "ending_story" and not world.ui_shell.settings.visible,
             "credits roll stays inside the ending theater without kicking to Settings")
-        _check(desk.credits_scroll.visible and desk.credits_content.get_child_count() >= 10,
-            "in-theater credits roll populates structured acknowledgements and bundled sources")
+        _check(desk.credits_scroll.visible and desk.credits_scroll.focus_mode == Control.FOCUS_NONE and desk.credits_content.get_child_count() >= 10,
+            "in-theater credits roll populates acknowledgements without trapping gamepad focus on the scroll container")
         var prev_motion := MOTION.enabled
         MOTION.enabled = true
-        desk._process(0.6)
-        _check(desk.credits_scroll.scroll_vertical > 0,
+        desk._process(1.0)
+        var auto_pos: int = desk.credits_scroll.scroll_vertical
+        _check(auto_pos > 12,
             "in-theater credits roll auto-scrolls smoothly when DecorativeMotion is enabled")
+        # Small manual wheel/stick back-scroll (<24px) must never snap back and pauses auto-scroll for 1.5s.
+        var manual_target := maxi(0, auto_pos - 10)
+        desk.credits_scroll.scroll_vertical = manual_target
+        desk._process(0.05)
+        _check(desk.credits_scroll.scroll_vertical == manual_target,
+            "small 10px manual back-scroll is preserved without >24px deadzone snapback")
+        desk._process(0.8)
+        _check(desk.credits_scroll.scroll_vertical == manual_target,
+            "manual scroll pauses auto-scroll during the 1.5s reading hold")
+        desk._process(0.8)
+        _check(desk.credits_scroll.scroll_vertical > manual_target,
+            "auto-scroll resumes smoothly from the manual position after 1.5s")
+        # D-pad / ui_down step-scroll works cleanly while buttons keep focus.
+        var before_step: int = desk.credits_scroll.scroll_vertical
+        var down_event := InputEventAction.new()
+        down_event.action = &"ui_down"
+        down_event.pressed = true
+        desk._on_window_input(down_event)
+        _check(desk.credits_scroll.scroll_vertical > before_step,
+            "ui_down step-scrolls credits roll cleanly for controller users")
+        # Reduced motion still switches OK button to '回到六城' when scrolled to the bottom.
+        MOTION.enabled = false
+        desk.get_ok_button().text = "跳过致谢"
+        var vbar: VScrollBar = desk.credits_scroll.get_v_scroll_bar()
+        desk.credits_scroll.scroll_vertical = int(ceil(maxf(0.0, vbar.max_value - vbar.page)))
+        desk._process(0.016)
+        _check(desk.get_ok_button().text == "回到六城",
+            "scrolling to the end of credits switches button to Return to Six Cities even under reduced motion")
         MOTION.enabled = prev_motion
         desk._custom_action(&"back_epilogue")
         await process_frame
@@ -196,6 +237,16 @@ func _ending_theater_and_revisit() -> void:
             "returning from credits roll restores the final epilogue page cleanly")
         desk.hide()
         await process_frame
+        _check(not desk.backdrop_layer.visible and not desk.backdrop_curtain.visible and not desk.backdrop_curtain.is_processing(),
+            "closing EndingStoryDesk hides backdrop curtain and stops its process loop")
+        var prev_closed_motion := MOTION.enabled
+        MOTION.enabled = true
+        var closed_redraws: int = desk.backdrop_curtain._motion_redraws
+        desk.backdrop_curtain._process(0.25)
+        await process_frame
+        _check(desk.backdrop_curtain._motion_redraws == closed_redraws,
+            "EndingTheaterCurtain performs strictly zero redraws while EndingStoryDesk is hidden")
+        MOTION.enabled = prev_closed_motion
         _check(world.active_overlay == "" and world.win_label.visible and is_equal_approx(world.win_label.modulate.a, 1.0),
             "closing the ending theater returns to the world with the ending inscription still fully visible")
         # Same-save alternate ending revisit: unlocked gate_a opens revisit theater without changing canon ending_b.
@@ -234,6 +285,74 @@ func _ending_theater_and_revisit() -> void:
         _check(desk.phase == "epilogue" and String(world.story_flags.get("ending_chosen", "")) == "ending_b",
             "experiencing ending_c epilogue preserves canon ending_b intact")
         desk.hide()
+        await process_frame
+        # 960x600 + English + subtitle_size=26 zero-overflow across preview, final epilogue summary, and credits_roll,
+        # plus single non-duplicated English game title in credits.
+        const LANGUAGE := preload("res://scripts/ui_language.gd")
+        var saved_win_size := root.size
+        var saved_win_title := root.title
+        var saved_locale := TranslationServer.get_locale()
+        var saved_cat: Translation = LANGUAGE.installed
+        var saved_sub_size: int = int(world.ui_shell.accessibility.get("subtitle_size", 21))
+        root.size = Vector2i(960, 600)
+        _check(LANGUAGE.apply("en"), "960x600 EndingStoryDesk check switches to English")
+        world.ui_shell.accessibility["subtitle_size"] = 26
+        world.ui_shell._apply_accessibility()
+        world.ui_shell._fit_viewport()
+        await process_frame
+        await process_frame
+        var vp_screen := root.get_visible_rect()
+        DESK.open(world, gate_c)
+        await process_frame
+        await process_frame
+        var preview_rect := Rect2(Vector2(desk.position), Vector2(desk.size))
+        _check(vp_screen.encloses(preview_rect),
+            "960x600 en +26px EndingStoryDesk preview fits inside viewport (%s in %s)" % [preview_rect, vp_screen])
+        desk._confirm()
+        while desk.page + 1 < desk.pages.size():
+            desk._confirm()
+        await process_frame
+        await process_frame
+        var summary_rect := Rect2(Vector2(desk.position), Vector2(desk.size))
+        var summary_inside := Rect2(Vector2.ZERO, Vector2(desk.size))
+        var summary_btns_fit := true
+        for btn in desk.get_ok_button().get_parent().get_children(true):
+            if btn is BaseButton and btn.is_visible_in_tree() and not summary_inside.encloses(btn.get_global_rect()):
+                summary_btns_fit = false
+        _check(desk.summary_panel.visible and vp_screen.encloses(summary_rect) and summary_btns_fit,
+            "960x600 en +26px EndingStoryDesk final summary page fits viewport and keeps buttons inside (%s in %s)" % [summary_rect, vp_screen])
+        desk._custom_action(&"credits")
+        await process_frame
+        await process_frame
+        var credits_rect := Rect2(Vector2(desk.position), Vector2(desk.size))
+        var credits_inside := Rect2(Vector2.ZERO, Vector2(desk.size))
+        var credits_btns_fit := true
+        for btn in desk.get_ok_button().get_parent().get_children(true):
+            if btn is BaseButton and btn.is_visible_in_tree() and not credits_inside.encloses(btn.get_global_rect()):
+                credits_btns_fit = false
+        var en_title_count := 0
+        for item in desk.credits_content.get_children():
+            if item is Label and item.visible and String(item.atr(item.text)) == "Crimson Thread Pilgrimage":
+                en_title_count += 1
+        _check(vp_screen.encloses(credits_rect) and credits_btns_fit,
+            "960x600 en +26px EndingStoryDesk credits roll fits viewport and keeps buttons inside (%s in %s)" % [credits_rect, vp_screen])
+        _check(en_title_count == 1,
+            "English credits roll displays 'Crimson Thread Pilgrimage' once without duplicate subtitle (count=%d)" % en_title_count)
+        desk.hide()
+        LANGUAGE.uninstall()
+        LANGUAGE.installed = saved_cat
+        if saved_cat != null:
+            TranslationServer.add_translation(saved_cat)
+        if TranslationServer.get_locale() == saved_locale:
+            notification(MainLoop.NOTIFICATION_TRANSLATION_CHANGED)
+        else:
+            TranslationServer.set_locale(saved_locale)
+        world.ui_shell.accessibility["subtitle_size"] = saved_sub_size
+        world.ui_shell._apply_accessibility()
+        root.title = saved_win_title
+        root.size = saved_win_size
+        await process_frame
+        world.ui_shell._fit_viewport()
     preload("res://scripts/audio_retirement.gd").retire_tree(world)
     world.queue_free()
     await process_frame

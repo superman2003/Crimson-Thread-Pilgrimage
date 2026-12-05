@@ -310,8 +310,9 @@ static func region_banner_copy(level: Node) -> Dictionary:
 
 
 static func show_chapter_entry_message(level: Node) -> void:
-    var banner := region_banner_copy(level)
-    if is_instance_valid(level.ui_shell) and level.ui_shell.has_method("show_area_banner"):
+    var in_boss_trial := "boss_trial_mode" in level and bool(level.boss_trial_mode)
+    if not in_boss_trial and is_instance_valid(level.ui_shell) and level.ui_shell.has_method("show_area_banner"):
+        var banner := region_banner_copy(level)
         level.ui_shell.show_area_banner(String(banner.title), String(banner.subtitle))
     var message = level.transition_entry_message
     if message.is_empty() and not level.entered_from_config_id.is_empty():

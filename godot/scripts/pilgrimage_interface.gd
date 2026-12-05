@@ -15,6 +15,7 @@ const MOTION := preload("res://scripts/decorative_motion.gd")
 const HUD_OCCLUSION := preload("res://scripts/hud_occlusion.gd")
 const HEAL_READOUT := preload("res://scripts/heal_resource_readout.gd")
 const DIALOG_READING := preload("res://scripts/dialog_reading_adapter.gd")
+const LEVEL_HUD := preload("res://scripts/level_hud.gd")
 var dialog_reading: Node
 var healing_payment: Label
 var healing_payment_track: Control
@@ -813,8 +814,8 @@ func _process(delta: float) -> void:
                 dialogue_hint.tooltip_text = next_dialogue_hint
     _sync_overlay_visibility_and_focus(delta)
     _refresh_player_vitals_hud(delta)
-    _refresh_location_and_toast(delta, need_bindings)
     _refresh_boss_and_pinned_hud(delta)
+    _refresh_location_and_toast(delta, need_bindings)
 
 
 func _sync_overlay_visibility_and_focus(delta: float) -> void:
@@ -843,6 +844,7 @@ func _sync_overlay_visibility_and_focus(delta: float) -> void:
     if last_overlay != String(level.active_overlay):
         var previous_overlay := last_overlay
         last_overlay = String(level.active_overlay)
+        LEVEL_HUD.tick_win_label(level, 0.0)
         if last_overlay == "build":
             if level.has_method("_play_sfx"):
                 level._play_sfx("ui_inventory_open", -3.0)
@@ -907,9 +909,34 @@ func _refresh_player_vitals_hud(delta: float) -> void:
     INTERFACE_HUD.refresh_hud_occlusion(self, delta)
 
 
+func _danger_caption_panel() -> Control:
+    var node := get_node_or_null("DangerCaptionPanel")
+    return node as Control if node is Control and is_instance_valid(node) else null
+
+
+func _is_boss_trial_active() -> bool:
+    if level != null and is_instance_valid(level) and "boss_trial_mode" in level and bool(level.boss_trial_mode):
+        return true
+    var tree := get_tree()
+    return tree != null and tree.root != null and tree.root.get_node_or_null("BossRush") != null
+
+
+func _dismiss_area_banner() -> void:
+    if is_instance_valid(toast) and not _area_banner_title_text.is_empty() and toast.text == _area_banner_title_text:
+        toast_age = maxf(toast_age, 5.5)
+    _area_banner_pending = false
+    _area_banner_active = false
+    _area_banner_elapsed = 0.0
+    if is_instance_valid(area_banner):
+        area_banner.visible = false
+        area_banner.modulate.a = 1.0
+        area_banner.position.y = AREA_BANNER_BASE_Y
+
+
 func show_area_banner(title_text: String, subtitle_text: String = "") -> void:
     var clean_title := title_text.strip_edges()
-    if clean_title.is_empty() or not is_instance_valid(area_banner):
+    if clean_title.is_empty() or not is_instance_valid(area_banner) or _is_boss_trial_active():
+        _dismiss_area_banner()
         return
     _area_banner_title_text = clean_title
     _area_banner_subtitle_text = subtitle_text.strip_edges()
@@ -920,10 +947,12 @@ func show_area_banner(title_text: String, subtitle_text: String = "") -> void:
     _area_banner_pending = true
     _area_banner_active = false
     _area_banner_elapsed = 0.0
-    if _area_banner_can_run():
+    if _area_banner_can_run() and not _boss_intro_active and not (is_instance_valid(boss_intro_banner) and boss_intro_banner.visible):
         _area_banner_pending = false
         _area_banner_active = true
-        area_banner.visible = true
+        var danger_panel := _danger_caption_panel()
+        var danger_visible := danger_panel != null and danger_panel.visible
+        area_banner.visible = not danger_visible
         area_banner.modulate.a = 0.0
         area_banner.position.y = AREA_BANNER_BASE_Y + (8.0 if MOTION.enabled else 0.0)
     else:
@@ -945,6 +974,8 @@ func area_banner_phase() -> String:
 func _area_banner_can_run() -> bool:
     if not visible or level == null or not is_instance_valid(level):
         return false
+    if _is_boss_trial_active():
+        return false
     if level.get_node_or_null("TitleCard") != null:
         return false
     if "world_loading" in level and bool(level.world_loading):
@@ -956,6 +987,9 @@ func _area_banner_can_run() -> bool:
 
 func _refresh_area_banner(delta: float) -> void:
     if area_banner == null or not is_instance_valid(area_banner):
+        return
+    if _is_boss_trial_active() or _boss_intro_active or (is_instance_valid(boss_intro_banner) and boss_intro_banner.visible):
+        _dismiss_area_banner()
         return
     if not _area_banner_can_run():
         area_banner.visible = false
@@ -977,6 +1011,13 @@ func _refresh_area_banner(delta: float) -> void:
         area_banner.position.y = AREA_BANNER_BASE_Y
         if is_instance_valid(toast) and toast.text == _area_banner_title_text:
             toast_age = maxf(toast_age, 5.5)
+        return
+    var danger_panel := _danger_caption_panel()
+    var danger_visible := danger_panel != null and danger_panel.visible
+    var win_lbl: Label = level.get("win_label") as Label if level != null and "win_label" in level else null
+    var win_visible := is_instance_valid(win_lbl) and win_lbl.visible and win_lbl.modulate.a > 0.01
+    if danger_visible or win_visible:
+        area_banner.visible = false
         return
     area_banner.visible = true
     var alpha := 1.0
@@ -1043,6 +1084,43 @@ func _refresh_currency_hud(delta: float) -> void:
             currency.add_theme_color_override("font_color", tint)
 
 
+func _compute_toast_y() -> float:
+    var next_y := TOAST_BASE_Y
+    var tree := get_tree()
+    if tree != null and tree.root != null:
+        var rush := tree.root.get_node_or_null("BossRush")
+        if rush != null:
+            var rush_clock: Control = rush.get("label") as Control if "label" in rush else null
+            var rush_quit: Control = rush.get("quit_hint") as Control if "quit_hint" in rush else null
+            var screen_bottom := 0.0
+            if is_instance_valid(rush_clock) and rush_clock.visible:
+                screen_bottom = maxf(screen_bottom, rush_clock.offset_bottom)
+            if is_instance_valid(rush_quit) and rush_quit.visible:
+                screen_bottom = maxf(screen_bottom, rush_quit.offset_bottom)
+            if screen_bottom > 0.0:
+                var inv_scale := 1.0 / maxf(scale.y, 0.001)
+                next_y = maxf(next_y, (screen_bottom - position.y) * inv_scale + 8.0)
+    var danger_panel := _danger_caption_panel()
+    if danger_panel != null and danger_panel.visible:
+        var danger_h := maxf(danger_panel.size.y, danger_panel.get_combined_minimum_size().y)
+        next_y = maxf(next_y, danger_panel.position.y + danger_h + 8.0)
+    if is_instance_valid(area_banner) and area_banner.visible:
+        var area_bottom := maxf(AREA_BANNER_BASE_Y, area_banner.position.y) + area_banner.size.y
+        next_y = maxf(next_y, maxf(TOAST_UNDER_BANNER_Y, area_bottom + 8.0))
+    if level != null and is_instance_valid(level) and "win_label" in level:
+        var win_lbl := level.win_label as Label
+        if is_instance_valid(win_lbl) and win_lbl.visible and win_lbl.modulate.a > 0.01:
+            var backing := win_lbl.get_meta("win_backing") as Control if win_lbl.has_meta("win_backing") else null
+            var win_bottom := win_lbl.position.y + maxf(win_lbl.size.y, win_lbl.get_combined_minimum_size().y)
+            if is_instance_valid(backing) and backing.visible:
+                win_bottom = maxf(win_bottom, backing.position.y + backing.size.y)
+            next_y = maxf(next_y, win_bottom + 8.0)
+    if is_instance_valid(boss_intro_banner) and boss_intro_banner.visible:
+        var intro_bottom := maxf(BOSS_INTRO_BASE_Y, boss_intro_banner.position.y) + boss_intro_banner.size.y
+        next_y = maxf(next_y, intro_bottom + 8.0)
+    return next_y
+
+
 func _refresh_location_and_toast(delta: float, bindings_changed: bool = true) -> void:
     var is_world: bool = "world_mode" in level and level.world_mode
     var teaching_room: bool = FIRST_COURT.hud_active(level) if is_world \
@@ -1067,7 +1145,7 @@ func _refresh_location_and_toast(delta: float, bindings_changed: bool = true) ->
         toast_age = 0
     var suppress_arrival_toast := (_area_banner_active or _area_banner_pending) and not _area_banner_title_text.is_empty() and toast.text == _area_banner_title_text
     toast.visible = not toast.text.is_empty() and not suppress_arrival_toast
-    toast.position.y = TOAST_UNDER_BANNER_Y if is_instance_valid(area_banner) and area_banner.visible else TOAST_BASE_Y
+    toast.position.y = _compute_toast_y()
     toast.modulate.a = clampf(5.5 - toast_age, 0, 1)
     # Interaction is shown at the object by WorldWayfinding.
     prompt.visible = false
@@ -1087,6 +1165,14 @@ func _boss_movement_label(actor: Node) -> String:
     return "第二乐章" if int(actor.battle_phase) == 2 else "第一乐章"
 
 
+func _boss_phase_threshold(actor: Node) -> float:
+    if actor != null and "ai_profile" in actor and actor.ai_profile is Dictionary:
+        var raw: Variant = actor.ai_profile.get("phase_threshold", 0.55)
+        if typeof(raw) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(raw)):
+            return clampf(float(raw), 0.05, 0.95)
+    return 0.55
+
+
 func _refresh_boss_intro(delta: float, show_boss: bool, actor: Node, movement: String) -> void:
     if not is_instance_valid(boss_intro_banner):
         return
@@ -1101,6 +1187,7 @@ func _refresh_boss_intro(delta: float, show_boss: bool, actor: Node, movement: S
         _boss_intro_actor_id = actor_id
         _boss_intro_active = true
         _boss_intro_elapsed = 0.0
+        _dismiss_area_banner()
         if is_instance_valid(boss_intro_title):
             boss_intro_title.text = String(level._boss_display_name(level.config.get("boss", {})))
         if is_instance_valid(boss_intro_subtitle):
@@ -1131,8 +1218,13 @@ func _refresh_boss_intro(delta: float, show_boss: bool, actor: Node, movement: S
         alpha = 1.0 - t
         if MOTION.enabled:
             y_offset = 14.0 * t
+    var intro_base_y := BOSS_INTRO_BASE_Y
+    var danger_panel := _danger_caption_panel()
+    if danger_panel != null and danger_panel.visible:
+        var danger_h := maxf(danger_panel.size.y, danger_panel.get_combined_minimum_size().y)
+        intro_base_y = maxf(intro_base_y, danger_panel.position.y + danger_h + 8.0)
     boss_intro_banner.modulate.a = alpha
-    boss_intro_banner.position.y = BOSS_INTRO_BASE_Y + y_offset
+    boss_intro_banner.position.y = intro_base_y + y_offset
 
 
 func _refresh_boss_and_pinned_hud(delta: float = 0.0) -> void:
@@ -1149,8 +1241,9 @@ func _refresh_boss_and_pinned_hud(delta: float = 0.0) -> void:
         var actor_kind := String(actor.get("kind")) if "kind" in actor else ""
         var hp_ratio := clampf(float(actor.hp) / maxf(1.0, float(actor.max_hp)), 0.0, 1.0)
         var movement := _boss_movement_label(actor)
+        var phase_threshold := _boss_phase_threshold(actor)
         _refresh_boss_intro(delta, true, actor, movement)
-        var boss_sig := [actor_id, int(actor.battle_phase), int(actor.hp), int(actor.max_hp)]
+        var boss_sig := [actor_id, actor_kind, int(actor.battle_phase), int(actor.hp), int(actor.max_hp), phase_threshold]
         if boss_sig != _last_boss_sig:
             _last_boss_sig = boss_sig
             var next_boss: String = String(level._boss_display_name(level.config.get("boss", {}))) + "  ·  " + movement
@@ -1159,7 +1252,7 @@ func _refresh_boss_and_pinned_hud(delta: float = 0.0) -> void:
             boss_bar.max_value = actor.max_hp
             boss_bar.value = actor.hp
             if is_instance_valid(boss_bar_chrome):
-                boss_bar_chrome.phase_marks = PackedFloat32Array([1.0 / 3.0, 2.0 / 3.0]) if actor_kind == "silent_crown_core" else PackedFloat32Array([0.55])
+                boss_bar_chrome.phase_marks = PackedFloat32Array([1.0 / 3.0, 2.0 / 3.0]) if actor_kind == "silent_crown_core" else PackedFloat32Array([phase_threshold])
                 boss_bar_chrome.hp_ratio = hp_ratio
                 boss_bar_chrome.queue_redraw()
         if actor_id != _boss_trail_actor_id:
