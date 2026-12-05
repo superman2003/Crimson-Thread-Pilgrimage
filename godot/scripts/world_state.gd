@@ -123,15 +123,20 @@ func read(path: String = DEFAULT_PATH) -> bool:
         return false
     data = candidate.duplicate(true)
     _remember_source(path,_validated_source_hash)
+    _normalize_loaded_data(data)
+    return true
+
+static func _normalize_loaded_data(target: Dictionary) -> void:
     # Godot's JSON parser represents every number as float. Keep counters
     # integral so dictionary comparisons and inventory consumers remain stable.
-    data.version = int(data.version)
-    data.currency = int(data.currency)
-    for item_id in data.inventory_counts:
-        data.inventory_counts[item_id] = int(data.inventory_counts[item_id])
-    for region_id in data.regions:
-        data.regions[region_id].bell_count = int(data.regions[region_id].bell_count)
-    return true
+    target.version = int(target.version)
+    target.currency = int(target.currency)
+    for item_id in target.inventory_counts:
+        target.inventory_counts[item_id] = int(target.inventory_counts[item_id])
+    for region_id in target.regions:
+        target.regions[region_id].bell_count = int(target.regions[region_id].bell_count)
+    if target.get("death_cache") is Dictionary and target.death_cache.has("currency"):
+        target.death_cache["currency"] = int(target.death_cache["currency"])
 
 func write(path: String = DEFAULT_PATH) -> bool:
     return write_candidate(data, path)
@@ -205,9 +210,9 @@ func _write_candidate_locked(candidate: Dictionary, path: String) -> bool:
         var pending:=absolute+".bak.pending"
         var backup_status:=DirAccess.copy_absolute(absolute,pending)
         if backup_status==OK and _file_hash(pending)!=before_hash:backup_status=ERR_FILE_CORRUPT
-        if backup_status==OK:backup_status=DirAccess.rename_absolute(pending,absolute+".bak")
+        if backup_status==OK:backup_status=_install_backup_file(pending,absolute+".bak")
         if backup_status!=OK:
-            DirAccess.remove_absolute(pending)
+            if FileAccess.file_exists(pending):DirAccess.remove_absolute(pending)
             DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary))
             return _fail("cannot preserve verified previous save: %s" % backup_status)
     if _file_hash(path) != before_hash:
@@ -243,6 +248,34 @@ func _rollback_primary_from_backup(path: String, absolute: String, expected_hash
 
 func _install_candidate(temporary: String, absolute: String) -> Error:
     return DirAccess.rename_absolute(ProjectSettings.globalize_path(temporary),absolute)
+
+## Safely replace `.bak` without invoking Windows overwrite-rename directly:
+## park the previous backup first, install the new candidate, and roll back the
+## previous backup if installation fails so old and new backups cannot both vanish.
+func _install_backup_file(pending: String, backup_absolute: String) -> Error:
+    var dir := DirAccess.open(backup_absolute.get_base_dir())
+    var had_previous := FileAccess.file_exists(backup_absolute) or (dir != null and dir.is_link(backup_absolute))
+    var displaced := ""
+    if had_previous:
+        displaced = _unique_copy_path(backup_absolute, "prev")
+        var park_status := DirAccess.rename_absolute(backup_absolute, displaced)
+        if park_status != OK:
+            return park_status
+    var status := _move_backup_candidate(pending, backup_absolute)
+    if status != OK:
+        if had_previous and not displaced.is_empty():
+            var backup_missing := not FileAccess.file_exists(backup_absolute) and (dir == null or not dir.is_link(backup_absolute))
+            var displaced_exists := FileAccess.file_exists(displaced) or (dir != null and dir.is_link(displaced))
+            if backup_missing and displaced_exists:
+                DirAccess.rename_absolute(displaced, backup_absolute)
+        return status
+    if had_previous and not displaced.is_empty():
+        if FileAccess.file_exists(displaced) or (dir != null and dir.is_link(displaced)):
+            DirAccess.remove_absolute(displaced)
+    return OK
+
+func _move_backup_candidate(pending: String, backup_absolute: String) -> Error:
+    return DirAccess.rename_absolute(pending, backup_absolute)
 
 func _read_valid_file(path: String) -> Variant:
     var handle := FileAccess.open(path, FileAccess.READ)
@@ -465,6 +498,7 @@ func _restore_backup_locked(path: String) -> bool:
         return _fail("cannot install recovered save")
     data = candidate.duplicate(true)
     _remember_source(path,_validated_source_hash)
+    _normalize_loaded_data(data)
     last_error = ""
     return true
 

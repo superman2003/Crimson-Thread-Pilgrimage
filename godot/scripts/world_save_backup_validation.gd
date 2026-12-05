@@ -58,6 +58,18 @@ class UnavailableInstall:
         install_attempts += 1
         return ERR_CANT_CREATE
 
+class FailedBackupReplaceJob:
+    extends "res://scripts/world_save_backup_job.gd"
+    func _move_backup_candidate(_pending_path: String, _backup_path: String) -> Error:
+        return ERR_FILE_CANT_WRITE
+
+class MockBackupLoader extends RefCounted:
+    var save_backup_job: RefCounted
+
+class MockJourneyLevel extends Node:
+    var world_save_path := ""
+    var world_loader: RefCounted
+
 func _initialize() -> void:
     call_deferred("run")
 
@@ -150,6 +162,41 @@ func corruption_and_stale_sources() -> void:
     check(FileAccess.get_file_as_bytes(path) == primary and FileAccess.get_file_as_bytes(path+".bak") == old_backup,
         "corrupt private copies cannot change either public file")
     corrupt.shutdown()
+    # Failed backup replacement in worker must roll back the previous `.bak` intact.
+    fixture = make_checkpoint_fixture("backup_replace_rollback")
+    state = fixture.state
+    path = fixture.path
+    write_text(path+".bak","prior verified backup bytes")
+    var prev_bak := FileAccess.get_file_as_bytes(path+".bak")
+    var fail_job := FailedBackupReplaceJob.new()
+    check(fail_job.begin(path,state.backup_source_hash(path)), "backup-rollback worker enters real installation path")
+    var fail_res := await wait_job(fail_job)
+    check(not bool(fail_res.get("ok",true)) and not bool(fail_res.get("installed",true)), "failed .bak replacement reports install failure")
+    check(FileAccess.get_file_as_bytes(path+".bak") == prev_bak, "failed worker .bak replacement rolls back previous .bak byte for byte")
+    fail_job.shutdown()
+    # preserve_previous_journey waits for an in-flight save_backup_job before archiving and deleting `.bak`.
+    fixture = make_checkpoint_fixture("preserve_race")
+    state = fixture.state
+    path = fixture.path
+    var race_job := HeldJob.new()
+    check(race_job.begin(path,state.backup_source_hash(path)), "new-journey race fixture starts held background backup job")
+    var mock_loader := MockBackupLoader.new()
+    mock_loader.save_backup_job = race_job
+    var mock_level := MockJourneyLevel.new()
+    mock_level.world_save_path = path
+    mock_level.world_loader = mock_loader
+    var race_releaser := Thread.new()
+    check(race_releaser.start(func():
+        OS.delay_msec(60)
+        race_job.gate.post()) == OK, "new-journey race fixture owns bounded releaser")
+    var journey_data := preload("res://scripts/level_journey_data.gd")
+    check(journey_data.preserve_previous_journey(mock_level), "preserve_previous_journey waits for held backup worker and archives slot cleanly")
+    race_releaser.wait_to_finish()
+    check(not race_job.busy() and not race_job.pending() and not race_job.closed, "preserve_previous_journey drains backup worker cleanly without closing it")
+    check(not FileAccess.file_exists(path) and not FileAccess.file_exists(path+".bak") and FileAccess.file_exists(path+".previous"),
+        "drained worker cannot write a stale .bak after preserve_previous_journey clears the slot")
+    mock_level.free()
+    race_job.shutdown()
     fixture = make_checkpoint_fixture("stale_reader")
     state = fixture.state
     path = fixture.path

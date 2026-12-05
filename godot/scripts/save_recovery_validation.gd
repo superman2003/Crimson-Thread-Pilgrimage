@@ -267,6 +267,57 @@ func new_journeys() -> void:
 		"new journey removes the stale recovery path after archiving old backup and journey history")
 	var fresh := WORLD.new()
 	check(not fresh.read(SAVE) and fresh.last_error == "missing", "the next journey cannot recover an old slot backup")
+	# Per-slot journey_desks & journal_marks are archived and cleared without touching other slots or global records.
+	var diff_model := preload("res://scripts/difficulty_setting.gd").new()
+	diff_model.attach(SAVE)
+	check(diff_model.choose("harsh").ok, "seed per-slot difficulty record before starting over")
+	var clock_model := preload("res://scripts/journey_progress.gd").new()
+	clock_model.attach(SAVE, false)
+	clock_model.seconds = 480.0
+	clock_model.flush()
+	var marks_store := preload("res://scripts/journal_mark_store.gd").new()
+	marks_store.configure(SAVE)
+	var sample_doc := {"key": "test_entry", "fingerprint": "a".repeat(64)}
+	check(marks_store.capture(sample_doc, 10.0, 100.0, 400.0, 20.0).ok, "seed per-slot journal marks before starting over")
+	var other_slot_path := "user://save_recovery_other_slot.json"
+	var other_diff := preload("res://scripts/difficulty_setting.gd").new()
+	other_diff.attach(other_slot_path)
+	check(other_diff.choose("gentle").ok, "seed unrelated slot difficulty record")
+	var global_store := preload("res://scripts/journey_desk_store.gd").new()
+	global_store.configure("save_recovery_global_probe", "installation")
+	check(global_store.write({"keep": true}), "seed installation-wide desk record")
+	write_raw(JSON.stringify(journey(91)))
+	var diff_bytes := FileAccess.get_file_as_bytes(diff_model.store.path)
+	var marks_bytes := FileAccess.get_file_as_bytes(marks_store.path)
+	check(subject._preserve_previous_journey(), "preserve_previous_journey archives primary and per-slot auxiliary desks together")
+	check(not FileAccess.file_exists(diff_model.store.path) and not FileAccess.file_exists(clock_model.store.path) and not FileAccess.file_exists(marks_store.path),
+		"live per-slot difficulty, playtime and journal marks are cleared for the new journey")
+	var fresh_diff := preload("res://scripts/difficulty_setting.gd").new()
+	fresh_diff.attach(SAVE)
+	check(fresh_diff.tier == "standard", "new journey in the same slot starts at standard difficulty without leakage")
+	var other_diff_check := preload("res://scripts/difficulty_setting.gd").new()
+	other_diff_check.attach(other_slot_path)
+	check(other_diff_check.tier == "gentle" and global_store.read().get("keep", false) == true,
+		"unrelated slot and installation-wide desk records remain untouched")
+	var archived_diff_ok := false
+	var desk_dir := ProjectSettings.globalize_path("user://journey_desks")
+	var save_hash := SAVE.sha256_text()
+	for file_name in DirAccess.get_files_at(desk_dir):
+		var fname := String(file_name)
+		if fname.contains(save_hash) and fname.contains(".previous_journey_"):
+			if fname.begins_with("difficulty_") and FileAccess.get_file_as_bytes(desk_dir.path_join(fname)) == diff_bytes:
+				archived_diff_ok = true
+			DirAccess.remove_absolute(desk_dir.path_join(fname))
+	var archived_marks_ok := false
+	for file_name in DirAccess.get_files_at("user://"):
+		var fname := String(file_name)
+		if fname.begins_with("journal_marks_" + save_hash + ".cfg.previous_journey_"):
+			if FileAccess.get_file_as_bytes("user://" + fname) == marks_bytes:
+				archived_marks_ok = true
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + fname))
+	check(archived_diff_ok and archived_marks_ok, "archived per-slot desk and journal mark copies match original bytes")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(other_diff.store.path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(global_store.path))
 	subject.free()
 
 class PartialInstallFailureWorld extends WORLD:
@@ -275,6 +326,10 @@ class PartialInstallFailureWorld extends WORLD:
 			DirAccess.remove_absolute(absolute)
 			return ERR_FILE_CANT_WRITE
 		return super._install_candidate(temporary, absolute)
+
+class FailedBackupReplaceWorld extends WORLD:
+	func _move_backup_candidate(_pending: String, _backup_absolute: String) -> Error:
+		return ERR_FILE_CANT_WRITE
 
 func install_failure_rollback() -> void:
 	var original_data := journey(215)
@@ -291,6 +346,27 @@ func install_failure_rollback() -> void:
 		"verified backup stays intact after primary rollback")
 	check(not FileAccess.file_exists(SAVE + ".tmp") and not FileAccess.file_exists(SAVE + ".rollback.tmp"),
 		"temporary and rollback staging files are cleaned up after failure")
+	# Failed `.bak` replacement must roll back the previous `.bak` instead of losing both old and new backups.
+	var prev_backup_text := JSON.stringify(journey(111))
+	write_raw(prev_backup_text, SAVE + ".bak")
+	var bak_fail_writer := FailedBackupReplaceWorld.new()
+	check(bak_fail_writer.read(SAVE), "backup-rollback fixture reads current primary")
+	check(not bak_fail_writer.write_candidate(journey(400), SAVE), "failed .bak replacement aborts primary write")
+	check(FileAccess.get_file_as_string(SAVE) == original_text and FileAccess.get_file_as_string(SAVE + ".bak") == prev_backup_text,
+		"failed .bak replacement rolls back previous .bak intact and preserves primary")
+	check(not FileAccess.file_exists(SAVE + ".bak.pending"), "failed .bak replacement cleans up pending copy")
+	# restore_backup normalizes JSON float counters back to TYPE_INT matching read().
+	var restore_data := journey(188)
+	restore_data.death_cache = {"region_id": START, "position": [600, 3000], "currency": 44}
+	restore_data.regions[RAIN].bell_count = 3
+	write_raw(JSON.stringify(restore_data), SAVE + ".bak")
+	var restorer := WORLD.new()
+	check(restorer.restore_backup(SAVE), "restore_backup installs validated backup")
+	check(typeof(restorer.data.version) == TYPE_INT and typeof(restorer.data.currency) == TYPE_INT
+		and typeof(restorer.data.inventory_counts["moss_chitin"]) == TYPE_INT
+		and typeof(restorer.data.regions[RAIN].bell_count) == TYPE_INT
+		and typeof(restorer.data.death_cache["currency"]) == TYPE_INT,
+		"restore_backup normalizes integer counters identically to read()")
 
 func tampered_bounds() -> void:
 	for case_data in [

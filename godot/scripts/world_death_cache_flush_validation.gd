@@ -115,6 +115,7 @@ func run() -> void:
     check(scene.player.velocity.x > 0.0 and scene.player._can_start_action(),
         "Normal movement and action input are available after the complete World respawn")
     await remote_recall(scene, shrine)
+    await dying_quit_and_pause_guard(scene)
     scene.player.player_respawned.disconnect(on_respawn)
     scene.free()
     await process_frame
@@ -122,6 +123,43 @@ func run() -> void:
     for label in failures: push_error(label)
     print("WORLD_DEATH_CACHE_FLUSH checks=%d failures=%d" % [checks, failures.size()])
     call_deferred("quit", 0 if failures.is_empty() else 1)
+
+## #74 item 7: quitting or pausing to title while dying must never persist hp=0
+## or let a same-frame exit skip currency loss.
+func dying_quit_and_pause_guard(scene: Node) -> void:
+    var close_script := preload("res://scripts/application_close.gd")
+    var pause_script := preload("res://scripts/pause_menu.gd")
+    scene.currency_count = 120
+    scene.death_recorded = false
+    scene.player.hp = 0
+    scene.player.death_timer = 0.8
+    check(close_script.save_world_for_close(scene), "application_close flushes a dying world into a respawn-safe snapshot")
+    var after_close = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+    check(after_close is Dictionary and int(after_close.get("hp", -1)) == scene.player.max_hp and int(after_close.get("hp", 0)) > 0,
+        "application_close never writes hp=0 when player dies before deferred flush")
+    check(int(after_close.get("currency", -1)) == 60 and int(after_close.get("death_cache", {}).get("currency", -1)) == 60,
+        "application_close settles death cache atomically so same-frame quit cannot skip currency loss")
+    check(scene.death_recorded and scene.currency_count == 60, "dying close marks death_recorded to prevent double charge")
+    var bak_after_close = JSON.parse_string(FileAccess.get_file_as_string(SAVE + ".bak")) if FileAccess.file_exists(SAVE + ".bak") else null
+    check(bak_after_close == null or int(bak_after_close.get("hp", 1)) > 0, "dying close never pollutes .bak with hp=0")
+    # Pause menu save while already death_recorded keeps respawn-safe hp and never double-charges currency.
+    var pm: Node = pause_script.new()
+    pm.level = scene
+    check(pm._save_if_ready(), "pause menu save succeeds while player is in post-record dying state")
+    var after_pause = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+    check(after_pause is Dictionary and int(after_pause.get("hp", -1)) == scene.player.max_hp and int(after_pause.get("currency", -1)) == 60
+        and int(after_pause.get("death_cache", {}).get("currency", -1)) == 60,
+        "pause menu exit never persists hp=0 or charges death currency twice")
+    # Blocked save while dying reports failure cleanly without altering live currency.
+    scene.world_save_blocked = true
+    scene.death_recorded = false
+    scene.currency_count = 80
+    check(not pm._save_if_ready() and scene.currency_count == 80 and not scene.death_recorded,
+        "blocked save while dying fails closed without mutating currency or recording death")
+    scene.world_save_blocked = false
+    scene.player.hp = scene.player.max_hp
+    scene.player.death_timer = 0.0
+    pm.free()
 
 ## G02 late-game remote recovery: offered only on a deliberate shrine rest
 ## after three guardians, never on respawn, and keeps only 60%.

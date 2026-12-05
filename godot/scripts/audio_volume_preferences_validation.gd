@@ -37,6 +37,18 @@ class ReentrantStage extends "res://scripts/audio_volume_preferences.gd":
             once = false
             owner.set_user_volume("sfx",49.0)
         return super._stage(candidate,temporary)
+class MacOSDeadAudioLock extends "res://scripts/audio_volume_preferences.gd":
+    var queried_pids: Array[int] = []
+    func _os_name() -> String:return "macOS"
+    func _is_process_running(pid: int) -> bool:
+        queried_pids.append(pid)
+        return false
+class ExpiredAudioLock extends "res://scripts/audio_volume_preferences.gd":
+    var fake_now := 2000
+    var fake_mtime := 1000
+    func _owner_running(_pid: int) -> bool:return true
+    func _now_unix() -> int:return fake_now
+    func _owner_modified_time(_owner_path: String) -> int:return fake_mtime
 
 func _initialize() -> void:call_deferred("run")
 func check(ok: bool, message: String) -> void:
@@ -179,6 +191,28 @@ func _check_storage_recovery() -> void:
         check(store.save(PATH,values()) == ERR_BUSY and FileAccess.get_file_as_bytes(PATH) == original,"foreign live owner retains lock and original settings")
         check(DirAccess.rename_absolute(String(lock.path).path_join(parent_owner),owner_file) == OK,"restore owned test lock for explicit release")
     store._unlock(lock)
+    # macOS dead-process lock recovery and stale-lock expiration fallback.
+    var lock_dir := absolute + STORE.LOCK_SUFFIX
+    check(DirAccess.make_dir_absolute(lock_dir) == OK,"seed stale macOS audio lock directory")
+    var stale_owner := FileAccess.open(lock_dir.path_join("owner_999998_macosdead"),FileAccess.WRITE)
+    stale_owner.store_string("stale macOS audio lock")
+    stale_owner.close()
+    var mac_store := MacOSDeadAudioLock.new()
+    check(mac_store.save(PATH,values()) == OK and mac_store.queried_pids == [999998] and not DirAccess.dir_exists_absolute(lock_dir),
+        "macOS audio store checks OS.is_process_running and reclaims crashed lock")
+    check(DirAccess.make_dir_absolute(lock_dir) == OK,"seed audio lock directory for expiration boundary")
+    var live_owner := FileAccess.open(lock_dir.path_join("owner_%d_liveaudio" % OS.get_process_id()),FileAccess.WRITE)
+    live_owner.store_string("active audio lock")
+    live_owner.close()
+    var before_expired := FileAccess.get_file_as_bytes(PATH)
+    var timed_store := ExpiredAudioLock.new()
+    timed_store.fake_mtime = 1000
+    timed_store.fake_now = 1000 + STORE.STALE_LOCK_SECONDS - 5
+    check(timed_store.save(PATH,values()) == ERR_BUSY and FileAccess.get_file_as_bytes(PATH) == before_expired,
+        "fresh audio lock held by active owner remains protected")
+    timed_store.fake_now = 1000 + STORE.STALE_LOCK_SECONDS
+    check(timed_store.save(PATH,values()) == OK and not DirAccess.dir_exists_absolute(lock_dir),
+        "expired stale audio lock is reclaimed safely")
     var observe := ObserveStages.new()
     check(observe.save(PATH,values()) == OK and observe.save(PATH,values()) == OK,"consecutive writes complete normally")
     check(observe.paths.size() == 2 and observe.paths[0] != observe.paths[1],"each write owns a unique staging file")

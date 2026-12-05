@@ -17,6 +17,122 @@ var holding_pause := false
 var launch_card := false
 var held_hud: Control
 var kept_hud_visible := true
+var has_journey_state := false
+var language_cue_label: Label
+var locale_override := ""
+
+class SettingsReturnWatcher extends Node:
+    var level_ref: WeakRef
+    var settings_ref: WeakRef
+    var return_kind := ""
+    var has_journey := false
+    var launch_card := false
+    var focus_action := ""
+    var fired := false
+
+    func arm(target_level: Node, settings_panel: Control, kind: String, journey: bool, launch: bool, focus: String) -> void:
+        name = "SettingsReturnWatcher"
+        process_mode = Node.PROCESS_MODE_ALWAYS
+        level_ref = weakref(target_level)
+        settings_ref = weakref(settings_panel)
+        return_kind = kind
+        has_journey = journey
+        launch_card = launch
+        focus_action = focus
+        for existing in target_level.get_children():
+            if existing.name.begins_with("SettingsReturnWatcher"):
+                existing.queue_free()
+        target_level.add_child(self)
+        settings_panel.visibility_changed.connect(_on_settings_visibility_changed)
+
+    func watch_credits(desk: Node) -> void:
+        if not is_instance_valid(desk):
+            return
+        desk.call_deferred("open")
+        call_deferred("_attach_credits_window", weakref(desk))
+
+    func _attach_credits_window(desk_ref: WeakRef) -> void:
+        if fired or is_queued_for_deletion():
+            return
+        var desk: Variant = desk_ref.get_ref()
+        if desk == null or not is_instance_valid(desk):
+            return
+        var window: Variant = desk.get("window")
+        if window is Window and is_instance_valid(window) and (window as Window).visible:
+            (window as Window).visibility_changed.connect(_on_credits_visibility_changed.bind(weakref(window)))
+
+    func _on_credits_visibility_changed(window_ref: WeakRef) -> void:
+        if fired or is_queued_for_deletion():
+            return
+        var window: Variant = window_ref.get_ref()
+        if window is Window and is_instance_valid(window) and (window as Window).visible:
+            return
+        var target_level: Variant = level_ref.get_ref()
+        if target_level is Node and is_instance_valid(target_level) and String(target_level.get("active_overlay")) == "settings" and target_level.has_method("_close_overlays"):
+            target_level.call("_close_overlays")
+
+    func _on_settings_visibility_changed() -> void:
+        if fired or is_queued_for_deletion():
+            return
+        var panel: Variant = settings_ref.get_ref()
+        if not (panel is Control) or not is_instance_valid(panel):
+            queue_free()
+            return
+        if not (panel as Control).visible:
+            fired = true
+            call_deferred("_try_return")
+
+    func _try_return() -> void:
+        var target_level: Variant = level_ref.get_ref()
+        var panel: Variant = settings_ref.get_ref()
+        queue_free()
+        if not (target_level is Node) or not is_instance_valid(target_level) or target_level.is_queued_for_deletion() or not target_level.is_inside_tree():
+            return
+        if panel is Control and is_instance_valid(panel) and (panel as Control).visible:
+            return
+        if not String(target_level.get("active_overlay")).is_empty():
+            return
+        if target_level.get("world_loading") == true or target_level.get("chapter_transitioning") == true:
+            return
+        if target_level.get_node_or_null("PauseMenu") != null or target_level.get_node_or_null("TitleCard") != null:
+            return
+        if return_kind == "title":
+            if ResourceLoader.exists("res://scripts/title_card.gd"):
+                var card_script: Variant = load("res://scripts/title_card.gd")
+                if card_script != null:
+                    var card: Node = card_script.open(target_level, has_journey)
+                    if card != null:
+                        card.launch_card = launch_card
+                        if not focus_action.is_empty() and card.utility_buttons.has(focus_action):
+                            card.utility_buttons[focus_action].call_deferred("grab_focus")
+        elif return_kind == "pause":
+            if ResourceLoader.exists("res://scripts/pause_menu.gd"):
+                var pause_script: Variant = load("res://scripts/pause_menu.gd")
+                if pause_script != null:
+                    var menu: Node = pause_script.open(target_level)
+                    if menu != null and not focus_action.is_empty() and menu.buttons.has(focus_action):
+                        menu.buttons[focus_action].call_deferred("grab_focus")
+
+static func _settings_panel_for(target_level: Node) -> Control:
+    if not is_instance_valid(target_level):
+        return null
+    var direct: Variant = target_level.get("settings_panel")
+    if direct is Control and is_instance_valid(direct):
+        return direct as Control
+    var shell: Variant = target_level.get("ui_shell")
+    if shell is Control and is_instance_valid(shell):
+        var panel: Variant = shell.get("settings")
+        if panel is Control and is_instance_valid(panel):
+            return panel as Control
+    return null
+
+static func arm_settings_return(target_level: Node, return_kind: String, has_journey: bool = false, launch: bool = false, focus_action: String = "") -> SettingsReturnWatcher:
+    var panel := _settings_panel_for(target_level)
+    if panel == null or not panel.visible:
+        return null
+    var watcher := SettingsReturnWatcher.new()
+    watcher.arm(target_level, panel, return_kind, has_journey, launch, focus_action)
+    return watcher
 
 static func wanted(world: Node, display: String, arguments: PackedStringArray) -> bool:
     if shown or display=="headless":return false
@@ -41,7 +157,7 @@ static func open(world: Node, has_journey: bool) -> Node:
     return card
 
 func setup(world: Node, has_journey: bool) -> void:
-    level=world;name="TitleCard";layer=60;process_mode=Node.PROCESS_MODE_ALWAYS
+    level=world;has_journey_state=has_journey;name="TitleCard";layer=60;process_mode=Node.PROCESS_MODE_ALWAYS
     var shade:=ColorRect.new();shade.name="Shade";shade.color=Color(0.03,0.02,0.03,0.9)
     shade.set_anchors_preset(Control.PRESET_FULL_RECT);shade.mouse_filter=Control.MOUSE_FILTER_STOP;add_child(shade)
     var centre:=CenterContainer.new();centre.set_anchors_preset(Control.PRESET_FULL_RECT);add_child(centre)
@@ -85,8 +201,19 @@ func setup(world: Node, has_journey: bool) -> void:
             var uid:=String(util[0])
             var ubtn:=Button.new();ubtn.text=String(util[1]);ubtn.custom_minimum_size=Vector2(132,34)
             ubtn.add_theme_font_size_override("font_size",TYPE.CONTROL)
+            if uid == "language":
+                ubtn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
             ubtn.pressed.connect(func():_choose_utility(uid))
             util_row.add_child(ubtn);utility_buttons[uid]=ubtn
+        language_cue_label = Label.new()
+        language_cue_label.name = "LanguageCue"
+        language_cue_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+        language_cue_label.text = "English UI available — select English (EN)"
+        language_cue_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        language_cue_label.add_theme_font_size_override("font_size", TYPE.CAPTION)
+        language_cue_label.add_theme_color_override("font_color", Color("e9c276"))
+        column.add_child(language_cue_label)
+        _refresh_language_cue()
     buttons["continue"].call_deferred("grab_focus")
 
 func _slot_summary(row: Dictionary, is_current: bool) -> String:
@@ -98,7 +225,7 @@ func _slot_summary(row: Dictionary, is_current: bool) -> String:
         return prefix + "\n记录需恢复"
     var region_id:=String(row.get("region_id",row.get("current_region","")))
     var region:="旧旅途区域"
-    if FileAccess.file_exists("res://scripts/save_inspector.gd"):
+    if ResourceLoader.exists("res://scripts/save_inspector.gd"):
         var inspector_script: Variant=load("res://scripts/save_inspector.gd")
         if inspector_script!=null:
             region=String(inspector_script.REGION_NAMES.get(region_id,"旧旅途区域"))
@@ -112,27 +239,81 @@ func _game_language_settings() -> Node:
     var tree: SceneTree = get_tree() if is_inside_tree() else (Engine.get_main_loop() as SceneTree)
     return tree.root.get_node_or_null("GameLanguageSettings") if tree != null and tree.root != null else null
 
-func _language_button_label() -> String:
+static func _is_non_chinese_locale(code: String) -> bool:
+    var clean := code.strip_edges().to_lower()
+    return not clean.is_empty() and not clean.begins_with("zh")
+
+func _system_locale() -> String:
+    return locale_override if not locale_override.is_empty() else OS.get_locale()
+
+func _language_preferences() -> Variant:
     var startup := _game_language_settings()
     var prefs: Variant = startup.preferences if startup != null else null
-    if prefs == null and FileAccess.file_exists("res://scripts/display_dialog.gd"):
+    if prefs == null and ResourceLoader.exists("res://scripts/display_dialog.gd"):
         var display_script: Variant = load("res://scripts/display_dialog.gd")
         if display_script != null:
             prefs = display_script.language
+    return prefs
+
+func _has_saved_language_choice() -> bool:
+    var prefs: Variant = _language_preferences()
+    if prefs != null and prefs.get("store") != null:
+        var store_path := String(prefs.store.get("path"))
+        if not store_path.is_empty():
+            return FileAccess.file_exists(store_path)
+    if ResourceLoader.exists("res://scripts/journey_desk_store.gd"):
+        var store_script: Variant = load("res://scripts/journey_desk_store.gd")
+        if store_script != null:
+            var store: RefCounted = store_script.new()
+            store.configure("language", "installation")
+            return FileAccess.file_exists(store.path)
+    return false
+
+func _needs_language_cue() -> bool:
+    var prefs: Variant = _language_preferences()
+    if prefs != null and String(prefs.locale) == "en":
+        return false
+    if _has_saved_language_choice():
+        return false
+    return _is_non_chinese_locale(_system_locale())
+
+func _language_button_label() -> String:
+    var prefs: Variant = _language_preferences()
     if prefs != null and String(prefs.locale) == "en":
         return "Language: EN"
+    if _needs_language_cue():
+        return "English (EN)"
     return "语言：中文 / EN"
+
+func _refresh_language_cue() -> void:
+    var cue := _needs_language_cue()
+    if is_instance_valid(language_cue_label):
+        language_cue_label.visible = cue
+    if utility_buttons.has("language") and is_instance_valid(utility_buttons["language"]):
+        var btn: Button = utility_buttons["language"]
+        btn.text = _language_button_label()
+        if cue:
+            var style := StyleBoxFlat.new()
+            style.bg_color = Color("262217")
+            style.border_color = Color("e9c276")
+            style.set_border_width_all(2)
+            style.set_corner_radius_all(4)
+            style.set_content_margin_all(6)
+            btn.add_theme_stylebox_override("normal", style)
+            var hover := style.duplicate() as StyleBoxFlat
+            hover.bg_color = Color("362d1e")
+            btn.add_theme_stylebox_override("hover", hover)
+            btn.tooltip_text = "Switch interface language to English"
+        else:
+            btn.remove_theme_stylebox_override("normal")
+            btn.remove_theme_stylebox_override("hover")
+            btn.tooltip_text = ""
 
 func _choose_utility(action: String) -> void:
     if is_queued_for_deletion():return
     if action=="language":
-        var startup := _game_language_settings()
-        var prefs: Variant = startup.preferences if startup != null else null
-        if prefs == null and FileAccess.file_exists("res://scripts/display_dialog.gd"):
-            var display_script: Variant = load("res://scripts/display_dialog.gd")
-            if display_script != null:
-                prefs = display_script.language
-        if prefs == null and FileAccess.file_exists("res://scripts/ui_language.gd"):
+        var prefs: Variant = _language_preferences()
+        if prefs == null and ResourceLoader.exists("res://scripts/ui_language.gd"):
             var lang_script: Variant = load("res://scripts/ui_language.gd")
             if lang_script != null:
                 prefs = lang_script.new()
@@ -141,24 +322,34 @@ func _choose_utility(action: String) -> void:
             return
         var next_locale := "en" if String(prefs.locale) != "en" else "zh_CN"
         prefs.choose(next_locale)
-        if utility_buttons.has("language"):
-            utility_buttons["language"].text = _language_button_label()
+        _refresh_language_cue()
         return
     if action=="settings":
+        var target_level := level
+        var had_journey := has_journey_state
+        var was_launch := launch_card
         release()
-        if is_instance_valid(level) and level.has_method("_toggle_audio_settings"):
-            level._toggle_audio_settings()
+        if is_instance_valid(target_level) and target_level.has_method("_toggle_audio_settings"):
+            target_level._toggle_audio_settings()
+            arm_settings_return(target_level, "title", had_journey, was_launch, "settings")
         chosen.emit("settings");queue_free()
         return
     if action=="credits":
+        var target_level := level
+        var had_journey := has_journey_state
+        var was_launch := launch_card
         release()
-        if is_instance_valid(level) and level.has_method("_toggle_audio_settings"):
-            level._toggle_audio_settings()
-            var shell: Variant = level.get("ui_shell")
+        if is_instance_valid(target_level) and target_level.has_method("_toggle_audio_settings"):
+            target_level._toggle_audio_settings()
+            var watcher := arm_settings_return(target_level, "title", had_journey, was_launch, "credits")
+            var shell: Variant = target_level.get("ui_shell")
             if shell is Control and is_instance_valid(shell):
                 var desk: Node = (shell as Control).get_node_or_null("CreditsReader")
                 if desk != null and desk.has_method("open"):
-                    desk.call_deferred("open")
+                    if watcher != null:
+                        watcher.watch_credits(desk)
+                    else:
+                        desk.call_deferred("open")
         chosen.emit("credits");queue_free()
 
 func select_slot(slot_idx: int) -> void:
@@ -266,7 +457,7 @@ func show_achievements() -> void:
         add_child(window)
         var column:=VBoxContainer.new();window.add_child(column)
         var list:=ItemList.new();list.name="List";list.custom_minimum_size=Vector2(420,340);column.add_child(list)
-        if FileAccess.file_exists("res://scripts/settings_dialog_layout.gd"):
+        if ResourceLoader.exists("res://scripts/settings_dialog_layout.gd"):
             var layout_script: Variant=load("res://scripts/settings_dialog_layout.gd")
             if layout_script!=null:
                 layout_script.install(window,column,Vector2i(460,420))
