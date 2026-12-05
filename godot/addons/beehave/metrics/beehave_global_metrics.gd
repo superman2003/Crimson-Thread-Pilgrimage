@@ -9,11 +9,15 @@ var _registered_trees: Array = []
 
 
 func _enter_tree() -> void:
+	if not OS.is_debug_build():
+		return
 	_register_monitor(TOTAL_TREES_MONITOR, _get_total_trees)
 	_register_monitor(TOTAL_ENABLED_TREES_MONITOR, _get_total_enabled_trees)
 
 
 func _exit_tree() -> void:
+	if not OS.is_debug_build():
+		return
 	_unregister_monitor(TOTAL_TREES_MONITOR)
 	_unregister_monitor(TOTAL_ENABLED_TREES_MONITOR)
 
@@ -30,6 +34,8 @@ func _unregister_monitor(id: StringName) -> void:
 
 
 func register_tree(tree) -> void:
+	if not OS.is_debug_build():
+		return
 	if _registered_trees.has(tree):
 		return
 
@@ -44,6 +50,8 @@ func register_tree(tree) -> void:
 
 
 func unregister_tree(tree) -> void:
+	if not OS.is_debug_build():
+		return
 	if not _registered_trees.has(tree):
 		return
 

@@ -71,16 +71,23 @@ signal tree_disabled
 @export var custom_monitor = false:
 	set(b):
 		custom_monitor = b
+		if not OS.is_debug_build():
+			return
 		if custom_monitor and _process_time_metric_name != "":
 			Performance.add_custom_monitor(
 				_process_time_metric_name, _get_process_time_metric_value
 			)
-			_get_global_metrics().register_tree(self)
+			var metrics: Node = _get_global_metrics()
+			if metrics != null:
+				metrics.register_tree(self)
 		else:
 			if _process_time_metric_name != "":
 				# Remove tree metric from the engine
-				Performance.remove_custom_monitor(_process_time_metric_name)
-				_get_global_metrics().unregister_tree(self)
+				if Performance.has_custom_monitor(_process_time_metric_name):
+					Performance.remove_custom_monitor(_process_time_metric_name)
+				var metrics: Node = _get_global_metrics()
+				if metrics != null:
+					metrics.unregister_tree(self)
 
 			BeehaveDebuggerMessages.unregister_tree(get_instance_id())
 
@@ -102,11 +109,12 @@ var _can_send_message: bool = false
 
 
 func _ready() -> void:
-	var connect_scene_tree_signal = func(signal_name: String, is_added: bool):
-		if not get_tree().is_connected(signal_name, _on_scene_tree_node_added_removed.bind(is_added)):
-			get_tree().connect(signal_name, _on_scene_tree_node_added_removed.bind(is_added))
-	connect_scene_tree_signal.call("node_added", true)
-	connect_scene_tree_signal.call("node_removed", false)
+	if OS.is_debug_build():
+		var connect_scene_tree_signal = func(signal_name: String, is_added: bool):
+			if not get_tree().is_connected(signal_name, _on_scene_tree_node_added_removed.bind(is_added)):
+				get_tree().connect(signal_name, _on_scene_tree_node_added_removed.bind(is_added))
+		connect_scene_tree_signal.call("node_added", true)
+		connect_scene_tree_signal.call("node_removed", false)
 
 	if not process_thread:
 		process_thread = ProcessThread.PHYSICS
@@ -118,24 +126,29 @@ func _ready() -> void:
 		# invoke setter to auto-initialise the blackboard.
 		self.blackboard = null
 
-	# Get the name of the parent node name for metric
-	_process_time_metric_name = (
-		"beehave [microseconds]/process_time_%s-%s" % [actor.name, get_instance_id()]
-	)
+	if OS.is_debug_build():
+		# Get the name of the parent node name for metric
+		_process_time_metric_name = (
+			"beehave [microseconds]/process_time_%s-%s" % [actor.name, get_instance_id()]
+		)
 
 	set_physics_process(enabled and process_thread == ProcessThread.PHYSICS)
 	set_process(enabled and process_thread == ProcessThread.IDLE)
 
 	# Register custom metric to the engine
-	if custom_monitor and not Engine.is_editor_hint():
+	if custom_monitor and OS.is_debug_build() and not Engine.is_editor_hint():
 		Performance.add_custom_monitor(_process_time_metric_name, _get_process_time_metric_value)
-		_get_global_metrics().register_tree(self)
+		var metrics: Node = _get_global_metrics()
+		if metrics != null:
+			metrics.register_tree(self)
 
 	if Engine.is_editor_hint():
 		update_configuration_warnings.call_deferred()
-	else:
+	elif OS.is_debug_build():
 		# Ensure the local debugger knows about the tree *before* telling the editor.
-		_get_global_debugger().register_tree(self)
+		var debugger: Node = _get_global_debugger()
+		if debugger != null:
+			debugger.register_tree(self)
 		BeehaveDebuggerMessages.register_tree(_get_debugger_data(self))
 
 
@@ -182,12 +195,13 @@ func tick() -> int:
 
 	last_tick = 0
 
+	var collect_debug: bool = OS.is_debug_build()
 	# Start timing for metric
-	var start_time = Time.get_ticks_usec()
-	blackboard.set_value("can_send_message", _can_send_message)
-
-	if _can_send_message and not Engine.is_editor_hint():
-		BeehaveDebuggerMessages.process_begin(get_instance_id(), blackboard.get_debug_data())
+	var start_time: int = Time.get_ticks_usec() if collect_debug else 0
+	if collect_debug:
+		blackboard.set_value("can_send_message", _can_send_message)
+		if _can_send_message and not Engine.is_editor_hint():
+			BeehaveDebuggerMessages.process_begin(get_instance_id(), blackboard.get_debug_data())
 
 	if actor == null or get_child_count() == 0:
 		return FAILURE
@@ -196,7 +210,7 @@ func tick() -> int:
 		child.before_run(actor, blackboard)
 
 	status = child.tick(actor, blackboard)
-	if _can_send_message:
+	if collect_debug and _can_send_message:
 		BeehaveDebuggerMessages.process_tick(child.get_instance_id(), status, blackboard.get_debug_data())
 		BeehaveDebuggerMessages.process_tick(get_instance_id(), status, blackboard.get_debug_data())
 
@@ -204,13 +218,14 @@ func tick() -> int:
 	if status != RUNNING:
 		blackboard.set_value("running_action", null, str(actor.get_instance_id()))
 		child.after_run(actor, blackboard)
-		
-	if _can_send_message and not Engine.is_editor_hint():
-		BeehaveDebuggerMessages.process_end(get_instance_id(), blackboard.get_debug_data())
 
-	# Check the cost for this frame and save it for metric report
-	_process_time_metric_value = Time.get_ticks_usec() - start_time
-	
+	if collect_debug:
+		if _can_send_message and not Engine.is_editor_hint():
+			BeehaveDebuggerMessages.process_end(get_instance_id(), blackboard.get_debug_data())
+
+		# Check the cost for this frame and save it for metric report
+		_process_time_metric_value = Time.get_ticks_usec() - start_time
+
 	return status
 
 
@@ -273,14 +288,16 @@ func disable() -> void:
 
 
 func _exit_tree() -> void:
-	if Engine.is_editor_hint():
-		# Skip this when running in editor
+	if Engine.is_editor_hint() or not OS.is_debug_build():
+		# Skip this when running in editor or release builds
 		return
 	if custom_monitor:
-		if _process_time_metric_name != "":
+		if _process_time_metric_name != "" and Performance.has_custom_monitor(_process_time_metric_name):
 			# Remove tree metric from the engine
 			Performance.remove_custom_monitor(_process_time_metric_name)
-		_get_global_metrics().unregister_tree(self)
+		var metrics: Node = _get_global_metrics()
+		if metrics != null:
+			metrics.unregister_tree(self)
 		BeehaveDebuggerMessages.unregister_tree(get_instance_id())
 
 
@@ -315,10 +332,14 @@ func get_class_name() -> Array[StringName]:
 # required to avoid lifecycle issues on initial load
 # due to loading order problems with autoloads
 func _get_global_metrics() -> Node:
-	return get_tree().root.get_node("BeehaveGlobalMetrics")
+	if not OS.is_debug_build():
+		return null
+	var tree: SceneTree = get_tree()
+	return tree.root.get_node_or_null("BeehaveGlobalMetrics") if tree != null else null
 
 
 # required to avoid lifecycle issues on initial load
 # due to loading order problems with autoloads
 func _get_global_debugger() -> Node:
-	return get_tree().root.get_node("BeehaveGlobalDebugger")
+	var tree: SceneTree = get_tree()
+	return tree.root.get_node_or_null("BeehaveGlobalDebugger") if tree != null else null
