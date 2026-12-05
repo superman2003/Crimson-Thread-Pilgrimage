@@ -280,15 +280,38 @@ func verify_near_occlusion(level: Node, art: Node2D, id: String) -> void:
 	art.update_near_occlusion(0.1)
 	check(is_equal_approx(target.modulate.a, target_base), id + " open overlay freezes near-layer occlusion fade")
 	level.active_overlay = ""
-	# Reduced motion settles to steady quiet opacity with zero movement-driven fade.
+	# Reduced motion removes smooth fade transitions without ghosting distant
+	# landmarks: overlapping landmark settles immediately to steady clarity,
+	# distant Landmark_* keeps full authored base_alpha, and clearing restores
+	# full opacity immediately.
 	MOTION.enabled = false
 	art.update_near_occlusion(0.05)
 	var reduced_alpha := target_base * ART.NEAR_REDUCED_MOTION_SCALE
-	check(is_equal_approx(target.modulate.a, reduced_alpha), id + " reduced motion settles near ornament to quiet steady opacity")
+	check(is_equal_approx(target.modulate.a, reduced_alpha), id + " reduced motion settles overlapped landmark immediately to steady clarity")
+	check(is_equal_approx(far_peer.modulate.a, far_base), id + " reduced motion preserves distant Landmark_* authored base_alpha without ghosting")
 	level.player.global_position = Vector2(-20000.0, -20000.0)
-	for step in 6:
+	art.update_near_occlusion(0.05)
+	check(is_equal_approx(target.modulate.a, target_base), id + " reduced motion immediately restores un-occluded landmark to full base_alpha")
+	check(is_equal_approx(far_peer.modulate.a, far_base), id + " reduced motion keeps distant Landmark_* at full base_alpha after movement")
+	# Stationary focus short-circuit & 30Hz _process throttling.
+	MOTION.enabled = true
+	for step in 16:
 		art.update_near_occlusion(0.05)
-	check(is_equal_approx(target.modulate.a, reduced_alpha), id + " reduced motion performs zero dynamic opacity animation on movement")
+	var skips_before: int = art._near_short_circuit_skips
+	var evals_before: int = art._near_eval_count
+	for step in 4:
+		art.update_near_occlusion(0.05)
+	check(art._near_short_circuit_skips == skips_before + 4 and art._near_eval_count == evals_before, id + " stationary focus short-circuits redundant occlusion passes")
+	level.player.global_position += Vector2(64.0, 0.0)
+	art.update_near_occlusion(0.05)
+	check(art._near_eval_count == evals_before + 1, id + " focus displacement invalidates occlusion short-circuit")
+	art._near_update_accum = 0.0
+	level.player.global_position += Vector2(64.0, 0.0)
+	var evals_throttle: int = art._near_eval_count
+	art._process(0.016)
+	check(art._near_eval_count == evals_throttle, id + " _process throttles occlusion updates below 30Hz interval")
+	art._process(0.020)
+	check(art._near_eval_count == evals_throttle + 1, id + " _process runs occlusion update once 30Hz interval elapses")
 	MOTION.enabled = saved_motion
 	level.active_overlay = saved_overlay
 	level.player.global_position = saved_player_pos
