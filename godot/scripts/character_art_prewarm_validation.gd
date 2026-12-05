@@ -1,6 +1,7 @@
 extends SceneTree
 ## A cold process warms actual production atlases, then uses normal consumers.
 const ART := preload("res://scripts/hand_drawn_assets.gd")
+const BOSS_SKILL_ART := preload("res://scripts/boss_skill_art.gd")
 const RESOURCE_JOB := preload("res://scripts/background_resource_job.gd")
 const WARM := preload("res://scripts/character_art_warm_job.gd")
 const LEVEL := preload("res://scripts/main_level.gd")
@@ -32,6 +33,10 @@ func run() -> void:
     check(job.max_step_operations <= 2, "descriptor work respects operation admission")
     check(ART.synchronous_texture_loads == baseline, "prewarm performs no synchronous texture loading")
     check(ART.threaded_texture_loads > 0, "cold process actually used background requests")
+    var boss_kind := String(config.boss.get("kind", ""))
+    var boss_skill_path := ART.boss_skill_texture_path(boss_kind)
+    check(not boss_skill_path.is_empty() and job.paths.has(boss_skill_path) and ART.textures.has(boss_skill_path),
+        "boss skill atlas is queued and warmed asynchronously before combat")
     var level := LEVEL.new()
     for npc in config.npcs:
         var area: Area2D = level._make_npc(npc)
@@ -43,9 +48,21 @@ func run() -> void:
         enemy.configure(data, "", data == config.boss)
         enemy.prepare_presentation()
         check(enemy.animated_sprite != null and enemy.animated_sprite.sprite_frames != null, "normal enemy factory consumes warmed frames")
+        if data == config.boss:
+            check(enemy.boss_skill_texture != null and enemy.boss_skill_texture == BOSS_SKILL_ART.texture_for(boss_kind),
+                "boss presentation reuses prewarmed boss_skills atlas directly")
         enemy.free()
-    check(ART.synchronous_texture_loads == baseline, "formal frames and portraits perform zero first synchronous texture loads")
+    check(ART.synchronous_texture_loads == baseline, "formal frames, portraits and boss skill atlas perform zero first synchronous texture loads")
     check(ART.textures.has(ART.atlas_paths(ART.character_manifest("original_npcs", "npc_gear_cartographer"))[0]), "far NPC outside landing window is warmed")
+    # Verify 2-region LRU eviction also evicts boss_skills atlases once a region ages out.
+    var ch02_cfg: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch02_rain_foundry_canal.json"))
+    var ch03_cfg: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch03_saltwhite_archive.json"))
+    ART.evict_unused_region_assets([config], false)
+    check(ART.textures.has(boss_skill_path), "active region retains its prewarmed boss skill atlas")
+    ART.evict_unused_region_assets([ch02_cfg], true)
+    check(ART.textures.has(boss_skill_path), "2-region LRU retains departed neighbor boss skill atlas")
+    ART.evict_unused_region_assets([ch03_cfg], true)
+    check(not ART.textures.has(boss_skill_path), "3rd region arrival evicts aged-out boss skill atlas cleanly")
     level.free()
     # A cancelled speculative plan cannot create requests or publish readiness.
     var cancelled := WARM.new()

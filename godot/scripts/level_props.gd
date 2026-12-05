@@ -6,6 +6,271 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## methods of the same names, so callers and validations are unaffected.
 const ORIGINAL_ART := preload("res://scripts/hand_drawn_assets.gd")
 const WORLD_STATE_SCRIPT := preload("res://scripts/world_state.gd")
+const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
+
+
+static func _theme_id_for_level(level: Node) -> String:
+    if level != null and is_instance_valid(level):
+        if level.has_method("_art_theme_id"):
+            var themed := String(level.call("_art_theme_id"))
+            if not themed.is_empty():
+                return themed
+        var cfg: Variant = level.get("config")
+        if cfg is Dictionary:
+            var cfg_id := String(cfg.get("id", ""))
+            if not cfg_id.is_empty():
+                return cfg_id
+    return "moss_bell_court"
+
+
+class ChapterBossGateVisual extends Node2D:
+    var theme_id := "moss_bell_court"
+    var is_exit := false
+    var is_ending := false
+    var motion := DECORATIVE_MOTION.new()
+
+    func configure(theme_value: String, exit_mode: bool = false, ending_mode: bool = false) -> void:
+        theme_id = theme_value if not theme_value.is_empty() else "moss_bell_court"
+        is_exit = exit_mode
+        is_ending = ending_mode
+        queue_redraw()
+
+    func _canonical_theme() -> String:
+        var low := theme_id.to_lower()
+        if low.contains("rain") or low.contains("ch02"):
+            return "rain"
+        if low.contains("salt") or low.contains("ch03"):
+            return "salt"
+        if low.contains("greenhouse") or low.contains("string") or low.contains("ch04"):
+            return "greenhouse"
+        if low.contains("obsidian") or low.contains("pilgrim") or low.contains("ch05"):
+            return "obsidian"
+        if low.contains("crown") or low.contains("ch06"):
+            return "crown"
+        return "moss"
+
+    func _palette() -> Dictionary:
+        match _canonical_theme():
+            "rain":
+                return {
+                    "stone": Color("#212730"),
+                    "stone_hi": Color("#3b4754"),
+                    "iron": Color("#171c22"),
+                    "bar_hi": Color("#546575"),
+                    "crest": Color("#d6874a"),
+                    "accent": Color("#6ea4ba"),
+                    "void": Color("#0e1318"),
+                }
+            "salt":
+                return {
+                    "stone": Color("#2f3138"),
+                    "stone_hi": Color("#6e727c"),
+                    "iron": Color("#1d2026"),
+                    "bar_hi": Color("#9ca1ab"),
+                    "crest": Color("#e6dec7"),
+                    "accent": Color("#d4b46f"),
+                    "void": Color("#14161c"),
+                }
+            "greenhouse":
+                return {
+                    "stone": Color("#252b22"),
+                    "stone_hi": Color("#4c563e"),
+                    "iron": Color("#191f17"),
+                    "bar_hi": Color("#75845d"),
+                    "crest": Color("#d9c26b"),
+                    "accent": Color("#8db172"),
+                    "void": Color("#10140f"),
+                }
+            "obsidian":
+                return {
+                    "stone": Color("#1f1a24"),
+                    "stone_hi": Color("#3e3345"),
+                    "iron": Color("#141018"),
+                    "bar_hi": Color("#67536e"),
+                    "crest": Color("#cc584d"),
+                    "accent": Color("#dca86e"),
+                    "void": Color("#0c0910"),
+                }
+            "crown":
+                return {
+                    "stone": Color("#241d28"),
+                    "stone_hi": Color("#524457"),
+                    "iron": Color("#16111a"),
+                    "bar_hi": Color("#8b768f"),
+                    "crest": Color("#ebd090"),
+                    "accent": Color("#cc485a"),
+                    "void": Color("#0e0a12"),
+                }
+            _:
+                return {
+                    "stone": Color("#232c25"),
+                    "stone_hi": Color("#3d4d40"),
+                    "iron": Color("#161d18"),
+                    "bar_hi": Color("#627865"),
+                    "crest": Color("#caa965"),
+                    "accent": Color("#77a885"),
+                    "void": Color("#0d130f"),
+                }
+
+    func _process(delta: float) -> void:
+        if not DECORATIVE_MOTION.enabled:
+            return
+        if motion.step(self, delta):
+            queue_redraw()
+
+    func _draw() -> void:
+        var pal := _palette()
+        var stone: Color = pal.stone
+        var stone_hi: Color = pal.stone_hi
+        var iron: Color = pal.iron
+        var bar_hi: Color = pal.bar_hi
+        var crest: Color = pal.crest
+        var accent: Color = pal.accent
+        var void_col: Color = pal.void
+        var shimmer := 0.55 if not DECORATIVE_MOTION.enabled else 0.55 + 0.25 * sin(motion.elapsed * 2.1)
+
+        var w := 46.0 if not is_exit else 42.0
+        var top_y := -86.0 if not is_exit else -78.0
+        var bot_y := 64.0 if not is_exit else 58.0
+
+        # Outer gothic arch masonry frame
+        var outer_arch := PackedVector2Array([
+            Vector2(-w - 8.0, bot_y),
+            Vector2(-w - 6.0, top_y + 34.0),
+            Vector2(-w * 0.62, top_y + 6.0),
+            Vector2(0.0, top_y - 10.0),
+            Vector2(w * 0.62, top_y + 6.0),
+            Vector2(w + 6.0, top_y + 34.0),
+            Vector2(w + 8.0, bot_y),
+        ])
+        draw_colored_polygon(outer_arch, stone)
+        draw_polyline(outer_arch, stone_hi, 2.5, true)
+
+        # Recessed portal opening
+        var inner_arch := PackedVector2Array([
+            Vector2(-w + 8.0, bot_y),
+            Vector2(-w + 8.0, top_y + 40.0),
+            Vector2(-w * 0.45, top_y + 18.0),
+            Vector2(0.0, top_y + 6.0),
+            Vector2(w * 0.45, top_y + 18.0),
+            Vector2(w - 8.0, top_y + 40.0),
+            Vector2(w - 8.0, bot_y),
+        ])
+        var interior := void_col
+        if is_exit:
+            var portal_tint := Color(0.24, 0.64, 0.60, 0.52) if not is_ending else Color(0.68, 0.34, 0.58, 0.56)
+            interior = void_col.lerp(portal_tint, 0.45 + 0.15 * shimmer)
+        draw_colored_polygon(inner_arch, interior)
+
+        # Side pilasters & carved stone base plinths
+        for side: float in [-1.0, 1.0]:
+            var px: float = side * (w - 2.0)
+            draw_rect(Rect2(px - 7.0, top_y + 32.0, 14.0, bot_y - (top_y + 32.0)), stone.lerp(stone_hi, 0.25))
+            draw_rect(Rect2(px - 10.0, bot_y - 14.0, 20.0, 14.0), stone_hi)
+            draw_line(Vector2(px - side * 4.0, top_y + 38.0), Vector2(px - side * 4.0, bot_y - 14.0), stone_hi, 1.5)
+
+        if not is_exit:
+            # Multi-bar wrought iron portcullis grate (sealed boss gate)
+            var bar_xs: Array[float] = [-28.0, -14.0, 0.0, 14.0, 28.0]
+            for bx: float in bar_xs:
+                var top_clip: float = top_y + 10.0 + absf(bx) * 0.72
+                draw_line(Vector2(bx, top_clip), Vector2(bx, bot_y - 2.0), iron, 5.5)
+                draw_line(Vector2(bx - 1.2, top_clip + 2.0), Vector2(bx - 1.2, bot_y - 4.0), bar_hi, 1.4)
+            # Horizontal forged cross-straps with rivets
+            for hy: float in [top_y + 52.0, -4.0, 32.0]:
+                draw_rect(Rect2(-w + 8.0, hy - 4.0, (w - 8.0) * 2.0, 8.0), iron)
+                draw_line(Vector2(-w + 9.0, hy - 3.0), Vector2(w - 9.0, hy - 3.0), bar_hi, 1.4)
+                for rx: float in bar_xs:
+                    draw_circle(Vector2(rx, hy), 2.2, crest.lerp(bar_hi, 0.35))
+            # Subtle inner rune glow along the center seal seam
+            var seam_col := Color(accent.r, accent.g, accent.b, 0.32 * shimmer)
+            draw_line(Vector2(0.0, top_y + 24.0), Vector2(0.0, bot_y - 10.0), seam_col, 3.0)
+        else:
+            # Open parted iron shutters flanking a clear threshold
+            for side: float in [-1.0, 1.0]:
+                var sx: float = side * (w - 13.0)
+                draw_rect(Rect2(sx - 5.0, top_y + 42.0, 10.0, bot_y - (top_y + 42.0)), iron)
+                draw_line(Vector2(sx, top_y + 44.0), Vector2(sx, bot_y - 4.0), bar_hi, 1.5)
+            # Threshold light ribbon
+            var beam := Color(0.45, 0.96, 0.88, 0.30 * shimmer) if not is_ending else Color(0.96, 0.62, 0.88, 0.34 * shimmer)
+            draw_colored_polygon(PackedVector2Array([
+                Vector2(-18.0, bot_y), Vector2(-10.0, top_y + 26.0),
+                Vector2(10.0, top_y + 26.0), Vector2(18.0, bot_y)
+            ]), beam)
+
+        # Carved chapter crest medallion on upper lintel
+        var cy := top_y + 28.0
+        var med_bg := iron.lerp(stone, 0.45)
+        draw_circle(Vector2(0.0, cy), 17.0, med_bg)
+        draw_arc(Vector2(0.0, cy), 17.0, 0.0, TAU, 24, crest, 2.2, true)
+        var crest_glow := Color(crest.r, crest.g, crest.b, 0.88)
+        match _canonical_theme():
+            "rain":
+                # Sunken hammer / anvil silhouette
+                draw_rect(Rect2(-9.0, cy - 8.0, 18.0, 6.0), crest_glow)
+                draw_line(Vector2(0.0, cy - 2.0), Vector2(0.0, cy + 10.0), crest_glow, 3.0)
+                draw_line(Vector2(-8.0, cy + 8.0), Vector2(8.0, cy + 8.0), accent, 2.0)
+            "salt":
+                # Saltwhite crystalline ledger diamond
+                draw_polyline(PackedVector2Array([
+                    Vector2(0.0, cy - 11.0), Vector2(10.0, cy), Vector2(0.0, cy + 11.0), Vector2(-10.0, cy), Vector2(0.0, cy - 11.0)
+                ]), crest_glow, 2.2, true)
+                draw_line(Vector2(0.0, cy - 7.0), Vector2(0.0, cy + 7.0), accent, 1.8)
+            "greenhouse":
+                # Broken harp strings & conservatory vine arc
+                for sx: float in [-6.0, 0.0, 6.0]:
+                    if is_zero_approx(sx):
+                        draw_line(Vector2(sx, cy - 9.0), Vector2(sx, cy - 2.0), crest_glow, 1.8)
+                        draw_line(Vector2(sx, cy + 3.0), Vector2(sx, cy + 9.0), crest_glow, 1.8)
+                    else:
+                        draw_line(Vector2(sx, cy - 9.0), Vector2(sx, cy + 9.0), crest_glow, 1.6)
+                draw_arc(Vector2(0.0, cy), 11.0, PI * 0.15, PI * 0.85, 12, accent, 2.0, true)
+            "obsidian":
+                # Pilgrim banner & ember diamond
+                draw_colored_polygon(PackedVector2Array([
+                    Vector2(-7.0, cy - 9.0), Vector2(7.0, cy - 9.0), Vector2(7.0, cy + 6.0),
+                    Vector2(0.0, cy + 1.0), Vector2(-7.0, cy + 6.0)
+                ]), crest_glow)
+                draw_circle(Vector2(0.0, cy - 3.0), 2.5, accent)
+            "crown":
+                # Three-pronged silent crown & crimson loop
+                draw_polyline(PackedVector2Array([
+                    Vector2(-9.0, cy + 6.0), Vector2(-10.0, cy - 4.0), Vector2(-4.0, cy + 1.0),
+                    Vector2(0.0, cy - 9.0), Vector2(4.0, cy + 1.0), Vector2(10.0, cy - 4.0),
+                    Vector2(9.0, cy + 6.0), Vector2(-9.0, cy + 6.0)
+                ]), crest_glow, 2.2, true)
+                draw_arc(Vector2(0.0, cy + 6.0), 4.0, 0.0, TAU, 12, accent, 1.8, true)
+            _:
+                # Moss Bell split-bell emblem
+                draw_colored_polygon(PackedVector2Array([
+                    Vector2(-4.0, cy - 9.0), Vector2(4.0, cy - 9.0),
+                    Vector2(9.0, cy + 6.0), Vector2(-9.0, cy + 6.0)
+                ]), crest_glow)
+                draw_line(Vector2(0.0, cy + 6.0), Vector2(0.0, cy + 10.5), accent, 2.2)
+
+        # Threshold step stone
+        draw_rect(Rect2(-w - 10.0, bot_y - 4.0, (w + 10.0) * 2.0, 8.0), stone_hi)
+
+
+class ChapterExitGlow extends Line2D:
+    var motion := DECORATIVE_MOTION.new()
+
+    func _ready() -> void:
+        scale = Vector2.ONE
+        modulate.a = 0.78
+
+    func _process(delta: float) -> void:
+        if not DECORATIVE_MOTION.enabled:
+            if scale != Vector2.ONE or not is_equal_approx(modulate.a, 0.78):
+                scale = Vector2.ONE
+                modulate.a = 0.78
+            return
+        if not motion.step(self, delta):
+            return
+        var wave := sin(motion.elapsed * 2.2)
+        var s := 1.04 + 0.08 * wave
+        scale = Vector2(s, s)
+        modulate.a = 0.71 + 0.29 * cos(motion.elapsed * 2.2)
 
 static func collectible(level: Node, data: Dictionary) -> void:
     if level.world_mode and bool(level.world_collected_ids.get(String(data.get("id", "")), false)):
@@ -193,18 +458,22 @@ static func make_boss_door(level: Node, data: Dictionary) -> Area2D:
     shape.shape = rectangle
     area.add_child(shape)
 
-    var sprite := Sprite2D.new()
-    level._apply_original_prop(sprite, "gate_closed", 152)
-    if sprite.texture == null:
-        sprite.texture = load(level.SPRITES["boss_gate"])
-        sprite.scale = Vector2(0.82, 0.82)
-    area.add_child(sprite)
+    var visual := ChapterBossGateVisual.new()
+    visual.name = "BossGateVisual"
+    visual.configure(_theme_id_for_level(level), false, false)
+    visual.z_index = 6
+    area.add_child(visual)
+    area.set_meta("boss_gate_visual_theme", visual.theme_id)
     return area
 
 
 static func boss_door(level: Node, data: Dictionary) -> void:
     var area: Area2D = level._take_gameplay_prefab("boss_gate", data)
     if area == null: area = level._make_boss_door(data)
+    var visual := area.get_node_or_null("BossGateVisual") as ChapterBossGateVisual
+    if visual != null:
+        visual.configure(_theme_id_for_level(level), false, false)
+        area.set_meta("boss_gate_visual_theme", visual.theme_id)
     level._add_wayfinding(area)
     area.body_entered.connect(level._on_interactable_entered.bind(area))
     area.body_exited.connect(level._on_interactable_exited.bind(area))
@@ -232,17 +501,13 @@ static func chapter_exit(level: Node, data: Dictionary) -> void:
     shape.shape = rectangle
     area.add_child(shape)
 
-    var sprite := Sprite2D.new()
-    sprite.name = "ChapterExitSprite"
-    level._apply_original_prop(sprite, "gate_open", 138)
-    if sprite.texture == null:
-        sprite.texture = load(level.SPRITES["boss_gate"])
-        sprite.scale = Vector2(0.66, 0.66)
-    sprite.modulate = Color(0.48, 1.0, 0.92, 0.84) if kind == "chapter_exit" else Color(1.0, 0.74, 0.96, 0.88)
-    sprite.z_index = 7
-    area.add_child(sprite)
+    var visual := ChapterBossGateVisual.new()
+    visual.name = "ChapterExitVisual"
+    visual.configure(_theme_id_for_level(level), true, kind != "chapter_exit")
+    visual.z_index = 7
+    area.add_child(visual)
 
-    var glow := Line2D.new()
+    var glow := ChapterExitGlow.new()
     glow.name = "ChapterExitGlow"
     glow.width = 3.0
     glow.closed = true
@@ -252,13 +517,6 @@ static func chapter_exit(level: Node, data: Dictionary) -> void:
     ])
     glow.z_index = 8
     area.add_child(glow)
-
-    var tween: Tween = level._region_tween()
-    tween.set_loops()
-    tween.tween_property(glow, "scale", Vector2(1.12, 1.12), 0.8)
-    tween.parallel().tween_property(glow, "modulate:a", 0.42, 0.8)
-    tween.tween_property(glow, "scale", Vector2(0.96, 0.96), 0.8)
-    tween.parallel().tween_property(glow, "modulate:a", 1.0, 0.8)
 
     level._add_wayfinding(area)
     area.body_entered.connect(level._on_interactable_entered.bind(area))

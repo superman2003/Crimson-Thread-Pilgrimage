@@ -373,6 +373,20 @@ static func _valid_region(value: Variant) -> bool:
 const MAX_HP := 100
 const MAX_ENERGY := 1000
 const MAX_CURRENCY := 9999999
+const ALLOWED_TOP_KEYS := {
+    "version": true,
+    "inventory_counts": true,
+    "currency": true,
+    "story_flags": true,
+    "regions": true,
+    "current_region": true,
+    "entry": true,
+    "hp": true,
+    "energy": true,
+    "build_state": true,
+    "death_cache": true,
+    "world_location": true,
+}
 
 static func _valid_region_id(value: Variant, allow_empty: bool = false) -> bool:
     if not value is String:
@@ -392,9 +406,15 @@ static func _valid_region_id(value: Variant, allow_empty: bool = false) -> bool:
 static func _valid_data(value: Variant) -> bool:
     if not value is Dictionary or not _whole(value.get("version")) or int(value.version) != VERSION:
         return false
+    for top_key in value:
+        if not top_key is String or not ALLOWED_TOP_KEYS.has(top_key):
+            return false
     if not _valid_region_id(value.get("current_region"), true) or not _point(value.get("entry")):
         return false
-    if not COORDINATES.valid_location(value.get("world_location"), value.current_region, Vector2(value.entry[0], value.entry[1])):
+    var current_region := String(value.current_region)
+    if not current_region.is_empty() and not COORDINATES.is_known_region(current_region):
+        return false
+    if not COORDINATES.valid_location(value.get("world_location"), current_region, Vector2(value.entry[0], value.entry[1])):
         return false
     if not value.get("build_state") is Dictionary or not _valid_death_cache(value.get("death_cache")):
         return false
@@ -441,7 +461,7 @@ static func _valid_death_cache(value: Variant) -> bool:
         return false
     if value.is_empty():
         return true
-    return value.get("region_id") is String and not String(value.region_id).is_empty() and _point(value.get("position")) and _whole(value.get("currency"))
+    return value.get("region_id") is String and COORDINATES.is_known_region(String(value.region_id)) and _point(value.get("position")) and _whole(value.get("currency"))
 
 static func slot_path(index: int) -> String:
     return DEFAULT_PATH if index == 1 else "user://pilgrimage_world_slot_%d.json" % clampi(index, 1, 3)

@@ -5,6 +5,8 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const ROUTES := preload("res://scripts/world_routes.gd")
 const STATE := preload("res://scripts/world_state.gd")
 const OPTIONAL_CHALLENGES := preload("res://scripts/optional_challenges.gd")
+const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
+const LEVEL_PROPS := preload("res://scripts/level_props.gd")
 const SAVE := "user://optional_challenges_validation.json"
 const CH01 := "demo_ch01_moss_bell_court"
 const CH02 := "demo_ch02_rain_foundry_canal"
@@ -933,6 +935,7 @@ func run() -> void:
 	await check_spawn_contact("ch06_bell_tongue_trial", "CH06_N2", "bell_tongue_vault", Vector2(2760,2900), Vector2(2620,2900), Vector2(3039,2890), 2)
 	await check_tongue_overhead_victory(challenge("ch06_bell_tongue_trial"))
 	await check_schema_and_default_grace()
+	await check_gates_bells_and_exit_glow()
 	finish()
 
 func wax_vault_knockback_exit() -> void:
@@ -1333,3 +1336,62 @@ func check_live_trial_encounter(challenge_id: String, shrine_pos: Vector2, comba
 	scene._clear_active_challenge(false)
 	await tick(2)
 	await free_challenge_foes()
+
+
+func check_gates_bells_and_exit_glow() -> void:
+	# Verify chapter boss gate uses procedural themed visual (no boss_gate.png fallback).
+	var boss_gate: Area2D = null
+	var chapter_exit: Area2D = null
+	for entry in scene.config.get("interactives", []):
+		if not (entry is Dictionary):
+			continue
+		var k := String(entry.get("kind", ""))
+		if k == "boss_gate" and boss_gate == null:
+			boss_gate = LEVEL_HOST.find(scene, String(entry.get("id", "")))
+		elif (k == "chapter_exit" or k == "ending_exit") and chapter_exit == null:
+			chapter_exit = LEVEL_HOST.find(scene, String(entry.get("id", "")))
+	check(boss_gate != null, "live chapter exposes boss gate for visual verification")
+	if boss_gate != null:
+		var gate_vis := boss_gate.get_node_or_null("BossGateVisual")
+		check(gate_vis != null and gate_vis is LEVEL_PROPS.ChapterBossGateVisual, "boss gate renders procedural ChapterBossGateVisual")
+		var legacy_sprite := boss_gate.get_node_or_null("Sprite2D")
+		check(legacy_sprite == null, "boss gate has no legacy placeholder Sprite2D")
+		check(not String(boss_gate.get_meta("boss_gate_visual_theme", "")).is_empty(), "boss gate records chapter theme palette")
+	check(chapter_exit != null, "live chapter exposes exit for glow motion verification")
+	if chapter_exit != null:
+		var exit_vis := chapter_exit.get_node_or_null("ChapterExitVisual")
+		var glow := chapter_exit.get_node_or_null("ChapterExitGlow") as Line2D
+		check(exit_vis != null and exit_vis is LEVEL_PROPS.ChapterBossGateVisual, "chapter exit renders procedural ChapterBossGateVisual")
+		check(glow != null and glow is LEVEL_PROPS.ChapterExitGlow, "chapter exit glow uses DECORATIVE_MOTION driver instead of infinite tween")
+		if glow != null:
+			var prev_enabled := DECORATIVE_MOTION.enabled
+			DECORATIVE_MOTION.enabled = false
+			await tick(3)
+			var frozen_scale := glow.scale
+			var frozen_alpha := glow.modulate.a
+			await tick(6)
+			check(glow.scale == Vector2.ONE and glow.scale == frozen_scale and is_equal_approx(glow.modulate.a, frozen_alpha),
+				"ChapterExitGlow holds steady soft glow without moving when decorative motion is disabled")
+			DECORATIVE_MOTION.enabled = prev_enabled
+	# Verify Echo Trial Bell visual on active chapter shrine (no lever sprite reuse).
+	var ch06_trial := challenge("ch06_bell_tongue_trial")
+	var shrine_id := String(ch06_trial.get("shrine", {}).get("id", ""))
+	var shrine: Area2D = LEVEL_HOST.find(scene, shrine_id)
+	check(shrine != null, "CH06 optional shrine exists for bell visual verification")
+	if shrine != null:
+		var bell := shrine.get_node_or_null("ChallengeShrineVisual")
+		check(bell != null and bell is OPTIONAL_CHALLENGES.EchoTrialBellVisual, "optional shrine renders procedural EchoTrialBellVisual")
+		check(shrine.get_node_or_null("ChallengeShrineSprite") == null, "optional shrine no longer reuses lever Sprite2D")
+	# Verify Hunt Ember Track visual on a tracking hunt chapter (CH05 ash hunt).
+	await travel(CH05, Vector2(3400, 2896))
+	var hunt := challenge("ch05_ash_banner_hunt")
+	var tracks: Array = hunt.get("tracks", [])
+	check(not tracks.is_empty(), "CH05 hunt has authored tracks for visual verification")
+	if not tracks.is_empty():
+		var track_id := String((tracks[0] as Dictionary).get("id", ""))
+		var track_node: Area2D = LEVEL_HOST.find(scene, track_id)
+		check(track_node != null, "CH05 hunt track exists in live region")
+		if track_node != null:
+			var track_vis := track_node.get_node_or_null("HuntTrackVisual")
+			check(track_vis != null and track_vis is OPTIONAL_CHALLENGES.HuntEmberTrackVisual, "hunt track renders procedural HuntEmberTrackVisual")
+			check(track_node.get_node_or_null("HuntTrackSprite") == null, "hunt track no longer reuses lever Sprite2D")

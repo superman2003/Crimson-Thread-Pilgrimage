@@ -1,6 +1,7 @@
 extends RefCounted
 ## Last meaningful input survives region-owned UI replacement, without retaining nodes.
 static var controller_device := -1
+static var held_joy_buttons: Dictionary = {}
 
 static func observe(event: InputEvent) -> void:
     if not is_instance_valid(event):return
@@ -13,6 +14,15 @@ static func observe(event: InputEvent) -> void:
         if event.pressed and not binding_label(event).is_empty():
             controller_device = -1
     elif event is InputEventJoypadButton:
+        if event.device >= 0 and event.button_index >= 0 and event.button_index < JOY_BUTTON_MAX:
+            var pressed_map: Dictionary = held_joy_buttons.get(event.device, {})
+            if event.pressed:
+                pressed_map[event.button_index] = true
+                held_joy_buttons[event.device] = pressed_map
+            else:
+                pressed_map.erase(event.button_index)
+                if pressed_map.is_empty():
+                    held_joy_buttons.erase(event.device)
         if event.pressed and event.device >= 0 and not binding_label(event).is_empty():
             controller_device = event.device
     elif event is InputEventJoypadMotion:
@@ -28,8 +38,15 @@ static func _connection_changed(device: int, connected: bool) -> void:
         disconnected(device)
 
 static func disconnected(device: int) -> void:
+    held_joy_buttons.erase(device)
     if controller_device == device:
         controller_device = -1
+
+static func is_joy_button_held(device: int, button_index: int) -> bool:
+    if device < 0 or button_index < 0 or button_index >= JOY_BUTTON_MAX:
+        return false
+    var pressed_map: Dictionary = held_joy_buttons.get(device, {})
+    return bool(pressed_map.get(button_index, false)) or Input.is_joy_button_pressed(device, button_index)
 
 static func action_label(action: String) -> String:
     if not InputMap.has_action(action):
@@ -55,6 +72,8 @@ static func action_label(action: String) -> String:
     if controller_device >= 0:
         if not controller.is_empty():
             return controller
+        if action == "audio_settings":
+            return "手柄 RB+Start"
         if not keyboard.is_empty():
             return keyboard if mouse_binding else "键盘 " + keyboard
         return "未设置"

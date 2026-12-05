@@ -3,6 +3,7 @@ extends CanvasLayer
 ## shortcuts. Pauses the SceneTree without toggling `ui_input_locked`, so an
 ## active heal channel freezes cleanly instead of cancelling and wasting energy.
 const TYPE := preload("res://scripts/ui_type_scale.gd")
+const SPACING := preload("res://scripts/ui_spacing_scale.gd")
 const TITLE_CARD := preload("res://scripts/title_card.gd")
 const CLOSE_OWNER_NAME := "PilgrimageApplicationClose"
 const NODE_NAME := "PauseMenu"
@@ -11,6 +12,7 @@ static var closed_physics_frame := -1
 signal closed(action: String)
 var level: Node
 var buttons: Dictionary = {}
+var audio_sliders: Dictionary = {}
 var status_label: Label
 var pending_discard_action := ""
 var kept_audio_mode := Node.PROCESS_MODE_INHERIT
@@ -63,14 +65,16 @@ func setup(world: Node) -> void:
     if shell is Control and is_instance_valid(shell) and shell.theme != null:
         centre.theme = shell.theme
     var panel := PanelContainer.new()
-    panel.custom_minimum_size = Vector2(360, 0)
+    panel.custom_minimum_size = Vector2(400, 0)
     centre.add_child(panel)
     var margin := MarginContainer.new()
-    for side in ["left", "top", "right", "bottom"]:
-        margin.add_theme_constant_override("margin_" + side, 24)
+    margin.add_theme_constant_override("margin_left", 24)
+    margin.add_theme_constant_override("margin_right", 24)
+    margin.add_theme_constant_override("margin_top", 16)
+    margin.add_theme_constant_override("margin_bottom", 16)
     panel.add_child(margin)
     var column := VBoxContainer.new()
-    column.add_theme_constant_override("separation", 12)
+    column.add_theme_constant_override("separation", SPACING.ROW)
     margin.add_child(column)
     var heading := Label.new()
     heading.name = "Heading"
@@ -95,11 +99,87 @@ func setup(world: Node) -> void:
             continue
         var button := Button.new()
         button.text = String(entry[1])
-        button.custom_minimum_size = Vector2(280, 42)
+        button.custom_minimum_size = Vector2(300, 38)
         button.add_theme_font_size_override("font_size", TYPE.TITLE)
         button.pressed.connect(func(): choose(action))
         column.add_child(button)
         buttons[action] = button
+    var quick_entries: Array = []
+    if world.has_method("_toggle_backpack"):
+        quick_entries.append(["backpack", "行囊"])
+    if world.has_method("_toggle_map"):
+        quick_entries.append(["map", "地图"])
+    if world.has_method("_toggle_build"):
+        quick_entries.append(["build", "构筑"])
+    if not quick_entries.is_empty():
+        var quick_row := HBoxContainer.new()
+        quick_row.name = "QuickJumpRow"
+        quick_row.add_theme_constant_override("separation", SPACING.TIGHT)
+        for quick in quick_entries:
+            var q_action := String(quick[0])
+            var q_btn := Button.new()
+            q_btn.name = "QuickJump_" + q_action
+            q_btn.text = String(quick[1])
+            q_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+            q_btn.custom_minimum_size = Vector2(0, 32)
+            q_btn.add_theme_font_size_override("font_size", TYPE.CONTROL)
+            q_btn.pressed.connect(func(): choose(q_action))
+            quick_row.add_child(q_btn)
+            buttons[q_action] = q_btn
+        column.add_child(quick_row)
+    var director: Variant = world.get("audio_director")
+    var audio_rows: Variant = world.get("AUDIO_SETTINGS_ROWS")
+    if director is Object and is_instance_valid(director) and director.has_method("get_user_volume") and director.has_method("set_user_volume") and audio_rows is Array and not (audio_rows as Array).is_empty():
+        var divider := HSeparator.new()
+        column.add_child(divider)
+        var audio_title := Label.new()
+        audio_title.name = "PauseAudioHeading"
+        audio_title.text = "声音"
+        audio_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+        audio_title.add_theme_font_size_override("font_size", TYPE.CONTROL)
+        if shell is Control and is_instance_valid(shell) and shell.get("GOLD") is Color:
+            audio_title.add_theme_color_override("font_color", shell.get("GOLD"))
+        column.add_child(audio_title)
+        var audio_box := VBoxContainer.new()
+        audio_box.name = "PauseAudioBox"
+        audio_box.add_theme_constant_override("separation", SPACING.TIGHT)
+        for row_entry in audio_rows:
+            if not (row_entry is Array) or (row_entry as Array).size() < 2:
+                continue
+            var key := String(row_entry[0])
+            var row_hbox := HBoxContainer.new()
+            row_hbox.add_theme_constant_override("separation", SPACING.TIGHT)
+            var name_label := Label.new()
+            name_label.text = String(row_entry[1]).split(" ")[0]
+            name_label.custom_minimum_size = Vector2(72, 22)
+            name_label.add_theme_font_size_override("font_size", TYPE.CAPTION)
+            row_hbox.add_child(name_label)
+            var slider := HSlider.new()
+            slider.name = "PauseVolume_" + key
+            slider.min_value = 0
+            slider.max_value = 100
+            slider.step = 5
+            slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+            var current_val := float(director.call("get_user_volume", key))
+            slider.value = current_val
+            var pct_label := Label.new()
+            pct_label.text = "%d%%" % int(round(current_val))
+            pct_label.custom_minimum_size = Vector2(44, 22)
+            pct_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+            pct_label.add_theme_font_size_override("font_size", TYPE.CAPTION)
+            slider.value_changed.connect(func(value: float):
+                pct_label.text = "%d%%" % int(round(value))
+                if is_instance_valid(director) and director.has_method("set_user_volume"):
+                    director.call("set_user_volume", key, value)
+                if shell is Control and is_instance_valid(shell):
+                    var shell_sliders: Variant = shell.get("settings_sliders")
+                    if shell_sliders is Dictionary and shell_sliders.has(key) and is_instance_valid(shell_sliders[key]):
+                        shell_sliders[key].set_value_no_signal(value))
+            row_hbox.add_child(slider)
+            row_hbox.add_child(pct_label)
+            audio_box.add_child(row_hbox)
+            audio_sliders[key] = slider
+        column.add_child(audio_box)
     status_label = Label.new()
     status_label.name = "SaveStatus"
     status_label.visible = false
@@ -112,7 +192,7 @@ func setup(world: Node) -> void:
     var discard_btn := Button.new()
     discard_btn.name = "DiscardLeaveButton"
     discard_btn.visible = false
-    discard_btn.custom_minimum_size = Vector2(280, 38)
+    discard_btn.custom_minimum_size = Vector2(300, 36)
     discard_btn.add_theme_font_size_override("font_size", TYPE.CONTROL)
     discard_btn.pressed.connect(func(): choose("discard_leave"))
     column.add_child(discard_btn)
@@ -122,6 +202,14 @@ func setup(world: Node) -> void:
     hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     hint.add_theme_font_size_override("font_size", TYPE.CAPTION)
     column.add_child(hint)
+    var chord_hint := Label.new()
+    chord_hint.name = "GamepadChordHint"
+    chord_hint.text = "手柄 LB+Start 暂停 · RB+Start 声音"
+    chord_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    chord_hint.add_theme_font_size_override("font_size", TYPE.CAPTION)
+    if shell is Control and is_instance_valid(shell) and shell.get("MUTED") is Color:
+        chord_hint.add_theme_color_override("font_color", shell.get("MUTED"))
+    column.add_child(chord_hint)
     buttons["resume"].call_deferred("grab_focus")
 
 func hold() -> void:
@@ -164,7 +252,8 @@ func _mark_closed() -> void:
     if is_instance_valid(level):
         level.set_meta("pause_suppress_frame", closed_frame)
         level.set_meta("pause_resume_physics_frame", closed_physics_frame)
-    for action_name in ["close_overlay", "dash", "jump"]:
+        level.set_meta("gamepad_chord_frame", closed_frame)
+    for action_name in ["close_overlay", "dash", "jump", "inventory"]:
         if InputMap.has_action(action_name):
             Input.action_release(action_name)
     if name == NODE_NAME:
@@ -297,6 +386,12 @@ func choose(action: String) -> void:
     if action == "settings" and is_instance_valid(target_level) and target_level.has_method("_toggle_audio_settings"):
         target_level._toggle_audio_settings()
         TITLE_CARD.arm_settings_return(target_level, "pause", false, false, "settings")
+    elif action == "backpack" and is_instance_valid(target_level) and target_level.has_method("_toggle_backpack"):
+        target_level._toggle_backpack()
+    elif action == "map" and is_instance_valid(target_level) and target_level.has_method("_toggle_map"):
+        target_level._toggle_map()
+    elif action == "build" and is_instance_valid(target_level) and target_level.has_method("_toggle_build"):
+        target_level._toggle_build()
     elif action == "new_journey" and is_instance_valid(target_level):
         var dialog: Variant = target_level.get("new_journey_dialog")
         if dialog is ConfirmationDialog and is_instance_valid(dialog):

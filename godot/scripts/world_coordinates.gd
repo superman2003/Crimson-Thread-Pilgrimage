@@ -3,6 +3,16 @@ extends RefCounted
 ## transforms read prevalidated value-type bounds without copying the catalog.
 const PATH := "res://data/world_layout.json"
 const MAX_BYTES := 1048576
+## Legacy pre-canonical short region aliases preserved only for v1/unit migration
+## compatibility; unknown or forged region IDs are rejected by valid_location().
+const LEGACY_REGIONS := {
+    "moss": true,
+    "rain": true,
+    "salt": true,
+    "greenhouse": true,
+    "obsidian": true,
+    "crown": true,
+}
 static var _manifest: Dictionary = {}
 static var _bounds: Dictionary = {}
 static var _version := 0
@@ -51,6 +61,12 @@ static func has_region(region_id: String) -> bool:
     _ensure_loaded()
     return _bounds.has(region_id)
 
+static func is_legacy_region(region_id: String) -> bool:
+    return LEGACY_REGIONS.has(region_id)
+
+static func is_known_region(region_id: String) -> bool:
+    return has_region(region_id) or is_legacy_region(region_id)
+
 static func to_world(region_id: String, local_position: Vector2) -> Vector2:
     _ensure_loaded()
     if not local_position.is_finite() or not _bounds.has(region_id):return Vector2.INF
@@ -74,7 +90,9 @@ static func location(region_id: String, local_position: Vector2) -> Dictionary:
 
 static func valid_location(value: Variant, region_id: String, local_position: Vector2) -> bool:
     if not value is Dictionary or not local_position.is_finite():return false
-    if not has_region(region_id):return value.is_empty()
+    if region_id.is_empty() or is_legacy_region(region_id):return value.is_empty()
+    if not has_region(region_id):return false
+    if value.size() != 3:return false
     var version: Variant = value.get("layout_version")
     if not _number(version) or version != layout_version() or value.get("region_id") != region_id:return false
     var position: Variant = value.get("position")
