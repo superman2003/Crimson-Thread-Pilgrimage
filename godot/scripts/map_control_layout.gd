@@ -4,11 +4,11 @@ extends RefCounted
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const VIEW := Rect2(34,78,1108,462)
 const TOOLBAR := Rect2(34,550,668,34)
-const FILTER := Rect2(674,18,126,34)
+const FILTER := Rect2(860,590,134,32)
 const DIRECTORY := Rect2(1008,550,134,32)
 const EXPEDITION := Rect2(860,550,134,32)
-const STATUS := Rect2(150,586,849,17)
-const LEGEND := Rect2(150,604,849,18)
+const STATUS := Rect2(150,586,702,17)
+const LEGEND := Rect2(150,604,702,18)
 const HELP := Rect2(1008,590,134,32)
 const FILTER_BUTTON := "MapMarkerFilter"
 const FILTER_MODES := ["all","shrine","shortcut","pin"]
