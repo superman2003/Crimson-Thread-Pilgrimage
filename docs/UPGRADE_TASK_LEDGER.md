@@ -53,6 +53,40 @@
 | T04 | 第二新档已从原J前钟龛字节正常返程取得王冠共鸣，实际付费R接通工房、取得奖励与独立恢复通过；正式零死，校准与反向失败保留（[11-06共鸣报告](report/20261106_t04_crown_resonance_return.md)）；原西环校准1次死亡仍保留；尚未完成六区全流程 | 最终Boss与结局；当前版本完整双顺序、不同构筑与陌生玩家记录 |
 | T05 | 已有 Windows/Linux 打包、ZIP 校验、独立启动和读档写回门禁保留；发布引擎／模板增加官方 SHA512 校验重试与完整安装回执，17 项 HTTP／TLS／归档测试及摘要反向验证通过；入口场景与许可文件由 `build_release` 校验，说明里的键位与游戏默认绑定一致（`test_player_guide_bindings`）；玩家启动时先显示标题卡（继续旅途／新旅途／1–3 槽切换／设置与语言快捷入口／退出），期间世界暂停且隐藏游玩 HUD（`title_card`，11-13／11-26 `G-06`／12-03）；macOS 候选包（通用架构，未公证；已补齐 `Contents/Resources/legal/` 许可、ad-hoc `codesign` 与导出／存档合同烟测，11-15／11-26 `G-03`）；三端导出包已排除 ~682 MiB 废弃图集与 MetSys 编辑器插件（`audit_export_contents.py`，11-26 `G-02`）；设置 `config/version="1.0.0"` 与文件日志默认开启（11-26 `G-16`）；修复发行包 PCK `.remap` 六章局部环境音与普攻三音轮换（12-03／12-04）；CI 官方 action 升至 Node 24（11-15） | 最终三平台候选包的人工实机验收与签名公证（三平台候选包由 CI 自动重建）；结局说明待三结局人工验收后补写 |
 
+## 2026-12-05：单向平台材质方言、近层减噪节流优化与全区钟龛暖光解耦修复（ISS-03 / ISS-04）
+
+针对 #728（A3/A4/C5）评审中发现的两类视觉与性能问题进行定向修复，不改动任何碰撞体尺寸、路线或存档契约：
+
+- **ISS-03 单向平台语法与碰撞检测修复**（`godot/scripts/flat_map_art.gd`、`godot/scripts/world_material_validation.gd`）：
+  - `is_one_way_platform()` 同时识别未禁用的 `CollisionShape2D.one_way_collision` 与 `CollisionPolygon2D.one_way_collision`。
+  - `OneWayLedgeGrammar` 按材质区分 `organic` / `truss` 视觉方言：对 `glassvine_bridge` 等有机藤木材质关闭工业金属 V 型桁架与铆钉端帽，改为浅层轻薄有机透光底肋（`z_index = -2`，底深严格高于 Ch4 `TreeCrownBranchFlex` 的 `y_base`），彻底消除与树冠藤枝弧的底沿叠画冲突。
+  - 移除 `OneWayLedgeGrammar` 在 `y = top + 0.8` 处重复绘制的顶亮线，统一由 `WalkableEdge`（`y = top`，`z_index = -1`）作为唯一可踩顶缘高亮，消除 0.8px 错位双画线。
+- **ISS-04 近层背景减噪减弱动态、热路径优化与钟龛暖光解耦/层级修复**（`godot/scripts/flat_map_art.gd`、`godot/scripts/shrine_presentation.gd`、`godot/scripts/first_court_presentation.gd`、`godot/scripts/level_props.gd`、`godot/scripts/parallax_layout_validation.gd`、`godot/scripts/rest_point_safety_validation.gd`）：
+  - 修正 `update_near_occlusion` 在无障碍「减弱动态」（`DECORATIVE_MOTION.enabled == false`）下的行为：取消平滑过渡动画并仅对焦点直接重叠邻域做即时静态降噪，远离主角/交战敌的 `Landmark_*` 与 `FlatNearEdges` 保持完整原始 `base_alpha`，不再全图鬼影化。
+  - 为 `_process` 与 `update_near_occlusion` 补齐 30Hz 节流、焦点未显著位移且交战状态未变时的静止帧短路、视口外未淡出节点跳过重算，并以按脚本缓存的属性位掩码 + 复用 `PackedVector2Array` 缓冲消除每帧敌人字符串反射与临时 `Dictionary` 分配。
+  - 将全六区 20 座钟龛稳态暖光逻辑抽离至独立模块 `godot/scripts/shrine_presentation.gd`（在 `first_court_presentation.gd` 保留向后兼容与稀疏合同安全转发），将 `ShrineWarmth` / `FirstBellWarmth` 的 `z_index` 由 `-7` 调整为 `-1`（位于地面岩层 `-5/-4` 之上、主角 `0` 与钟龛基座 `5..8` 之后，消除贴地暖光下半圈被地面岩体硬切），并在 `level_props.gd` 清除 `make_save_point` + `save_point` 重复调用 `configure_shrine` 与无用亮绿光环初值。
+
+补充 `world_material_validation.gd`、`parallax_layout_validation.gd` 与 `rest_point_safety_validation.gd` 自动化断言，并以本地 Godot 4.6.1 回归套件与台账校验验证通过；上述自动化检查不能替代真机实玩观感验收。
+
+## 2026-12-05：修复世界宿主祖先链查找、树冠枝台按台独立弯曲与三扇结局门层级遮挡（#728 ISS-01 / ISS-02）
+
+针对 `#836` 引入的世界宿主查找边界与第六章结局门渲染层级缺陷完成根治与回归补齐：
+
+1. **世界宿主祖先链查找（`godot/scripts/level_host.gd`，`ISS-01`）**：
+   - `LEVEL_HOST.of(node)` 改为沿祖先链（`node.get_parent()` 逐级向上）查找首个携带 `LEVEL_HOST.META`（`&"level_host"`）的容器节点并返回其宿主引用；未命中时回退返回 `node.get_parent()`（同时守卫 `node == null`），完整兼容单测中直接挂在普通桩节点下的旧用例。
+   - 一次修复挂在 `ChapterTerrain` 下的 `TreeCrownBranchFlex`、挂在 `Area2D` 下的 `EndingGateCraft` 与挂在 `FlatMapArt` 下的 `FoundryWheelAxleRef` 无法穿透至 `region_root` 宿主导致弹窗/切区/死亡不冻结与读不到 `player` 的系统性缺陷。
+2. **断弦温室树冠枝台独立局部挂载（`godot/scripts/greenhouse_rootrun_art.gd`，`ISS-01`）**：
+   - 拆除原把跨度 `y = 948..1494`（高 546px）的 6 块枝台塞入单一锚点的 `TreeCrownBranchFlex`，改为对 `crown_up_a..f` 各自挂载独立 `TreeCrownBranchFlex_<id>` 实例（以单块平台中心为局部坐标原点），彻底消除顶/底枝台被 `DecorativeMotion`（`MARGIN = 260`）误判离屏冻结的问题。
+   - 使用 `clock.elapsed` 差值驱动平滑弯曲与叶尖下垂（保持帧率无关、零碰撞体变更，严格遵守减弱动态与弹窗/切区/死亡冻结）。
+3. **第六章三扇结局门层级下调与真实绘制收敛（`godot/scripts/ending_gates.gd`，`ISS-02`）**：
+   - 核查王座厅背景层（`CrownRunbackLandmarks = -82`、`Landmark_silent_throne = -84`）与主角最低肢体层（静止交互态 `AnimatedSprite2D = 0`、`ThreadDollRunPresentation` 远侧跑动腿 `z = -10`），将四层门体视觉节点统一下调至 `[-14, -11]`（`EndingGateSprite = -14`、`EndingGateCraft = -13`、`EndingGateGlow = -12`、`EndingGateCrest = -11`），保留 `Wayfinding` 交互提示于 `z = 20`，确保角色静止交互与跑动经过门前时全身均在门体前方。
+   - 删除 `_draw()` 从未读取过的假字段 `emblem_segments`；将 `ending_b` / `ending_c` 的 `_draw()` 收敛为直接消费 `silhouette_polygon` 与 `crown_points` 绘制，并清理 `ending_a` 钟体下被遮挡的冗余门缝/描边与 `ending_b` 断翼顶缘重复描边。
+4. **回归验证（Godot 4.6.1 真实引擎实测，0 失败、0 引擎报错）**：
+   - `ending_doors_beat`（`ending_doors_beat_validation.gd`）：新增全局有效 `z_index` 层级断言（严格小于 `0` 与 `-10` 且高于 `-82`）、无 `emblem_segments` 断言、真实几何轮廓差异及 `active_overlay = "map"` / 减弱动态冻结断言——**87/87 PASS**。
+   - `greenhouse_experience`（`greenhouse_experience_validation.gd`）：新增真实 `Player` 物理帧踩上 `crown_up_a` 与 546px 上方 `crown_up_f` 产生非零弯曲、以及 `active_overlay = "map"` 冻结 `TreeCrownBranchFlex` 与 `FoundryWheelAxleRef` 的实机回归——**202/202 PASS**。
+   - `decorative_motion`（`decorative_motion_validation.gd`）：新增多层嵌套 `region_root` 冻结与三处生产装饰节点冻结断言；隔离合同 `tools/run_decorative_motion_contract.py` **51/51 PASS**，全工程直接运行 **59/59 PASS**。
+   - 关联回归：`ending_aftermath` **39/39 PASS**、`world_host` **539/539 PASS**；台账与 CI 卫生 `build_ledger.py --validate`、`test_build_ledger.py`、`contracts.py lint`、`test_contracts.py` 全绿。
+
 ## 2026-12-05：UI 焦点闭环、Esc 逐层退出、960×600 与英文防溢出、构筑去重徽标及 HUD 热路径优化（UI-01~UI-04 / WT-05 / BL-07 / #74）
 
 在严格遵循既有多语词表与零并发文件边界的前提下，完成二期 UI 焦点路由、键盘/手柄导航、小屏与英文适配、构筑信息去重与轻量徽标，以及热路径降载与复活预热改造：
@@ -134,6 +168,16 @@
 - 翻译守门加固（`tools/audit_ui_translations.py`）：
   - 新增源文/译文未闭合占位符检查（拦截 `{key:` 等残缺花括号词条，同时仅对 `.gd` 源码字符串拼接片段放行防误报），扩充反回流规则拦截 `钟龛`→`Gatewarden`、`碎钱`→`Resin Shards`、`Decorative marginal contribution`、`independent dungeons`、`Weapon slots`、`Line Technique`、`activity line skill/equipment slots`、`Bell shrine Chamber`、`crest slots` 与重复词机翻病句，更新 `SEMANTIC_GUARDS['线技费用倍率']` 为 `Thread Skill Cost Multiplier` 并在 `--self-test` 补齐正反单测。
 - 验证：`audit_ui_translations.py --self-test` 与全量审计（12246 entries, 0 problems）、`validate_world_narrative.py`、`build_ledger.py --validate`、`test_build_ledger.py`、`contracts.py lint`（180 contracts, 0 errors）、`test_contracts.py`（18 OK）、`display_settings`（76/0 + `LANGUAGE_RESTART`）、`permanent_ability_roles`（552/0 + `WORLD_READING_SESSION` 355/0 + `BUILD_SLOTS_UI_VALIDATION` 65/0）、`UPGRADE_G04`（43/0）、`ui_text_order`（18/0）、`tests/verify_world_narrative`（29/0）、`tests/verify_narrative_ui`（0 failures）、`trap_free_world`（229/0）、`wish_reward_atomic`（53/0）、`death_recovery_map`（70/0）、`quiet_sole_traps`（40/0）、`inventory_map`（GL PASS）、`journal_desk`（48/0）、`ui_world_integration`、`ui_redesign`（98/0）、`build_system`（112）、`build_slots`（49）、`seal_system`（16）、`seal_ui`（33/0）、`seal_identity`（11402/0）、`field_contracts`（33/0）全绿。
+
+## 2026-12-05：最近合并 20 个 PR（#799–#837）问题审计与并行修复拆单规格（#728、#762）
+
+基于 `origin/main`（`1ffe8322`）对最近合并的 20 个 PR（`#799`–`#837`）开展源码级交叉审计，新增 `docs/RECENT_20_PRS_REMEDIATION_PLAN.md` 供后续多 Agent 并行领单修复，不改动运行时生产代码：
+
+1. **P0 主线实锤缺陷定位与修复规格**：逐行记录 `#836` `LEVEL_HOST.of()` 仅查直接父节点导致 `TreeCrownBranchFlex` 死代码及 3 处动画弹窗不冻结、三扇结局门 `z_index = 7` 不透明门体遮挡 `z_index = 0` 主角；`#827` 跨帧击杀 `stop_delta` 与 `FeelKit.hitstop()` 非叠加截止时间冲突被吞、`RecordingFeel` 假桩覆写屏蔽真缺陷及 `crosscut` 身后火花反向；`#824` 关联扫雷发现 `title_card.gd` 残留 5 处裸 `FileAccess.file_exists("res://scripts/....gd")`（在 `script_export_mode=2` 导出包失效风险）与 `seal_presentation.gd` 58 个 `.wav` 绕过 `AudioStreamSource`；`#837` 单段长位移防双倍扣血漏掉 16 招、漏入 `inherit_species_motion_policy` 继承列表以及小怪 `blink` 实墙扫掠后二次 `clampf` 穿墙隐患。
+2. **P1/P2 架构与测试门禁收口清单**：涵盖 `#834` 近景遮挡淡出作用于背景层与 Ch4 单向枝台双套底沿叠画、`#832` Boss 6 二阶段缺一次性招牌开场与远距吞开场及 Boss 4 结阵出墙、`#820/#809/#819/#826` 碰撞层混用与逐怪贴运动开关反模式、`#833/#815` 第 5 章 `npc_obsidian_guide` 问路模板漏洗与试炼上方房间受击跳过击退宽限、`#830/#828` `compact_hud` 漏入配置方案白名单与通道源门牌冻结残亮、`room-camera-stability.yml` 漏监听 Ch3–Ch6 JSON 及 `#835/#831` 双材质接缝采样与章节材料短句补齐。
+3. **文件互斥并行拆单**：将全部 22 项具体问题（`ISS-01`–`ISS-22`）按独占修改文件边界切分为 `WP-1` 至 `WP-6` 六个互不冲突的工作包，每项均给出精确文件行号、根因复现证明、代码修改方案与必补真实物理帧/图层回归断言。
+
+本地验证：`python3 tools/build_ledger.py --validate`、`python3 tools/test_build_ledger.py`、`python3 tools/ci/contracts.py lint`、`python3 tools/ci/test_contracts.py` 全部通过。
 
 ## 2026-12-05：Boss 战深度、二阶段保护、失衡反击与实战陪练 12 场升级（B03、#762）
 
