@@ -37,19 +37,29 @@ static func take_damage(player: Node, amount: int, source_position: Vector2, blo
     player.clear_damage_knockback_drift()
     var source_side = signf(source_position.x - player.global_position.x)
     if blockable and player.guard_timer > 0.0 and (source_side == 0.0 or int(source_side) == player.facing):
+        var from_defense_skill := String(player.active_skill.get("kind", "")) == "defense"
         var perfect = player.guard_timer >= player.guard_initial_duration - 0.14 and not player.guard_refunded
         if perfect:
             player.guard_refunded = true
             if player._crest() == "bell" and player._seal_mechanism_ready():
                 player.bell_pressure = mini(2, player.bell_pressure + 1)
             # Guard refund stays below its payment: no repeatable energy source.
-            player.gain_energy(4 if String(player.active_skill.get("kind", "")) != "defense" else 0)
+            player.gain_energy(4 if not from_defense_skill else 0)
             player.ability_action.emit("bell_guard", player.global_position, Vector2(player.facing, 0))
+            if player.feel != null:
+                player.feel.hitstop(55.0)
+                player._add_trauma(0.18)
+                if player.feel.has_method("melee_rumble"):
+                    player.feel.melee_rumble(&"attack_1", false, Vector2(float(player.facing), 0.0))
         player.guard_timer = 0.0
         player.hurt_timer = 0.12
         player.guard_contact_grace = true
-        if String(player.active_skill.get("kind", "")) == "defense":
+        player.guard_grace_cancelable = not from_defense_skill
+        if from_defense_skill:
             player.attack_timer = minf(player.attack_timer, float(player.active_skill.get("recovery", 0.15)))
+            player._seal_hit("ward", player.global_position)
+        elif perfect:
+            player._seal_hit(player._crest(), player.global_position)
         player._play_sfx("guard_perfect" if perfect else "guard_block", -5.0, 1.0, "player_guard", 0)
         if perfect and player.footstep_material == "salt":
             player._play_sfx("ch03_beat_guard_ring", -10.0)
@@ -57,6 +67,11 @@ static func take_damage(player: Node, amount: int, source_position: Vector2, blo
         player.combat_observed.emit({"kind":"guard","perfect":perfect})
         return false
     player.guard_contact_grace = false
+    player.guard_grace_cancelable = false
+    if player.bell_pressure_hit_confirmed:
+        player.bell_pressure = 0
+        player.bell_pressure_hit_confirmed = false
+    player.attack_bell_pressure_spent = 0
     GUARD_ART.clear(player)
     CONTACT_ART.clear_player(player)
     ABILITY_ART.clear(player)
@@ -207,9 +222,36 @@ static func update_respawn_reveal(player: Node, delta: float) -> void:
     player._set_death_visibility(1.0 - player.respawn_reveal_timer / player.RESPAWN_REVEAL_SECONDS)
 
 
-static func hard_respawn(player: Node) -> void:
+static func _clear_combat_restoration_state(player: Node, clear_build_cooldowns: bool = false) -> void:
     player.guard_contact_grace = false
+    player.guard_grace_cancelable = false
     player.snare_timer = 0.0
+    player.hurt_timer = 0.0
+    player.mercy_timer = 0.0
+    player.death_timer = 0.0
+    player.skill_cooldown = 0.0
+    player.heal_cooldown = 0.0
+    player.resonance_cooldown = 0.0
+    player.pogo_chain = 0
+    player.line_stacks = 0
+    player.line_expiry = 0.0
+    player.bell_pressure = 0
+    player.attack_bell_pressure_spent = 0
+    player.bell_pressure_hit_confirmed = false
+    player.heal_speed_timer = 0.0
+    player.heal_stability_timer = 0.0
+    player.status_resist_timer = 0.0
+    player.enemy_contact_guard_timer = 0.0
+    player.hazard_pogo_guard_timer = 0.0
+    player.self_flash_timer = 0.0
+    if player.flash_material != null:
+        player.flash_material.set_shader_parameter("flash_amount", 0.0)
+    if clear_build_cooldowns and player.build_system != null and player.build_system.get("cooldowns") is Dictionary:
+        player.build_system.cooldowns.clear()
+
+
+static func hard_respawn(player: Node) -> void:
+    _clear_combat_restoration_state(player, true)
     player.hp = player.max_hp
     player.energy = 0
     player.practice_energy = 0
@@ -225,16 +267,11 @@ static func hard_respawn(player: Node) -> void:
 
 
 static func restore_at_save_point(player: Node) -> void:
-    player.guard_contact_grace = false
+    _clear_combat_restoration_state(player, false)
     player._reset_traversal_state()
-    player.snare_timer = 0.0
     player.hp = player.max_hp
     player.energy = player.max_energy
     player.practice_energy = 0
-    player.hurt_timer = 0.0
-    player.death_timer = 0.0
-    player.heal_cooldown = 0.0
-    player.skill_cooldown = 0.0
     player.velocity = Vector2.ZERO
     player.hp_changed.emit(player.hp)
     player.energy_changed.emit(player.energy, player.max_energy)

@@ -6,6 +6,7 @@ const HAZARD_POGO := preload("res://scripts/hazard_pogo.gd")
 const HOOK_ART := preload("res://scripts/player_hook_art.gd")
 
 static func start_attack(player: Node, animation: StringName, allow_traversal_action: bool = true, queued_direction: Vector2 = Vector2.ZERO) -> void:
+    player._release_guard_contact_grace()
     player._clear_action_buffer()
     player.grapple_recovery_timer = 0.0
     player.attack_started_as_basic = animation == &"attack_1"
@@ -41,8 +42,11 @@ static func start_attack(player: Node, animation: StringName, allow_traversal_ac
         player.velocity.x += player.current_attack_direction.x * (player.attack_lunge if player.is_on_floor() else player.attack_lunge * 0.45)
     elif player.current_attack_direction.y < -0.5:
         player.velocity.y = minf(player.velocity.y, -110.0)
+    player.attack_bell_pressure_spent = 0
+    player.bell_pressure_hit_confirmed = false
     if player._crest() == "bell" and player._seal_mechanism_ready() and animation == &"attack_2" and player.bell_pressure > 0:
         player.attack_damage += player.bell_pressure
+        player.attack_bell_pressure_spent = player.bell_pressure
     player.attack_damage = maxi(1, player.attack_damage + int(player.build_profile.attack_bonus)) if player.build_profile.has("attack_bonus") else maxi(1, int(ceil(float(player.attack_damage) * float(player.build_profile.get("attack_damage_mult", 1.0)))))
     var reach := float(player.build_profile.get("attack_reach_mult", 1.0))
     player.attack_range *= reach
@@ -53,7 +57,6 @@ static func start_attack(player: Node, animation: StringName, allow_traversal_ac
     player.attack_active_time = player.attack_duration * 0.52
     player.traversal_downstrike_active = allow_traversal_action and player.current_attack_direction.y > 0.5 and animation != &"hook_throw" and player.thorn_downstrike_unlocked and not player.is_on_floor()
     if player.traversal_downstrike_active:
-        player.velocity.y = maxf(player.velocity.y, 760.0)
         player.ability_action.emit("thorn_downstrike", player.global_position, Vector2.DOWN)
     player.attack_vfx_started = false
     player.attack_timer = player.attack_duration
@@ -101,6 +104,8 @@ static func update_attack(player: Node, delta: float) -> void:
     var special = not player.active_skill.is_empty() and String(player.active_skill.get("kind", "melee")) not in ["melee", "thrust", "crosscut"]
     if crossed and not player.attack_vfx_started:
         player.attack_vfx_started = true
+        if player.traversal_downstrike_active:
+            player.velocity.y = maxf(player.velocity.y, 760.0)
         # The heavy strike's impact peaks at once: play it with the strike, not the windup.
         if player.current_attack == &"attack_2" and player.active_skill.is_empty():
             player._play_sfx("skill", -7.0)
@@ -121,7 +126,7 @@ static func update_attack(player: Node, delta: float) -> void:
         player._apply_attack_hits()
         if player.traversal_downstrike_active:
             for terrain in player.get_tree().get_nodes_in_group("fragile_terrain"):
-                if terrain is Node2D and terrain.has_method("receive_ability_action") and terrain.global_position.distance_to(player.global_position) < 100.0:
+                if is_instance_valid(terrain) and terrain is Node2D and terrain.is_visible_in_tree() and terrain.has_method("receive_ability_action") and terrain.global_position.distance_to(player.global_position) < 100.0:
                     terrain.receive_ability_action("thorn_downstrike", player.global_position, Vector2.DOWN)
     if player.current_attack == &"hook_throw" and player.active_skill.is_empty() \
             and (elapsed >= player.attack_windup + player.attack_active_time or player.attack_timer <= 0.0) \
@@ -132,6 +137,10 @@ static func update_attack(player: Node, delta: float) -> void:
         player.seal_recovery_shown = true
         player._seal_present(String(player.active_skill.get("id", "cleave")), "recovery")
     if player.attack_timer <= 0.0:
+        if player.bell_pressure_hit_confirmed:
+            player.bell_pressure = 0
+            player.bell_pressure_hit_confirmed = false
+        player.attack_bell_pressure_spent = 0
         player.active_skill.clear()
         player.skill_effect_started = false
 
@@ -142,8 +151,9 @@ static func apply_attack_hits(player: Node) -> void:
     var attack_rect := Rect2(center - attack_size * 0.5, attack_size)
     var frame_hit := false
     var frame_killed := false
+    var last_hit_pos: Vector2 = player.global_position
     for node in player.get_tree().get_nodes_in_group("enemy"):
-        if not is_instance_valid(node) or not node.has_method("take_hit"):
+        if not is_instance_valid(node) or not node is Node2D or not node.is_visible_in_tree() or not node.has_method("take_hit"):
             continue
         if node.has_method("world_residency_active") and not node.world_residency_active():
             continue
@@ -186,18 +196,23 @@ static func apply_attack_hits(player: Node) -> void:
             elif String(player.active_skill.get("id", "")) == "crosscut" and bool(player.active_skill.get("empowered", false)) and not player.crosscut_refund_paid:
                 player.gain_energy(mini(10, maxi(0, int(player.active_skill.get("energy_cost", 30)) - 1)),practice_contact)
                 player.crosscut_refund_paid = true
-            if player.active_skill.is_empty() and player._crest() == "bell" and player._seal_mechanism_ready() and player.bell_pressure > 0 and player.current_attack == &"attack_2":
+            if player.active_skill.is_empty() and player._crest() == "bell" and player._seal_mechanism_ready() and player.attack_bell_pressure_spent > 0 and player.current_attack == &"attack_2":
                 if node.has_method("apply_stagger"):
-                    node.apply_stagger(player.bell_pressure * 0.3)
-                player.bell_pressure = 0
+                    node.apply_stagger(player.attack_bell_pressure_spent * 0.3)
+                player.bell_pressure_hit_confirmed = true
             if not player.attack_pogo_paid:
                 player._apply_downslash_bounce(node.global_position)
                 player.attack_pogo_paid = true
             frame_hit = true
             frame_killed = frame_killed or killed
+            last_hit_pos = node.global_position if is_instance_valid(node) else player.global_position
             player._spawn_hit_confirm_vfx(node.global_position, player.current_attack, node, contact_call)
     if frame_hit:
         trigger_hit_feedback(player, frame_killed)
+        var hit_cue := String(player.active_skill.get("id", "")) if not player.active_skill.is_empty() else ""
+        if hit_cue not in ["cleave", "crosscut"]:
+            hit_cue = player._crest()
+        player._seal_hit(hit_cue, last_hit_pos)
     player._try_gate_strike(attack_rect)
     try_hazard_pogo(player, attack_rect)
 
@@ -206,7 +221,7 @@ static func try_gate_strike(player: Node, attack_rect: Rect2) -> void:
     if player.gate_strike_paid or player.traversal_downstrike_active or player.current_attack == &"hook_throw":
         return
     for gate in player.get_tree().get_nodes_in_group("fragile_terrain"):
-        if not gate is Node2D or not gate.has_meta("gate_size") or not gate.is_inside_tree():
+        if not is_instance_valid(gate) or not gate is Node2D or not gate.has_meta("gate_size") or not gate.is_inside_tree() or not gate.is_visible_in_tree():
             continue
         var size: Vector2 = gate.get_meta("gate_size")
         var rect := Rect2(gate.global_position - size * 0.5, size)
@@ -224,7 +239,7 @@ static func try_hazard_pogo(player: Node, attack_rect: Rect2) -> void:
     if player.attack_pogo_paid or player.current_attack == &"hook_throw" or player.current_attack_direction.y <= 0.5:
         return
     for node in player.get_tree().get_nodes_in_group(HAZARD_POGO.GROUP):
-        if not is_instance_valid(node) or not node is Node2D or not node.is_inside_tree():
+        if not is_instance_valid(node) or not node is Node2D or not node.is_inside_tree() or not node.is_visible_in_tree():
             continue
         var surface: Rect2 = HAZARD_POGO.surface_rect(node)
         if surface.size == Vector2.ZERO or not attack_rect.intersects(surface):
@@ -304,17 +319,18 @@ static func move_axis(player: Node) -> float:
 
 static func attack_size(player: Node) -> Vector2:
     if player.current_attack != &"hook_throw" and absf(player.current_attack_direction.y) > 0.5:
+        var reach := maxf(0.25, float(player.build_profile.get("attack_reach_mult", 1.0)))
         if player.current_attack == &"attack_2":
-            return Vector2(104.0, 144.0)
-        return Vector2(82.0, 120.0)
+            return Vector2(104.0, 144.0) * reach
+        return Vector2(82.0, 120.0) * reach
     return Vector2(player.attack_range, player.attack_height)
 
 
 static func attack_center_offset(player: Node) -> Vector2:
-    if player.current_attack != &"hook_throw" and player.current_attack_direction.y < -0.5:
-        return Vector2(0.0, -102.0)
-    if player.current_attack != &"hook_throw" and player.current_attack_direction.y > 0.5:
-        return Vector2(0.0, 18.0)
+    if player.current_attack != &"hook_throw" and absf(player.current_attack_direction.y) > 0.5:
+        var reach := maxf(0.25, float(player.build_profile.get("attack_reach_mult", 1.0)))
+        var vertical_offset := -60.0 * reach if player.current_attack_direction.y < -0.5 else 60.0 * reach
+        return Vector2(0.0, -42.0 + vertical_offset)
     return Vector2(player.attack_forward_offset * player.facing, -42.0)
 
 
@@ -327,6 +343,8 @@ static func attack_hit_direction(player: Node) -> int:
 static func apply_downslash_bounce(player: Node, _target_position: Vector2) -> void:
     if player.current_attack == &"hook_throw" or player.current_attack_direction.y <= 0.5:
         return
+    player.traversal_downstrike_active = false
+    player.air_jump_available = true
     player.velocity.y = player.downslash_bounce_velocity * float(player.build_profile.get("downstrike_bounce_mult", 1.0))
     player.dash_timer = 0.0
     player.dash_cooldown = minf(player.dash_cooldown, 0.12)
@@ -346,8 +364,11 @@ static func apply_downslash_bounce(player: Node, _target_position: Vector2) -> v
 static func play_pogo_squash(player: Node) -> void:
     if player.sprite == null:
         return
+    if is_instance_valid(player.pogo_squash_tween):
+        player.pogo_squash_tween.kill()
     player.sprite.scale = player.sprite_base_scale * Vector2(0.86, 1.14)
     var tween = player.create_tween()
+    player.pogo_squash_tween = tween
     tween.tween_interval(0.033)
     tween.tween_property(player.sprite, "scale", player.sprite_base_scale * Vector2(1.12, 0.84), 0.033)
     tween.tween_property(player.sprite, "scale", player.sprite_base_scale, 0.10).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)

@@ -209,12 +209,14 @@ func _healing_and_duel() -> void:
     Input.action_press("heal")
     await frames(2)
     Input.action_release("heal")
+    var frozen_timer: float = player.heal_timer
+    var reserved_energy: int = player.energy
     player.ui_input_locked=true
-    await frames(4)
-    var settled: int = player.energy
+    await frames(6)
+    check(is_equal_approx(player.heal_timer, frozen_timer) and player.heal_reserved_cost > 0 and player.energy == reserved_energy and healing_events == ["started"], "Menu lock freezes healing without forfeiting reserved thread")
     player.ui_input_locked=false
-    await frames(12)
-    check(player.heal_timer==0 and player.energy==settled and healing_events==["started","interrupted"],"Menu lock settles healing and reopening does not replay it")
+    await frames(56)
+    check(player.heal_timer==0 and player.hp==player.max_hp and player.energy==reserved_energy and healing_events==["started","completed"],"Closing menu resumes the frozen heal to completion")
     stage.queue_free()
     await frames(4)
 

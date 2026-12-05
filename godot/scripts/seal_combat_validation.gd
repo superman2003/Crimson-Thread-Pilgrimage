@@ -377,6 +377,7 @@ func _run() -> void:
     player.set_physics_process(false)
     player.energy = 100
     check(not player.cast_selected_skill() and player.energy == 100, "airborne grounded-wave denied without resource spend")
+    await verify_r2_reach_cleave_pressure_and_seals(player, enemy, catalog)
     await thread_skill_limits(player)
     enemy.queue_free()
     player.queue_free()
@@ -386,6 +387,121 @@ func _run() -> void:
     failures += await preload("res://scripts/player_skill_art_validation.gd").new().run(self)
     print("SEAL_COMBAT_VALIDATION %s checks=%d failures=%d" % ["PASS" if failures == 0 else "FAIL",checks,failures])
     quit(0 if failures == 0 else 1)
+
+
+func verify_r2_reach_cleave_pressure_and_seals(player, enemy, catalog: Dictionary) -> void:
+    var saved_enemy_pos: Vector2 = enemy.global_position
+    # 1. Vertical up/down slash scales size and center offset with attack_reach_mult.
+    player._reset_traversal_state()
+    player.global_position = Vector2(0, -2)
+    player.velocity = Vector2.ZERO
+    player.facing = 1
+    player.apply_build_stats({"crest_id": "crimson", "attack_reach_mult": 0.8})
+    player._start_attack(&"attack_1", false, Vector2.UP)
+    var crimson_up_size: Vector2 = player._attack_size()
+    var crimson_up_off: Vector2 = player._attack_center_offset()
+    player.apply_build_stats({"crest_id": "salt", "attack_reach_mult": 1.5})
+    player._start_attack(&"attack_1", false, Vector2.UP)
+    var salt_up_size: Vector2 = player._attack_size()
+    var salt_up_off: Vector2 = player._attack_center_offset()
+    check(crimson_up_size.is_equal_approx(Vector2(82.0, 120.0) * 0.8) and salt_up_size.is_equal_approx(Vector2(82.0, 120.0) * 1.5),
+        "upslash size scales with attack_reach_mult")
+    check(is_equal_approx(crimson_up_off.y, -42.0 - 60.0 * 0.8) and is_equal_approx(salt_up_off.y, -42.0 - 60.0 * 1.5),
+        "upslash center offset scales relative to body center without blind spot")
+    player._start_attack(&"attack_1", false, Vector2.DOWN)
+    check(is_equal_approx(player._attack_center_offset().y, -42.0 + 60.0 * 1.5),
+        "downslash center offset scales with attack_reach_mult")
+
+    # 2. cleave recomputes attack_forward_offset = attack_range * 0.5 across crests,
+    #    and fallback thread_burst locks horizontal direction.
+    player._reset_traversal_state()
+    player.apply_build_stats({"crest_id": "crimson", "attack_reach_mult": 0.8, "crimson_repaired": true})
+    player.line_stacks = 3
+    player.line_expiry = 3.5
+    player.energy = 100
+    player.skill_cooldown = 0.0
+    player.configure_selected_skill(catalog.skills.cleave)
+    check(player.cast_selected_skill() and is_equal_approx(player.attack_forward_offset, player.attack_range * 0.5),
+        "empowered crimson cleave centers hitbox cleanly forward without back-bleed")
+    player._reset_traversal_state()
+    player.apply_build_stats({"crest_id": "salt", "attack_reach_mult": 1.5})
+    player.energy = 100
+    player.skill_cooldown = 0.0
+    player.configure_selected_skill(catalog.skills.cleave)
+    check(player.cast_selected_skill() and is_equal_approx(player.attack_forward_offset, player.attack_range * 0.5),
+        "salt cleave centers hitbox cleanly forward without point-blank blind spot")
+    player._reset_traversal_state()
+    player.selected_skill.clear()
+    player.energy = 100
+    player.skill_cooldown = 0.0
+    player.facing = -1
+    Input.action_press("aim_up")
+    check(player.cast_selected_skill() and player.current_attack_direction == Vector2(-1, 0) and is_equal_approx(player.attack_forward_offset, player.attack_range * 0.5),
+        "fallback thread_burst locks horizontal direction and aligns forward offset")
+    Input.action_release("aim_up")
+
+    # 3. bell_pressure staggers every target hit in a single swing and resets when the swing finishes.
+    player._reset_traversal_state()
+    player.apply_build_stats({"crest_id": "bell", "mechanism_unlocked": true})
+    player.facing = 1
+    player.global_position = Vector2(0, -2)
+    player.bell_pressure = 2
+    var foe_a = load("res://scripts/enemy_actor.gd").new()
+    var foe_b = load("res://scripts/enemy_actor.gd").new()
+    foe_a.configure({"id": "bp_a", "hp": 50, "kind": "moss_larva"}, "", false, {})
+    foe_b.configure({"id": "bp_b", "hp": 50, "kind": "moss_larva"}, "", false, {})
+    foe_a.position = Vector2(55, -20)
+    foe_b.position = Vector2(90, -20)
+    root.add_child(foe_a)
+    root.add_child(foe_b)
+    foe_a.set_physics_process(false)
+    foe_b.set_physics_process(false)
+    enemy.global_position = Vector2(900, -20)
+    player._start_attack(&"attack_1", false, Vector2.RIGHT)
+    player._update_attack(player.attack_windup + 0.01)
+    check(foe_a.trip_timer > 0.0 and foe_b.trip_timer > 0.0,
+        "bell_pressure staggers both targets in a multi-target heavy swing")
+    player._update_attack(player.attack_duration)
+    check(player.bell_pressure == 0, "bell_pressure clears uniformly at the end of the swing")
+
+    # 4. seal_presentation.play_hit activates on melee/skill/ward hits; hidden ghost enemies are ignored.
+    check(player.seal_presentation != null and player.seal_presentation.hit_play_count > 0 and player.seal_presentation.last_hit_id == "bell",
+        "basic seal hit invokes seal_presentation.play_hit with active crest id")
+    var hits_before: int = player.seal_presentation.hit_play_count
+    foe_a.visible = false
+    var hidden_hp: int = foe_a.hp
+    foe_b.position = Vector2(900, -20)
+    player._start_attack(&"attack_1", false, Vector2.RIGHT)
+    player._update_attack(player.attack_windup + 0.01)
+    check(foe_a.hp == hidden_hp, "invisible retiring enemy is ignored by player melee")
+    foe_a.visible = true
+    foe_a.position = Vector2(70, -20)
+    player._reset_traversal_state()
+    player.energy = 100
+    player.skill_cooldown = 0.0
+    player.configure_selected_skill(catalog.skills.cleave)
+    player.cast_selected_skill()
+    player._update_attack(float(catalog.skills.cleave.windup) + 0.02)
+    check(player.seal_presentation.hit_play_count > hits_before and player.seal_presentation.last_hit_id == "cleave",
+        "cleave hit invokes seal_presentation.play_hit with cleave id")
+    hits_before = player.seal_presentation.hit_play_count
+    player._reset_traversal_state()
+    player.energy = 100
+    player.skill_cooldown = 0.0
+    player.configure_selected_skill(catalog.skills.ward)
+    player.cast_selected_skill()
+    player._update_attack(float(catalog.skills.ward.windup) + 0.01)
+    player.take_damage(1, player.global_position + Vector2(60, 0), true)
+    check(player.seal_presentation.hit_play_count > hits_before and player.seal_presentation.last_hit_id == "ward",
+        "ward block invokes seal_presentation.play_hit with ward id")
+    foe_a.queue_free()
+    foe_b.queue_free()
+    enemy.global_position = saved_enemy_pos
+    player._reset_traversal_state()
+    player.hurt_timer = 0.0
+    player.skill_cooldown = 0.0
+    player.attack_cancel_lock = 0.0
+    await frames(2)
 
 ## Real ballistic flight and terrain contact; the older pot test above starts
 ## with an already-landed fixture and cannot detect expiry during its fuse.

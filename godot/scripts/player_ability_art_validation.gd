@@ -32,11 +32,14 @@ func run() -> void:
     for crest in ["crimson","bell","salt"]:
         for direction in [-1,1]:
             await ability_setup(crest,direction);await downstrike()
-            check(player.traversal_downstrike_active and player.velocity.y>=760 and player.attack_timer>0,crest+" actual down Input accepts unlocked original760 fall attack")
+            check(player.traversal_downstrike_active and player.velocity.y<760 and player.attack_timer>0,crest+" actual down Input holds 760 plunge during windup")
             check(abilitywork("downstrike").is_empty(),crest+" accepted airborne action has no fake ground impact")
+            var reached_plunge := false
             for i in 30:
+                if player.velocity.y>=760:reached_plunge=true
                 if player.is_on_floor():break
                 await frames()
+            check(reached_plunge,crest+" actual down Input accelerates to 760 plunge on first active frame")
             check(player.is_on_floor() and abilitywork("downstrike").size()==1,crest+" actual landing owns authored ground burst")
             if not abilitywork("downstrike").is_empty():check(abilitywork("downstrike")[0].global_position.distance_to(player.global_position)<1 and abilitywork("downstrike")[0].z_index==34,crest+" actual ground anchor at original landing layer34")
             print("ABILITY_TRACE downstrike ",crest," direction=",direction," pos=",player.position," velocity=",player.velocity," hp=",player.hp," energy=",player.energy," attack=",player.attack_timer)

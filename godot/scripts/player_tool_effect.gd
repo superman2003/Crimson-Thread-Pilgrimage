@@ -13,6 +13,9 @@ var owner_player: Node2D = null
 var elapsed := 0.0
 var travelled := 0.0
 var targets: Dictionary = {}
+var fog_hit_targets: Dictionary = {}
+var _feedback_paid_this_tick := false
+var _kill_feedback_paid_this_tick := false
 var trap := false
 var ballistic_velocity := Vector2.ZERO
 var landed := false
@@ -50,6 +53,8 @@ func _physics_process(delta: float) -> void:
         return
     if state == LIFECYCLE.PAUSED: return
     if not is_finite(delta) or delta <= 0.0: return
+    _feedback_paid_this_tick = false
+    _kill_feedback_paid_this_tick = false
     var id := String(payload.get("id", ""))
     if not trap and id not in ["shard", "fog", "lure"]:
         _advance_projectile(delta)
@@ -105,16 +110,23 @@ func _physics_process(delta: float) -> void:
         if warning_timer > 0.0:
             return
     if id == "lure":
+        var lured_any := false
         for enemy in get_tree().get_nodes_in_group("enemy"):
+            if not is_instance_valid(enemy) or not enemy is Node2D or not enemy.is_visible_in_tree(): continue
             if enemy.has_method("world_residency_active") and not enemy.world_residency_active(): continue
-            if enemy is Node2D and enemy.global_position.distance_to(global_position) <= float(payload.get("range", 320.0)) and enemy.has_method("investigate_lure"):
+            if enemy.global_position.distance_to(global_position) <= float(payload.get("range", 320.0)) and enemy.has_method("investigate_lure"):
                 enemy.investigate_lure(global_position, 1.5)
+                lured_any = true
+        if lured_any and is_instance_valid(owner_player) and owner_player.has_method("_seal_hit"):
+            owner_player._seal_hit("lure", global_position)
         _finish_skill("ring", global_position)
         return
     for enemy in get_tree().get_nodes_in_group("enemy"):
+        if not is_instance_valid(enemy) or not enemy is Node2D or not enemy.is_visible_in_tree():
+            continue
         if enemy.has_method("world_residency_active") and not enemy.world_residency_active():
             continue
-        if not enemy is Node2D or not enemy.has_method("take_hit") or targets.has(enemy.get_instance_id()):
+        if not enemy.has_method("take_hit") or targets.has(enemy.get_instance_id()):
             continue
         var hurtbox: Rect2 = enemy.get_hurtbox_rect() if enemy.has_method("get_hurtbox_rect") else Rect2(enemy.global_position - Vector2(34,38), Vector2(68,76))
         var radius := 130.0 if id == "fog" else (75.0 if id == "shard" else (36.0 if trap else 8.0))
@@ -132,6 +144,11 @@ func _physics_process(delta: float) -> void:
         if id == "fog":
             if enemy.has_method("apply_target_interference"):
                 enemy.apply_target_interference(2.0)
+                var eid := enemy.get_instance_id()
+                if not fog_hit_targets.has(eid):
+                    fog_hit_targets[eid] = true
+                    if is_instance_valid(owner_player) and owner_player.has_method("_seal_hit"):
+                        owner_player._seal_hit("fog", enemy.global_position)
             continue
         _apply_contact(enemy)
         if not trap and id != "shard" and String(payload.get("kind", "")) != "wave":
@@ -209,7 +226,7 @@ func _advance_projectile(delta: float) -> void:
     queue_redraw()
 
 func _eligible_target(enemy: Node) -> bool:
-    return is_instance_valid(enemy) and enemy is Node2D and not enemy.is_queued_for_deletion() and enemy.get("dying") != true and enemy.has_method("take_hit") and not targets.has(enemy.get_instance_id()) and (not enemy.has_method("world_residency_active") or enemy.world_residency_active())
+    return is_instance_valid(enemy) and enemy is Node2D and enemy.is_visible_in_tree() and not enemy.is_queued_for_deletion() and enemy.get("dying") != true and enemy.has_method("take_hit") and not targets.has(enemy.get_instance_id()) and (not enemy.has_method("world_residency_active") or enemy.world_residency_active())
 
 func _terrain_contact(start: Vector2, finish: Vector2) -> Dictionary:
     var level := get_parent()
@@ -222,15 +239,79 @@ func _terrain_contact(start: Vector2, finish: Vector2) -> Dictionary:
         if not rock.is_empty() and (hit.is_empty() or start.distance_squared_to(rock.position) < start.distance_squared_to(hit.position)): hit = rock
     return hit
 
+func _contact_cue_id() -> String:
+    if bool(payload.get("skill_effect", false)):
+        var skill_id := String(payload.get("practice_skill_id", ""))
+        if not skill_id.is_empty():
+            return skill_id
+        var kind := String(payload.get("kind", ""))
+        if kind == "projectile": return "needle"
+        if kind == "wave": return "shockwave"
+        if kind == "snare_field": return "snare"
+    return String(payload.get("id", ""))
+
+
+func _emit_contact_feedback(enemy: Node2D, enemy_alive: bool, hit_pos: Vector2, hp_before: Variant, hp_after: Variant, had_hp: bool, killed: bool, contact_call: int) -> void:
+    if not is_instance_valid(owner_player):
+        return
+    var dealt := maxi(0, int(hp_before) - maxi(0, int(hp_after))) if had_hp and (hp_after is int or hp_after is float) else maxi(1, int(payload.get("damage", 1)))
+    if owner_player.has_signal("combat_observed"):
+        var observed_boss: Variant = enemy.get("is_boss") if enemy_alive else false
+        var practice_hit: bool = enemy_alive and (enemy.has_meta("seal_training_target") or enemy.has_meta("tool_training_target"))
+        owner_player.combat_observed.emit({"kind": "strike", "damage": dealt, "killed": killed,
+            "boss": observed_boss is bool and observed_boss, "practice": practice_hit})
+    var cue_id := _contact_cue_id()
+    if not cue_id.is_empty() and owner_player.has_method("_seal_hit"):
+        owner_player._seal_hit(cue_id, hit_pos)
+    if owner_player.has_method("_spawn_hit_confirm_vfx"):
+        var anim := &"attack_2" if String(payload.get("kind", "")) == "wave" or String(payload.get("id", "")) in ["shard", "mine"] else &"attack_1"
+        owner_player._spawn_hit_confirm_vfx(hit_pos, anim, enemy if enemy_alive else null, contact_call)
+    var feel: Node = owner_player.get("feel") if owner_player.get("feel") is Node else null
+    if feel == null:
+        return
+    var heavy := String(payload.get("kind", "")) == "wave" or String(payload.get("id", "")) in ["shard", "mine"]
+    var base_stop := 35.0 if heavy else 25.0
+    var kill_stop := 55.0 if heavy else 45.0
+    var trauma := 0.14 if heavy else 0.10
+    if not _feedback_paid_this_tick:
+        _feedback_paid_this_tick = true
+        _kill_feedback_paid_this_tick = killed
+        if feel.has_method("hitstop"):
+            feel.hitstop(kill_stop if killed else base_stop)
+        if owner_player.has_method("_add_trauma"):
+            owner_player._add_trauma(trauma)
+        if feel.has_method("melee_rumble"):
+            feel.melee_rumble(&"attack_2" if heavy else &"attack_1", killed, Vector2(float(direction), 0.0))
+        if killed and owner_player.has_method("_flash_screen"):
+            owner_player._flash_screen(Color.WHITE, 0.08, 1)
+    elif killed and not _kill_feedback_paid_this_tick:
+        _kill_feedback_paid_this_tick = true
+        var stop_delta := maxf(0.0, kill_stop - base_stop)
+        if stop_delta > 0.0 and feel.has_method("hitstop"):
+            feel.hitstop(stop_delta)
+        if owner_player.has_method("_flash_screen"):
+            owner_player._flash_screen(Color.WHITE, 0.08, 1)
+
+
 func _apply_contact(enemy: Node2D) -> void:
     targets[enemy.get_instance_id()] = true
+    var hit_pos := enemy.global_position
     var hp_before: Variant = enemy.get("hp")
+    var had_hp := hp_before is int or hp_before is float
+    var contact_call: int = int(enemy.contact_visual_call_serial()) + 1 if enemy.has_method("contact_visual_call_serial") else -1
     enemy.take_hit(maxi(1, int(payload.get("damage", 1))), direction)
-    if cancelled or is_queued_for_deletion() or not is_instance_valid(enemy) or enemy.is_queued_for_deletion() or enemy.get("dying") == true: return
-    var hp_after: Variant = enemy.get("hp")
-    if (hp_before is int or hp_before is float) and (hp_after is int or hp_after is float) and float(hp_after) >= float(hp_before): return
-    if bool(payload.get("skill_effect",false)) and enemy.has_method("report_skill_contact"):
-        enemy.report_skill_contact(owner_player,String(payload.get("practice_skill_id","")),int(payload.get("practice_cast_serial",0)))
+    if cancelled or is_queued_for_deletion():
+        return
+    var enemy_alive := is_instance_valid(enemy) and not enemy.is_queued_for_deletion()
+    var hp_after: Variant = enemy.get("hp") if enemy_alive else 0
+    if enemy_alive and had_hp and (hp_after is int or hp_after is float) and float(hp_after) >= float(hp_before):
+        return
+    var dying_or_dead: bool = not enemy_alive or enemy.get("dying") == true or (had_hp and (hp_after is int or hp_after is float) and float(hp_after) <= 0.0)
+    if bool(payload.get("skill_effect", false)) and is_instance_valid(enemy) and enemy.has_method("report_skill_contact"):
+        enemy.report_skill_contact(owner_player, String(payload.get("practice_skill_id", "")), int(payload.get("practice_cast_serial", 0)))
+    _emit_contact_feedback(enemy, enemy_alive, hit_pos, hp_before, hp_after, had_hp, dying_or_dead, contact_call)
+    if dying_or_dead:
+        return
     if bool(payload.get("salt_mark", false)) and enemy.has_method("apply_salt_mark"):
         enemy.apply_salt_mark(5.0)
     if float(payload.get("stagger", 0.0)) > 0.0 and enemy.has_method("apply_stagger"):

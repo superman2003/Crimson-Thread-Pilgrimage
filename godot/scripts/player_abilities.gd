@@ -5,11 +5,12 @@ extends RefCounted
 const ABILITY_ART := preload("res://scripts/player_ability_art.gd")
 const GUARD_ART := preload("res://scripts/player_guard_art.gd")
 const HEAL_ART := preload("res://scripts/player_heal_art.gd")
+const PLAYER_INPUT_BUFFER := preload("res://scripts/player_input_buffer.gd")
 
 static func get_cast_readiness(player: Node, skill_id: String = "") -> Dictionary:
     if player.hp <= 0 or player.death_timer > 0.0:
         return {"available":false, "text":"复生中", "detail":"等待复生后使用。"}
-    if not player._can_start_action():
+    if not player._can_start_action(false, false, true):
         return {"available":false, "text":"动作中", "detail":"当前动作或界面结束后可用。"}
     if not skill_id.is_empty():
         if player.attack_cancel_lock > 0.0:
@@ -30,7 +31,7 @@ static func try_skill_burst(player: Node) -> void:
 
 
 static func cast_selected_skill(player: Node, slot: int = -1) -> bool:
-    if not player._can_start_action() or player.skill_cooldown > 0.0 or player.attack_cancel_lock > 0.0:
+    if not player._can_start_action(false, false, true) or player.skill_cooldown > 0.0 or player.attack_cancel_lock > 0.0:
         return false
     var payload: Dictionary
     if player.build_system != null and player.build_system.has_method("try_cast"):
@@ -51,6 +52,8 @@ static func cast_selected_skill(player: Node, slot: int = -1) -> bool:
     var old_velocity = player.velocity
     player._start_attack(&"attack_2", false)
     player.velocity = old_velocity
+    player.attack_bell_pressure_spent = 0
+    player.bell_pressure_hit_confirmed = false
     player.active_skill = payload.duplicate(true)
     player.enemy_contact_guard_timer = 0.0
     player.attack_damage = maxi(1, int(payload.get("damage", 2)))
@@ -64,14 +67,20 @@ static func cast_selected_skill(player: Node, slot: int = -1) -> bool:
         player.active_skill["stagger"] = float(player.active_skill.get("stagger", 0.0)) + player.bell_pressure * 0.3
         player.bell_pressure = 0
     player.attack_range = float(payload.get("range", 126.0))
-    if String(payload.get("id", "")) == "cleave":
+    var skill_id := String(payload.get("id", ""))
+    var skill_kind := String(payload.get("kind", "melee"))
+    if skill_id == "cleave":
         player.current_attack_direction = Vector2(player.facing, 0)
         if bool(player.active_skill.get("empowered", false)):
             player.attack_range *= 1.35
-    if String(payload.get("id", "")) == "crosscut":
+        player.attack_forward_offset = player.attack_range * 0.5
+    elif skill_id == "crosscut":
         player.attack_forward_offset = 0.0
         player.attack_range *= 2.0
         player.current_attack_direction = Vector2(player.facing, 0)
+    elif skill_kind in ["melee", "thrust"]:
+        player.current_attack_direction = Vector2(player.facing, 0)
+        player.attack_forward_offset = player.attack_range * 0.5
     player.attack_windup = float(payload.get("windup", payload.get("warmup", 0.1)))
     player.attack_active_time = float(payload.get("active", 0.18))
     if String(payload.get("kind", "")) == "defense":
@@ -126,12 +135,21 @@ static func try_heal(player: Node) -> bool:
     if player.heal_reservation_generation != reservation_generation or player.heal_timer <= 0.0:
         return false
     HEAL_ART.start(player)
-    player._seal_present("heal", "prepare")
+    player._seal_present(player._crest(), "prepare")
     player.heal_voice = player._play_sfx_voice("heal", -5.0)
+    set_heal_audio_paused(player, false)
     player._start_bind_channel()
     player._play(&"heal")
     player.heal_state_changed.emit("started")
     return player.heal_reservation_generation == reservation_generation and player.heal_timer > 0.0
+
+
+static func set_heal_audio_paused(player: Node, paused: bool) -> void:
+    var should_pause: bool = paused and float(player.heal_timer) > 0.0
+    if is_instance_valid(player.bind_channel_audio):
+        player.bind_channel_audio.stream_paused = should_pause
+    if is_instance_valid(player.heal_voice) and not player.heal_voice.is_queued_for_deletion():
+        player.heal_voice.stream_paused = should_pause
 
 
 static func update_heal(player: Node, delta: float) -> void:
@@ -140,11 +158,15 @@ static func update_heal(player: Node, delta: float) -> void:
     if (not player.is_on_floor() and not player._heal_airborne()) or Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("dash") or absf(player._move_axis()) > 0.1:
         player._interrupt_heal()
         return
+    set_heal_audio_paused(player, false)
     player.heal_timer = maxf(0.0, player.heal_timer - delta)
     if is_instance_valid(player.bind_channel_audio) and player.bind_channel_audio.playing:
         var progress = 1.0 - player.heal_timer / maxf(player.heal_duration, 0.01)
         player.bind_channel_audio.pitch_scale = lerpf(player.BIND_CHANNEL_PITCH.x, player.BIND_CHANNEL_PITCH.y, clampf(progress, 0.0, 1.0))
     if player.heal_timer <= 0.0:
+        if is_instance_valid(player.bind_channel_audio):
+            player.bind_channel_audio.stream_paused = false
+            player.bind_channel_audio.stop()
         player._stop_bind_channel()
         player.heal_reservation_generation += 1
         var completed_generation = player.heal_reservation_generation
@@ -153,6 +175,7 @@ static func update_heal(player: Node, delta: float) -> void:
         player.hp = mini(player.max_hp, player.hp + player.heal_amount)
         player.heal_cooldown = 0.4
         player._play_sfx("bind_tighten", -6.0)
+        player._seal_hit(player._crest(), player.global_position)
         # Settle the paid build before HP listeners can replace that build.
         player._seal_heal_completed()
         HEAL_ART.completed(player)
@@ -162,6 +185,9 @@ static func update_heal(player: Node, delta: float) -> void:
 
 
 static func interrupt_heal(player: Node) -> void:
+    if is_instance_valid(player.bind_channel_audio):
+        player.bind_channel_audio.stream_paused = false
+        player.bind_channel_audio.stop()
     player._stop_bind_channel()
     if player.heal_timer > 0.0:
         var settled:=preload("res://scripts/heal_refund_account.gd").settlement(
@@ -177,6 +203,7 @@ static func interrupt_heal(player: Node) -> void:
         HEAL_ART.interrupted(player)
         # The channel sound outlasts the channel; cut it where the thread snaps.
         if is_instance_valid(player.heal_voice) and not player.heal_voice.is_queued_for_deletion():
+            player.heal_voice.stream_paused = false
             player.heal_voice.stop()
             player.heal_voice.queue_free()
         player.heal_voice = null
@@ -206,6 +233,8 @@ static func apply_build_stats(player: Node, stats: Dictionary) -> void:
         player.build_baseline = {"max_hp": player.max_hp, "max_energy": player.max_energy, "speed": player.speed, "energy_per_hit": player.energy_per_hit, "heal_energy_cost": player.heal_energy_cost, "heal_amount": player.heal_amount, "heal_duration": player.heal_duration}
     player.line_stacks = 0
     player.bell_pressure = 0
+    player.attack_bell_pressure_spent = 0
+    player.bell_pressure_hit_confirmed = false
     player.line_expiry = 0.0
     player.heal_speed_timer = 0.0
     player.heal_stability_timer = 0.0
@@ -246,8 +275,9 @@ static func apply_capacity_limits(player: Node, stats: Dictionary) -> void:
 
 
 static func try_guard(player: Node) -> bool:
-    if not player.bell_guard_unlocked or not player._can_start_action() or player.guard_cooldown > 0.0 or player.energy < 8:
+    if not player.bell_guard_unlocked or not player._can_start_action(false, true) or player.guard_cooldown > 0.0 or player.energy < 8:
         return false
+    PLAYER_INPUT_BUFFER.cancel_attack_recovery(player)
     player._clear_action_buffer()
     player.gain_energy(-8)
     player.guard_timer = 0.42
@@ -261,11 +291,14 @@ static func try_guard(player: Node) -> bool:
 
 
 static func try_resonance(player: Node) -> bool:
-    if not player.crown_resonance_unlocked or not player._can_start_action() or player.resonance_cooldown > 0.0 or player.energy < 20:
+    if not player.crown_resonance_unlocked or not player._can_start_action(false, false, true) or player.resonance_cooldown > 0.0 or player.energy < 20:
         return false
+    player._release_guard_contact_grace()
     player.gain_energy(-20)
     player.resonance_cooldown = 1.4
     player._start_attack(&"attack_2", false)
+    player.attack_bell_pressure_spent = 0
+    player.bell_pressure_hit_confirmed = false
     player.active_skill = {"kind": "resonance", "range": 160.0, "damage": 1}
     player.attack_damage = int(player.active_skill.damage)
     player.skill_effect_started = false
@@ -290,19 +323,51 @@ static func apply_special_skill(player: Node) -> void:
         player.cast_tool({"kind":"snare_field", "damage":player.attack_damage, "range":10000.0, "duration":maxf(0.4, float(player.active_skill.get("duration",1.5))), "salt_consume":player._crest() == "salt" and player._seal_mechanism_ready(), "skill_effect":true})
     elif kind == "resonance":
         var radius := float(player.active_skill.get("range", 160.0))
+        var resonance_hit := false
+        var resonance_killed := false
+        var last_hit_pos: Vector2 = player.global_position
         for enemy in player.get_tree().get_nodes_in_group("enemy"):
+            if not is_instance_valid(enemy) or not enemy is Node2D or not enemy.is_visible_in_tree(): continue
             if enemy.has_method("world_residency_active") and not enemy.world_residency_active(): continue
-            if enemy is Node2D and enemy.global_position.distance_to(player.global_position) <= radius and player._attack_line_clear(enemy.global_position):
+            if enemy.global_position.distance_to(player.global_position) <= radius and player._attack_line_clear(enemy.global_position):
                 if enemy.has_method("take_hit"):
+                    var hp_before: Variant = enemy.get("hp")
+                    var contact_call: int = int(enemy.contact_visual_call_serial()) + 1 if enemy.has_method("contact_visual_call_serial") else -1
                     enemy.take_hit(player.attack_damage, player.facing)
-                    if enemy.has_method("report_skill_contact"):enemy.report_skill_contact(player,id,player.last_skill_cast_serial)
+                    var enemy_alive := is_instance_valid(enemy) and not enemy.is_queued_for_deletion()
+                    var hp_after: Variant = enemy.get("hp") if enemy_alive else 0
+                    var had_hp := hp_before is int or hp_before is float
+                    if enemy_alive and had_hp and (hp_after is int or hp_after is float) and float(hp_after) >= float(hp_before):
+                        continue
+                    var killed: bool = not enemy_alive or enemy.get("dying") == true or (had_hp and (hp_after is int or hp_after is float) and float(hp_after) <= 0.0)
+                    if is_instance_valid(enemy) and enemy.has_method("report_skill_contact"):
+                        enemy.report_skill_contact(player, id, player.last_skill_cast_serial)
+                    var dealt: int = maxi(0, int(hp_before) - maxi(0, int(hp_after))) if had_hp and (hp_after is int or hp_after is float) else int(player.attack_damage)
+                    var observed_boss: Variant = enemy.get("is_boss") if enemy_alive else false
+                    var practice_hit: bool = enemy_alive and (enemy.has_meta("seal_training_target") or enemy.has_meta("tool_training_target"))
+                    player.combat_observed.emit({"kind": "strike", "damage": dealt, "killed": killed,
+                        "boss": observed_boss is bool and observed_boss, "practice": practice_hit})
+                    var hit_pos: Vector2 = enemy.global_position if enemy_alive else player.global_position
+                    player._spawn_hit_confirm_vfx(hit_pos, &"attack_2", enemy if enemy_alive else null, contact_call)
+                    resonance_hit = true
+                    resonance_killed = resonance_killed or killed
+                    last_hit_pos = hit_pos
+        if resonance_hit:
+            player._seal_hit(player._crest(), last_hit_pos)
+            if player.feel != null:
+                player.feel.hitstop(70.0 if resonance_killed else 42.0)
+                player._add_trauma(0.24 if resonance_killed else 0.16)
+                if player.feel.has_method("melee_rumble"):
+                    player.feel.melee_rumble(&"attack_2", resonance_killed, Vector2(float(player.facing), 0.0))
+                if resonance_killed:
+                    player._flash_screen(Color.WHITE, 0.08, 1)
 
 
 static func cast_tool(player: Node, payload: Dictionary) -> bool:
     # A ranged skill creates its effect inside its own active frame; public tool
     # use must otherwise obey the same channel/recovery gates as combat actions.
     var skill_emission = player.attack_timer > 0.0 and player.skill_effect_started and bool(payload.get("skill_effect", false))
-    if not player._can_start_action() and not skill_emission:
+    if (not player._can_start_action(false, false, true) or player.attack_cancel_lock > 0.0) and not skill_emission:
         return false
     var tool_id := String(payload.get("id", ""))
     if tool_id == "mine":
@@ -337,10 +402,13 @@ static func cast_tool(player: Node, payload: Dictionary) -> bool:
         spawn_position_effect = placement_hit.position - Vector2(player.facing * 8, 0)
     projectile.global_position = spawn_position_effect
     if not bool(payload.get("skill_effect", false)):
-        player.attack_timer = 0.35
-        player.attack_duration = 0.35
-        player.attack_windup = 0.35
+        player._clear_action_buffer()
+        player._release_guard_contact_grace()
+        player.attack_timer = 0.28
+        player.attack_duration = 0.28
+        player.attack_windup = 0.10
         player.attack_active_time = 0.0
         player.active_skill = {"id": String(payload.get("id", "shard")), "kind": "tool"}
         player.skill_effect_started = true
+        player.seal_recovery_shown = false
     return true

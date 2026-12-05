@@ -158,6 +158,25 @@ func _run() -> void:
     player._update_phase(0.01)
     _assert(not player.is_phasing() and player.global_position.x == 0.0, "phase released inside gate restores last safe position")
     _assert(player.get_collision_exceptions().is_empty(), "phase restores all gate collisions")
+    # WT-04: starting phase outside action_range (>150px) and moving into range re-emits ability_action once per gate.
+    var far_gate := _body(Vector2(420, -42), Vector2(24, 84))
+    far_gate.add_to_group("phase_gate")
+    await physics_frame
+    player.global_position = Vector2(0, 0)
+    player.energy = 100
+    var phase_before := actions.count("lantern_phase")
+    Input.action_press("lantern_phase")
+    player._update_phase(0.01)
+    _assert(actions.count("lantern_phase") == phase_before + 1, "far phase start emits initial lantern_phase once")
+    player.global_position = Vector2(320, 0)
+    player._update_phase(0.01)
+    _assert(actions.count("lantern_phase") == phase_before + 2, "entering phase_gate action_range while phasing re-emits lantern_phase")
+    player._update_phase(0.01)
+    _assert(actions.count("lantern_phase") == phase_before + 2, "re-emission is deduplicated per gate during the same phase")
+    Input.action_release("lantern_phase")
+    player._update_phase(0.01)
+    far_gate.queue_free()
+    player.global_position = Vector2(0, 0)
 
     player._reset_traversal_state()
     player.crown_resonance_unlocked = true
@@ -178,7 +197,15 @@ func _run() -> void:
     _assert(not actions.has("thorn_downstrike"), "ordinary downslash cannot open thorn terrain")
     player.thorn_downstrike_unlocked = true
     player._start_attack(&"attack_1")
-    _assert(actions.has("thorn_downstrike") and player.velocity.y >= 760.0, "unlocked aerial downstrike emits terrain action and accelerates fall")
+    _assert(actions.has("thorn_downstrike") and player.traversal_downstrike_active and player.velocity.y < 760.0, "unlocked aerial downstrike emits terrain action and holds plunge until active")
+    player._update_attack(player.attack_windup + 0.005)
+    _assert(player.velocity.y >= 760.0, "unlocked aerial downstrike accelerates fall on first active frame")
+    player.air_jump_available = false
+    player._apply_downslash_bounce(player.global_position + Vector2(0, 40))
+    _assert(not player.traversal_downstrike_active and player.air_jump_available and player.velocity.y < 0.0, "downslash bounce clears traversal downstrike and restores air jump")
+    var first_pogo_tween: Tween = player.pogo_squash_tween
+    player._apply_downslash_bounce(player.global_position + Vector2(0, 40))
+    _assert(is_instance_valid(player.pogo_squash_tween) and player.pogo_squash_tween != first_pogo_tween and not first_pogo_tween.is_valid(), "repeated pogo bounce kills previous squash tween before creating a new one")
     Input.action_release("aim_down")
     player._reset_traversal_state()
     player.double_jump_unlocked = true
