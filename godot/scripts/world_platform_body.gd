@@ -54,6 +54,8 @@ static func create(node_name: String, rect: Rect2, collision_role: String, mater
     var role := collision_role.to_lower()
     if role == "ungrippable_wall":
         body.set_meta("wall_grip_disabled", true)
+    if role in ["wall", "ungrippable_wall", "ceiling"]:
+        body.set_meta("ledge_mantle_disabled", true)
     if role not in ["decorative", "no_collision"]:
         var shape := CollisionShape2D.new()
         var rectangle := RectangleShape2D.new()
