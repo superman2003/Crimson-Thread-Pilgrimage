@@ -55,6 +55,12 @@ class AudibleLevelHost extends "res://scripts/main_level.gd":
     func _trigger_whispers(_trigger: String, _key: String) -> void:
         pass
 
+
+class ProbeSfxOverrideHost extends AudibleLevelHost:
+    var recorded_sfx: Array[String] = []
+    func _play_sfx(audio_key: String, _volume_db: float = -7.0) -> void:
+        recorded_sfx.append(audio_key)
+
 class Encounter extends Node2D:
     var is_boss := false
     var kind := "fixture"
@@ -447,6 +453,17 @@ func coin_pickup_cascade_and_cue_cache() -> void:
             cascade_ok = false
     check(cascade_ok, "coin pickup cascade ascends by semitone within 1.2s, caps at +6, and resets after timeout")
 
+    # 2b. Sub-40ms throttle window does not silently advance semitone chain.
+    host.remove_meta("coin_pickup_chain")
+    host.remove_meta("coin_pickup_last_ms")
+    var p0 := LEVEL_PICKUPS.advance_coin_pickup_pitch(host, 2000)
+    var p_throttled := LEVEL_PICKUPS.advance_coin_pickup_pitch(host, 2018)
+    var chain_throttled := int(host.get_meta("coin_pickup_chain", -1))
+    var p_after_window := LEVEL_PICKUPS.advance_coin_pickup_pitch(host, 2055)
+    check(is_equal_approx(p0, 1.0) and is_equal_approx(p_throttled, 1.0) and chain_throttled == 0
+        and int(host.get_meta("coin_pickup_chain", -1)) == 1 and is_equal_approx(p_after_window, pow(2.0, 1.0 / 12.0)),
+        "sub-40ms coin burst holds chain until next unthrottled pickup")
+
     # 3. Real pickup path uses level metadata (no main_level member) and applies ascending pitch_scale to coin SFX.
     host.remove_meta("coin_pickup_chain")
     host.remove_meta("coin_pickup_last_ms")
@@ -480,6 +497,47 @@ func coin_pickup_cascade_and_cue_cache() -> void:
             and is_equal_approx(coin_pitches[1], pow(2.0, 1.0 / 12.0))
             and is_equal_approx(coin_pitches[2], pow(2.0, 2.0 / 12.0)),
             "consecutive coin pickups play ascending semitone clink cascade (%s)" % [str(coin_pitches)])
+
+    # 4. Same-frame / <40ms voice-throttled coin pickup does not advance semitone chain when rejected.
+    host.remove_meta("coin_pickup_chain")
+    host.remove_meta("coin_pickup_last_ms")
+    DIRECTOR._voice_last_ms.erase("pickup")
+    DIRECTOR._voice_last_ms.erase("pickup_coins_1")
+    DIRECTOR._voice_last_ms.erase("pickup_coins_2")
+    for burst_idx in 2:
+        var burst_coin := Area2D.new()
+        burst_coin.set_meta("kind", "currency")
+        burst_coin.set_meta("amount", 1)
+        host.region_root.add_child(burst_coin)
+        LEVEL_PICKUPS.on_collectible_body_entered_legacy(host, dummy_player, burst_coin)
+    await process_frame
+    check(int(host.get_meta("coin_pickup_chain", -1)) == 0,
+        "back-to-back <40ms throttled coin pickup keeps chain at 0 instead of silently advancing")
+    RETIREMENT.retire_tree(host.region_root)
+    await process_frame
+
+    # 5. Subclass overriding level._play_sfx remains compatible on currency pickup.
+    DIRECTOR._voice_last_ms.erase("pickup")
+    DIRECTOR._voice_last_ms.erase("pickup_coins_1")
+    DIRECTOR._voice_last_ms.erase("pickup_coins_2")
+    var probe_host := ProbeSfxOverrideHost.new()
+    probe_host.world_loading = false
+    probe_host.world_mode = false
+    probe_host.region_root = Node2D.new()
+    probe_host.add_child(probe_host.region_root)
+    root.add_child(probe_host)
+    var probe_player := CharacterBody2D.new()
+    probe_host.add_child(probe_player)
+    probe_host.player = probe_player
+    var probe_coin := Area2D.new()
+    probe_coin.set_meta("kind", "currency")
+    probe_coin.set_meta("amount", 1)
+    probe_host.region_root.add_child(probe_coin)
+    LEVEL_PICKUPS.on_collectible_body_entered_legacy(probe_host, probe_player, probe_coin)
+    check(probe_host.recorded_sfx.has("pickup") and (probe_host.recorded_sfx.has("pickup_coins_1") or probe_host.recorded_sfx.has("pickup_coins_2")),
+        "currency pickup preserves level._play_sfx subclass override compatibility")
+    probe_host.queue_free()
+    await process_frame
     await _release_host(host)
 
 
@@ -581,12 +639,52 @@ func boss_mix_entrance_roar_and_defeat_breath() -> void:
     check(LEVEL_BOSS._play_boss_gate_roar(host).is_empty(), "subsequent roar trigger is suppressed once engage_announced is true")
     if roar_players.size() == 1:
         RETIREMENT.retire_tree(roar_players[0])
+        roar_players[0].queue_free()
+        await process_frame
 
-    # Boss defeat in campaign/world mode holds 1.8s silence breath before smoothly resuming exploration music.
+    # P0 voice priority: Boss gate roar preempts saturated P1 voice pool instead of dropping.
+    var filler_tickets: Array[int] = []
+    for slot_idx in DIRECTOR.MAX_GLOBAL_VOICES:
+        var filler_key := "p1_filler_%d" % slot_idx
+        DIRECTOR._voice_last_ms.erase(filler_key)
+        var t := DIRECTOR.reserve_voice(filler_key, 1)
+        if t != 0:
+            filler_tickets.append(t)
+    DIRECTOR._voice_last_ms.erase("p1_rejected_probe")
+    check(not LEVEL_AUDIO.play_sfx(host, "p1_rejected_probe", -6.0, SANDBOX_FALLBACK_WAV, 1.0, 1),
+        "P1 LEVEL_AUDIO.play_sfx is rejected when all 24 global voices are P1-saturated")
+    if full_sfx:
+        host.boss_actor.set("engage_announced", false)
+        DIRECTOR._voice_last_ms.erase("boss_ch01_roar")
+        LEVEL_BOSS._play_boss_gate_roar(host)
+        await process_frame
+        var saturated_roar := _find_sfx_players(host.region_root, "Sfx_boss_ch01_roar")
+        check(saturated_roar.size() == 1, "boss gate roar (P0) preempts P1-saturated voice pool and never drops")
+        for node in saturated_roar:
+            RETIREMENT.retire_tree(node)
+            node.queue_free()
+    else:
+        DIRECTOR._voice_last_ms.erase("p0_roar_probe")
+        check(LEVEL_AUDIO.play_sfx(host, "p0_roar_probe", -4.0, SANDBOX_FALLBACK_WAV, 1.0, 0),
+            "P0 LEVEL_AUDIO.play_sfx preempts P1-saturated voice pool in isolated sandbox")
+        await process_frame
+        for node in _find_sfx_players(host.region_root, "Sfx_p0_roar_probe"):
+            RETIREMENT.retire_tree(node)
+            node.queue_free()
+    for t in filler_tickets:
+        DIRECTOR.release_ticket(t)
+    await process_frame
+
+    # Boss defeat in campaign/world mode holds 1.8s silence breath before smoothly resuming exploration music,
+    # and <0.6s fast-kill cleanly aligns explore_player volume to EXPLORE_DB without flipping autoplay_enabled.
     host.boss_trial_mode = false
+    host.audio_director.start_boss_music("rust_crown_guardian")
+    await create_timer(0.12).timeout
     LEVEL_ENCOUNTERS.stop_boss_music_on_defeat(host)
-    check(not host.audio_director.boss_active and host.audio_director.explore_player.stream_paused,
-        "boss defeat stops boss state while holding explore music paused for 1.8s breath")
+    check(host.audio_director.autoplay_enabled and not host.audio_director.boss_active
+        and host.audio_director.explore_player.stream_paused
+        and is_equal_approx(host.audio_director.explore_player.volume_db, DIRECTOR.EXPLORE_DB),
+        "boss defeat (<0.6s fast kill) stops boss state, aligns EXPLORE_DB, and holds explore paused for 1.8s breath")
     await create_timer(0.95).timeout
     check(not host.audio_director.boss_player.playing and host.audio_director.explore_player.stream_paused,
         "after 0.95s boss track finished fading while explore stays paused inside 1.8s breath window")
@@ -599,12 +697,50 @@ func boss_mix_entrance_roar_and_defeat_breath() -> void:
     check(not host.audio_director.explore_player.stream_paused and host.audio_director.explore_player.playing,
         "after 1.8s breath hold exploration music resumes smoothly")
 
+    # Regression 1: Player dying to lingering projectile and respawning inside 1.8s breath window in world_mode
+    # must immediately unpause and resume exploration BGM instead of permanently muting the region.
+    host.world_mode = true
+    host.demo_complete = true
+    host.boss_trial_mode = false
+    host.audio_director.start_boss_music("rust_crown_guardian")
+    await create_timer(0.10).timeout
+    LEVEL_ENCOUNTERS.stop_boss_music_on_defeat(host)
+    check(host.audio_director.explore_player.stream_paused, "breath hold pauses explore before lingering-hazard death")
+    await create_timer(0.25).timeout
+    host.audio_director.on_player_death()
+    LEVEL_ENCOUNTERS.reset_encounters_after_player_death(host)
+    check(not host.audio_director.explore_player.stream_paused and host.audio_director.explore_player.playing,
+        "player death & respawn inside 1.8s post-boss breath window immediately restores exploration BGM")
+    host.audio_director._clear_death_lowpass()
+    if host.audio_director.death_tween != null and host.audio_director.death_tween.is_valid():
+        host.audio_director.death_tween.kill()
+    host.audio_director._clear_duck_layers()
+    host.demo_complete = false
+    host.world_mode = false
+
+    # Regression 2: Changing music/room state inside 1.8s breath window cancels pending breath tween via
+    # kill_explore_tween so the expired 1.8s deadline never slams full-volume explore back down to -30 dB.
+    host.audio_director.start_boss_music("rust_crown_guardian")
+    await create_timer(0.10).timeout
+    LEVEL_ENCOUNTERS.stop_boss_music_on_defeat(host)
+    await create_timer(0.15).timeout
+    host.audio_director.on_room_changed("transit")
+    await create_timer(0.10).timeout
+    host.audio_director.on_room_changed("hub")
+    check(not host.audio_director.explore_player.stream_paused, "leaving transit room inside breath window resumes explore")
+    await create_timer(1.15).timeout
+    check(absf(host.audio_director.explore_player.volume_db - DIRECTOR.EXPLORE_DB) < 0.25,
+        "explore music reaches full EXPLORE_DB (-18 dB) after leaving transit room")
+    await create_timer(0.55).timeout
+    check(absf(host.audio_director.explore_player.volume_db - DIRECTOR.EXPLORE_DB) < 0.25,
+        "crossing 1.8s post-boss breath deadline never pumps/drops already-resumed explore music")
+
     # Boss defeat in boss_trial_mode skips the 1.8s breath hold so boss rush keeps its 0.8s cadence.
     host.boss_trial_mode = true
     host.audio_director.start_boss_music("rust_crown_guardian")
     await create_timer(0.1).timeout
     LEVEL_ENCOUNTERS.stop_boss_music_on_defeat(host)
-    check(not host.has_meta(LEVEL_ENCOUNTERS.BOSS_DEFEAT_BREATH_TWEEN_META) and not host.audio_director.explore_player.stream_paused,
+    check(not host.audio_director.explore_player.stream_paused,
         "boss_trial_mode skips 1.8s defeat breath hold to preserve boss_rush cadence")
 
     # Cancelling/freeing host mid-breath causes zero dangling callbacks or audio leaks.
@@ -612,7 +748,8 @@ func boss_mix_entrance_roar_and_defeat_breath() -> void:
     host.audio_director.start_boss_music("rust_crown_guardian")
     await create_timer(0.08).timeout
     LEVEL_ENCOUNTERS.stop_boss_music_on_defeat(host)
-    check(host.has_meta(LEVEL_ENCOUNTERS.BOSS_DEFEAT_BREATH_TWEEN_META), "breath tween registers before teardown test")
+    check(host.audio_director.explore_player.stream_paused and host.audio_director.explore_tween != null and host.audio_director.explore_tween.is_valid(),
+        "native explore_tween registers 1.8s breath delay before teardown test")
     await _release_host(host)
 
 
@@ -648,6 +785,15 @@ func low_hp_heartbeat_smooth_fade() -> void:
     await create_timer(0.32).timeout
     check(not hb.playing and is_equal_approx(hb.volume_db, LEVEL_AUDIO.LOW_HP_HEARTBEAT_DB),
         "LowHpHeartbeat stops cleanly after 0.25s fade-out and resets base volume")
+    # Calling _release_region_audio mid-fade explicitly kills the 0.25s heartbeat tween.
+    host._set_low_hp_audio(true)
+    host._set_low_hp_audio(false)
+    var mid_fade_ref: Variant = host.get_meta(LEVEL_AUDIO.LOW_HP_HEARTBEAT_TWEEN_META, null)
+    var mid_fade_tween: Tween = mid_fade_ref.get_ref() as Tween if mid_fade_ref is WeakRef else null
+    check(mid_fade_tween != null and mid_fade_tween.is_valid(), "heartbeat fade tween active before region release")
+    host._release_region_audio()
+    check(not host.has_meta(LEVEL_AUDIO.LOW_HP_HEARTBEAT_TWEEN_META) and (mid_fade_tween == null or not mid_fade_tween.is_valid()),
+        "release_region_audio explicitly kills in-flight LowHpHeartbeat fade tween")
     await _release_host(host)
 
 

@@ -232,13 +232,13 @@ static func ensure_bgm_player(level: Node) -> void:
     LEVEL_HOST.region_parent(level).add_child(level.bgm_player)
 
 
-static func play_sfx(level: Node, audio_key: String, volume_db: float = -7.0, cue_path: String = "", pitch_scale: float = 1.0) -> void:
+static func play_sfx(level: Node, audio_key: String, volume_db: float = -7.0, cue_path: String = "", pitch_scale: float = 1.0, voice_priority: int = 1) -> bool:
     if not level._should_autoplay_audio() or not level.is_inside_tree() or level.is_queued_for_deletion():
-        return
+        return false
     # 声部管理（规格 §5.4）：同 key 限频/并发 + 全局 24 声部，被拒即不播。
-    var voice_ticket = AUDIO_DIRECTOR_SCRIPT.reserve_voice(audio_key)
+    var voice_ticket = AUDIO_DIRECTOR_SCRIPT.reserve_voice(audio_key, voice_priority)
     if voice_ticket == 0:
-        return
+        return false
     var stream: AudioStream
     if cue_path.is_empty():
         stream = load_audio_stream(level, audio_key)
@@ -254,7 +254,7 @@ static func play_sfx(level: Node, audio_key: String, volume_db: float = -7.0, cu
     if stream == null:
         # 声部回滚（契约 release_voice）：拿不到流就撤销刚批准的登记。
         AUDIO_DIRECTOR_SCRIPT.release_ticket(voice_ticket)
-        return
+        return false
     var player_node := AudioStreamPlayer.new()
     player_node.name = "Sfx_" + audio_key
     player_node.set_meta("retire_after_playback", true)
@@ -268,6 +268,7 @@ static func play_sfx(level: Node, audio_key: String, volume_db: float = -7.0, cu
     # children is entering/exiting the tree. Defer attachment until scene-tree
     # notifications finish, then play only after the player is actually inside.
     level.call_deferred("_attach_pending_sfx", instance_id)
+    return true
 
 
 static func attach_pending_sfx(level: Node, instance_id: int) -> void:
@@ -294,6 +295,11 @@ static func attach_pending_sfx(level: Node, instance_id: int) -> void:
 
 
 static func cancel_pending_sfx(level: Node) -> void:
+    # release_region_audio 与 _exit_tree 均统一经过此清理口；同步杀掉低血心跳 0.25s 淡出尾帧 tween。
+    _kill_low_hp_heartbeat_tween(level)
+    if is_instance_valid(level) and is_instance_valid(level.low_hp_heartbeat_player) and not bool(level.low_hp_audio_active):
+        level.low_hp_heartbeat_player.stop()
+        level.low_hp_heartbeat_player.volume_db = LOW_HP_HEARTBEAT_DB
     for pending_value in level.pending_sfx_players.values():
         var pending: Dictionary = pending_value
         var player_node: AudioStreamPlayer = pending.get("player")
@@ -301,6 +307,11 @@ static func cancel_pending_sfx(level: Node) -> void:
             player_node.free()
         AUDIO_DIRECTOR_SCRIPT.release_ticket(int(pending.get("voice_ticket",0)))
     level.pending_sfx_players.clear()
+
+
+static func release_region_audio(level: Node) -> void:
+    _kill_low_hp_heartbeat_tween(level)
+    cancel_pending_sfx(level)
 
 
 static func sfx_bus_for_key(level: Node, audio_key: String) -> String:
@@ -340,11 +351,11 @@ static func play_sfx_persistent(level: Node, audio_key: String, volume_db: float
     AUDIO_DIRECTOR_SCRIPT.start_reserved_voice(voice_ticket,player_node)
 
 
-static func play_sfx_random(level: Node, audio_keys: Array, volume_db: float = -7.0, pitch_scale: float = 1.0) -> void:
+static func play_sfx_random(level: Node, audio_keys: Array, volume_db: float = -7.0, pitch_scale: float = 1.0, voice_priority: int = 1) -> bool:
     if audio_keys.is_empty():
-        return
+        return false
     var chosen := String(audio_keys[randi() % audio_keys.size()])
-    if is_equal_approx(pitch_scale, 1.0):
+    if is_equal_approx(pitch_scale, 1.0) and voice_priority == 1:
         level._play_sfx(chosen, volume_db)
-    else:
-        play_sfx(level, chosen, volume_db, "", pitch_scale)
+        return true
+    return play_sfx(level, chosen, volume_db, "", pitch_scale, voice_priority)

@@ -6,26 +6,76 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const WORLD_STATE_SCRIPT := preload("res://scripts/world_state.gd")
 const LEVEL_AUDIO := preload("res://scripts/level_audio.gd")
 const COIN_CHAIN_WINDOW_MS := 1200
+const COIN_MIN_INTERVAL_MS := 40
 const COIN_CHAIN_MAX_SEMITONES := 6
 const COIN_CHAIN_META := &"coin_pickup_chain"
 const COIN_LAST_MS_META := &"coin_pickup_last_ms"
 
 
+static func _peek_coin_pickup_chain(level: Node, current_ms: int) -> int:
+    var last_ms := int(level.get_meta(COIN_LAST_MS_META, -COIN_CHAIN_WINDOW_MS - 1))
+    if last_ms >= 0 and current_ms >= last_ms and current_ms - last_ms <= COIN_CHAIN_WINDOW_MS:
+        return mini(int(level.get_meta(COIN_CHAIN_META, 0)) + 1, COIN_CHAIN_MAX_SEMITONES)
+    return 0
+
+
 static func advance_coin_pickup_pitch(level: Node, now_ms: int = -1) -> float:
     var current_ms := now_ms if now_ms >= 0 else Time.get_ticks_msec()
     var last_ms := int(level.get_meta(COIN_LAST_MS_META, -COIN_CHAIN_WINDOW_MS - 1))
-    var chain := 0
-    if last_ms >= 0 and current_ms >= last_ms and current_ms - last_ms <= COIN_CHAIN_WINDOW_MS:
-        chain = mini(int(level.get_meta(COIN_CHAIN_META, 0)) + 1, COIN_CHAIN_MAX_SEMITONES)
+    if last_ms >= 0 and current_ms >= last_ms and current_ms - last_ms < COIN_MIN_INTERVAL_MS:
+        var held_chain := maxi(0, int(level.get_meta(COIN_CHAIN_META, 0)))
+        return pow(2.0, float(held_chain) / 12.0)
+    var chain := _peek_coin_pickup_chain(level, current_ms)
     level.set_meta(COIN_CHAIN_META, chain)
     level.set_meta(COIN_LAST_MS_META, current_ms)
     return pow(2.0, float(chain) / 12.0)
 
 
+static func _can_admit_coin_voice(now_ms: int) -> bool:
+    var director_script = LEVEL_AUDIO.AUDIO_DIRECTOR_SCRIPT
+    director_script._prune_voices()
+    if director_script._voice_last_ms.has("pickup") and now_ms - int(director_script._voice_last_ms["pickup"]) < COIN_MIN_INTERVAL_MS:
+        return false
+    var same_key := 0
+    var can_preempt := false
+    for entry in director_script._voice_entries:
+        if String(entry.key) == "pickup":
+            same_key += 1
+        if int(entry.priority) > 1:
+            can_preempt = true
+    if same_key >= 3:
+        return false
+    if director_script._voice_entries.size() >= director_script.MAX_GLOBAL_VOICES and not can_preempt:
+        return false
+    return true
+
+
 static func _play_currency_pickup_sfx(level: Node) -> void:
-    var coin_pitch := advance_coin_pickup_pitch(level)
-    LEVEL_AUDIO.play_sfx_random(level, ["pickup_coins_1", "pickup_coins_2"], -10.0, coin_pitch)
-    LEVEL_AUDIO.play_sfx(level, "pickup", -7.0, "", coin_pitch)
+    var audible := level != null and level.has_method("_should_autoplay_audio") and bool(level._should_autoplay_audio()) and level.is_inside_tree() and not level.is_queued_for_deletion()
+    if not audible:
+        advance_coin_pickup_pitch(level)
+        if level != null:
+            if level.has_method("_play_sfx_random"):
+                level._play_sfx_random(["pickup_coins_1", "pickup_coins_2"], -10.0)
+            elif level.has_method("_play_sfx"):
+                level._play_sfx("pickup_coins_1" if randi() % 2 == 0 else "pickup_coins_2", -10.0)
+            if level.has_method("_play_sfx"):
+                level._play_sfx("pickup", -7.0)
+        return
+    var now_ms := Time.get_ticks_msec()
+    if not _can_admit_coin_voice(now_ms):
+        return
+    var next_chain := _peek_coin_pickup_chain(level, now_ms)
+    var coin_pitch := pow(2.0, float(next_chain) / 12.0)
+    if is_equal_approx(coin_pitch, 1.0):
+        level._play_sfx("pickup", -7.0)
+        LEVEL_AUDIO.play_sfx_random(level, ["pickup_coins_1", "pickup_coins_2"], -10.0, 1.0)
+    else:
+        LEVEL_AUDIO.play_sfx(level, "pickup", -7.0, "", coin_pitch)
+        LEVEL_AUDIO.play_sfx_random(level, ["pickup_coins_1", "pickup_coins_2"], -10.0, coin_pitch)
+    LEVEL_AUDIO.AUDIO_DIRECTOR_SCRIPT._voice_last_ms["pickup"] = now_ms
+    level.set_meta(COIN_CHAIN_META, next_chain)
+    level.set_meta(COIN_LAST_MS_META, now_ms)
 
 static func on_hazard_body_entered(level: Node, _body: Node, _area: Area2D) -> void:
     pass

@@ -142,7 +142,7 @@ static func _play_boss_gate_roar(level: Node) -> String:
         boss_kind = String(boss_data.get("kind", "rust_crown_guardian"))
     var roar_key := boss_roar_sfx_key(boss_kind)
     var roar_path := "res://assets/audio/sfx/generated/%s.ogg" % roar_key
-    LEVEL_AUDIO.play_sfx(level, roar_key, -4.0, roar_path)
+    LEVEL_AUDIO.play_sfx(level, roar_key, -4.0, roar_path, 1.0, 0)
     if boss != null:
         if boss.get("engage_announced") != null:
             boss.set("engage_announced", true)

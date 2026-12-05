@@ -5,62 +5,26 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## methods of the same names, so callers and validations are unaffected.
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
 const BOSS_DEFEAT_BREATH_SECONDS := 1.8
-const BOSS_DEFEAT_BREATH_TWEEN_META := &"_boss_defeat_breath_tween"
-
-
-static func cancel_boss_defeat_breath(level: Node) -> void:
-    if not is_instance_valid(level) or not level.has_meta(BOSS_DEFEAT_BREATH_TWEEN_META):
-        return
-    var ref: Variant = level.get_meta(BOSS_DEFEAT_BREATH_TWEEN_META)
-    level.remove_meta(BOSS_DEFEAT_BREATH_TWEEN_META)
-    var tween: Tween = ref.get_ref() as Tween if ref is WeakRef else ref as Tween
-    if tween != null and tween.is_valid():
-        tween.kill()
 
 
 static func stop_boss_music_on_defeat(level: Node) -> void:
-    cancel_boss_defeat_breath(level)
     var director: Node = level.audio_director
     if not is_instance_valid(director):
         return
-    var had_boss_music := bool(director.boss_active) or not String(director.active_boss_id).is_empty() or int(director.boss_phase) != 0
-    if not had_boss_music or level.boss_trial_mode or not level.is_inside_tree() or not director.is_inside_tree() or not bool(director.autoplay_enabled):
-        director.stop_boss_music()
+    var breath_delay := 0.0 if level.boss_trial_mode or not level.is_inside_tree() else BOSS_DEFEAT_BREATH_SECONDS
+    director.stop_boss_music(breath_delay)
+
+
+static func _ensure_post_respawn_explore_music(director: Node) -> void:
+    if not is_instance_valid(director) or not bool(director.autoplay_enabled):
         return
-    # 先停止 Boss 战曲并暂缓恢复探索曲，留出 1.8s 屏息钟鸣余韵后再平滑恢复区域探索曲。
-    director.autoplay_enabled = false
-    director.stop_boss_music()
-    director.autoplay_enabled = true
-    if is_instance_valid(director.explore_player) and not bool(director.lullaby_active):
-        if director.explore_tween != null and director.explore_tween.is_valid():
-            director.explore_tween.kill()
-        director.explore_player.stream_paused = true
-    var breath_tween: Tween = level._region_tween() if level.has_method("_region_tween") else director.create_tween()
-    breath_tween.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
-    level.set_meta(BOSS_DEFEAT_BREATH_TWEEN_META, weakref(breath_tween))
-    var level_ref: WeakRef = weakref(level)
-    var director_ref: WeakRef = weakref(director)
-    breath_tween.tween_interval(BOSS_DEFEAT_BREATH_SECONDS)
-    breath_tween.tween_callback(func() -> void:
-        var host := level_ref.get_ref() as Node
-        if is_instance_valid(host):
-            host.remove_meta(BOSS_DEFEAT_BREATH_TWEEN_META)
-        if not is_instance_valid(host) or not host.is_inside_tree() or host.is_queued_for_deletion():
-            return
-        var audio := director_ref.get_ref() as Node
-        if not is_instance_valid(audio) or not audio.is_inside_tree() or audio.is_queued_for_deletion():
-            return
-        if bool(audio.region_audio_released) or not bool(audio.autoplay_enabled):
-            return
-        if audio.instance != null and audio.instance != audio:
-            return
-        if bool(audio.boss_active) or bool(audio.combat_active) or bool(audio.lullaby_active):
-            return
-        if bool(audio.in_transit_room):
-            audio._update_transit_loop(true)
-        else:
-            audio._fade_explore_resume(audio.BOSS_EXIT_EXPLORE_FADE_S)
-    )
+    if bool(director.boss_active) or bool(director.combat_active) or bool(director.lullaby_active):
+        return
+    if bool(director.in_transit_room):
+        if not is_instance_valid(director.transit_player) or not director.transit_player.playing:
+            director._update_transit_loop(true)
+    elif is_instance_valid(director.explore_player) and bool(director.explore_player.stream_paused):
+        director._fade_explore_resume(director.BOSS_EXIT_EXPLORE_FADE_S)
 
 static func on_enemy_died(level: Node, spawn_id: String, is_boss: bool, kind: String) -> void:
     # Defeat is a production encounter, unlike offscreen residency/prewarming.
@@ -165,7 +129,6 @@ static func reset_encounters_after_player_death(level: Node) -> void:
     if level.demo_complete and not level.world_mode:
         level._refresh_hud()
         return
-    cancel_boss_defeat_breath(level)
     level._set_boss_arena_locked(false)
     level._clear_active_challenge(false)
     if level.world_gameplay_residency != null:
@@ -195,14 +158,17 @@ static func reset_encounters_after_player_death(level: Node) -> void:
             level.player.reset_camera_after_arrival()
         if level.audio_director != null:
             level.audio_director.stop_boss_music()
+            _ensure_post_respawn_explore_music(level.audio_director)
         level._defer_region_call("_respawn_boss_trial_boss")
         level._toast("试炼重置 · 守门者已经归位。")
     else:
         level.pending_enemy_respawn = true
-        # 死亡重置：停 Boss 曲与普通战乐，回到本章探索循环（避免战乐滞留阻塞钟龛安魂曲）。
+        # 死亡重置：停 Boss 曲与普通战乐，回到本章探索循环（避免战乐滞留阻塞钟龛安魂曲，
+        # 且若玩家在 Boss 击杀后 1.8s 屏息窗内死亡重生，立即解除探索曲暂停）。
         if level.audio_director != null:
             level.audio_director.stop_boss_music()
             level.audio_director.exit_combat()
+            _ensure_post_respawn_explore_music(level.audio_director)
         else:
             level._switch_bgm("bgm_ch01")
         level._toast("重新开始 · 敌群已归位")
