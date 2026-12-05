@@ -53,6 +53,22 @@
 | T04 | 第二新档已从原J前钟龛字节正常返程取得王冠共鸣，实际付费R接通工房、取得奖励与独立恢复通过；正式零死，校准与反向失败保留（[11-06共鸣报告](report/20261106_t04_crown_resonance_return.md)）；原西环校准1次死亡仍保留；尚未完成六区全流程 | 最终Boss与结局；当前版本完整双顺序、不同构筑与陌生玩家记录 |
 | T05 | 已有 Windows/Linux 打包、ZIP 校验、独立启动和读档写回门禁保留；发布引擎／模板增加官方 SHA512 校验重试与完整安装回执，17 项 HTTP／TLS／归档测试及摘要反向验证通过；入口场景与许可文件由 `build_release` 校验，说明里的键位与游戏默认绑定一致（`test_player_guide_bindings`）；玩家启动时先显示标题卡（继续旅途／新旅途／1–3 槽切换／设置与语言快捷入口／退出），期间世界暂停且隐藏游玩 HUD（`title_card`，11-13／11-26 `G-06`／12-03）；macOS 候选包（通用架构，未公证；已补齐 `Contents/Resources/legal/` 许可、ad-hoc `codesign` 与导出／存档合同烟测，11-15／11-26 `G-03`）；三端导出包已排除 ~682 MiB 废弃图集与 MetSys 编辑器插件（`audit_export_contents.py`，11-26 `G-02`）；设置 `config/version="1.0.0"` 与文件日志默认开启（11-26 `G-16`）；修复发行包 PCK `.remap` 六章局部环境音与普攻三音轮换（12-03／12-04）；CI 官方 action 升至 Node 24（11-15） | 最终三平台候选包的人工实机验收与签名公证（三平台候选包由 CI 自动重建）；结局说明待三结局人工验收后补写 |
 
+## 2026-12-05：二期音频配乐无缝过渡、升降笼手感音效、交互缓存与能力门回溯指引（S02 / W02 / WT-03 / WT-04）
+
+- **范围：** 收口二期审计 `#74`（项 4/5/6/9/10b）、`#75`（`WT-03`、`WT-04`）与 `#72`（`BL-04` 蹬墙跳音色分化），仅改动允许的 13 份运行脚本与 7 份验证脚本，零新增 `.ogg`/`.wav` 二进制素材，零未注册中文可见文案。
+- **暂停防泄漏与配乐无缝过渡：**
+  - `audio_ambience.gd` 为 `oneshot_timer`/`anvil_timer` 显式设置 `PROCESS_MODE_PAUSABLE`；`ambient_soundscape.gd::allowed()` 与 `audio_game_state.gd::process()` 增加 `get_tree().paused` 守卫，杜绝暂停/标题页期间泄漏环境或远砧单次音；`audio_music.gd` 与 `audio_game_state.gd` 为游戏时钟型 tween（终幕 Boss 8s 进场、相变交叉淡化、离战/进战淡化、低血量扫频、死亡 1.6s 低通恢复）显式配置 `Tween.TWEEN_PAUSE_STOP`。
+  - `audio_music.gd` 将 `finish_crown_entrance`/`set_boss_phase` 升级为双轨平滑交叉淡化（`0.45s`，立即可见新乐章 `boss_player.stream` 并安全回收退场声部）；`enter_combat` 离战淡出期重入战改为从当前 `volume_db` 平滑淡回（`0.35s`）；`start_boss_music`/`stop_boss_music` 与 `audio_game_state.gd::on_player_death` 统一复位战斗层与 Boss 阶段/音轨，避免重开试炼残留 2/3 阶段配乐。
+- **关键音效补齐、蹬墙跳差异化与安全生命周期：**
+  - `level_boss.gd::set_boss_arena_locked` 接入既有机械落闸/锁舌音效；`level_build.gd` 为构筑面板开关、装备/配置变更及战中切换补齐 `UI` 总线轻量音效，`on_gate_struck` 追踪并先 `kill()` 前序抖动 tween（补 `has_meta` 守卫），`on_ability_action` 补节点在树与有限坐标守卫。
+  - `player_audio.gd` 为 0.15s 雨铸运河贴墙滴水回调补 `is_inside_tree()`、`not is_queued_for_deletion()`、`footstep_material == "copper"` 守卫与 `create_timer(0.15, false)` 暂停冻结；为 `wall_jump` 合成清脆程序化踢墙短音（`135ms` 16-bit PCM，仅缓存原始字节数组、单次 `AudioStreamWAV` 随节点即刻退场，保留 `_load_sfx_stream("wall_jump")` 既有契约且零新增 LFS 体积）。
+- **升降笼手感音效与交互缓存降载（`WT-03` + `#74` 项 9）：**
+  - `cave_lift.gd` 放宽 `riding` 横向容差至实际可站宽度（`±82px`）并按帧位移缩放纵向容差；空笼无人召回提速 `1.6×`（载人行程与 ETA 保持原速）；接入启动/到站/受阻音效；`_refresh_prompts()` 改状态脏检查与键位缓存，停止 60Hz 重复扫 `InputMap` 与覆写标签。
+  - `level_interaction.gd` 将交互类型表提为 `const` 字典，按帧与场景状态缓存 `nearest_interactable` 结果供 `world_wayfinding.gd`、`scene_history_prop.gd` 与 `cave_lift.gd` 复用；乘梯或在升降笼操作口更近时优先升降笼并互斥隐藏附近拉杆/NPC 冲突的 `F` 提示；`world_wayfinding.gd` 与 `scene_history_prop.gd` 同步改脏标记刷新。
+- **能力门回溯指引（`WT-04`）：**
+  - `ability_gate_sign.gd` 与 `level_region_build.gd` 补齐 `bell_guard` 专属钟壳图标并透传 `requires_action`；玩家已获该能力时切换高亮青绿配色（`READY_TINT`）并显示动态按键施放提示（复用意译词条与实时改键），不再误报琥珀色“需要 · XXX”；同步扩充 `ability_gate_signs_validation.gd` 覆盖 `World.tscn` 全 8 项能力与 28 扇动作门。
+- **验证：** Godot 4.6.1 本地实跑全部 0 失败、0 引擎错误：`spatial_ambience_world`（21/0）、`spatial_ambience`（165/0）、`music_layer_transition`（340/0，含 `audio_user_volume` 37/0、`audio_voice_budget` 46、`audio_bus_topology` 21/0）、`audio_retirement`（含 `music_phrase_resume`、`player_audio_retirement` 14、`failures=0`）、`audio_landmarks`（39/0）、`ai_music_pack`（200/0）、`audio_construction`（1062/0）、`player_action_sfx_sync`（48/0）、`lift_service`（25/0）、`world_wayfinding`（84/0，含 `interaction_targeting` 40/0）、`world_route_access`（638/0）、`ability_gate_signs`（Main 16 门/7 能力 + World 46 门/8 能力/28 动作门，313/0）、`scene_history`（195/0）、`rain_foundry_experience`（366/0）、`ability_routes_world`（83/0）、`cave_exploration`（6 章 180/0）、`ui_build_accessibility`、`boss_trial`、`fragile_gate_crack`（14/0）及 `build_transaction_runtime`；Python 检查 `audit_ui_translations.py`（12199/0）、`build_ledger.py --validate`、`contracts.py lint`（180/0）、`test_contracts.py`（18 OK）全绿。未做真机扬声器/手柄实听实测。
+
 ## 2026-12-05：二期英文严重错译清洗、术语表统一、构筑目录去重与静靴/正典收口（UI-04 / UI-06 / BL-04）
 
 - 严重错译与核心术语表统一（`godot/data/ui_en_game.json`、`godot/data/ui_en_hints.json`、`godot/data/ui_en_journal.json`、`godot/scripts/wish_reward_atomic_validation.gd`）：
