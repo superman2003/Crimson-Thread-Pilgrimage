@@ -1,6 +1,15 @@
 extends SceneTree
 
 const MAIN_SCENE := "res://scenes/Main.tscn"
+const CHAPTER_DATA_PATHS := [
+    "res://data/demo_ch01_moss_bell_court.json",
+    "res://data/demo_ch02_rain_foundry_canal.json",
+    "res://data/demo_ch03_saltwhite_archive.json",
+    "res://data/demo_ch04_broken_string_greenhouse.json",
+    "res://data/demo_ch05_obsidian_pilgrim_road.json",
+    "res://data/demo_ch06_silent_crown_core.json",
+]
+const MAX_FIRST_SCREEN_CHARS := 40
 var failures := 0
 
 
@@ -9,6 +18,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+    if root.size.x < 1280 or root.size.y < 720:
+        root.size = Vector2i(1280, 720)
     var scene: Node = load(MAIN_SCENE).instantiate()
     root.add_child(scene)
     await preload("res://scripts/world_ready_validation_helper.gd").wait_for(scene)
@@ -29,8 +40,7 @@ func _run() -> void:
     _assert(String(scene.backpack_text.text).contains("绯线爆裂"), "backpack lists skill tool")
     _assert(String(scene.backpack_text.text).contains("苔光镜"), "backpack lists map relic")
     await _bag_focus_flow(scene)
-    _compact_late_relics(scene)
-    _compact_remaining_lore_cards(scene)
+    _compact_bag_copy_and_full_catalog_gate(scene)
 
     scene._toggle_map()
     _assert(not scene.backpack_panel.visible, "map hides backpack overlay")
@@ -230,29 +240,50 @@ func _bag_focus_flow(scene: Node) -> void:
 
 
 
-func _compact_late_relics(scene: Node) -> void:
+func _verify_expandable_card(scene: Node, ui: Node, bag: Variant, details: Button, english: Dictionary,
+        item_id: String, expected_short: String = "") -> void:
+    bag.show_inventory_detail(ui, item_id)
+    var resolved_short: String = bag.short_item_use(ui, item_id)
+    var full: String = scene._item_display_description(item_id)
+    var shown: String = ui.bag_description.text
+    if not expected_short.is_empty():
+        _assert(details.visible and shown == expected_short, item_id + " opens with the expected short item use")
+    else:
+        _assert(not resolved_short.is_empty() and details.visible and shown == resolved_short,
+            item_id + " opens with its short summary")
+    _assert(not shown.begins_with("【功能】"), item_id + " short summary uses unified prefix-free style")
+    _assert(not shown.contains("\n") and shown.length() <= MAX_FIRST_SCREEN_CHARS,
+        "%s short summary stays single-line within %d chars (len=%d)" % [item_id, MAX_FIRST_SCREEN_CHARS, shown.length()])
+    _assert(not full.is_empty() and full != shown, item_id + " keeps distinct full text")
+    _assert(not String(english.get(shown, "")).strip_edges().is_empty(), item_id + " short summary has an English translation")
+    details.pressed.emit()
+    _assert(ui.bag_description.text == full and bool(details.get_meta("expanded")), item_id + " Details reveals unchanged full text")
+    details.pressed.emit()
+    _assert(ui.bag_description.text == shown and not bool(details.get_meta("expanded")), item_id + " Collapse returns to the short text")
+
+
+func _compact_bag_copy_and_full_catalog_gate(scene: Node) -> void:
     var bag = preload("res://scripts/interface_bag.gd")
     var lang = preload("res://scripts/ui_language.gd")
     var english: Dictionary = lang.catalogue().get("messages", {})
     var ui: Node = scene.ui_shell
     var details: Button = ui.bag.get_node("BagItemDetails")
     var catalog: Dictionary = scene.config["inventory"]["catalog"]
+    var lore_items: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/item_lore.json")).get("items", {})
+    var summary_items: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/item_use_summaries.json")).get("items", {})
+    _assert(not lore_items.is_empty(), "item_lore catalogue loads all long-form items")
+
+    var chapters_by_path: Dictionary = {}
     var saved_entries := {}
-    for chapter_path: String in [
-        "res://data/demo_ch01_moss_bell_court.json",
-        "res://data/demo_ch02_rain_foundry_canal.json",
-        "res://data/demo_ch03_saltwhite_archive.json",
-        "res://data/demo_ch04_broken_string_greenhouse.json",
-        "res://data/demo_ch05_obsidian_pilgrim_road.json",
-        "res://data/demo_ch06_silent_crown_core.json",
-    ]:
+    for chapter_path: String in CHAPTER_DATA_PATHS:
         var chapter: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(chapter_path))
         var ch_catalog: Dictionary = chapter.get("inventory", {}).get("catalog", {})
+        chapters_by_path[chapter_path] = ch_catalog
         for key: String in ch_catalog:
-            if key.begins_with("testimony_") or key.begins_with("evidence_"):
-                if not saved_entries.has(key):
-                    saved_entries[key] = catalog.get(key)
-                catalog[key] = ch_catalog[key]
+            if not saved_entries.has(key):
+                saved_entries[key] = catalog.get(key)
+            catalog[key] = ch_catalog[key]
+
     var expected := {
         "testimony_01": "井喉壁后封存的第一份证词。",
         "testimony_02": "沉没档案舱里的第二份证词。",
@@ -269,56 +300,6 @@ func _compact_late_relics(scene: Node) -> void:
         "evidence_lantern_graves_echo": "找雨铸匠制作「行旅承力扣」，证据不消耗。",
         "evidence_ash_track": "找织线学徒制作「灰旗收针环」，证据不消耗。",
         "evidence_bell_tongue_echo": "找雨铸匠制作「冠舌调线坠」，证据不消耗。",
-    }
-    for item_id: String in expected:
-        var short_text: String = expected[item_id]
-        var full: String = scene._item_display_description(item_id)
-        bag.show_inventory_detail(ui, item_id)
-        _assert(details.visible and ui.bag_description.text == short_text, item_id + " opens with the short item use")
-        _assert(not full.is_empty() and full != short_text, item_id + " keeps distinct full text")
-        _assert(not String(english.get(short_text, "")).strip_edges().is_empty(), item_id + " short item use has an English translation")
-        details.pressed.emit()
-        _assert(ui.bag_description.text == full and bool(details.get_meta("expanded")), item_id + " Details reveals unchanged full text")
-        details.pressed.emit()
-        _assert(ui.bag_description.text == short_text and not bool(details.get_meta("expanded")), item_id + " Collapse returns to the short text")
-        details.pressed.emit()
-    bag.show_inventory_detail(ui, "testimony_01")
-    _assert(ui.bag_description.text == expected["testimony_01"] and not bool(details.get_meta("expanded")), "changing cards does not carry expanded text across")
-    for key: String in saved_entries:
-        if saved_entries[key] == null:
-            catalog.erase(key)
-        else:
-            catalog[key] = saved_entries[key]
-    ui.refresh_inventory()
-
-
-func _compact_remaining_lore_cards(scene: Node) -> void:
-    var bag = preload("res://scripts/interface_bag.gd")
-    var lang = preload("res://scripts/ui_language.gd")
-    var english: Dictionary = lang.catalogue().get("messages", {})
-    var ui: Node = scene.ui_shell
-    var details: Button = ui.bag.get_node("BagItemDetails")
-    var catalog: Dictionary = scene.config["inventory"]["catalog"]
-    var lore_items: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/item_lore.json")).get("items", {})
-    var summary_items: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/item_use_summaries.json")).get("items", {})
-    _assert(not lore_items.is_empty(), "item_lore catalogue loads all long-form items")
-    var saved_entries := {}
-    for chapter_path: String in [
-        "res://data/demo_ch01_moss_bell_court.json",
-        "res://data/demo_ch02_rain_foundry_canal.json",
-        "res://data/demo_ch03_saltwhite_archive.json",
-        "res://data/demo_ch04_broken_string_greenhouse.json",
-        "res://data/demo_ch05_obsidian_pilgrim_road.json",
-        "res://data/demo_ch06_silent_crown_core.json",
-    ]:
-        var chapter: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(chapter_path))
-        var ch_catalog: Dictionary = chapter.get("inventory", {}).get("catalog", {})
-        for key: String in ch_catalog:
-            if lore_items.has(key):
-                if not saved_entries.has(key):
-                    saved_entries[key] = catalog.get(key)
-                catalog[key] = ch_catalog[key]
-    var expected := {
         "silent_mark_moss": "苔钟庭的第一枚失声印记。",
         "silent_mark_rainforge": "铸雨渠的第二枚失声印记。",
         "silent_mark_saltwhite": "盐白书库的第三枚失声印记，击败灰冠螳将取得。",
@@ -326,6 +307,11 @@ func _compact_remaining_lore_cards(scene: Node) -> void:
         "silent_mark_obsidian": "黑曜巡礼道的第五枚失声印记，击败镜池新娘取得。",
         "silent_mark_crown": "无声王冠的第六枚失声印记，击败百钥守门人取得。",
         "moss_chitin": "用于补给与改制「铜铃投罐」、校习线技分支及材料互换。",
+        "wet_chitin": "用于补给与改制「绊线钉」、制作饰件、校习线技分支及材料互换。",
+        "salt_crystal_shard": "用于补给与改制「盐雾瓶」、校习线技分支及材料互换。",
+        "pollen_wax": "用于补给与改制「回响诱铃」、制作「蜂蜡缝托」与「线技绕轴」及材料互换。",
+        "obsidian_splinter": "用于制作「行旅承力扣」「灰旗收针环」「巡礼缀带」及材料互换。",
+        "crown_echo_shard": "用于制作「冠舌调线坠」「守路结扣」及材料互换。",
         "crown_splinter": "击败苔钟守母取得的王冠残片，留有被凿断的刻字线索。",
         "pollen_filter": "蜜岚所制的断弦温室蜂蜡滤网，滤芯粘着碎掉的求声帖残纸。",
         "burned_banner_ash": "黑曜巡礼道焚毁复活旗留下的余灰信物，记着拒令者的名册。",
@@ -338,38 +324,67 @@ func _compact_remaining_lore_cards(scene: Node) -> void:
         "silent_order": "巡礼军墓旧军令，可出示给逃旗手与灯影修女核实，不消耗。",
         "seventh_name_parts": "五件信物拼出的第七签署者真名偏旁，记录无声王冠旧约线索。",
         "redline_gate_token": "走完无声王冠巡礼留存的红线门凭记，象征已行遍全路的见证。",
+        "quiet_sole": "地面移动速度提高5%；不增加跳高。",
+        "heart_knot": "每个完整心结永久增加1格生命上限；拾取时不回复生命。",
+        "energy_spindle": "每只完整纺锤永久增加20点绯线上限；拾取时不补充绯线。",
+        "map_fragment": "预先揭示一个区域的房间轮廓。",
+        "moss_lens": "自动记录已探索的房间，写入路线图。",
+        "smith_oath_plate": "可作为进入盐白书库的凭证。",
     }
     for item_id: String in expected:
-        var short_text: String = expected[item_id]
-        var full: String = scene._item_display_description(item_id)
-        bag.show_inventory_detail(ui, item_id)
-        _assert(details.visible and ui.bag_description.text == short_text, item_id + " opens with the short item use")
-        _assert(not full.is_empty() and full != short_text, item_id + " keeps distinct full text")
-        _assert(not String(english.get(short_text, "")).strip_edges().is_empty(), item_id + " short item use has an English translation")
-        details.pressed.emit()
-        _assert(ui.bag_description.text == full and bool(details.get_meta("expanded")), item_id + " Details reveals unchanged full text")
-        details.pressed.emit()
-        _assert(ui.bag_description.text == short_text and not bool(details.get_meta("expanded")), item_id + " Collapse returns to the short text")
-        details.pressed.emit()
+        _verify_expandable_card(scene, ui, bag, details, english, item_id, expected[item_id])
+    var canal_en := String(english.get(expected["evidence_canal_track"], "")).strip_edges()
+    _assert(canal_en.begins_with("The Rain Foundry Smith "),
+        "evidence_canal_track English translation starts with an explicit grammatical subject")
+
+    # Switching cards resets expanded state instead of leaking full lore across selections.
+    bag.show_inventory_detail(ui, "testimony_01")
+    details.pressed.emit()
+    _assert(bool(details.get_meta("expanded")), "testimony_01 expands before switching cards")
     bag.show_inventory_detail(ui, "moss_chitin")
-    _assert(ui.bag_description.text == expected["moss_chitin"] and not bool(details.get_meta("expanded")), "changing lore cards does not carry expanded text across")
+    _assert(ui.bag_description.text == expected["moss_chitin"] and not bool(details.get_meta("expanded")),
+        "changing item cards resets expanded state cleanly")
+
+    # Every multi-line item_lore entry stays collapsed on a prefix-free short summary with EN copy.
     for lore_id: String in lore_items:
         var lore_entry: Dictionary = lore_items[lore_id]
         if (lore_entry.get("lore", []) as Array).is_empty():
             continue
         var summary_source: String = String(summary_items.get(lore_id, {}).get("short_use", "")).strip_edges()
         var function_source: String = String(lore_entry.get("function", "")).strip_edges()
-        _assert(not summary_source.is_empty() or not function_source.is_empty(), lore_id + " lore item has short_use or item_lore.function")
-        bag.show_inventory_detail(ui, lore_id)
-        var resolved_short: String = bag.short_item_use(ui, lore_id)
-        var resolved_full: String = scene._item_display_description(lore_id)
-        _assert(not resolved_short.is_empty() and details.visible and ui.bag_description.text == resolved_short, lore_id + " lore item starts on its short summary")
-        _assert(not resolved_full.is_empty() and resolved_full != resolved_short, lore_id + " lore item preserves full multi-line lore")
-        _assert(not String(english.get(resolved_short, "")).strip_edges().is_empty(), lore_id + " lore item short summary has English translation")
-        details.pressed.emit()
-        _assert(ui.bag_description.text == resolved_full and bool(details.get_meta("expanded")), lore_id + " lore item expands to full text")
-        details.pressed.emit()
-        _assert(ui.bag_description.text == resolved_short and not bool(details.get_meta("expanded")), lore_id + " lore item collapses back to short summary")
+        _assert(not summary_source.is_empty() or not function_source.is_empty(),
+            lore_id + " lore item has short_use or item_lore.function")
+        _verify_expandable_card(scene, ui, bag, details, english, lore_id)
+
+    # Full-catalog gate: every real item across all six demo_ch0*.json chapters must obey
+    # the first-screen length budget, unified prefix style, and non-empty EN translation rule.
+    var catalog_pairs_checked := 0
+    for chapter_path: String in CHAPTER_DATA_PATHS:
+        var chapter_slug: String = chapter_path.get_file().get_basename()
+        var ch_catalog: Dictionary = chapters_by_path[chapter_path]
+        for item_id: String in ch_catalog:
+            catalog_pairs_checked += 1
+            catalog[item_id] = ch_catalog[item_id]
+            bag.show_inventory_detail(ui, item_id)
+            var first_screen: String = ui.bag_description.text.strip_edges()
+            var full: String = scene._item_display_description(item_id).strip_edges()
+            var label := "%s/%s" % [chapter_slug, item_id]
+            _assert(not first_screen.is_empty(), label + " first-screen bag copy is non-empty")
+            _assert(not first_screen.contains("\n") and first_screen.length() <= MAX_FIRST_SCREEN_CHARS,
+                "%s first-screen bag copy stays single-line within %d chars (len=%d)" % [label, MAX_FIRST_SCREEN_CHARS, first_screen.length()])
+            _assert(not first_screen.begins_with("【功能】"), label + " first-screen bag copy omits legacy prefix")
+            _assert(not String(english.get(first_screen, "")).strip_edges().is_empty(),
+                label + " first-screen bag copy has non-empty English translation")
+            if not full.is_empty() and full != first_screen:
+                _assert(details.visible, label + " exposes Details toggle when full copy differs")
+                details.pressed.emit()
+                _assert(ui.bag_description.text.strip_edges() == full and bool(details.get_meta("expanded")),
+                    label + " Details expands to full copy")
+                details.pressed.emit()
+                _assert(ui.bag_description.text.strip_edges() == first_screen and not bool(details.get_meta("expanded")),
+                    label + " Details collapses back to first-screen copy")
+    _assert(catalog_pairs_checked >= 60, "full-catalog gate inspected all six chapter catalogs (%d entries)" % catalog_pairs_checked)
+
     for key: String in saved_entries:
         if saved_entries[key] == null:
             catalog.erase(key)

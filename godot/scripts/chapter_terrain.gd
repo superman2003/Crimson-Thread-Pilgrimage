@@ -149,13 +149,11 @@ func _resolve_footstep_surface(data: Dictionary) -> String:
     if not material.is_empty():
         return PLATFORM_BODY.footstep_surface_for_material(material)
     var linked_surface := String(terrain_materials.get(String(data.get("id", "")), ""))
-    if PLATFORM_BODY.is_bridge_footstep_surface(linked_surface):
+    if not linked_surface.is_empty():
         return linked_surface
     var theme_surfaces: Dictionary = TERRAIN_SURFACE_BY_THEME.get(material_theme, {})
     if String(data.get("kind", "ground")).to_lower() == "bridge":
         return String(theme_surfaces.get("bridge", ""))
-    if not linked_surface.is_empty():
-        return linked_surface
     return String(theme_surfaces.get("ground", ""))
 
 func _register_visual_face(body: StaticBody2D, left: Vector2, right: Vector2, depth: float) -> void:

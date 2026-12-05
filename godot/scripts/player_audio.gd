@@ -220,10 +220,50 @@ static func play_footstep(player: Node) -> void:
     player_node.finished.connect(Callable(player_node, "queue_free"))
     player._start_voice(voice_ticket,player_node)
 
-## Controlled per-theme footstep_surface whitelist mapped onto the six existing
+## Controlled per-chapter footstep_surface whitelist mapped onto the six existing
 ## footstep audio families (reusing player.FOOTSTEP_VARIANTS with zero new audio).
-## Scoping by chapter theme prevents another chapter's surface tag from overriding
-## the active chapter's theme fallback.
+## Scoping by art theme keeps Ch5 (obsidian_pilgrim) and Ch6 (silent_crown) strictly
+## isolated even though both share the "obsidian" base footstep material.
+const FOOTSTEP_SURFACE_BY_ART_THEME := {
+    "moss_cavern": {
+        "moss_stone": "moss",
+        "bronze_bridge": "copper",
+    },
+    "rain_foundry": {
+        "wet_metal": "wet",
+        "rain_stone": "copper",
+        "sluice_bridge": "copper",
+    },
+    "salt_archive": {
+        "salt_marble": "salt",
+        "vellum_bridge": "fiber",
+    },
+    "string_greenhouse": {
+        "greenhouse_loam": "fiber",
+        "glassvine_bridge": "glass",
+    },
+    "obsidian_pilgrim": {
+        "obsidian_basalt": "obsidian",
+        "ember_bridge": "fiber",
+    },
+    "silent_crown": {
+        "crown_bone": "obsidian",
+        "void_bridge": "glass",
+    },
+}
+
+const FOOTSTEP_THEME_BY_ART_THEME := {
+    "moss_cavern": "moss",
+    "rain_foundry": "copper",
+    "salt_archive": "salt",
+    "string_greenhouse": "fiber",
+    "obsidian_pilgrim": "obsidian",
+    "silent_crown": "obsidian",
+}
+
+## Legacy fallback map when no ancestor provides _art_theme_id() (e.g. minimal
+## isolated fixtures). Deliberately excludes Ch5/Ch6 bridge overrides so shared
+## "obsidian" cannot leak ember_bridge or void_bridge across chapters.
 const FOOTSTEP_SURFACE_BY_THEME := {
     "moss": {
         "moss_stone": "moss",
@@ -244,11 +284,49 @@ const FOOTSTEP_SURFACE_BY_THEME := {
     },
     "obsidian": {
         "obsidian_basalt": "obsidian",
-        "ember_bridge": "fiber",
         "crown_bone": "obsidian",
-        "void_bridge": "glass",
     },
 }
+
+
+static func _player_art_theme(player: Node) -> String:
+    var node: Node = player.get_parent()
+    while is_instance_valid(node):
+        if node.has_method("_art_theme_id"):
+            return String(node._art_theme_id())
+        node = node.get_parent()
+    return ""
+
+
+static func footstep_surface_map(theme: String, art_theme: String = "") -> Dictionary:
+    if not art_theme.is_empty() and FOOTSTEP_THEME_BY_ART_THEME.get(art_theme, "") == theme:
+        return FOOTSTEP_SURFACE_BY_ART_THEME.get(art_theme, {})
+    return FOOTSTEP_SURFACE_BY_THEME.get(theme, {})
+
+
+static func _foot_center_floor_collider(player: CharacterBody2D, floor_dot: float, max_depth: float) -> Object:
+    if not player.is_inside_tree() or max_depth <= 0.0:
+        return null
+    var world := player.get_world_2d()
+    if world == null or world.direct_space_state == null:
+        return null
+    var up := player.up_direction
+    var query := PhysicsRayQueryParameters2D.create(
+        player.global_position + up * 2.0,
+        player.global_position - up * max_depth,
+        player.collision_mask,
+        [player.get_rid()]
+    )
+    query.collide_with_areas = false
+    query.collide_with_bodies = true
+    var hit := world.direct_space_state.intersect_ray(query)
+    if hit.is_empty():
+        return null
+    if Vector2(hit.get("normal", Vector2.ZERO)).dot(up) < floor_dot:
+        return null
+    var collider: Object = hit.get("collider")
+    return collider if is_instance_valid(collider) else null
+
 
 ## Read the ground on the admitted contact only. Sounds, cadence, and movement
 ## do not depend on terrain names or map visits; only whitelisted physical
@@ -256,19 +334,42 @@ const FOOTSTEP_SURFACE_BY_THEME := {
 static func footstep_material_key(player: CharacterBody2D) -> String:
     var theme: String = player.footstep_material
     var fallback := String(player.FOOTSTEP_MATERIAL_REMAP.get(theme, theme))
-    var theme_surfaces: Dictionary = FOOTSTEP_SURFACE_BY_THEME.get(theme, {})
+    var theme_surfaces: Dictionary = footstep_surface_map(theme, _player_art_theme(player))
     if theme_surfaces.is_empty() or not player.is_on_floor():
         return fallback
     var floor_dot := cos(player.floor_max_angle)
-    for i in range(player.get_slide_collision_count() - 1, -1, -1):
+    var foot_x := player.global_position.x
+    var best_collider: Object = null
+    var best_distance := INF
+    for i in range(player.get_slide_collision_count()):
         var contact := player.get_slide_collision(i)
-        if contact.get_normal().dot(player.up_direction) >= floor_dot:
-            return _footstep_support_key(contact.get_collider(), theme_surfaces, fallback)
+        if contact.get_normal().dot(player.up_direction) < floor_dot:
+            continue
+        var collider := contact.get_collider()
+        if not is_instance_valid(collider):
+            continue
+        var distance := absf(contact.get_position().x - foot_x)
+        if best_collider == null or distance < best_distance:
+            best_distance = distance
+            best_collider = collider
+    if best_collider != null:
+        if best_distance > 1.0:
+            # A wide box collider can report a corner contact on one side of a
+            # 0-gap seam while the player's foot center sits directly over the
+            # neighbouring surface; prefer a tight center-foot ray hit when present.
+            var center_collider := _foot_center_floor_collider(player, floor_dot, 4.0)
+            if center_collider != null:
+                return _footstep_support_key(center_collider, theme_surfaces, fallback)
+        return _footstep_support_key(best_collider, theme_surfaces, fallback)
     # Godot can retain is_on_floor via floor snap without reporting a slide
-    # collision. Query that one short span without moving the player or using
-    # the previous surface (which could already be on the other side of a seam).
+    # collision. Probe directly beneath the foot center first so a 0-gap seam
+    # between two abutting supports does not flicker with broadphase order,
+    # then fall back to test_move for overhanging ledge edges.
     if player.floor_snap_length <= 0.0:
         return fallback
+    var snap_center := _foot_center_floor_collider(player, floor_dot, player.floor_snap_length)
+    if snap_center != null:
+        return _footstep_support_key(snap_center, theme_surfaces, fallback)
     var snap := KinematicCollision2D.new()
     if player.test_move(player.global_transform, -player.up_direction * player.floor_snap_length, snap, player.safe_margin) \
             and snap.get_normal().dot(player.up_direction) >= floor_dot:

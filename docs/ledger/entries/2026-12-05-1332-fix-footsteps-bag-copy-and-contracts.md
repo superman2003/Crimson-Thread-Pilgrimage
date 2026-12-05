@@ -1,0 +1,19 @@
+## 2026-12-05：CI 合同路径门禁补齐、双材质脚步声接缝与跨章隔离收敛、背包短句全目录门禁（ISS-21 / ISS-22）
+
+- **CI 合同触发路径补齐与导出资源裸路径静态门禁（ISS-21）**：
+  - `.github/contracts/room-camera-stability.yml`：在 `on.pull_request.paths` 补齐 `godot/data/demo_ch03_saltwhite_archive.json`、`demo_ch04_broken_string_greenhouse.json`、`demo_ch05_obsidian_pilgrim_road.json`、`demo_ch06_silent_crown_core.json`，确保 Ch3～Ch6 盲落点改动稳定触发相机回归合同。
+  - 扩充既有合同的 `paths` 与 `--suite`（不新增 `.github/workflows/` 或额外合同分片）：将 `world_material` 与 `parallax_layout` 挂入 `.github/contracts/w02-six-region-routes.yml`；将 `ending_doors_beat` 及背包短句数据/校验路径挂入 `.github/contracts/narrative-return-journey.yml`；将 `enemy_attack_motion`（含 `enemy_attack_motion*.gd` 与 `original_creature_combat.json`）挂入 `.github/contracts/enemy-motion-transitions.yml`；将 `player_action_sfx_sync` 与音频流/脚步路径挂入 `.github/contracts/motion-melee-feedback.yml`；并在 `.github/contracts/world-catalog-preparation.yml` 补齐 `audio_stream_source.gd`、`player_audio.gd`、`chapter_terrain.gd`、`world_platform_body.gd` 触发路径。
+  - `tools/ci/contracts.py` & `tools/ci/test_contracts.py`：在 `lint()` 新增 `lint_runtime_resource_paths()` 静态检查，禁止 `godot/scripts/` 运行时脚本（排除 `*_validation.gd`、`*_preview.gd`、`capture_*.gd` 等非运行时脚本，保留受控封装 `audio_stream_source.gd <= 1`、`hand_drawn_assets.gd <= 1` 与并行迁移中的只减不增豁免 `title_card.gd <= 5`）新增裸 `FileAccess.file_exists("res://` 或裸 `AudioStreamOggVorbis.load_from_file(`；同步补充单测覆盖静态规则、Ch3～Ch6 相机路径选择与 5 个专项 `--suite` 合同挂载。
+- **双材质脚步声 0 间隙接缝收敛、地形视觉材质优先级与 Ch5/Ch6 隔离（ISS-22A）**：
+  - `godot/scripts/player_audio.gd`：拆分 `FOOTSTEP_SURFACE_BY_ART_THEME` 与 `FOOTSTEP_THEME_BY_ART_THEME`，通过宿主 `_art_theme_id()` 与 `footstep_surface_map()` 将 Ch5（`obsidian_pilgrim`：`obsidian_basalt` / `ember_bridge`）与 Ch6（`silent_crown`：`crown_bone` / `void_bridge`）彻底解耦，消除共用 `"obsidian"` 导致的跨章表面标签串扰；修正 `footstep_material_key()`，在存在多个合格地面滑动接触点时按 `absf(contact.get_position().x - player.global_position.x)` 取最靠近角色脚底中心的碰撞体，并在盒体角点偏移或 `floor_snap_length` 零滑碰行走帧上优先以脚底中心短距射线（`_foot_center_floor_collider`）采样脚下真实支撑体（保留悬空边缘 `test_move` 回退与空中默认材质回退），彻底消除 0 间隙双材质接缝反复横跳。
+  - `godot/scripts/chapter_terrain.gd`：修正 `_resolve_footstep_surface()` 优先级，让已通过关联平台显式绑定视觉材质（如 `moss_stone`、`salt_marble`、`greenhouse_loam`、`obsidian_basalt`）的地形优先尊重真实视觉材质，不再被泛化 `kind == "bridge"` 强行覆盖为桥面音效。
+  - `godot/scripts/audio_construction_validation.gd`：升级 `six_region_footstep_surfaces()`，新增六区 0 间隙紧邻石台/桥面往返连续横走（`Input.action_press("move_right"/"move_left")`）单调切换与 ±1px 脚底中心精度断言、关联地面视觉材质不被 `kind == "bridge"` 劫持断言，以及 Ch5/Ch6 同 `"obsidian"` 主题下 `ember_bridge` / `void_bridge` 互不串扰断言。
+- **背包 Ch2～Ch6 掉落材料首屏短句、前缀风格统一与全六章目录门禁（ISS-22B）**：
+  - `godot/data/item_use_summaries.json` & `godot/data/ui_en_hints.json`：为其余 5 章高频敌人掉落材料（`wet_chitin`、`salt_crystal_shard`、`pollen_wax`、`obsidian_splinter`、`crown_echo_shard`）补齐与 Ch1 `moss_chitin` 对齐的首屏用途短句及对应英文译文；修正 `evidence_canal_track` 英文译文缺主语问题；补齐去掉 `【功能】` 前缀后的 5 条功能短句与前缀字面量英译（保留既有 `【功能】` 全文条目供 `item_lore.json` 与展开详情复用）。
+  - `godot/scripts/interface_bag.gd`：`short_item_use()` 统一剥离 `【功能】` 前缀，使所有物品首屏短句展示风格一致且不改动展开后的完整铭文与功能说明。
+  - `godot/scripts/inventory_map_validation.gd`：合并去重 `#825`/`#831` 重复逻辑为 `_compact_bag_copy_and_full_catalog_gate()`，补齐 headless 视口最小尺寸守卫，并新增覆盖全部六章 `demo_ch01..ch06_*.json` 的 `inventory.catalog` 全量 75 条实装物品首屏单行长度预算（`<= 40` 字）、无 `【功能】` 前缀、非空英文译文与详情展开/收起一致性门禁。
+- **本地实测门禁（Godot 4.6.1 + Python，全部 0 失败 / 0 引擎报错）**：
+  - `python tools/ci/contracts.py lint`：`CI_LINT contracts=180 workflows=13 errors=0`；`python tools/ci/test_contracts.py`：20 tests OK（Windows 跳过 6 项 POSIX 专测）；
+  - `python tools/audit_ui_translations.py`：`UI_TRANSLATIONS entries=12210 problems=0`（`--self-test` OK）；
+  - `tools/run_godot_regressions.py`（Godot 4.6.1）：`audio_construction` **1125/1125 PASS**、`inventory_map` **1116/1116 PASS**、`player_action_sfx_sync` **48/48 PASS**；
+  - `python tools/build_ledger.py --validate`（`LEDGER_FILES_OK`）、`python tools/test_build_ledger.py`（OK）。

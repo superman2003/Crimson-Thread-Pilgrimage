@@ -312,6 +312,74 @@ class Repository(unittest.TestCase):
         ids = {contract.id for contract in c.load_all()}
         self.assertGreaterEqual(len(ids & set(timings)) / len(ids), 0.5)
 
+    def test_runtime_resource_path_lint_rules(self):
+        tmp = Path(tempfile.mkdtemp())
+        scripts = tmp / "godot/scripts"
+        scripts.mkdir(parents=True)
+        # Clean runtime script + comments + non-runtime validation/preview scripts pass.
+        (scripts / "clean_runtime.gd").write_text(
+            '# FileAccess.file_exists("res://ignored_in_comment.gd")\n'
+            'func ok() -> bool:\n'
+            '    return ResourceLoader.exists("res://scripts/foo.gd")\n',
+            encoding="utf-8",
+        )
+        (scripts / "sample_validation.gd").write_text(
+            'var a = FileAccess.file_exists("res://assets/a.ogg")\n'
+            'var b = AudioStreamOggVorbis.load_from_file("res://assets/a.ogg")\n',
+            encoding="utf-8",
+        )
+        (scripts / "music_scene_preview.gd").write_text(
+            'var s = AudioStreamOggVorbis.load_from_file("res://assets/audio/music/a.ogg")\n',
+            encoding="utf-8",
+        )
+        # Ratchet cap on title_card.gd passes at 0 and at 5, fails at 6.
+        (scripts / "title_card.gd").write_text("func ok(): pass\n", encoding="utf-8")
+        self.assertEqual(c.lint_runtime_resource_paths(tmp), [])
+        (scripts / "title_card.gd").write_text(
+            "".join('var x%d = FileAccess.file_exists("res://scripts/a.gd")\n' % i for i in range(5)),
+            encoding="utf-8",
+        )
+        self.assertEqual(c.lint_runtime_resource_paths(tmp), [])
+        (scripts / "title_card.gd").write_text(
+            "".join('var x%d = FileAccess.file_exists("res://scripts/a.gd")\n' % i for i in range(6)),
+            encoding="utf-8",
+        )
+        self.assertEqual(len(c.lint_runtime_resource_paths(tmp)), 1)
+        (scripts / "title_card.gd").write_text("func ok(): pass\n", encoding="utf-8")
+        # New runtime violations are caught immediately.
+        (scripts / "bad_exists.gd").write_text('var a = FileAccess.file_exists("res://scripts/x.gd")\n', encoding="utf-8")
+        (scripts / "bad_ogg.gd").write_text('var s = AudioStreamOggVorbis.load_from_file(p)\n', encoding="utf-8")
+        errors = c.lint_runtime_resource_paths(tmp)
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(any("bad_exists.gd" in e for e in errors))
+        self.assertTrue(any("bad_ogg.gd" in e for e in errors))
+
+    def test_camera_and_specialized_suites_have_contract_coverage(self):
+        contracts = {contract.id: contract for contract in c.load_all()}
+        cam = contracts["room-camera-stability"]
+        for chapter in (
+            "godot/data/demo_ch03_saltwhite_archive.json",
+            "godot/data/demo_ch04_broken_string_greenhouse.json",
+            "godot/data/demo_ch05_obsidian_pilgrim_road.json",
+            "godot/data/demo_ch06_silent_crown_core.json",
+        ):
+            self.assertTrue(c.selected(cam, [chapter], "pull_request"), f"room-camera-stability must trigger on {chapter}")
+
+        expected_suites = {
+            "world_material": ("w02-six-region-routes", "godot/scripts/world_rock_material.gd"),
+            "parallax_layout": ("w02-six-region-routes", "godot/scripts/parallax_layout_validation.gd"),
+            "ending_doors_beat": ("narrative-return-journey", "godot/scripts/ending_doors_beat_validation.gd"),
+            "enemy_attack_motion": ("enemy-motion-transitions", "godot/scripts/enemy_attack_motion_validation.gd"),
+            "player_action_sfx_sync": ("motion-melee-feedback", "godot/scripts/player_action_sfx_sync_validation.gd"),
+        }
+        for suite, (contract_id, trigger_path) in expected_suites.items():
+            contract = contracts[contract_id]
+            self.assertTrue(c.selected(contract, [trigger_path], "pull_request"), f"{contract_id} must trigger on {trigger_path}")
+            self.assertTrue(
+                any(f"--suite {suite}" in step.script for step in contract.steps),
+                f"{contract_id} must run --suite {suite}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

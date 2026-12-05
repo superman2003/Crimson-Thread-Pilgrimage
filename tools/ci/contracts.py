@@ -493,6 +493,64 @@ def godot_installer(text: str) -> bool:
     )
 
 
+NON_RUNTIME_SCRIPT_RE = re.compile(
+    r"(?:^capture_|^preview_|_(?:validation|preview|capture|probe|playback|checks|fixture|helper)\.gd$)"
+)
+BARE_RES_FILE_EXISTS_RE = re.compile(r'FileAccess\.file_exists\(\s*["\']res://')
+BARE_OGG_LOAD_FROM_FILE_RE = re.compile(r'AudioStreamOggVorbis\.load_from_file\(')
+# Ratchet-down caps for runtime GDScript bare resource probes / OGG file loads.
+# Never raise these numbers; new runtime code must use ResourceLoader.exists()
+# or audio_stream_source.gd so exported desktop PCK builds work identically.
+RUNTIME_BARE_RESOURCE_CAPS = {
+    "godot/scripts/audio_stream_source.gd": 1,  # sanctioned raw + PCK remap audio loader
+    "godot/scripts/hand_drawn_assets.gd": 1,    # JSON manifest probe (not an imported .remap resource)
+    "godot/scripts/title_card.gd": 5,           # legacy script probes being migrated in parallel (ratchet <= 5)
+}
+
+
+def strip_gd_comment(line: str) -> str:
+    quote = None
+    escaped = False
+    for index, ch in enumerate(line):
+        if quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif ch in ("'", '"'):
+            quote = ch
+        elif ch == "#":
+            return line[:index]
+    return line
+
+
+def lint_runtime_resource_paths(root: Path = ROOT) -> list[str]:
+    scripts_dir = root / "godot/scripts"
+    if not scripts_dir.exists():
+        return []
+    errors = []
+    for path in sorted(scripts_dir.rglob("*.gd")):
+        if NON_RUNTIME_SCRIPT_RE.search(path.name):
+            continue
+        rel = path.relative_to(root).as_posix()
+        hits = []
+        for lineno, raw in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            code = strip_gd_comment(raw)
+            matches = len(BARE_RES_FILE_EXISTS_RE.findall(code)) + len(BARE_OGG_LOAD_FROM_FILE_RE.findall(code))
+            if matches:
+                hits.extend([lineno] * matches)
+        cap = RUNTIME_BARE_RESOURCE_CAPS.get(rel, 0)
+        if len(hits) > cap:
+            lines = ", ".join(str(n) for n in sorted(set(hits))[:8])
+            errors.append(
+                f"{rel}: found {len(hits)} bare res:// FileAccess.file_exists or AudioStreamOggVorbis.load_from_file "
+                f"call(s) at line(s) {lines} (allowed <= {cap}); use ResourceLoader.exists() or audio_stream_source.gd"
+            )
+    return errors
+
+
 def lint(require_concurrency=True):
     errors = []
     for contract_path in sorted(CONTRACTS.glob("*.yml")):
@@ -513,6 +571,7 @@ def lint(require_concurrency=True):
             concurrency = document.get("concurrency") or {}
             if not (isinstance(concurrency, dict) and concurrency.get("cancel-in-progress")):
                 errors.append(f".github/workflows/{workflow.name}: pull_request workflows need concurrency with cancel-in-progress: true")
+    errors.extend(lint_runtime_resource_paths(ROOT))
     for error in errors:
         print("FAIL:", error)
     print(f"CI_LINT contracts={len(list(CONTRACTS.glob('*.yml')))} workflows={len(list(WORKFLOWS.glob('*.yml')))} errors={len(errors)}")
