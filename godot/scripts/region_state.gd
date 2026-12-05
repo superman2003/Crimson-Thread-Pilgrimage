@@ -15,7 +15,7 @@ const GROUPS := {
 		"death_cache_area", "metsys_bridge", "region_tweens"],
 	"region_runtime": ["config_path", "npc_residency_memory", "save_point_residency_memory", "config", "current_campaign_chapter",
 		"tool_practice_rooms", "tool_encounter_hints", "skill_practice_hits", "skill_practice_serials",
-		"active_challenge_id", "challenge_exit_grace_remaining", "challenge_alive_ids", "challenge_spawn_null_ids_for_validation", "active_spawn",
+		"active_challenge_id", "challenge_exit_grace_remaining", "challenge_overhead_dodge", "challenge_alive_ids", "challenge_spawn_null_ids_for_validation", "active_spawn",
 		"bell_count", "max_bells", "shortcut_open", "opened_shortcuts", "boss_unlocked", "boss_spawned",
 		"demo_complete", "post_boss_route_open", "enemy_total", "enemy_defeated", "hazard_total",
 		"collectible_total", "save_point_total", "hidden_save_point_total", "world_width", "world_height",

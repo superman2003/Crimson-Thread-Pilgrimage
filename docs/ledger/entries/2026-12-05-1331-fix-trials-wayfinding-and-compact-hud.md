@@ -1,0 +1,22 @@
+## 2026-12-05：可选试炼状态机收敛、第5章问路清洗、紧凑 HUD 配置闭环与跨区通道接缝修复（ISS-17 / ISS-18 / ISS-19 / ISS-20）
+
+- **第 5 章问路模板漏网清洗与全六章禁词门禁（ISS-17）**：
+  - `godot/data/demo_ch05_obsidian_pilgrim_road.json` & `godot/data/ui_en_story.json`：清除 `npc_obsidian_guide.dialogue_topics.route` 末尾残留的升降笼模板套话与硬编码 `按 F`（保留精炼 `route_short`），将顶层 `exploration_hint` 的 `按 F` 升级为 `{key:interact}` 动态占位符并补齐对应英译词条。
+  - `godot/scripts/level_dialogue.gd`：解除 `show_dialogue()` 中 `if line.contains("{key:")` 短路，统一走 `authored_control_hints.render(line)`，使未手写 `{key:}` 占位符的旧版按键提示也能随键位重绑实时渲染。
+  - `godot/scripts/story_guidance_validation.gd`：新增全六章 JSON 自动扫描门禁，断言所有 NPC 对话/话题均不含 `"无需清空全图小怪"` / `"竖井升降笼"` / `"洞内沿地面与缓坡前进"` 残留套话或裸写硬编码按键（如 `"按 F"` / `"按 M"`），并补充第 5 章 `npc_obsidian_guide` 路由展开/收起及无 `{key:}` 旧句动态重绑回归。
+- **可选试炼越界状态机重构（ISS-18）**：
+  - `godot/scripts/main_level.gd`、`godot/scripts/region_state.gd`、`godot/scripts/world_residency_inventory_validation.gd`、`godot/scripts/optional_challenges.gd`：将 `_optional_challenge_overhead_dodge` 从动态 `Node` meta 正式收编为 `GROUPS.region_runtime` 托管字段 `challenge_overhead_dodge: Dictionary = {}`（同步更新区域字段清单数 `96 -> 97`）；补齐上方房间长期滞空/蹬墙超时（`OVERHEAD_DODGE_MAX_SECONDS = 2.0`）与水平越出试炼房井口（`OVERHEAD_HORIZONTAL_MARGIN = 32.0`）判退。
+  - 修复上方允许房间与击退宽限的状态机冲突：当玩家处于受击击退期进入上方允许房间并落到边沿时，统一转入 `knockback_return_seconds` 返场倒计时，不再于 `tick_knockback_exit` 中 0 帧误退。
+  - 下线单数旧键 `airborne_overhead_room`，将第 5 章 `ch05_ash_banner_hunt` 统一迁移为数组 `airborne_overhead_rooms: ["funicular_shaft"]`；引擎层将 `DEFAULT_SPAWN_CONTACT_GRACE_SECONDS = 0.2` 设为全部 9 场可选试炼默认兜底（显式配置可覆盖）。
+  - `godot/scripts/optional_challenges_validation.gd`：新增受击击退落入 `core_shaft` 边沿在宽限内返场不误退及超时退出、水平越井与长期滞空超时退出、无黑户 meta、废弃单数键拒收与未显式配置试炼默认出生接触宽限回归。
+- **紧凑 HUD 设置闭环与远距门牌偏好联动（ISS-19）**：
+  - `godot/scripts/controller_preferences.gd` & `godot/scripts/settings_profiles.gd`：将 `"compact_hud"`（默认 `true`，标签 `"紧凑 HUD"`）纳入 `DEFAULTS`、`LABELS`、`visual_default` 预设与 `VISUAL` 方案字段，补全命名方案保存/加载/比较/应用闭环。
+  - `godot/scripts/interface_hud.gd`：`apply_compact_hud()` 改为读取真实契印修复布尔状态（不再用 `ends_with("尚未修复")` 文本后缀反推），并删除 0 调用死函数 `apply_opening_hud()`。
+  - `godot/scripts/world_wayfinding.gd`：新增 `distant_sign_alpha()`，当玩家关闭 `compact_hud` 偏好时远距实体路牌保持 `1.0` 清晰不透明度，仅在开启紧凑 HUD 时降暗至 `0.63`。
+  - `godot/scripts/ui_world_integration_validation.gd`：新增契印布尔状态可见性（反证后缀无关）、`apply_opening_hud` 已移除、`visual_default` 预设重置、Profile 落盘重载/比较/应用保留 `compact_hud` 及开关 `compact_hud` 后远距路牌 `alpha == 1.0 / 0.63` 切换回归。
+- **跨区通道冻结残亮、折返闪字、除零防护与落地台材质透传（ISS-20）**：
+  - `godot/scripts/world_passage.gd`：`_freeze_current_region()` 冻结源区前先执行 `_suppress_source_portal_caption()`，同步清零源 `wayfinding.nearby` / `key_hint` / `interaction_caption` 并按 `distant_sign_alpha()` 降暗源牌，消除通道口双满亮铜牌同框及步行折返退出首帧旧浮字闪回；`_build_tube()` 对 `absf(dx) < 1.0` 增加安全除零保护；`_build_landing_support()` 向 `PLATFORM_BODY.create(...)` 透传平台 `material` 第 4 参数；抽取共享 `is_text_free_cue()` 去重 `world_passage_validation.gd` 与 `world_passage_network_validation.gd` 重复辅助函数并补齐冻结降暗、折返首帧 `nearby == false`、近垂直 `_build_tube` 有限几何与 `PassageLanding` 材质透传回归。
+- **本地验证（已无损 rebase 至 `origin/main` `9f0e8c72d8`，Godot 4.6.1 隔离工作树，0 失败 / 0 引擎报错）**：
+  - 必跑 7 套件（`GODOT_REGRESSIONS suites=7 failures=0`）：`optional_challenges`（`checks=568 failures=0`）、`story_guidance`（`chapters=6 arrows=0 npc_story=true dialogue_panel=true`）、`ui_world_integration`（`PASS failures=0`）、`settings_profiles`（`checks=162 failures=0`）、`world_residency_inventory`（`checks=754 failures=0`）、`world_passage`（`131 checks`）、`world_passage_network`（`checks=275 failures=0 physical_roundtrips=5`）。
+  - 额外关联套件：`controller_comfort`（`32/32`）、`world_wayfinding`（`84/84` + `INTERACTION_TARGETING 40/40`）、`obsidian_experience`（`209/209`）、`settings_construction`（`164/164`）、`settings_comparison`（`30/30`）、`settings_comparison_world`（`23/23`）。
+  - 翻译、导出、配色与台账/CI 门禁：`tools/audit_ui_translations.py`（`entries=12259 problems=0`）、`tools/audit_export_contents.py`（`presets=3 reachable=522 dynamic_loaders=0 errors=0`）、`tools/test_ui_text_colors.py`（`literal=0 exemptions=1 unused=0`）、`tools/build_ledger.py --validate`（`LEDGER_FILES_OK`）、`tools/test_build_ledger.py`（OK）、`tools/ci/contracts.py lint`（`contracts=180 workflows=13 errors=0`）、`tools/ci/test_contracts.py`（`18 tests OK`）。

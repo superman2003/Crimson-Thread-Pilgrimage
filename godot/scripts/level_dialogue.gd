@@ -3,6 +3,7 @@ extends RefCounted
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const WORLD_NARRATIVE_SCRIPT := preload("res://scripts/world_narrative.gd")
+const AUTHORED_CONTROL_HINTS := preload("res://scripts/authored_control_hints.gd")
 
 static func talk_to_npc(level: Node, area: Area2D) -> void:
     var lines: Array = level._resolve_npc_lines(area)
@@ -73,7 +74,7 @@ static func trigger_whispers(level: Node, trigger: String, key: String) -> void:
 
 
 static func show_dialogue(level: Node, area: Area2D, line: String) -> void:
-    var display_line := preload("res://scripts/authored_control_hints.gd").render(line)
+    var display_line := AUTHORED_CONTROL_HINTS.render(line)
     var voice_requested := false
     if level.ui_shell != null and is_instance_valid(level.ui_shell.get("build_panel")):
         level.ui_shell.build_panel.visible = false

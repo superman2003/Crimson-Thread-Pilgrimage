@@ -7934,7 +7934,7 @@
     "design": "Excavated rooms and shafts inside opaque solid rock; normal room visibility; authored dark rooms use local line-of-sight lighting."
   },
   "boss_route_via_exploration": true,
-  "exploration_hint": "洞内沿地面与缓坡前进；竖井升降笼按 F 呼叫和乘坐。寻找并接通捷径即可开启 Boss 通路，无需清空全图小怪。",
+  "exploration_hint": "洞内沿地面与缓坡前进；竖井升降笼按 {key:interact} 呼叫和乘坐。寻找并接通捷径即可开启 Boss 通路，无需清空全图小怪。",
   "optional_challenges": [
     {
       "id": "ch05_war_graves_trial",
@@ -8021,7 +8021,9 @@
     },
     {
       "id": "ch05_ash_banner_hunt",
-      "airborne_overhead_room": "funicular_shaft",
+      "airborne_overhead_rooms": [
+        "funicular_shaft"
+      ],
       "spawn_contact_grace_seconds": 0.2,
       "name": "灰旗追踪",
       "kind": "tracking_hunt",
