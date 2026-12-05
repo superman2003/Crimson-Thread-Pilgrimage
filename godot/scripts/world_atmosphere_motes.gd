@@ -113,6 +113,7 @@ var _has_camera := false
 var _player_focus := Vector2(INF, INF)
 var _has_player_focus := false
 var _boss_room_ids: Dictionary = {}
+var _hidden_for_reduced_motion := false
 
 var _cached_host_id := 0
 var _host_has_loading := false
@@ -128,6 +129,7 @@ var _cached_player_id := 0
 var _player_has_hp := false
 var _player_has_flash := false
 var _player_has_run := false
+var _player_has_ui_lock := false
 var _applied_rim_player: WeakRef = null
 var _applied_rim_value := -1.0
 var _applied_rim_color := Color.TRANSPARENT
@@ -226,6 +228,7 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
 	_accum = 0.0
 	active_density_scale = 1.0
 	active_mote_count = MOTE_COUNT
+	_apply_reduced_motion_visibility()
 	queue_redraw()
 	if is_instance_valid(_near_drawer):
 		_near_drawer.queue_redraw()
@@ -273,7 +276,7 @@ func swirl_energy() -> float:
 
 func sync_player_rim_light_now() -> float:
 	var host := LEVEL_HOST.of(self)
-	if not is_inside_tree() or not is_visible_in_tree():
+	if not is_inside_tree() or not _ancestors_visible() or (not visible and not _hidden_for_reduced_motion):
 		return 0.0
 	if not _owned_by_active_host(host):
 		return 0.0
@@ -281,10 +284,43 @@ func sync_player_rim_light_now() -> float:
 	return last_applied_rim_strength
 
 
+func _ancestors_visible() -> bool:
+	var p := get_parent()
+	while p != null:
+		if p is CanvasItem and not (p as CanvasItem).visible:
+			return false
+		p = p.get_parent()
+	return true
+
+
+func _apply_reduced_motion_visibility() -> void:
+	if not DECORATIVE_MOTION.enabled:
+		if not _hidden_for_reduced_motion or visible or (is_instance_valid(_near_drawer) and _near_drawer.visible):
+			_hidden_for_reduced_motion = true
+			_swirl_x.fill(0.0)
+			_swirl_y.fill(0.0)
+			visible = false
+			if is_instance_valid(_near_drawer):
+				_near_drawer.visible = false
+			queue_redraw()
+			if is_instance_valid(_near_drawer):
+				_near_drawer.queue_redraw()
+	elif _hidden_for_reduced_motion:
+		_hidden_for_reduced_motion = false
+		visible = true
+		if is_instance_valid(_near_drawer):
+			_near_drawer.visible = true
+		queue_redraw()
+		if is_instance_valid(_near_drawer):
+			_near_drawer.queue_redraw()
+
+
 func _process(delta: float) -> void:
 	if not is_finite(delta) or delta <= 0.0:
 		return
-	if not is_inside_tree() or not is_visible_in_tree():
+	if not is_inside_tree() or not _ancestors_visible():
+		return
+	if not visible and not _hidden_for_reduced_motion:
 		return
 	var host := LEVEL_HOST.of(self)
 	if not _owned_by_active_host(host):
@@ -292,6 +328,7 @@ func _process(delta: float) -> void:
 	# Rim-light readability stays responsive even when decorative motion is off.
 	_sync_player_rim_light(host)
 	_update_focus_and_camera(host)
+	_apply_reduced_motion_visibility()
 	if not DECORATIVE_MOTION.enabled or _host_paused(host):
 		return
 	_accum += minf(delta, 0.1)
@@ -350,6 +387,7 @@ func _cache_player_caps(player: Node) -> void:
 	_player_has_hp = &"hp" in player
 	_player_has_flash = &"flash_material" in player
 	_player_has_run = &"grounded_run" in player
+	_player_has_ui_lock = &"ui_input_locked" in player
 
 
 func _host_paused(host: Node) -> bool:
@@ -370,6 +408,8 @@ func _host_paused(host: Node) -> bool:
 		if is_instance_valid(p):
 			_cache_player_caps(p)
 			if _player_has_hp and float(p.hp) <= 0.0:
+				return true
+			if _player_has_ui_lock and bool(p.ui_input_locked):
 				return true
 	return false
 
@@ -501,7 +541,7 @@ func _draw() -> void:
 
 
 func _draw_layer(target: CanvasItem, near_layer: bool) -> void:
-	if not _has_camera:
+	if not _has_camera or not DECORATIVE_MOTION.enabled:
 		return
 	var cfg: Dictionary = THEME_CONFIG.get(theme, THEME_CONFIG["moss_cavern"])
 	var primary: Color = cfg.primary

@@ -9,6 +9,7 @@ var failures:=0
 class Player extends Node2D:
     var hp:=4
     var grounded:=false
+    var ui_input_locked:=false
     func is_on_floor() -> bool:return grounded
 class Host extends Node2D:
     var world_loading:=false
@@ -193,7 +194,62 @@ func run() -> void:
             check(is_equal_approx(flora.elapsed,f_el) and is_equal_approx(motes.elapsed,m_el),"player death freezes reactive flora and atmospheric motes")
             host.player.hp=4;MOTION.enabled=false;flora._process(0.08);motes._process(0.08)
             check(is_equal_approx(flora.elapsed,f_el) and is_equal_approx(flora.max_abs_angle(),0.0) and is_equal_approx(motes.elapsed,m_el),"reduced motion settles reactive flora to rest and freezes motes")
+            check(not motes.visible and not (motes.get_node("NearAtmosphereMotes") as Node2D).visible,"reduced motion explicitly hides atmospheric mote drawers including z=11 foreground")
+            MOTION.enabled=true;flora._process(0.05);motes._process(0.05)
+            check(motes.visible and (motes.get_node("NearAtmosphereMotes") as Node2D).visible,"re-enabling decorative motion restores atmospheric mote drawers")
+            var ui_lock_f_el: float=flora.elapsed;var ui_lock_m_el: float=motes.elapsed;var ui_lock_sv_el: float=surface_vfx.elapsed
+            host.player.ui_input_locked=true;flora._process(0.08);surface_vfx._process(0.08);motes._process(0.08)
+            check(is_equal_approx(flora.elapsed,ui_lock_f_el) and is_equal_approx(surface_vfx.elapsed,ui_lock_sv_el) and is_equal_approx(motes.elapsed,ui_lock_m_el),"player.ui_input_locked freezes flora, surface VFX, and motes even without active_overlay")
+            host.player.ui_input_locked=false
+            # Mid-run DECORATIVE_MOTION toggle + room/viewport pan + offscreen spring sleep regression.
+            var wide_chapter: Dictionary={
+                "id":"demo_ch05_obsidian_pilgrim_road",
+                "boss":{"room_id":"boss_chamber"},
+                "terrain":[{"id":"t_wide","surface":[[0,200],[12800,200]]}],
+                "platforms":[
+                    {"id":"p_near","rect":[120,140,360,32],"material":"obsidian_basalt","collision_role":"floor"},
+                    {"id":"p_far","rect":[11800,140,720,32],"material":"obsidian_basalt","collision_role":"floor"},
+                ],
+                "map_rooms":[{"id":"room_a"},{"id":"room_b"},{"id":"boss_chamber"}],
+            }
+            var saved_xform: Transform2D=root.canvas_transform
+            MOTION.enabled=false
+            root.canvas_transform=Transform2D(0.0,Vector2(-11600.0,0.0))
+            var flora_wide: Node2D=flora_script.new()
+            flora_wide.configure("obsidian_pilgrim",wide_chapter)
+            region_root.add_child(flora_wide);flora_wide.set_process(false)
+            var motes_wide: Node2D=motes_script.new()
+            motes_wide.configure("obsidian_pilgrim",wide_chapter)
+            flat_stub.add_child(motes_wide);motes_wide.set_process(false)
+            flora_wide._process(0.05)
+            check(flora_wide.cluster_count>90 and flora_wide.visible_cluster_count()>0 and is_equal_approx(flora_wide.max_abs_angle(),0.0),"entering far room with DECORATIVE_MOTION off still populates viewport clusters at zero angle")
+            check(not motes_wide.visible and not (motes_wide.get_node("NearAtmosphereMotes") as Node2D).visible,"entering region with DECORATIVE_MOTION off starts with motes hidden")
             MOTION.enabled=true
+            root.canvas_transform=Transform2D.IDENTITY
+            flora_wide._process(0.05);motes_wide._process(0.05)
+            check(motes_wide.visible and (motes_wide.get_node("NearAtmosphereMotes") as Node2D).visible and flora_wide.max_abs_angle()>0.002,"enabling DECORATIVE_MOTION animates visible Room A flora and reveals motes")
+            # Pan viewport far right: previously-animated Room A clusters must damp to 0 without wind_bias/sin forcing and sleep.
+            root.canvas_transform=Transform2D(0.0,Vector2(-11600.0,0.0))
+            for _step_i in 45:
+                flora_wide._process(0.04)
+            check(flora_wide.active_spring_count==flora_wide.visible_cluster_count() and flora_wide.active_spring_count<flora_wide.cluster_count/2,"offscreen flora clusters skip breeze forcing and enter damped zero-velocity sleep")
+            # Emit flying droplets + 1 static mark, then disable DECORATIVE_MOTION mid-run and pan viewport to another room.
+            surface_vfx.clear_particles()
+            check(surface_vfx.emit_contact("land_heavy",Vector2(180,200),"wet_metal",1.0,1.0,false)>=7,"setup in-flight droplets before mid-run reduced-motion toggle")
+            check(surface_vfx.emit_contact("land_light",Vector2(180,200),"wet_metal",1.0,1.0,true)==1,"setup static contact mark alongside in-flight droplets")
+            MOTION.enabled=false
+            root.canvas_transform=Transform2D.IDENTITY
+            surface_vfx._process(0.05);flora_wide._process(0.05);motes_wide._process(0.05)
+            check(surface_vfx.active_particle_count()==1,"disabling DECORATIVE_MOTION immediately purges non-mark mid-air droplets while keeping static mark")
+            for _fade_i in 3:
+                surface_vfx._process(0.1)
+            check(surface_vfx.active_particle_count()==0,"remaining static contact mark expires cleanly to zero")
+            var first_vis_x: float=flora_wide.cluster_position(flora_wide._visible_ids[0]).x if flora_wide.visible_cluster_count()>0 else INF
+            check(flora_wide.visible_cluster_count()>0 and first_vis_x<1600.0 and is_equal_approx(flora_wide.max_abs_angle(),0.0),"changing rooms while DECORATIVE_MOTION is off updates visible static flora to the new room")
+            check(not motes_wide.visible and not (motes_wide.get_node("NearAtmosphereMotes") as Node2D).visible,"mid-run DECORATIVE_MOTION off hides foreground and midground motes across room travel")
+            root.canvas_transform=saved_xform
+            MOTION.enabled=true
+            flora_wide.free();motes_wide.free()
         if ResourceLoader.exists("res://scripts/first_court_presentation.gd") and ResourceLoader.exists("res://scripts/obsidian_switchback_art.gd"):
             var fc_script=load("res://scripts/first_court_presentation.gd")
             var ob_script=load("res://scripts/obsidian_switchback_art.gd")

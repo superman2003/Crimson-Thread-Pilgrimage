@@ -7,7 +7,17 @@ const PLATFORM_BODY := preload("res://scripts/world_platform_body.gd")
 const TERRAIN := preload("res://scripts/chapter_terrain.gd")
 const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const SURFACE_VFX := preload("res://scripts/world_surface_vfx.gd")
+const FLORA := preload("res://scripts/world_reactive_flora.gd")
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
+const AUDIO_RETIRE := preload("res://scripts/audio_retirement.gd")
+
+class LiveSampleHost extends Node2D:
+    var world_loading := false
+    var chapter_transitioning := false
+    var active_overlay := ""
+    var player: Node = null
+    func _art_theme_id() -> String:
+        return "moss_cavern"
 var failures := 0
 var checks := 0
 var one_way_verified := 0
@@ -48,6 +58,7 @@ func run() -> void:
             check(gr_rim == null or is_equal_approx(float(gr_rim), 0.0), "standalone Player.tscn defaults grounded_run_part rim_strength to 0.0")
     standalone_player.queue_free()
     await process_frame
+    await _check_live_player_world_vfx_sampling()
     var cached_fade_shader_id := 0
     for id in ["demo_ch01_moss_bell_court","demo_ch02_rain_foundry_canal","demo_ch03_saltwhite_archive","demo_ch04_broken_string_greenhouse","demo_ch05_obsidian_pilgrim_road","demo_ch06_silent_crown_core"]:
         var scene: Node = load("res://scenes/Main.tscn").instantiate()
@@ -166,6 +177,13 @@ func run() -> void:
         check(flora != null and flora.cluster_count > 0 and flora.z_index == -2 and not flora.is_in_group(VISUAL_POLICY.SECONDARY_GROUP), id + " mounts sibling WorldReactiveFoliage outside combat budget")
         check(surface_vfx != null and surface_vfx.z_index == 34 and not surface_vfx.is_in_group(VISUAL_POLICY.SECONDARY_GROUP), id + " mounts sibling WorldSurfaceVfx at z=34 outside combat budget")
         if flora != null and surface_vfx != null:
+            var world_w := float(scene.world_width)
+            var half_w := world_w * 0.5
+            check(flora.count_clusters_in_x_range(0.0, half_w) >= 15 and flora.count_clusters_in_x_range(half_w, world_w + 64.0) >= 15, id + " distributes reactive flora across both halves of chapter")
+            if id == "demo_ch01_moss_bell_court":
+                check(flora.count_clusters_in_x_range(half_w, world_w + 64.0) >= 55, id + " rear-half platforms and terrain keep rich flora density")
+            elif id == "demo_ch02_rain_foundry_canal":
+                check(flora.count_clusters_in_x_range(half_w, world_w + 64.0, 1) >= 20, id + " rear-half platforms retain hanging rain-foundry chains/drip strands")
             surface_vfx.clear_particles()
             var target_pt: Vector2 = flora.cluster_position(0)
             var hit_flora: int = flora.apply_wind_impulse(target_pt, Vector2(680, 0), 112.0, true)
@@ -204,6 +222,124 @@ func run() -> void:
     check(one_way_verified >= 6, "verified authored one-way canopy shelves across regions (%d)" % one_way_verified)
     print("WORLD_MATERIAL_VALIDATION regions=6 checks=%d failures=%d" % [checks,failures])
     quit(0 if failures==0 else 1)
+
+
+func _step_live_frames(count: int) -> void:
+    for _i in count:
+        await physics_frame
+        await process_frame
+
+
+func _check_live_player_world_vfx_sampling() -> void:
+    var stage := LiveSampleHost.new()
+    root.add_child(stage)
+    var bridge_body: StaticBody2D = PLATFORM_BODY.create("sample_bronze_bridge", Rect2(80, 360, 960, 28), "floor", "bronze_bridge")
+    PLATFORM_BODY.apply_footstep_surface(bridge_body, "bronze_bridge")
+    stage.add_child(bridge_body)
+    var wet_wall: StaticBody2D = PLATFORM_BODY.create("sample_wet_wall", Rect2(520, 60, 32, 300), "wall", "wet_metal")
+    PLATFORM_BODY.apply_footstep_surface(wet_wall, "wet_metal")
+    stage.add_child(wet_wall)
+    var sample_cfg := {
+        "id": "live_sampler_fixture",
+        "terrain": [],
+        "platforms": [{"id": "sample_bronze_bridge", "rect": [80, 360, 960, 28], "material": "bronze_bridge", "collision_role": "floor"}],
+    }
+    var player = load("res://scenes/Player.tscn").instantiate()
+    player.feel = null
+    player.wall_grip_unlocked = true
+    player.position = Vector2(220, 250)
+    stage.player = player
+    stage.add_child(player)
+    var surface_vfx: Node2D = SURFACE_VFX.new()
+    surface_vfx.configure("moss_cavern", sample_cfg)
+    stage.add_child(surface_vfx)
+    var flora: Node2D = FLORA.new()
+    flora.configure("moss_cavern", sample_cfg)
+    stage.add_child(flora)
+    flora.bind_peers(surface_vfx, null, null)
+    # 1) Drop & land on bronze_bridge -> copper landing splash + downwash wind.
+    var saw_copper_land := false
+    for _tick in 30:
+        await _step_live_frames(1)
+        if surface_vfx.last_emitted_event in ["land_light", "land_heavy"] and surface_vfx.last_emitted_style == "copper":
+            saw_copper_land = true
+            break
+    check(saw_copper_land, "live Player landing on bronze_bridge emits copper surface VFX")
+    # 2) Run across bronze_bridge -> copper footstep splash + pass-by flora bend.
+    var saw_copper_step := false
+    var before_wind: int = flora.wind_impulse_count
+    Input.action_press("move_right")
+    for _tick in 28:
+        await _step_live_frames(1)
+        if surface_vfx.last_emitted_event == "footstep" and surface_vfx.last_emitted_style == "copper":
+            saw_copper_step = true
+    Input.action_release("move_right")
+    await _step_live_frames(4)
+    check(saw_copper_step, "live Player running on bronze_bridge emits copper footstep VFX")
+    check(flora.wind_impulse_count > before_wind, "live Player running triggers pass-by wind on reactive flora")
+    # 3) Jump takeoff from bronze_bridge -> retains cached copper style despite is_on_floor()==false.
+    var saw_copper_jump := false
+    Input.action_press("jump")
+    for _tick in 6:
+        await _step_live_frames(1)
+        if surface_vfx.last_emitted_event == "jump":
+            saw_copper_jump = (surface_vfx.last_emitted_style == "copper")
+            break
+    Input.action_release("jump")
+    check(saw_copper_jump, "live Player jump takeoff from bronze_bridge preserves cached copper style")
+    # Land back on bridge, then slash -> blade-wind pulse trims nearby flora.
+    for _tick in 45:
+        await _step_live_frames(1)
+        if player.is_on_floor():
+            break
+    var near_cluster_pos: Vector2 = flora.cluster_position(mini(1, flora.cluster_count - 1))
+    player.global_position = Vector2(near_cluster_pos.x - 42.0, 360.0)
+    player.velocity = Vector2.ZERO
+    await _step_live_frames(2)
+    var before_slash: int = flora.slash_impulse_count
+    Input.action_press("attack")
+    for _tick in 8:
+        await _step_live_frames(1)
+        if flora.slash_impulse_count > before_slash:
+            break
+    Input.action_release("attack")
+    check(flora.slash_impulse_count > before_slash, "live Player slash automatically triggers reactive flora blade-wind pulse")
+    # 5) Wall-slide on wet_metal wall -> reads wall collider footstep_surface ("wet"), not moss fallback.
+    for _tick in 26:
+        await _step_live_frames(1)
+    player.respawn_at(Vector2(470.0, 358.0))
+    player.wall_grip_unlocked = true
+    await _step_live_frames(4)
+    var saw_wet_wall_slide := false
+    var ever_sliding := false
+    Input.action_press("move_right")
+    Input.action_press("jump")
+    for _tick in 12:
+        await _step_live_frames(1)
+    Input.action_release("jump")
+    for _tick in 36:
+        await _step_live_frames(1)
+        if player.wall_sliding:
+            ever_sliding = true
+        if surface_vfx.last_emitted_event == "wall_slide":
+            saw_wet_wall_slide = (surface_vfx.last_emitted_style == "wet")
+            break
+    Input.action_release("move_right")
+    check(saw_wet_wall_slide, "live Player wall-slide reads wet_metal collider footstep_surface (ever_sliding=%s evt=%s style=%s on_wall=%s pos=%s)" % [str(ever_sliding), surface_vfx.last_emitted_event, surface_vfx.last_emitted_style, str(player.is_on_wall()), str(player.global_position)])
+    # 6) ui_input_locked guard freezes live sampling/stepping without active_overlay.
+    player.ui_input_locked = true
+    await _step_live_frames(2)
+    var locked_flora_el: float = flora.elapsed
+    var locked_sv_el: float = surface_vfx.elapsed
+    await _step_live_frames(5)
+    check(is_equal_approx(flora.elapsed, locked_flora_el) and is_equal_approx(surface_vfx.elapsed, locked_sv_el), "live Player ui_input_locked freezes flora and surface VFX clocks")
+    player.ui_input_locked = false
+    for action in ["move_right", "move_left", "jump", "attack"]:
+        if Input.is_action_pressed(action):
+            Input.action_release(action)
+    AUDIO_RETIRE.retire_tree(stage)
+    stage.queue_free()
+    await _step_live_frames(3)
 
 
 func _check_synthetic_one_way_grammar(art: Node2D, theme: String, id: String) -> void:

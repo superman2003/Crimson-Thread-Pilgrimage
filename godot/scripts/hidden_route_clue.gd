@@ -24,10 +24,12 @@ var found := false:
             queue_redraw()
 var elapsed := 0.0
 var _motion := DECORATIVE_MOTION.new()
+var _last_motion_enabled := true
 var crack: PackedVector2Array
 
 func _ready() -> void:
     z_index = 3
+    _last_motion_enabled = DECORATIVE_MOTION.enabled
     set_process(not found and is_visible_in_tree())
     var rng := RandomNumberGenerator.new()
     rng.seed = hash(clue_id)
@@ -36,6 +38,9 @@ func _ready() -> void:
         crack.append(Vector2(rng.randf_range(-7.0, 7.0), -30.0 + index * 12.0))
 
 func _process(delta: float) -> void:
+    if _last_motion_enabled != DECORATIVE_MOTION.enabled:
+        _last_motion_enabled = DECORATIVE_MOTION.enabled
+        queue_redraw()
     if not _motion.step(self, delta):
         return
     elapsed = fposmod(_motion.elapsed, 3600.0)

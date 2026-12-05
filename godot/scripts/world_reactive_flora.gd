@@ -98,6 +98,7 @@ var theme := "moss_cavern"
 var region_id := ""
 var elapsed := 0.0
 var cluster_count := 0
+var active_spring_count := 0
 var wind_impulse_count := 0
 var slash_impulse_count := 0
 
@@ -115,11 +116,16 @@ var _kind := PackedInt32Array() # 0=ground tuft, 1=hanging/tassel, 2=accent/glow
 var _visible_ids := PackedInt32Array()
 var _visible_count := 0
 var _has_visibility_pass := false
+var _cur_view_rect := Rect2()
+var _static_view_rect := Rect2()
+var _static_has_view := false
+var _static_vis_ready := false
 
 var _tips_drawer: FoliageTipsDrawer
 var _accum := 0.0
 var _motion_settled_zero := false
 var _links_resolved := false
+var _last_sampled_physics_frame := -1
 
 var _surface_vfx: Node2D = null
 var _atmosphere_motes: Node2D = null
@@ -150,6 +156,7 @@ var _p_has_active_skill := false
 var _p_has_facing := false
 var _p_has_on_floor := false
 var _p_has_turn := false
+var _p_has_ui_lock := false
 
 var _has_prev := false
 var _prev_pos := Vector2.ZERO
@@ -205,8 +212,12 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
 	_lm_center_y.resize(0)
 	elapsed = 0.0
 	_accum = 0.0
+	active_spring_count = 0
 	wind_impulse_count = 0
 	slash_impulse_count = 0
+	_motion_settled_zero = false
+	_static_vis_ready = false
+	_last_sampled_physics_frame = -1
 	_reset_sampler()
 
 	var style: Dictionary = BIOME_STYLE[theme]
@@ -220,23 +231,22 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
 		if npc is Dictionary and npc.get("position") is Array and (npc.position as Array).size() >= 2:
 			avoid_points.append(Vector2(float(npc.position[0]), float(npc.position[1])))
 
-	var pts_x: Array[float] = []
-	var pts_y: Array[float] = []
-	var pts_kind: Array[int] = []
+	var ground_x := PackedFloat32Array()
+	var ground_y := PackedFloat32Array()
+	var ground_kind := PackedInt32Array()
+	var hang_x := PackedFloat32Array()
+	var hang_y := PackedFloat32Array()
 	var hang_prob := float(style.hanging_chance)
 
-	# Deterministic sampling from walkable terrain surfaces.
+	# Collect full-chapter candidate points first, then deterministically stride-
+	# sample to MAX_CLUSTERS while preserving hanging-strand quota across all rooms.
 	for landform in chapter.get("terrain", []):
-		if pts_x.size() >= MAX_CLUSTERS:
-			break
 		if not (landform is Dictionary):
 			continue
 		var surface: Variant = landform.get("surface", [])
 		if not (surface is Array) or surface.size() < 2:
 			continue
 		for i in range(surface.size() - 1):
-			if pts_x.size() >= MAX_CLUSTERS:
-				break
 			var a := Vector2(float(surface[i][0]), float(surface[i][1]))
 			var b := Vector2(float(surface[i + 1][0]), float(surface[i + 1][1]))
 			var span := b.x - a.x
@@ -244,19 +254,16 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
 				continue
 			var step_px := rng.randf_range(84.0, 128.0)
 			var cursor := rng.randf_range(22.0, minf(48.0, span * 0.5))
-			while cursor < span - 22.0 and pts_x.size() < MAX_CLUSTERS:
+			while cursor < span - 22.0:
 				var t := cursor / span
 				var p := a.lerp(b, t)
 				if _clear_of_points(p, avoid_points, 56.0):
-					pts_x.append(p.x)
-					pts_y.append(p.y)
-					pts_kind.append(2 if rng.randf() < 0.28 else 0)
+					ground_x.append(p.x)
+					ground_y.append(p.y)
+					ground_kind.append(2 if rng.randf() < 0.28 else 0)
 				cursor += step_px * rng.randf_range(0.85, 1.25)
 
-	# Deterministic sampling from non-decorative platforms (top sprigs & underside hangers).
 	for platform in chapter.get("platforms", []):
-		if pts_x.size() >= MAX_CLUSTERS:
-			break
 		if not (platform is Dictionary):
 			continue
 		var role := String(platform.get("collision_role", "")).to_lower()
@@ -276,15 +283,53 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
 			continue
 		var spacing := rng.randf_range(92.0, 140.0)
 		var x_cur := rx + rng.randf_range(24.0, minf(52.0, rw * 0.4))
-		while x_cur < rx + rw - 24.0 and pts_x.size() < MAX_CLUSTERS:
+		while x_cur < rx + rw - 24.0:
 			var hang := role != "one_way" and rh >= 24.0 and rng.randf() < hang_prob
 			var py := ry + rh if hang else ry
 			var p := Vector2(x_cur, py)
 			if _clear_of_points(p, avoid_points, 52.0):
-				pts_x.append(p.x)
-				pts_y.append(p.y)
-				pts_kind.append(1 if hang else (2 if rng.randf() < 0.26 else 0))
+				if hang:
+					hang_x.append(p.x)
+					hang_y.append(p.y)
+				else:
+					ground_x.append(p.x)
+					ground_y.append(p.y)
+					ground_kind.append(2 if rng.randf() < 0.26 else 0)
 			x_cur += spacing * rng.randf_range(0.85, 1.25)
+
+	var ground_n := ground_x.size()
+	var hang_n := hang_x.size()
+	var total_cands := ground_n + hang_n
+	var pts_x := PackedFloat32Array()
+	var pts_y := PackedFloat32Array()
+	var pts_kind := PackedInt32Array()
+	if total_cands <= MAX_CLUSTERS:
+		pts_x.append_array(ground_x)
+		pts_y.append_array(ground_y)
+		pts_kind.append_array(ground_kind)
+		for hi in hang_n:
+			pts_x.append(hang_x[hi])
+			pts_y.append(hang_y[hi])
+			pts_kind.append(1)
+	else:
+		var hang_quota := 0
+		if hang_n > 0:
+			var prop_hang := int(round(float(MAX_CLUSTERS) * float(hang_n) / float(total_cands)))
+			var min_hang := mini(hang_n, maxi(18, int(round(float(MAX_CLUSTERS) * hang_prob * 0.50))))
+			hang_quota = clampi(maxi(prop_hang, min_hang), 1, MAX_CLUSTERS - mini(ground_n, 64))
+		var ground_quota := mini(ground_n, MAX_CLUSTERS - hang_quota)
+		if ground_quota + hang_quota < MAX_CLUSTERS and hang_n > hang_quota:
+			hang_quota = mini(hang_n, MAX_CLUSTERS - ground_quota)
+		for s in ground_quota:
+			var gi := s if ground_quota >= ground_n else int((s * ground_n + (ground_n >> 1)) / ground_quota)
+			pts_x.append(ground_x[gi])
+			pts_y.append(ground_y[gi])
+			pts_kind.append(ground_kind[gi])
+		for s in hang_quota:
+			var hi := s if hang_quota >= hang_n else int((s * hang_n + (hang_n >> 1)) / hang_quota)
+			pts_x.append(hang_x[hi])
+			pts_y.append(hang_y[hi])
+			pts_kind.append(1)
 
 	cluster_count = pts_x.size()
 	_px.resize(cluster_count)
@@ -354,6 +399,20 @@ func cluster_cut_ratio(index: int) -> float:
 	if index < 0 or index >= cluster_count:
 		return 1.0
 	return _cut[index]
+
+
+func visible_cluster_count() -> int:
+	if not _has_visibility_pass:
+		_populate_visibility_now()
+	return _visible_count
+
+
+func count_clusters_in_x_range(min_x: float, max_x: float, kind_filter: int = -1) -> int:
+	var n := 0
+	for i in cluster_count:
+		if _px[i] >= min_x and _px[i] <= max_x and (kind_filter < 0 or _kind[i] == kind_filter):
+			n += 1
+	return n
 
 
 func bind_peers(surface_vfx: Node2D, atmosphere_motes: Node2D, flat_map_art: Node2D = null) -> void:
@@ -492,6 +551,21 @@ func apply_wind_impulse(origin: Vector2, wind_velocity: Vector2, radius: float, 
 	return affected
 
 
+func _physics_process(delta: float) -> void:
+	if not is_processing() or not is_finite(delta) or delta <= 0.0:
+		return
+	if not is_inside_tree() or not is_visible_in_tree() or not DECORATIVE_MOTION.enabled:
+		return
+	var host := LEVEL_HOST.of(self)
+	if is_instance_valid(host) and LEVEL_HOST.container(host) != null and not LEVEL_HOST.owns(host, self):
+		return
+	_resolve_peers(host)
+	if _host_paused(host):
+		return
+	_sample_player_wind(host, minf(delta, 0.1))
+	_last_sampled_physics_frame = Engine.get_physics_frames()
+
+
 func _process(delta: float) -> void:
 	if not is_finite(delta) or delta <= 0.0:
 		return
@@ -501,15 +575,22 @@ func _process(delta: float) -> void:
 	if is_instance_valid(host) and LEVEL_HOST.container(host) != null and not LEVEL_HOST.owns(host, self):
 		return
 	_resolve_peers(host)
-	if _host_paused(host):
-		return
 	if not DECORATIVE_MOTION.enabled:
+		_has_prev = false
 		if not _motion_settled_zero:
 			_settle_zero_pose()
+		else:
+			_refresh_static_visibility(false)
+		return
+	if _host_paused(host):
 		return
 	_motion_settled_zero = false
+	_static_vis_ready = false
 	var step_raw := minf(delta, 0.1)
-	_sample_player_wind(host, step_raw)
+	var phys_frame := Engine.get_physics_frames()
+	if not is_processing() or _last_sampled_physics_frame != phys_frame:
+		_sample_player_wind(host, step_raw)
+		_last_sampled_physics_frame = phys_frame
 	_accum += step_raw
 	if _accum + 0.00001 < FRAME_SECONDS:
 		return
@@ -517,6 +598,55 @@ func _process(delta: float) -> void:
 	_accum = 0.0
 	elapsed += dt
 	_step_springs(dt)
+	queue_redraw()
+	if is_instance_valid(_tips_drawer):
+		_tips_drawer.queue_redraw()
+
+
+func _update_cur_view_rect() -> bool:
+	var vp := get_viewport()
+	if vp != null:
+		var xform := vp.get_canvas_transform()
+		var vrect := get_viewport_rect()
+		if vrect.size.x > 0.0 and vrect.size.y > 0.0 and absf(xform.determinant()) > 0.0001:
+			var inv := xform.affine_inverse()
+			var tl := inv * vrect.position
+			var tr := inv * Vector2(vrect.end.x, vrect.position.y)
+			var bl := inv * Vector2(vrect.position.x, vrect.end.y)
+			var br := inv * vrect.end
+			_cur_view_rect = Rect2(tl, Vector2.ZERO).expand(tr).expand(bl).expand(br).grow(VIEWPORT_MARGIN)
+			return true
+	return false
+
+
+func _populate_visibility_now() -> bool:
+	var has_view := _update_cur_view_rect()
+	var vis_n := 0
+	for i in cluster_count:
+		if not has_view or _cur_view_rect.has_point(Vector2(_px[i], _py[i])):
+			_visible_ids[vis_n] = i
+			vis_n += 1
+	_visible_count = vis_n
+	_has_visibility_pass = true
+	return has_view
+
+
+func _refresh_static_visibility(force_redraw: bool) -> void:
+	var has_view := _update_cur_view_rect()
+	if not force_redraw and _static_vis_ready and has_view == _static_has_view:
+		if not has_view or (_cur_view_rect.position.distance_squared_to(_static_view_rect.position) <= 4.0 and _cur_view_rect.size.distance_squared_to(_static_view_rect.size) <= 4.0):
+			return
+	var vis_n := 0
+	for i in cluster_count:
+		if not has_view or _cur_view_rect.has_point(Vector2(_px[i], _py[i])):
+			_visible_ids[vis_n] = i
+			vis_n += 1
+	_visible_count = vis_n
+	_has_visibility_pass = true
+	_static_has_view = has_view
+	_static_view_rect = _cur_view_rect
+	_static_vis_ready = true
+	active_spring_count = 0
 	queue_redraw()
 	if is_instance_valid(_tips_drawer):
 		_tips_drawer.queue_redraw()
@@ -532,43 +662,45 @@ func _settle_zero_pose() -> void:
 		_lm_vel[i] = 0.0
 		if is_instance_valid(_soft_landmarks[i]):
 			_soft_landmarks[i].skew = 0.0
-	queue_redraw()
-	if is_instance_valid(_tips_drawer):
-		_tips_drawer.queue_redraw()
+	_refresh_static_visibility(true)
 
 
 func _step_springs(dt: float) -> void:
 	var style: Dictionary = BIOME_STYLE[theme]
 	var breeze_amp := float(style.breeze_amp)
 	var breeze_freq := float(style.breeze_freq)
-	var has_view := false
-	var view_rect := Rect2()
-	var vp := get_viewport()
-	if vp != null:
-		var xform := vp.get_canvas_transform()
-		var vrect := get_viewport_rect()
-		if vrect.size.x > 0.0 and vrect.size.y > 0.0 and absf(xform.determinant()) > 0.0001:
-			var inv := xform.affine_inverse()
-			var tl := inv * vrect.position
-			var tr := inv * Vector2(vrect.end.x, vrect.position.y)
-			var bl := inv * Vector2(vrect.position.x, vrect.end.y)
-			var br := inv * vrect.end
-			view_rect = Rect2(tl, Vector2.ZERO).expand(tr).expand(bl).expand(br).grow(VIEWPORT_MARGIN)
-			has_view = true
+	var has_view := _update_cur_view_rect()
 
 	var vis_n := 0
+	var sim_n := 0
 	var wind_bias := -0.14 if theme == "obsidian_pilgrim" else 0.0
 	for i in cluster_count:
 		if _cut_cd[i] > 0.0:
 			_cut_cd[i] = maxf(0.0, _cut_cd[i] - dt)
-		var fx := _px[i]
-		var fy := _py[i]
-		var in_view := not has_view or view_rect.has_point(Vector2(fx, fy))
-		if not in_view and absf(_angle[i]) < 0.002 and absf(_vel[i]) < 0.002:
+		var in_view := not has_view or _cur_view_rect.has_point(Vector2(_px[i], _py[i]))
+		if not in_view:
+			var off_ang := _angle[i]
+			var off_v := _vel[i]
+			if off_ang == 0.0 and off_v == 0.0:
+				continue
+			if absf(off_ang) < 0.003 and absf(off_v) < 0.018:
+				_angle[i] = 0.0
+				_vel[i] = 0.0
+				continue
+			sim_n += 1
+			var sleep_damp := maxf(_damp[i] * 2.4, 13.5)
+			var off_acc := -_stiff[i] * off_ang - sleep_damp * off_v
+			off_v += off_acc * dt
+			off_ang = clampf(off_ang + off_v * dt, -1.12, 1.12)
+			if absf(off_ang) < 0.003 and absf(off_v) < 0.018:
+				off_ang = 0.0
+				off_v = 0.0
+			_angle[i] = off_ang
+			_vel[i] = off_v
 			continue
-		if in_view:
-			_visible_ids[vis_n] = i
-			vis_n += 1
+		_visible_ids[vis_n] = i
+		vis_n += 1
+		sim_n += 1
 		var breeze := wind_bias + sin(elapsed * breeze_freq + _phase[i]) * breeze_amp
 		var ang := _angle[i]
 		var v := _vel[i]
@@ -578,6 +710,7 @@ func _step_springs(dt: float) -> void:
 		_angle[i] = ang
 		_vel[i] = v
 	_visible_count = vis_n
+	active_spring_count = sim_n
 	_has_visibility_pass = true
 
 	# Soft landmark damped skew recovery (strictly <= 0.035 rad; position/scale/modulate.a untouched).
@@ -709,6 +842,7 @@ func _cache_player_caps(player: Node) -> void:
 	_p_has_facing = &"facing" in player
 	_p_has_on_floor = player.has_method("is_on_floor")
 	_p_has_turn = &"ground_turn_time" in player
+	_p_has_ui_lock = &"ui_input_locked" in player
 
 
 func _host_paused(host: Node) -> bool:
@@ -736,21 +870,25 @@ func _host_paused(host: Node) -> bool:
 			_cache_player_caps(p)
 			if _p_has_hp and float(p.hp) <= 0.0:
 				return true
+			if _p_has_ui_lock and bool(p.ui_input_locked):
+				return true
 	return false
 
 
 func _draw() -> void:
 	if cluster_count <= 0:
 		return
+	if not _has_visibility_pass:
+		_populate_visibility_now()
 	var style: Dictionary = BIOME_STYLE[theme]
 	var base_col: Color = style.base
 	var mid_col: Color = style.mid
 	var tip_col: Color = style.tip
 	var accent_col: Color = style.accent
 	var mode := int(style.mode)
-	var draw_count := _visible_count if _has_visibility_pass else mini(cluster_count, 64)
+	var draw_count := _visible_count
 	for vi in draw_count:
-		var i := _visible_ids[vi] if _has_visibility_pass else vi
+		var i := _visible_ids[vi]
 		var root_pos := Vector2(_px[i], _py[i])
 		var h := _length[i] * _cut[i]
 		var ang := _angle[i]
@@ -794,12 +932,14 @@ func _draw() -> void:
 func _draw_tips(target: CanvasItem) -> void:
 	if cluster_count <= 0:
 		return
+	if not _has_visibility_pass:
+		_populate_visibility_now()
 	var style: Dictionary = BIOME_STYLE[theme]
 	var tip_col: Color = style.tip
 	var subtle := Color(tip_col.r, tip_col.g, tip_col.b, 0.42)
-	var draw_count := _visible_count if _has_visibility_pass else mini(cluster_count, 64)
+	var draw_count := _visible_count
 	for vi in draw_count:
-		var i := _visible_ids[vi] if _has_visibility_pass else vi
+		var i := _visible_ids[vi]
 		if (i % 3) != 0 or _kind[i] == 1:
 			continue
 		var root_pos := Vector2(_px[i], _py[i])

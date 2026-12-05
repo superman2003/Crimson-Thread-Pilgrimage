@@ -88,6 +88,8 @@ class SwitchbackBrazierBack extends Node2D:
                 var p: Variant = host.get("player")
                 if is_instance_valid(p) and &"hp" in p and float(p.get("hp")) <= 0.0:
                     return
+                if is_instance_valid(p) and &"ui_input_locked" in p and bool(p.get("ui_input_locked")):
+                    return
         _accum += minf(delta, 0.1)
         if _accum + 0.00001 < FRAME_SECONDS:
             return

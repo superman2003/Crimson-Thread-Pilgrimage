@@ -184,6 +184,7 @@ var _cursor := 0
 var _active_count := 0
 var _accum := 0.0
 var _rng := RandomNumberGenerator.new()
+var _last_sampled_physics_frame := -1
 
 # Read-only host & player sampler cache (zero edits to player_*.gd).
 var _cached_host_id := 0
@@ -204,6 +205,7 @@ var _p_has_run_phase := false
 var _p_has_on_floor := false
 var _p_has_wall_normal := false
 var _p_has_slide_collisions := false
+var _p_has_ui_lock := false
 
 var _has_prev := false
 var _prev_pos := Vector2.ZERO
@@ -217,6 +219,7 @@ var _step_cd := 0.0
 var _turn_cd := 0.0
 var _wall_cd := 0.0
 var _dash_cd := 0.0
+var _last_grounded_style := ""
 
 
 func _init() -> void:
@@ -310,6 +313,42 @@ func resolve_visual_material(player: Node) -> String:
 	if &"footstep_material" in player:
 		return visual_style_for(String(player.get("footstep_material")), theme)
 	return String(THEME_FALLBACK_STYLE.get(theme, "moss"))
+
+
+func resolve_wall_visual_material(player: Node, wall_side: float = 1.0) -> String:
+	if not is_instance_valid(player):
+		return String(THEME_FALLBACK_STYLE.get(theme, "moss"))
+	if player is CharacterBody2D:
+		var body := player as CharacterBody2D
+		var floor_dot := cos(body.floor_max_angle)
+		var best_surface := ""
+		var best_nx := -1.0
+		for i in range(body.get_slide_collision_count()):
+			var hit := body.get_slide_collision(i)
+			var normal := hit.get_normal()
+			if absf(normal.dot(body.up_direction)) >= floor_dot or absf(normal.x) < 0.35:
+				continue
+			var collider := hit.get_collider()
+			if not is_instance_valid(collider):
+				continue
+			var surface := String(collider.get_meta("footstep_surface", ""))
+			if surface.is_empty():
+				continue
+			if absf(normal.x) > best_nx:
+				best_nx = absf(normal.x)
+				best_surface = surface
+		if not best_surface.is_empty():
+			return visual_style_for(best_surface, theme)
+		if body.is_inside_tree():
+			var probe_dir := 1.0 if wall_side >= 0.0 else -1.0
+			var wall_hit := KinematicCollision2D.new()
+			if body.test_move(body.global_transform, Vector2(probe_dir * 4.0, 0.0), wall_hit, body.safe_margin):
+				var wall_col := wall_hit.get_collider()
+				if is_instance_valid(wall_col):
+					var probed_surface := String(wall_col.get_meta("footstep_surface", ""))
+					if not probed_surface.is_empty():
+						return visual_style_for(probed_surface, theme)
+	return resolve_visual_material(player)
 
 
 func emit_contact(event_kind: String, world_pos: Vector2, material_key: String, dir_x: float = 1.0, intensity: float = 1.0, reduced: bool = false) -> int:
@@ -504,8 +543,30 @@ func _write_slot(x: float, y: float, vx: float, vy: float, grav: float, drag: fl
 	_color[idx] = col
 
 
-func _process(delta: float) -> void:
-	if not is_finite(delta) or delta <= 0.0:
+func _purge_non_mark_particles(mark_dt: float) -> void:
+	var still_active := 0
+	var changed := false
+	for i in CAPACITY:
+		if _life[i] <= 0.0:
+			continue
+		if _shape[i] == SHAPE_MARK:
+			if mark_dt > 0.0:
+				_life[i] -= mark_dt
+			if _life[i] > 0.0:
+				still_active += 1
+			else:
+				_life[i] = 0.0
+				changed = true
+		else:
+			_life[i] = 0.0
+			changed = true
+	if changed or still_active != _active_count:
+		_active_count = still_active
+		queue_redraw()
+
+
+func _physics_process(delta: float) -> void:
+	if not is_processing() or not is_finite(delta) or delta <= 0.0:
 		return
 	if not is_inside_tree() or not is_visible_in_tree():
 		return
@@ -514,29 +575,38 @@ func _process(delta: float) -> void:
 		return
 	if _host_paused(host):
 		return
+	_sample_player(host, minf(delta, 0.1))
+	_last_sampled_physics_frame = Engine.get_physics_frames()
+
+
+func _process(delta: float) -> void:
+	if not is_finite(delta) or delta <= 0.0:
+		return
+	if not is_inside_tree() or not is_visible_in_tree():
+		return
+	var host := LEVEL_HOST.of(self)
+	if is_instance_valid(host) and LEVEL_HOST.container(host) != null and not LEVEL_HOST.owns(host, self):
+		return
+	var paused := _host_paused(host)
 	var step_raw := minf(delta, 0.1)
-	_sample_player(host, step_raw)
-	if _active_count <= 0:
+	if not DECORATIVE_MOTION.enabled:
+		if not paused:
+			var pf := Engine.get_physics_frames()
+			if not is_processing() or _last_sampled_physics_frame != pf:
+				_sample_player(host, step_raw)
+				_last_sampled_physics_frame = pf
+		if _active_count > 0:
+			_purge_non_mark_particles(0.0 if paused else step_raw)
 		_accum = 0.0
 		return
-	if not DECORATIVE_MOTION.enabled:
-		# Allow discrete reduced-motion static contact marks to expire cleanly,
-		# while freezing animated debris motion.
-		var still_active := 0
-		for i in CAPACITY:
-			if _life[i] <= 0.0:
-				continue
-			if _shape[i] == SHAPE_MARK:
-				_life[i] -= step_raw
-				if _life[i] > 0.0:
-					still_active += 1
-				else:
-					_life[i] = 0.0
-			else:
-				still_active += 1
-		if still_active != _active_count:
-			_active_count = still_active
-			queue_redraw()
+	if paused:
+		return
+	var phys_frame := Engine.get_physics_frames()
+	if not is_processing() or _last_sampled_physics_frame != phys_frame:
+		_sample_player(host, step_raw)
+		_last_sampled_physics_frame = phys_frame
+	if _active_count <= 0:
+		_accum = 0.0
 		return
 	_accum += step_raw
 	if _accum + 0.00001 < FRAME_SECONDS:
@@ -581,6 +651,8 @@ func _reset_sampler() -> void:
 	_turn_cd = 0.0
 	_wall_cd = 0.0
 	_dash_cd = 0.0
+	_last_grounded_style = ""
+	_last_sampled_physics_frame = -1
 
 
 func _sample_player(host: Node, delta: float) -> void:
@@ -623,6 +695,8 @@ func _sample_player(host: Node, delta: float) -> void:
 		_prev_half_step = half_step
 		_peak_fall_vy = 0.0
 		_step_dist = 0.0
+		if on_floor:
+			_last_grounded_style = resolve_visual_material(p_node)
 		return
 
 	var acc: Variant = p_node.get_meta("accessibility", {})
@@ -631,13 +705,15 @@ func _sample_player(host: Node, delta: float) -> void:
 		flash_on = bool(acc.get("flash_enabled", true))
 	var reduced := not flash_on or not DECORATIVE_MOTION.enabled
 	var mat_key := ""
+	if on_floor:
+		mat_key = resolve_visual_material(p_node)
+		_last_grounded_style = mat_key
 
 	if not on_floor:
 		_peak_fall_vy = maxf(_peak_fall_vy, maxf(cur_vel.y, _prev_vel.y))
 
 	# 1) Landing (light / heavy).
 	if not _prev_on_floor and on_floor and _peak_fall_vy > 120.0:
-		mat_key = resolve_visual_material(p_node)
 		var heavy := _peak_fall_vy >= HEAVY_LAND_THRESHOLD
 		emit_contact("land_heavy" if heavy else "land_light", cur_pos, mat_key, facing_dir, clampf(_peak_fall_vy / 520.0, 0.8, 1.5), reduced)
 		_peak_fall_vy = 0.0
@@ -645,11 +721,10 @@ func _sample_player(host: Node, delta: float) -> void:
 	elif on_floor:
 		_peak_fall_vy = 0.0
 
-	# 2) Jump takeoff.
+	# 2) Jump takeoff (uses cached grounded surface before liftoff cleared is_on_floor).
 	if _prev_on_floor and not on_floor and cur_vel.y < -150.0:
-		if mat_key.is_empty():
-			mat_key = resolve_visual_material(p_node)
-		emit_contact("jump", _prev_pos, mat_key, facing_dir, 1.0, reduced)
+		var jump_mat := _last_grounded_style if not _last_grounded_style.is_empty() else resolve_visual_material(p_node)
+		emit_contact("jump", _prev_pos, jump_mat, facing_dir, 1.0, reduced)
 
 	# 3) Ground turn / hard stop.
 	if on_floor and _turn_cd <= 0.0 and dash_t <= 0.0:
@@ -658,8 +733,6 @@ func _sample_player(host: Node, delta: float) -> void:
 			if (cur_vel.x * _prev_vel.x < -100.0) or (absf(cur_vel.x) < 35.0 and absf(_prev_vel.x) >= 185.0):
 				turn_triggered = true
 		if turn_triggered:
-			if mat_key.is_empty():
-				mat_key = resolve_visual_material(p_node)
 			var skid_dir := signf(_prev_vel.x) if absf(_prev_vel.x) > 1.0 else facing_dir
 			emit_contact("turn", cur_pos, mat_key, skid_dir, 1.0, reduced)
 			_turn_cd = TURN_COOLDOWN
@@ -676,28 +749,23 @@ func _sample_player(host: Node, delta: float) -> void:
 				_step_dist = 0.0
 				stepped = true
 		if stepped:
-			if mat_key.is_empty():
-				mat_key = resolve_visual_material(p_node)
 			emit_contact("footstep", cur_pos, mat_key, signf(cur_vel.x), 0.9, reduced)
 			_step_cd = STEP_COOLDOWN
 
 	# 5) Ground dash wake.
 	if dash_t > 0.0 and on_floor and _dash_cd <= 0.0:
-		if mat_key.is_empty():
-			mat_key = resolve_visual_material(p_node)
 		emit_contact("dash", cur_pos, mat_key, facing_dir, 1.15, reduced)
 		_dash_cd = GROUND_DASH_INTERVAL
 
-	# 6) Wall slide droplets / grit.
+	# 6) Wall slide droplets / grit (reads wall collider footstep_surface first).
 	if wall_slide and not on_floor and _wall_cd <= 0.0:
 		var wall_side := facing_dir
 		if _p_has_wall_normal:
 			var normal: Vector2 = player.get_wall_normal()
 			if not is_zero_approx(normal.x):
 				wall_side = -signf(normal.x)
-		if mat_key.is_empty():
-			mat_key = resolve_visual_material(p_node)
-		emit_contact("wall_slide", cur_pos + Vector2(wall_side * 16.0, -34.0), mat_key, wall_side, 0.85, reduced)
+		var wall_mat := resolve_wall_visual_material(p_node, wall_side)
+		emit_contact("wall_slide", cur_pos + Vector2(wall_side * 16.0, -34.0), wall_mat, wall_side, 0.85, reduced)
 		_wall_cd = WALL_SLIDE_INTERVAL
 
 	_prev_pos = cur_pos
@@ -723,6 +791,7 @@ func _cache_player_caps(player: Node) -> void:
 	_p_has_on_floor = player.has_method("is_on_floor")
 	_p_has_wall_normal = player.has_method("get_wall_normal")
 	_p_has_slide_collisions = player.has_method("get_slide_collision_count")
+	_p_has_ui_lock = &"ui_input_locked" in player
 
 
 func _host_paused(host: Node) -> bool:
@@ -749,6 +818,8 @@ func _host_paused(host: Node) -> bool:
 		if is_instance_valid(p):
 			_cache_player_caps(p)
 			if _p_has_hp and float(p.hp) <= 0.0:
+				return true
+			if _p_has_ui_lock and bool(p.ui_input_locked):
 				return true
 	return false
 
