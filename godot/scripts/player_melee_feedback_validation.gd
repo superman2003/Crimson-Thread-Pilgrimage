@@ -12,19 +12,29 @@ class RecordingFeel extends "res://scripts/feel_kit.gd":
     var starts: Array[Dictionary] = []
     var stops: Array[int] = []
     var stop_requests: Array[float] = []
+    var stop_extend_requests: Array[float] = []
     var trauma_requests: Array[float] = []
     var flash_requests: Array[Dictionary] = []
-    var clock_usec := 1000000
+    var clock_usec: int:
+        get:
+            return _clock_usec_override
+        set(value):
+            _clock_usec_override = value
+    func _init() -> void:
+        _clock_usec_override = 1000000
+        _allow_headless_effects = true
     func _joy_devices() -> Array[int]:
         return devices
     func _send_joy_vibration(device: int, weak: float, strong: float, duration: float) -> void:
         starts.append({"device":device, "weak":weak, "strong":strong, "duration":duration})
     func _stop_joy_vibration(device: int) -> void:
         stops.append(device)
-    func _now_usec() -> int:
-        return clock_usec
-    func hitstop(ms: float, _time_scale: float = 0.05) -> void:
+    func hitstop(ms: float, time_scale: float = 0.05) -> void:
         stop_requests.append(ms)
+        super.hitstop(ms, time_scale)
+    func extend_hitstop(add_ms: float, time_scale: float = 0.05) -> void:
+        stop_extend_requests.append(add_ms)
+        super.extend_hitstop(add_ms, time_scale)
     func add_trauma(amount: float) -> void:
         trauma_requests.append(amount)
         super.add_trauma(amount)
@@ -357,10 +367,15 @@ func _run() -> void:
     _check(combat_before == [player.attack_duration, player.attack_windup, player.attack_active_time, player.attack_damage, player.attack_range, player.attack_height], "Feedback does not alter timings, damage, or attack geometry")
     _check(arena.get_node_or_null("HitConfirmVfx") != null, "Accepted production hit creates the compact contact mark")
     target.remove_from_group("enemy")
+    feel.cancel_hitstop()
     _check_bell_contact(arena, player, feel)
     await _check_multi_target_dedup(arena, player, feel)
+    _check_real_hitstop_upgrade(arena, player, feel)
     _check_generalized_melee_contact(arena, player, feel)
+    feel.cancel_hitstop()
     await _check_parry_resonance_tool_feedback(arena, player, feel)
+    feel.cancel_hitstop()
+    _check(is_equal_approx(Engine.time_scale, 1.0), "Hitstop validation leaves global Engine.time_scale restored to 1.0")
     feel.cancel_rumble()
     AUDIO_RETIREMENT.retire_tree(arena)
     arena.queue_free()
@@ -386,7 +401,9 @@ func _check_bell_contact(arena: Node2D, player: ProbePlayer, feel: RecordingFeel
         player.facing = direction
         player.build_profile = {"crest_id": "bell"}
         player.energy = 0
+        feel.cancel_hitstop()
         feel.stop_requests.clear()
+        feel.stop_extend_requests.clear()
         player._start_attack(&"attack_1", true, Vector2(direction, 0))
         player._update_attack(player.attack_windup + 0.001)
         var marks := get_nodes_in_group(VISUAL_POLICY.CONTACT_GROUP).filter(
@@ -401,11 +418,12 @@ func _check_bell_contact(arena: Node2D, player: ProbePlayer, feel: RecordingFeel
             "Bell contact does not change damage or energy")
         _check(feel.stop_requests == [75.0], "Nonlethal Bell contact retains its existing hitstop tier")
         enemy.free()
+    feel.cancel_hitstop()
     var backup := Vector2(-1.0,-2.0)
-    _check(MELEE.bell_contact_point(Rect2(0,0,10,10), Rect2(10,3,20,10), 1.0, backup) == backup,
+    _check(MELEE.melee_contact_point(Rect2(0,0,10,10), Rect2(10,3,20,10), Vector2.RIGHT, backup) == backup,
         "Nonoverlapping or edge-touching boxes keep the existing fallback")
     for direction: float in [-1.0, 1.0]:
-        _check(MELEE.bell_contact_point(Rect2(0,0,10,10), Rect2(8,3,20,10), direction, backup) == Vector2(9,6.5),
+        _check(MELEE.melee_contact_point(Rect2(0,0,10,10), Rect2(8,3,20,10), Vector2(direction, 0.0), backup) == Vector2(9,6.5),
             "Tight overlap insets safely in both directions")
 
 
@@ -423,8 +441,10 @@ func _check_multi_target_dedup(arena: Node2D, player: ProbePlayer, feel: Recordi
     player.build_profile = {}
     player.energy = 0
     _joy_press(feel, 3)
+    feel.cancel_hitstop()
     feel.starts.clear()
     feel.stop_requests.clear()
+    feel.stop_extend_requests.clear()
     feel.trauma_requests.clear()
     feel.flash_requests.clear()
     await _new_frame(feel)
@@ -432,7 +452,7 @@ func _check_multi_target_dedup(arena: Node2D, player: ProbePlayer, feel: Recordi
     player._update_attack(player.attack_windup + 0.001)
     _check(squad.all(func(foe): return foe.hp == 19) and player.energy == 3 * player.energy_per_hit,
         "Multi-target sweep still damages every hit enemy and preserves energy awards")
-    _check(feel.stop_requests == [45.0] and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.16)
+    _check(feel.stop_requests == [45.0] and feel.stop_extend_requests.is_empty() and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.16)
         and feel.starts.size() == 1 and feel.flash_requests.is_empty(),
         "Same-frame multi-target non-lethal sweep consumes hitstop, trauma and rumble once")
     for foe in squad:
@@ -448,15 +468,17 @@ func _check_multi_target_dedup(arena: Node2D, player: ProbePlayer, feel: Recordi
     finisher.hp = 1
     survivor.global_position = player.global_position + Vector2(44.0, -42.0)
     finisher.global_position = player.global_position + Vector2(58.0, -42.0)
+    feel.cancel_hitstop()
     feel.starts.clear()
     feel.stop_requests.clear()
+    feel.stop_extend_requests.clear()
     feel.trauma_requests.clear()
     feel.flash_requests.clear()
     await _new_frame(feel)
     player._start_attack(&"attack_1", true, Vector2.RIGHT)
     player._update_attack(player.attack_windup + 0.001)
     _check(survivor.hp == 19 and finisher.hp == 0, "Mixed lethal sweep resolves both targets")
-    _check(feel.stop_requests == [90.0] and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.16)
+    _check(feel.stop_requests == [90.0] and feel.stop_extend_requests.is_empty() and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.16)
         and feel.starts.size() == 1 and is_equal_approx(feel.starts[0].weak, 0.22) and feel.flash_requests.size() == 1,
         "Same-frame non-lethal plus lethal sweep pays one kill-tier hitstop, rumble, trauma and flash")
     survivor.free()
@@ -477,33 +499,40 @@ func _check_multi_target_dedup(arena: Node2D, player: ProbePlayer, feel: Recordi
     fourth_kill.hp = 2
     first.global_position = player.global_position + Vector2(54.0, -42.0)
     player.build_profile = {"crest_id": "bell"}
+    feel.cancel_hitstop()
     feel.starts.clear()
     feel.stop_requests.clear()
+    feel.stop_extend_requests.clear()
     feel.trauma_requests.clear()
     feel.flash_requests.clear()
     await _new_frame(feel)
+    var heavy_start_usec := feel.clock_usec
     player._start_attack(&"attack_1", true, Vector2.RIGHT)
     player._update_attack(player.attack_windup + 0.001)
-    _check(first.hp == 18 and feel.stop_requests == [75.0] and feel.trauma_requests.size() == 1
-        and is_equal_approx(feel.trauma_requests[0], 0.30) and feel.starts.size() == 1 and feel.flash_requests.is_empty(),
+    _check(first.hp == 18 and feel.stop_requests == [75.0] and feel.stop_extend_requests.is_empty() and feel.trauma_requests.size() == 1
+        and is_equal_approx(feel.trauma_requests[0], 0.30) and feel.starts.size() == 1 and feel.flash_requests.is_empty()
+        and feel._hitstop_deadline_usec == heavy_start_usec + 37500,
         "First non-lethal heavy hit pays primary feedback once")
     second.global_position = player.global_position + Vector2(60.0, -42.0)
     await _new_frame(feel)
     player._update_attack(0.016)
-    _check(second.hp == 18 and feel.stop_requests == [75.0] and feel.trauma_requests.size() == 1
-        and feel.starts.size() == 1 and feel.flash_requests.is_empty(),
+    _check(second.hp == 18 and feel.stop_requests == [75.0] and feel.stop_extend_requests.is_empty() and feel.trauma_requests.size() == 1
+        and feel.starts.size() == 1 and feel.flash_requests.is_empty()
+        and feel._hitstop_deadline_usec == heavy_start_usec + 37500,
         "Second non-lethal hit in the same swing adds zero hitstop, trauma or rumble")
     third_kill.global_position = player.global_position + Vector2(64.0, -42.0)
     await _new_frame(feel)
     player._update_attack(0.016)
-    _check(third_kill.hp == 0 and feel.stop_requests == [75.0, 45.0] and feel.trauma_requests.size() == 1
-        and feel.starts.size() == 1 and feel.flash_requests.size() == 1,
-        "Later kill in the same swing pays only the +45ms hitstop upgrade delta and kill flash, never double trauma or rumble")
+    _check(third_kill.hp == 0 and feel.stop_requests == [75.0] and feel.stop_extend_requests == [45.0] and feel.trauma_requests.size() == 1
+        and feel.starts.size() == 1 and feel.flash_requests.size() == 1
+        and feel._hitstop_deadline_usec == heavy_start_usec + 60000,
+        "Later kill in the same swing extends live hitstop by +45ms to full 120ms deadline with kill flash, never double trauma or rumble")
     fourth_kill.global_position = player.global_position + Vector2(68.0, -42.0)
     await _new_frame(feel)
     player._update_attack(0.016)
-    _check(fourth_kill.hp == 0 and feel.stop_requests == [75.0, 45.0] and feel.trauma_requests.size() == 1
-        and feel.starts.size() == 1 and feel.flash_requests.size() == 1,
+    _check(fourth_kill.hp == 0 and feel.stop_requests == [75.0] and feel.stop_extend_requests == [45.0] and feel.trauma_requests.size() == 1
+        and feel.starts.size() == 1 and feel.flash_requests.size() == 1
+        and feel._hitstop_deadline_usec == heavy_start_usec + 60000,
         "A second kill in the same swing cannot replay the kill upgrade")
     for foe in [first, second, third_kill, fourth_kill]:
         foe.free()
@@ -519,22 +548,150 @@ func _check_multi_target_dedup(arena: Node2D, player: ProbePlayer, feel: Recordi
     hook_a.global_position = player.global_position + Vector2(70.0, -42.0)
     hook_b.global_position = player.global_position + Vector2(500.0, -42.0)
     player.build_profile = {}
+    feel.cancel_hitstop()
     feel.starts.clear()
     feel.stop_requests.clear()
+    feel.stop_extend_requests.clear()
     feel.trauma_requests.clear()
     feel.flash_requests.clear()
     await _new_frame(feel)
+    var hook_start_usec := feel.clock_usec
     player._start_attack(&"hook_throw", false)
     player._update_attack(player.attack_windup + 0.001)
     hook_b.global_position = player.global_position + Vector2(90.0, -42.0)
     await _new_frame(feel)
     player._update_attack(0.016)
-    _check(hook_a.hp == 9 and hook_b.hp == 0 and feel.stop_requests == [50.0]
+    _check(hook_a.hp == 9 and hook_b.hp == 0 and feel.stop_requests == [50.0] and feel.stop_extend_requests.is_empty()
+        and feel._hitstop_deadline_usec == hook_start_usec + 25000
         and feel.trauma_requests.size() == 1 and feel.starts.size() == 1 and feel.flash_requests.size() == 1,
         "Hook throw later kill keeps single 50ms hitstop and single trauma while emitting one kill flash")
     hook_a.free()
     hook_b.free()
+    feel.cancel_hitstop()
     player.attack_timer = 0.0
+    for mark in get_nodes_in_group(VISUAL_POLICY.CONTACT_GROUP):
+        mark.free()
+
+
+func _check_real_hitstop_upgrade(arena: Node2D, player: ProbePlayer, feel: RecordingFeel) -> void:
+    # Real FeelKit deadline verification at 1.0 hitstop scale:
+    # A heavy non-lethal hit (75ms) followed +10ms later by a same-swing kill (+45ms)
+    # MUST extend _hitstop_deadline_usec to t0 + 120ms (old hitstop(45ms) got swallowed
+    # because t0 + 10ms + 45ms = t0 + 55ms <= t0 + 75ms).
+    feel.set_accessibility({"hitstop_duration": 1.0})
+    feel.cancel_hitstop()
+    _check(is_equal_approx(Engine.time_scale, 1.0) and feel._hitstop_deadline_usec == 0,
+        "Real hitstop upgrade fixture starts with an active-free clock at 1.0")
+    var first := HitTarget.new()
+    var finisher := HitTarget.new()
+    for foe in [first, finisher]:
+        arena.add_child(foe)
+        foe.add_to_group("enemy")
+    first.hp = 20
+    finisher.hp = 2
+    first.global_position = player.global_position + Vector2(54.0, -42.0)
+    finisher.global_position = player.global_position + Vector2(500.0, -42.0)
+    player.facing = 1
+    player.build_profile = {"crest_id": "bell"}
+    player.active_skill.clear()
+    feel.stop_requests.clear()
+    feel.stop_extend_requests.clear()
+    feel.clock_usec += 200000
+    var t0 := feel.clock_usec
+    player._start_attack(&"attack_1", true, Vector2.RIGHT)
+    player._update_attack(player.attack_windup + 0.001)
+    _check(first.hp == 18 and feel.stop_requests == [75.0] and feel.stop_extend_requests.is_empty()
+        and feel._hitstop_deadline_usec == t0 + 75000 and is_equal_approx(feel._hitstop_remaining, 0.075)
+        and is_equal_approx(Engine.time_scale, 0.05),
+        "Real FeelKit sets exact 75ms deadline on first heavy hit")
+    feel.clock_usec = t0 + 10000
+    finisher.global_position = player.global_position + Vector2(64.0, -42.0)
+    player._update_attack(0.016)
+    _check(finisher.hp == 0 and feel.stop_requests == [75.0] and feel.stop_extend_requests == [45.0]
+        and feel._hitstop_deadline_usec == t0 + 120000 and is_equal_approx(feel._hitstop_remaining, 0.110)
+        and is_equal_approx(Engine.time_scale, 0.05),
+        "Cross-frame kill at +10ms extends real FeelKit deadline from 75ms to exact 120ms from t0")
+    feel.clock_usec = t0 + 119000
+    feel._process(0.001)
+    _check(feel._hitstop_deadline_usec == t0 + 120000 and is_equal_approx(Engine.time_scale, 0.05),
+        "Extended hitstop remains smoothly frozen through 119ms without a gap")
+    feel.clock_usec = t0 + 120000
+    feel._process(0.001)
+    _check(feel._hitstop_deadline_usec == 0 and is_equal_approx(feel._hitstop_remaining, 0.0)
+        and is_equal_approx(Engine.time_scale, 1.0),
+        "Extended hitstop restores Engine.time_scale cleanly at exactly 120ms")
+
+    # Downslash +5ms cross-frame kill (40ms -> 50ms, +10ms delta; old hitstop(10ms) got swallowed).
+    first.hp = 20
+    finisher.hp = 1
+    first.global_position = player.global_position + Vector2(0.0, 22.0)
+    finisher.global_position = player.global_position + Vector2(500.0, 22.0)
+    player.build_profile = {}
+    feel.stop_requests.clear()
+    feel.stop_extend_requests.clear()
+    feel.clock_usec += 200000
+    var t1 := feel.clock_usec
+    player._start_attack(&"attack_1", false, Vector2.DOWN)
+    player._update_attack(player.attack_windup + 0.001)
+    _check(feel._hitstop_deadline_usec == t1 + 40000, "Downslash primary hit sets 40ms deadline")
+    feel.clock_usec = t1 + 5000
+    finisher.global_position = player.global_position + Vector2(0.0, 26.0)
+    player._update_attack(0.016)
+    _check(finisher.hp == 0 and feel.stop_extend_requests == [10.0] and feel._hitstop_deadline_usec == t1 + 50000,
+        "Downslash cross-frame kill at +5ms extends deadline from 40ms to exact 50ms")
+    feel.cancel_hitstop()
+
+    # If the initial hitstop has already expired when the later kill lands, extend_hitstop triggers add_ms cleanly.
+    first.hp = 20
+    finisher.hp = 2
+    first.global_position = player.global_position + Vector2(54.0, -42.0)
+    finisher.global_position = player.global_position + Vector2(500.0, -42.0)
+    player.build_profile = {"crest_id": "bell"}
+    feel.clock_usec += 200000
+    var t2 := feel.clock_usec
+    player._start_attack(&"attack_1", true, Vector2.RIGHT)
+    player._update_attack(player.attack_windup + 0.001)
+    _check(feel._hitstop_deadline_usec == t2 + 75000, "Post-expiry upgrade fixture starts with 75ms hitstop")
+    feel.clock_usec = t2 + 80000
+    finisher.global_position = player.global_position + Vector2(64.0, -42.0)
+    player._update_attack(0.016)
+    _check(finisher.hp == 0 and feel._hitstop_deadline_usec == t2 + 80000 + 45000
+        and is_equal_approx(Engine.time_scale, 0.05),
+        "Expired primary hitstop followed by kill starts a fresh +45ms supplemental hitstop")
+    feel.clock_usec = t2 + 125000
+    feel._process(0.001)
+    _check(feel._hitstop_deadline_usec == 0 and is_equal_approx(Engine.time_scale, 1.0),
+        "Supplemental hitstop releases cleanly at its deadline")
+
+    # Cap, invalid inputs, pause, and disabled accessibility guards on extend_hitstop.
+    feel.clock_usec += 200000
+    var t3 := feel.clock_usec
+    feel.hitstop(200.0)
+    feel.extend_hitstop(100.0)
+    _check(feel._hitstop_deadline_usec == t3 + 250000 and is_equal_approx(feel._hitstop_remaining, 0.25),
+        "extend_hitstop obeys the 250ms total remaining freeze cap")
+    for invalid_ms in [NAN, INF, -10.0, 0.0]:
+        feel.extend_hitstop(invalid_ms)
+    _check(feel._hitstop_deadline_usec == t3 + 250000,
+        "Non-finite or non-positive extend_hitstop inputs leave the deadline untouched")
+    feel.cancel_hitstop()
+    paused = true
+    feel.extend_hitstop(45.0)
+    _check(feel._hitstop_deadline_usec == 0 and is_equal_approx(Engine.time_scale, 1.0),
+        "Paused world rejects extend_hitstop")
+    paused = false
+    feel.set_accessibility({"hitstop_duration": 0.0})
+    feel.extend_hitstop(45.0)
+    _check(feel._hitstop_deadline_usec == 0 and is_equal_approx(Engine.time_scale, 1.0),
+        "Zero hitstop_duration accessibility setting rejects extend_hitstop")
+
+    first.free()
+    finisher.free()
+    feel.set_accessibility({"hitstop_duration": feel.DEFAULT_HITSTOP_DURATION})
+    feel.cancel_hitstop()
+    player.attack_timer = 0.0
+    player.build_profile = {}
+    _check(is_equal_approx(Engine.time_scale, 1.0), "Real hitstop upgrade checks leave Engine.time_scale at 1.0")
     for mark in get_nodes_in_group(VISUAL_POLICY.CONTACT_GROUP):
         mark.free()
 
@@ -599,34 +756,78 @@ func _check_generalized_melee_contact(arena: Node2D, player: ProbePlayer, _feel:
             "Vertical %s/%s (%s) places spark on incoming vertical overlap edge" % [case.crest, case.anim, case.dir])
         foe.free()
 
-    # Melee thread skills: crosscut resolves incoming edge for both front and rear receivers.
-    var front := BellReceiver.new()
-    var rear := BellReceiver.new()
-    for foe in [front, rear]:
+    # Melee thread skills: crosscut resolves incoming edge AND outward spark direction for both front and rear receivers.
+    for face_dir: int in [1, -1]:
+        var front := BellReceiver.new()
+        var rear := BellReceiver.new()
+        for foe in [front, rear]:
+            arena.add_child(foe)
+            foe.add_to_group("enemy")
+        front.position = player.position + Vector2(85.0 * face_dir, -40.0)
+        rear.position = player.position + Vector2(-85.0 * face_dir, -40.0)
+        player.facing = face_dir
+        player.build_profile = {"crest_id": "crimson"}
+        player.energy = player.max_energy
+        player.skill_cooldown = 0.0
+        player.attack_timer = 0.0
+        player.selected_skill = {"id": "crosscut", "kind": "crosscut", "energy_cost": 10, "damage": 2, "range": 120.0, "windup": 0.08, "active": 0.16, "recovery": 0.12, "cooldown": 0.2}
+        _check(player.cast_selected_skill(), "Crosscut melee thread skill casts cleanly (facing=%d)" % face_dir)
+        player._update_attack(player.attack_windup + 0.001)
+        var skill_rect := Rect2(player.global_position + player._attack_center_offset() - player._attack_size() * 0.5, player._attack_size())
+        var front_marks := get_nodes_in_group(VISUAL_POLICY.CONTACT_GROUP).filter(
+            func(mark: Node): return mark.get_meta("receiver_id", 0) == front.get_instance_id())
+        var rear_marks := get_nodes_in_group(VISUAL_POLICY.CONTACT_GROUP).filter(
+            func(mark: Node): return mark.get_meta("receiver_id", 0) == rear.get_instance_id())
+        for side in [
+            {"foe": front, "marks": front_marks, "sign": float(face_dir), "label": "front"},
+            {"foe": rear, "marks": rear_marks, "sign": float(-face_dir), "label": "rear"},
+        ]:
+            var foe: BellReceiver = side.foe
+            var side_marks: Array = side.marks
+            var overlap := skill_rect.intersection(foe.get_hurtbox_rect())
+            var inset_x := minf(5.0, overlap.size.x * 0.5)
+            var expected := Vector2(overlap.position.x + inset_x if side.sign > 0.0 else overlap.end.x - inset_x, overlap.get_center().y)
+            var expected_dir := Vector2(side.sign, 0.0)
+            _check(side_marks.size() == 1 and side_marks[0].global_position.is_equal_approx(expected),
+                "Crosscut melee skill places %s receiver spark on player-facing incoming edge (facing=%d)" % [side.label, face_dir])
+            _check(side_marks.size() == 1 and side_marks[0].strike_direction.is_equal_approx(expected_dir),
+                "Crosscut %s spark points outward toward its receiver (facing=%d)" % [side.label, face_dir])
+        _check(front_marks.size() == 1 and rear_marks.size() == 1
+            and front_marks[0].strike_direction.dot(rear_marks[0].strike_direction) < -0.99,
+            "Crosscut simultaneous front and rear sparks face strictly opposite outward directions (facing=%d)" % face_dir)
+        front.free()
+        rear.free()
+        for mark in get_nodes_in_group(VISUAL_POLICY.CONTACT_GROUP):
+            mark.free()
+
+    # Unified crosscut detection: kind=="crosscut" without id=="crosscut" also orients rear sparks outward (both ReceiverContact and fallback ContactNick).
+    var kind_rear := BellReceiver.new()
+    var kind_plain := HitTarget.new()
+    for foe in [kind_rear, kind_plain]:
         arena.add_child(foe)
         foe.add_to_group("enemy")
-    front.position = player.position + Vector2(85.0, -40.0)
-    rear.position = player.position + Vector2(-85.0, -40.0)
+    kind_rear.position = player.position + Vector2(-80.0, -40.0)
+    kind_plain.position = player.position + Vector2(-65.0, -40.0)
     player.facing = 1
     player.build_profile = {"crest_id": "crimson"}
-    player.energy = player.max_energy
-    player.skill_cooldown = 0.0
-    player.attack_timer = 0.0
-    player.selected_skill = {"id": "crosscut", "kind": "crosscut", "energy_cost": 10, "damage": 2, "range": 120.0, "windup": 0.08, "active": 0.16, "recovery": 0.12, "cooldown": 0.2}
-    _check(player.cast_selected_skill(), "Crosscut melee thread skill casts cleanly")
+    player._start_attack(&"attack_2", false, Vector2.RIGHT)
+    player.active_skill = {"kind": "crosscut", "damage": 2}
+    player.attack_forward_offset = 0.0
+    player.attack_range = 240.0
+    player._sync_attack_hitbox()
     player._update_attack(player.attack_windup + 0.001)
-    var skill_rect := Rect2(player.global_position + player._attack_center_offset() - player._attack_size() * 0.5, player._attack_size())
-    for side in [{"foe": front, "sign": 1.0, "label": "front"}, {"foe": rear, "sign": -1.0, "label": "rear"}]:
-        var foe: BellReceiver = side.foe
-        var marks := get_nodes_in_group(VISUAL_POLICY.CONTACT_GROUP).filter(
-            func(mark: Node): return mark.get_meta("receiver_id", 0) == foe.get_instance_id())
-        var overlap := skill_rect.intersection(foe.get_hurtbox_rect())
-        var inset_x := minf(5.0, overlap.size.x * 0.5)
-        var expected := Vector2(overlap.position.x + inset_x if side.sign > 0.0 else overlap.end.x - inset_x, overlap.get_center().y)
-        _check(marks.size() == 1 and marks[0].global_position.is_equal_approx(expected),
-            "Crosscut melee skill places %s receiver spark on player-facing incoming edge" % side.label)
-    front.free()
-    rear.free()
+    var kind_rear_marks := get_nodes_in_group(VISUAL_POLICY.CONTACT_GROUP).filter(
+        func(mark: Node): return mark.get_meta("receiver_id", 0) == kind_rear.get_instance_id())
+    var kind_plain_marks := get_nodes_in_group(VISUAL_POLICY.CONTACT_GROUP).filter(
+        func(mark: Node): return mark.name == "HitConfirmVfx" and int(mark.get_meta("contact_player_id", 0)) == player.get_instance_id())
+    _check(kind_rear_marks.size() == 1 and kind_rear_marks[0].strike_direction.is_equal_approx(Vector2.LEFT),
+        "Crosscut detected via kind alone orients rear receiver spark outward")
+    _check(kind_plain_marks.size() == 1 and kind_plain_marks[0].strike_direction.is_equal_approx(Vector2.LEFT),
+        "Crosscut detected via kind alone orients rear fallback ContactNick outward")
+    kind_rear.free()
+    kind_plain.free()
+    for mark in get_nodes_in_group(VISUAL_POLICY.CONTACT_GROUP):
+        mark.free()
     player.active_skill.clear()
     player.attack_timer = 0.0
     player.build_profile = {}
@@ -668,6 +869,7 @@ func _check_parry_resonance_tool_feedback(arena: Node2D, player: ProbePlayer, fe
     foe.add_to_group("enemy")
     foe.hp = 10
     foe.global_position = player.global_position + Vector2(70.0, -30.0)
+    feel.cancel_hitstop()
     feel.starts.clear()
     feel.stop_requests.clear()
     feel.trauma_requests.clear()
@@ -684,6 +886,7 @@ func _check_parry_resonance_tool_feedback(arena: Node2D, player: ProbePlayer, fe
     # 3. Tool projectile/blast hit triggers combat_observed, hitstop, trauma and seal_presentation.play_hit.
     player._reset_traversal_state()
     observed.clear()
+    feel.cancel_hitstop()
     feel.starts.clear()
     feel.stop_requests.clear()
     feel.trauma_requests.clear()

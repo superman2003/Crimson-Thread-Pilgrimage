@@ -1123,21 +1123,27 @@ func _spawn_skill_slash_vfx() -> void:
 
 func _spawn_hit_confirm_vfx(world_position: Vector2, animation: StringName, receiver: Node2D = null, contact_call: int = -1) -> void:
     var contact := world_position + Vector2(0.0, -28.0)
-    var is_melee_skill := active_skill.is_empty() or String(active_skill.get("kind", "melee")) in ["melee", "thrust", "crosscut"]
+    var skill_kind := String(active_skill.get("kind", "melee"))
+    var is_crosscut := not active_skill.is_empty() and (skill_kind == "crosscut" or String(active_skill.get("id", "")) == "crosscut")
+    var is_melee_skill := active_skill.is_empty() or is_crosscut or skill_kind in ["melee", "thrust"]
+    var strike_dir := current_attack_direction
+    if strike_dir.is_zero_approx():
+        strike_dir = Vector2(float(facing), 0.0)
     if is_melee_skill and animation in [&"attack_1", &"attack_2", &"hook_throw"] \
             and is_instance_valid(receiver) and receiver.has_method("get_hurtbox_rect"):
         var size := _attack_size()
         var attack_rect := Rect2(global_position + _attack_center_offset() - size * 0.5, size)
         var hurtbox: Rect2 = receiver.get_hurtbox_rect()
-        var strike_dir := current_attack_direction
-        if String(active_skill.get("id", "")) == "crosscut" and absf(strike_dir.y) <= 0.5:
+        if is_crosscut and absf(strike_dir.y) <= 0.5:
             var dx: float = hurtbox.get_center().x - global_position.x
             if absf(dx) > 0.001:
                 strike_dir = Vector2(signf(dx), 0.0)
-        elif strike_dir.is_zero_approx():
-            strike_dir = Vector2(float(facing), 0.0)
         contact = MELEE_FEEDBACK.melee_contact_point(attack_rect, hurtbox, strike_dir, contact)
-    MELEE_FEEDBACK.spawn_hit(get_parent() as Node2D, contact, current_attack_direction, animation, _accessibility(), receiver, contact_call, self)
+    elif is_crosscut and absf(strike_dir.y) <= 0.5:
+        var dx: float = world_position.x - global_position.x
+        if absf(dx) > 0.001:
+            strike_dir = Vector2(signf(dx), 0.0)
+    MELEE_FEEDBACK.spawn_hit(get_parent() as Node2D, contact, strike_dir, animation, _accessibility(), receiver, contact_call, self)
 
 
 func _spawn_deflect_vfx(world_position: Vector2, strike_direction: Vector2) -> void:

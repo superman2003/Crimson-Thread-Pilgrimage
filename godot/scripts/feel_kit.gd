@@ -22,6 +22,8 @@ var _hitstop_remaining := 0.0
 var _hitstop_deadline_usec := 0
 var _hitstop_restore_scale := 1.0
 var _hitstop_applied_scale := 1.0
+var _clock_usec_override := -1
+var _allow_headless_effects := false
 var _trauma := 0.0
 var _camera: Camera2D = null
 var _noise_x := FastNoiseLite.new()
@@ -126,11 +128,11 @@ func _clear_camera_shake() -> void:
 func hitstop(ms: float, time_scale: float = 0.05) -> void:
     if _is_headless() or _hitstop_duration <= 0.0:
         return
-    if not is_finite(ms) or ms <= 0.0 or not is_finite(time_scale) or time_scale <= 0.0 or time_scale > 1.0 or get_tree().paused:
+    if not is_finite(ms) or ms <= 0.0 or not is_finite(time_scale) or time_scale <= 0.0 or time_scale > 1.0 or get_tree() == null or get_tree().paused:
         return
     var seconds := minf(ms / 1000.0, HITSTOP_MAX_SECONDS) * _hitstop_duration
     var now := _now_usec()
-    var deadline := now + int(seconds * 1000000.0)
+    var deadline := now + roundi(seconds * 1000000.0)
     if _hitstop_deadline_usec > 0 and (now >= _hitstop_deadline_usec or not is_equal_approx(Engine.time_scale, _hitstop_applied_scale)):
         cancel_hitstop()
     if deadline <= _hitstop_deadline_usec:return
@@ -138,6 +140,30 @@ func hitstop(ms: float, time_scale: float = 0.05) -> void:
     _hitstop_remaining = seconds
     _hitstop_deadline_usec = deadline
     _hitstop_applied_scale = minf(time_scale, _hitstop_restore_scale)
+    Engine.time_scale = _hitstop_applied_scale
+
+
+## 延长当前活跃顿帧 add_ms 毫秒（用于同挥跨帧击杀升级）。
+## 若首段顿帧仍在生效，则直接后移截止时间并受单次 250ms 剩余上限约束；
+## 若首段顿帧刚结束，则以 add_ms 触发补充顿帧。
+func extend_hitstop(add_ms: float, time_scale: float = 0.05) -> void:
+    if _is_headless() or _hitstop_duration <= 0.0:
+        return
+    if not is_finite(add_ms) or add_ms <= 0.0 or not is_finite(time_scale) or time_scale <= 0.0 or time_scale > 1.0 or get_tree() == null or get_tree().paused:
+        return
+    var now := _now_usec()
+    if _hitstop_deadline_usec > 0 and (now >= _hitstop_deadline_usec or not is_equal_approx(Engine.time_scale, _hitstop_applied_scale)):
+        cancel_hitstop()
+    if _hitstop_deadline_usec == 0:
+        hitstop(add_ms, time_scale)
+        return
+    var add_seconds := minf(add_ms / 1000.0, HITSTOP_MAX_SECONDS) * _hitstop_duration
+    var max_seconds := HITSTOP_MAX_SECONDS * _hitstop_duration
+    var add_usec := roundi(add_seconds * 1000000.0)
+    var max_deadline := now + roundi(max_seconds * 1000000.0)
+    _hitstop_deadline_usec = maxi(_hitstop_deadline_usec, mini(_hitstop_deadline_usec + add_usec, max_deadline))
+    _hitstop_remaining = maxf(0.0, float(_hitstop_deadline_usec - now) / 1000000.0)
+    _hitstop_applied_scale = minf(_hitstop_applied_scale, minf(time_scale, _hitstop_restore_scale))
     Engine.time_scale = _hitstop_applied_scale
 
 
@@ -234,6 +260,8 @@ func _world_to_screen(world_position: Vector2) -> Vector2:
 
 
 func _is_headless() -> bool:
+    if _allow_headless_effects:
+        return false
     return DisplayServer.get_name() == "headless"
 
 
@@ -339,4 +367,6 @@ func _stop_joy_vibration(device: int) -> void:
 
 
 func _now_usec() -> int:
+    if _clock_usec_override >= 0:
+        return _clock_usec_override
     return Time.get_ticks_usec()
