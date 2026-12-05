@@ -1094,6 +1094,11 @@ func _stop_parade_layer() -> void:
 
 
 func _play_attack_sfx(phase: String) -> void:
+    if phase == "combo_windup":
+        var material := COMBAT_AUDIO.release_family(kind, locomotion, active_attack)
+        _play_combat_material(COMBAT_AUDIO.preparation_family(material), -13.5)
+        _play_sfx("boss_windup_light", -16.0, 1.18, 0)
+        return
     ENEMY_AUDIO.play_attack_sfx(self, phase)
 
 func _play_combat_material(family: String, volume: float) -> bool:

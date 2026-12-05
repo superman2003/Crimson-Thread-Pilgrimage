@@ -286,9 +286,7 @@ static func update_authored_combo(actor: Node, progress: float) -> bool:
             elif actor.is_boss and int(beat.index) > 0 and String(beat.phase) == "windup":
                 if not BOSS_SKILL_ART.spawn(actor, actor.active_attack, "warning"):
                     actor._spawn_windup_vfx(clip)
-                var material := COMBAT_AUDIO.release_family(actor.kind, actor.locomotion, actor.active_attack)
-                actor._play_combat_material(COMBAT_AUDIO.preparation_family(material), -13.5)
-                actor._play_sfx("boss_windup_light", -16.0, 1.18, 0)
+                actor._play_attack_sfx("combo_windup")
             actor._pose_sprite(String(beat.phase),clip)
     return bool(beat.contact)
 
