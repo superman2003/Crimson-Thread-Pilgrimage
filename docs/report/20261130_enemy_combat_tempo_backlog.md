@@ -89,14 +89,14 @@
 
 | 区域与遭遇 | 挑战 / 房间 ID | 精英出场 ID、敌人类型与实战血量 | 推荐对照场景 | 状态 |
 | --- | --- | --- | --- | --- |
-| 苔钟庭 · 冠隙试炼 | `ch01_crown_nook_trial` / `crown_splinter_nook` | `CH01_N1` `corridor_heavy`（实战 4 HP）；`CH01_N2` `gear_sentinel`（实战 4 HP） | 双精英交错、绕背与出招遮挡；验证不可格挡连环震地 `heavy_elite_quake`、齿轮旋矛 `gear_elite_spin` | 待实跑 |
-| 铸雨渠 · 配重试炼 | `ch02_counterweight_trial` / `counterweight_niche` | `CH02_N1` `pipe_thrower`（实战 4 HP）；`CH02_N2` `rust_diver`（实战 4 HP） | 投掷预警与潜跃落地重叠、各自的反击窗 | 待实跑 |
+| 苔钟庭 · 冠隙试炼 | `ch01_crown_nook_trial` / `crown_splinter_nook` | `CH01_N1` `corridor_heavy`（实战 4 HP）；`CH01_N2` `gear_sentinel`（实战 4 HP） | 双精英交错、绕背与出招遮挡；验证不可格挡连环震地 `heavy_elite_quake`、齿轮旋矛 `gear_elite_spin` | 原房自动化回归通过（敲钟启动、双怪出招、受击不误退、首清发奖与读档不复刷） |
+| 铸雨渠 · 配重试炼 | `ch02_counterweight_trial` / `counterweight_niche` | `CH02_N1` `pipe_thrower`（实战 4 HP）；`CH02_N2` `rust_diver`（实战 4 HP） | 投掷预警与潜跃落地重叠、各自的反击窗 | 原房自动化回归通过（敲钟启动、双怪出招与曲射落点、受击不误退、首清发奖与读档不复刷） |
 | 铸雨渠 · 渠影追踪 | `ch02_canal_shadow_hunt` / `drowned_archive_pod` | `CH02_H1` `waterwheel_knight`（实战 16 HP，配置 9 HP） | 追踪两条线索后，单独验证 16 HP 骑士的冲锋、回旋刃、换边和精英专属不可格挡轮盾滚袭 `wheel_elite_ride` | 档案舱东降口修复版零死首清并冷读档；无冲刺仍卡门 |
 | 盐白书库 · 封蜡库余响 | `ch03_wax_optional_boss` / `wax_seal_vault` | `CH03_OB1` `erasure_bailiff`（实战 18 HP，配置 10 HP） | 用普通敌人精英分支生成，单独验证收招、重试和不可格挡断契回斩 `bailiff_elite_sweep` | 实跑首清并入档；主动命中窗口另验 |
 | 断弦温室 · 蜂蜡试炼 | `ch04_beeswax_nook_trial` / `beeswax_nook` | `CH04_N1` `thorn_sentinel`（实战 4 HP）；`CH04_N2` `wax_bee`（实战 4 HP） | 地面与空中预警能否分开，扑空后方向是否可读 | 实跑失败后重试首清并入档 |
 | 断弦温室 · 根网追踪 | `ch04_root_cage_hunt` / `root_vault` | `CH04_H1` `root_cage_hunter`（实战 16 HP，配置 9 HP） | 确认追踪触发后，验证不可格挡根笼囚网 `cage_elite_snare` 的空隙与近身反击 | 改版实跑零死首清且奖励冷读档（见 #776） |
-| 黑曜巡礼道 · 军墓试炼 | `ch05_war_graves_trial` / `war_graves` | `CH05_N1` `obsidian_spearman`（实战 4 HP）；`CH05_N2` `ash_banner_imp`（实战 4 HP） | 近战进逼与灰旗叠加；单独验证不可格挡跃空贯地 `obsidian_elite_impale` | 待实跑 |
-| 黑曜巡礼道 · 灰旗追踪 | `ch05_ash_banner_hunt` / `ash_pit` | `CH05_H1` `ash_banner_imp`（实战 16 HP，配置 9 HP） | 使用默认精英配置，无额外专属招；区别于军墓成对遭遇，单独测追击、绕背与收招 | 待实跑 |
+| 黑曜巡礼道 · 军墓试炼 | `ch05_war_graves_trial` / `war_graves` | `CH05_N1` `obsidian_spearman`（实战 4 HP）；`CH05_N2` `ash_banner_imp`（实战 4 HP） | 近战进逼与灰旗叠加；单独验证不可格挡跃空贯地 `obsidian_elite_impale` | 原房自动化回归通过（敲钟启动、双怪出招与支援回血、受击不误退、首清发奖与读档不复刷） |
+| 黑曜巡礼道 · 灰旗追踪 | `ch05_ash_banner_hunt` / `ash_pit` | `CH05_H1` `ash_banner_imp`（实战 16 HP，配置 9 HP） | 使用默认精英配置，无额外专属招；区别于军墓成对遭遇，单独测追击、绕背与收招 | 原房自动化回归通过（双残迹解锁后敲钟启动、猎物出招、受击/跳顶不误退、首清发奖与读档不复刷） |
 | 无声王冠 · 钟舌试炼 | `ch06_bell_tongue_trial` / `bell_tongue_vault` | `CH06_N1` `falling_clapper`（实战 4 HP）；`CH06_N2` `echo_moss_larva`（实战 4 HP） | 坠落与地面扑击重叠时，首伤与危险来源是否可读 | 实跑首清并入档 |
 
 实战血量按[敌人精英初始化](../../godot/scripts/enemy_lifecycle.gd)计算；这批取配置血量（未覆写时默认为 2）× 1.75 并向上取整。已用 Godot 4.6.1 加载正式配置，对全部 14 个敌人执行生产初始化，核对精英身份、血量和额外招式。这仅验证生成属性，不替代进场、受击、反击、重试和奖励的实跑。
@@ -111,6 +111,11 @@
 - 铸雨渠渠影追踪：两条残迹与冲刺通过正常操作进入同一存档。旧版从东唇降落卡在 x≈3843 / y≈4608；只挖开五格岩石虽能落到东侧踏板，但仍被溢流道底面挡回。最终只在沉没档案舱东阶一带开 12 个岩格、将踏步降 24 px；未动冲刺门、上层平台、升降笼或猎物。带冲刺可从东侧落下并走到钟；无冲刺的实得渡槽存档按相同上层路走到门东侧，停在 x≈3879，实际接触关闭的门，试了双跳也未进入下层。实际敲钟后打倒 16 HP 猎物，轮盾滚袭确实进入有效阶段；首清零死亡、剩 5 HP，钱袋从 361 到 401，取得一份渠影追踪证据；新进程从渡槽钟龛读回 401 碎钱、首清和证据。未将此一战算作所有招式及所有角度的验收。
 
 - 断弦温室根网追踪：用正常取得的穹顶存档沿树冠向西找到第一道残迹，重开保留后下到树心暖灯；再经树心首层石阶直接跳到西辐桥上层，找到第二道残迹，实际提示「残迹已齐」。同一存档重开，回根库用 F 敲钟，确认出现的是 16 HP 猎物 `CH04_H1`，不是普通猎手 E12。有一轮在第 569 帧出现两处根网，第 666 帧双网同时生效；被击倒时猎物剩 11 HP，未得首清奖励。另一次把操作目标限定在房内，仍在受击后越过西侧房间边界，触发「离开试炼」并中止，主角未死亡。修复见 [PR #776](https://github.com/superman2003/Crimson-Thread-Pilgrimage/pull/776)：受击越界折返可继续对战同一只猎物，主动离开和超时不归仍会退出，均不发奖励。改版另用正常操作零死首清，剩 3 HP；取得 40 碎钱和一份根网爪痕，新进程读回 233 碎钱、首清与一份证据。可选挑战机制另有 373 项定位夹具回归通过。
+
+### 2026-12-05 其余 4 场可选挑战原房自动化回归与全 9 场宽限对齐
+
+- 全 9 场 `optional_challenges`（含 `ch02_canal_shadow_hunt`、`ch03_wax_optional_boss`、`ch04_beeswax_nook_trial` 及 `ch02_counterweight_trial`）均已对齐 `spawn_contact_grace_seconds: 0.2` 与敞口房受击防误退参数（`knockback_return_seconds: 0.55`、`knockback_drift_return: true`），并在 `godot/scripts/optional_challenges_validation.gd` 补齐 9 场出生接触宽限实测。
+- `ch01_crown_nook_trial`、`ch02_counterweight_trial`、`ch05_war_graves_trial`、`ch05_ash_banner_hunt` 4 场已全部接入原房端到端自动化回归（真实余响钟敲响启动、原房地形与封门推入、实机 AI 怪/猎物出招、非致命受击不误退、首清发奖落盘、重载存档后重进不复刷不复领）。以上属自动化技术通过，仍不替代 T04 真人实体手柄首次识读验收。
 
 ## 怎么关项
 

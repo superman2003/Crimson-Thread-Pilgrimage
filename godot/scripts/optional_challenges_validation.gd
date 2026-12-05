@@ -51,6 +51,19 @@ func boot(resume: bool = false) -> void:
 func travel(region: String, at: Vector2) -> void:
 	var path := ROUTES.config_path(region)
 	check(not path.is_empty(), "world route resolves " + region)
+	if scene != null and String(scene.config.get("id", "")) == region and scene.player != null:
+		scene.player.global_position = at
+		scene.player.velocity = Vector2.ZERO
+		scene._warm_arrival_cave()
+		scene._warm_arrival_terrain()
+		scene._warm_arrival_platforms()
+		if scene.world_gameplay_residency != null:
+			scene.world_gameplay_residency.warm_arrival(scene, at)
+		scene.player.reset_camera_after_arrival()
+		scene._update_room_visit()
+		await tick(4)
+		scene.player.debug_invulnerable = true
+		return
 	scene._travel_world(path, at)
 	await tick(10)
 	if scene.player != null:
@@ -453,6 +466,7 @@ func run() -> void:
 	check(not bool(scene.story_flags.get(String(ch01.get("clear_flag", "")), false)) and scene.currency_count == currency_before_abort and scene.player.energy == energy_before_abort, "an abandoned attempt pays nothing, grants no energy, and stays uncleared")
 	scene.player.global_position = Vector2(ch01_inside, 700)
 	await tick(4)
+	await check_live_trial_encounter("ch01_crown_nook_trial", Vector2(1980, 720), Vector2(2040, 720), ["CH01_N1", "CH01_N2"])
 	await run_challenge_clear("ch01_crown_nook_trial", "evidence_crown_echo")
 	check(scene._save_world(), "challenge progress saves")
 	var saved = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
@@ -464,6 +478,7 @@ func run() -> void:
 	check(scene.config.get("optional_challenges", []).size() >= 2, "ch02 authors challenge room and tracking hunt")
 	check_counterweight_jump_strip()
 	await check_counterweight_mortar_arcs()
+	await check_live_trial_encounter("ch02_counterweight_trial", Vector2(5500, 4140), Vector2(5600, 4140), ["CH02_N1", "CH02_N2"])
 	await run_challenge_clear("ch02_counterweight_trial", "evidence_counterweight_echo")
 	# Hunt tracks live across wish board / gauge gallery; travel near the quarry shrine.
 	await travel(CH02, Vector2(3200, 1740))
@@ -625,6 +640,8 @@ func run() -> void:
 		check(spear_fighter.hp == hurt_hp + 1 and scene.currency_count == money_before_mend, "automatic World support restores one HP without granting currency")
 	scene._clear_active_challenge(false)
 	await tick(2)
+	await free_challenge_foes()
+	await check_live_trial_encounter("ch05_war_graves_trial", Vector2(170, 1352), Vector2(180, 1352), ["CH05_N1", "CH05_N2"])
 	await run_challenge_clear("ch05_war_graves_trial", "evidence_lantern_graves_echo")
 	check(scene._save_world(), "ch05 challenge progress saves")
 	saved = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
@@ -672,6 +689,8 @@ func run() -> void:
 	check(scene.player.global_position.x > ch05_hunt_lock.position.x + ch05_hunt_lock.size.x, "ch05 hunt seal push keeps the player inside right of the wall")
 	scene._clear_active_challenge(false)
 	await tick(2)
+	await free_challenge_foes()
+	await check_live_trial_encounter("ch05_ash_banner_hunt", Vector2(3400, 2856), Vector2(3420, 2856), ["CH05_H1"])
 	await run_challenge_clear("ch05_ash_banner_hunt", "evidence_ash_track")
 	check(scene._save_world(), "ch05 hunt progress saves")
 	saved = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
@@ -714,72 +733,61 @@ func run() -> void:
 	current_scene = null
 	await tick(4)
 	await boot(true)
-	await travel(CH01, Vector2(2060, 720))
-	await tick(6)
-	check(bool(scene.story_flags.get("challenge_clear_ch01_crown_nook", false)), "reloaded save keeps the ch01 clear flag")
-	var data: Dictionary = challenge("ch01_crown_nook_trial")
-	var before: int = scene.currency_count
-	scene._activate_challenge_shrine(LEVEL_HOST.find(scene, String(data.get("shrine", {}).get("id", ""))))
-	await tick(2)
-	check(scene.currency_count == before and scene.active_challenge_id.is_empty(), "reloaded clear still blocks farming")
+	for reload_case in [
+		[CH01, Vector2(2060, 720), "ch01_crown_nook_trial", "challenge_clear_ch01_crown_nook"],
+		[CH02, Vector2(5560, 4140), "ch02_counterweight_trial", "challenge_clear_ch02_counterweight"],
+		[CH05, Vector2(200, 1352), "ch05_war_graves_trial", "challenge_clear_ch05_war_graves"],
+		[CH05, Vector2(3400, 2856), "ch05_ash_banner_hunt", "challenge_clear_ch05_ash_hunt"],
+	]:
+		await travel(String(reload_case[0]), reload_case[1])
+		await tick(6)
+		var cid := String(reload_case[2])
+		var cflag := String(reload_case[3])
+		check(bool(scene.story_flags.get(cflag, false)), "reloaded save keeps the %s clear flag" % cid)
+		var cdata: Dictionary = challenge(cid)
+		var before_re: int = scene.currency_count
+		scene._activate_challenge_shrine(LEVEL_HOST.find(scene, String(cdata.get("shrine", {}).get("id", ""))))
+		await tick(2)
+		check(scene.currency_count == before_re and scene.active_challenge_id.is_empty() and scene.challenge_alive_ids.is_empty(),
+			"reloaded %s refuses to respawn foes or pay again" % cid)
 	# Main combat-clear total stays the authored enemy_spawns size (optional fights are extra).
 	check(scene.enemy_total == scene.config.get("enemy_spawns", []).size(), "optional challenges never change enemy_total")
 
-	# Isolate the knockback setup from the cross-chapter clear/save fixture above.
-	scene.free()
-	current_scene = null
-	await tick(4)
-	await boot(false)
-	await travel(CH04, Vector2(2480, 1942))
-	await tick(6)
-	root_hunt = challenge("ch04_root_cage_hunt")
-	check(not root_hunt.is_empty(), "knockback fixture loads the authored root hunt")
-	await root_hunt_knockback_exit(root_hunt, true)
-	await root_hunt_knockback_exit(root_hunt, false)
-	await travel(CH03, Vector2(4665, 2660))
-	await wax_vault_knockback_exit()
-	await wax_vault_damage_drift(false)
-	await wax_vault_damage_drift(true)
-	await travel(CH02, Vector2(5640, 4140))
-	await counterweight_east_knockback()
-	await travel(CH04, Vector2(5160, 2300))
-	await beeswax_east_knockback()
-	scene.free()
-	current_scene = null
-	await tick(4)
-	await boot(false)
-	await travel(CH04, Vector2(2480, 1942))
-	await tick(6)
-	await check_spawn_contact("ch04_root_cage_hunt", "CH04_H1", "root_vault", Vector2(2549,1982), Vector2(2360,1982), Vector2(2274,1878), 1)
-	scene.free()
-	current_scene = null
-	await tick(4)
-	await boot(false)
-	await travel(CH02, Vector2(5640, 4140))
-	await check_spawn_contact("ch02_counterweight_trial", "CH02_N2", "counterweight_niche", Vector2(5640,4140), Vector2(5480,4140), Vector2(5820,4140), 2)
+	# Isolate the knockback and spawn-contact checks from the cleared save above,
+	# visiting each region once in order (CH01 -> CH06) to avoid redundant reloads.
 	scene.free()
 	current_scene = null
 	await tick(4)
 	await boot(false)
 	await travel(CH01, Vector2(2050, 700))
 	await check_spawn_contact("ch01_crown_nook_trial", "CH01_N1", "crown_splinter_nook", Vector2(2050,700), Vector2(1965,700), Vector2(2284,690), 2)
-	scene.free()
-	current_scene = null
-	await tick(4)
-	await boot(false)
+	await travel(CH02, Vector2(5640, 4140))
+	await counterweight_east_knockback()
+	await check_spawn_contact("ch02_counterweight_trial", "CH02_N2", "counterweight_niche", Vector2(5640,4140), Vector2(5480,4140), Vector2(5820,4140), 2)
+	await travel(CH02, Vector2(3480, 4760))
+	await check_spawn_contact("ch02_canal_shadow_hunt", "CH02_H1", "drowned_archive_pod", Vector2(3480,4760), Vector2(3620,4760), Vector2(3890,4530), 1)
+	await travel(CH03, Vector2(4665, 2660))
+	await wax_vault_knockback_exit()
+	await wax_vault_damage_drift(false)
+	await wax_vault_damage_drift(true)
+	await travel(CH03, Vector2(4520, 2634))
+	await check_spawn_contact("ch03_wax_optional_boss", "CH03_OB1", "wax_seal_vault", Vector2(4520,2634), Vector2(4350,2634), Vector2(4730,2638), 1)
+	await travel(CH04, Vector2(2480, 1942))
+	root_hunt = challenge("ch04_root_cage_hunt")
+	check(not root_hunt.is_empty(), "knockback fixture loads the authored root hunt")
+	await root_hunt_knockback_exit(root_hunt, true)
+	await root_hunt_knockback_exit(root_hunt, false)
+	await check_spawn_contact("ch04_root_cage_hunt", "CH04_H1", "root_vault", Vector2(2549,1982), Vector2(2360,1982), Vector2(2274,1878), 1)
+	await travel(CH04, Vector2(5160, 2300))
+	await beeswax_east_knockback()
+	await travel(CH04, Vector2(5040, 2265))
+	await check_spawn_contact("ch04_beeswax_nook_trial", "CH04_N1", "beeswax_nook", Vector2(5040,2265), Vector2(4880,2265), Vector2(5260,2300), 2)
 	await travel(CH05, Vector2(200, 1392))
 	await check_spawn_contact("ch05_war_graves_trial", "CH05_N2", "war_graves", Vector2(244,1392), Vector2(70,1392), Vector2(450,1580), 2)
 	await travel(CH05, Vector2(3400, 2896))
 	await check_ash_hunt_overhead_exit(challenge("ch05_ash_banner_hunt"))
 	await check_spawn_contact("ch05_ash_banner_hunt", "CH05_H1", "ash_pit", Vector2(3480,2896), Vector2(3340,2896), Vector2(3475,2620), 1)
-
-	# Fresh trial: use a separate clear from the cross-chapter persistence check.
-	scene.free()
-	current_scene = null
-	await tick(4)
-	await boot(false)
 	await travel(CH06, Vector2(2660, 2860))
-	await tick(6)
 	await check_spawn_contact("ch06_bell_tongue_trial", "CH06_N2", "bell_tongue_vault", Vector2(2760,2900), Vector2(2620,2900), Vector2(3039,2890), 2)
 	await check_tongue_overhead_victory(challenge("ch06_bell_tongue_trial"))
 	finish()
@@ -1117,4 +1125,68 @@ func check_ash_hunt_overhead_exit(data: Dictionary) -> void:
 	check(scene.current_room_id == "funicular_shaft" and player.is_on_floor(), "ch05 fixture lands on shaft_bridge_f2 in funicular_shaft")
 	check(scene.active_challenge_id.is_empty() and scene.challenge_arena_lock_body == null and scene.currency_count == wallet and not bool(scene.story_flags.get(flag, false)),
 		"ch05 grounded exit onto funicular_shaft still aborts the hunt without reward")
+	await free_challenge_foes()
+
+
+## Live-room end-to-end check for a trial/hunt: real shrine bell activation,
+## live enemy/quarry attack execution, and nonlethal hit without accidental abort.
+func check_live_trial_encounter(challenge_id: String, shrine_pos: Vector2, combat_pos: Vector2, expected_foes: Array) -> void:
+	var data := challenge(challenge_id)
+	var player: CharacterBody2D = scene.player
+	var shrine_id := String(data.get("shrine", {}).get("id", ""))
+	var shrine: Area2D = LEVEL_HOST.find(scene, shrine_id)
+	check(not data.is_empty() and shrine != null, challenge_id + " live room has authored trial and shrine")
+	if data.is_empty() or shrine == null:
+		return
+	player.debug_invulnerable = true
+	player.global_position = shrine_pos
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	scene._activate_challenge_shrine(shrine)
+	await tick(3)
+	var lock: Node = scene.challenge_arena_lock_body
+	check(scene.active_challenge_id == challenge_id and is_instance_valid(lock) and scene.challenge_alive_ids.size() == expected_foes.size(),
+		challenge_id + " real shrine bell activates the trial, lock, and all foes")
+	var foes: Dictionary = {}
+	for spawn_id in expected_foes:
+		var foe := challenge_enemy(String(spawn_id))
+		check(foe != null, challenge_id + " live foe " + String(spawn_id) + " spawned by shrine")
+		if foe != null:
+			foes[String(spawn_id)] = foe
+	player.global_position = combat_pos
+	player.velocity = Vector2.ZERO
+	var saw_action: Dictionary = {}
+	for frame in range(260):
+		await tick()
+		for spawn_id in foes:
+			if saw_action.has(spawn_id):
+				continue
+			var foe: Area2D = foes[spawn_id]
+			if not is_instance_valid(foe):
+				continue
+			var state := String(foe.get("state"))
+			var attack: Variant = foe.get("active_attack")
+			if (attack is Dictionary and not attack.is_empty()) or state in ["windup", "active", "recover", "support"]:
+				saw_action[spawn_id] = true
+		if saw_action.size() == foes.size():
+			break
+	for spawn_id in foes:
+		check(saw_action.has(spawn_id), challenge_id + " live foe " + String(spawn_id) + " executes an authored action in the real room")
+	# Real nonlethal damage inside the room must not falsely abort the trial.
+	player.global_position = combat_pos
+	player.velocity = Vector2.ZERO
+	player.hurt_timer = 0.0
+	player.mercy_timer = 0.0
+	player.arrival_guard_timer = 0.0
+	player.hp = player.max_hp
+	player.debug_invulnerable = false
+	var hurt_ok: bool = player.take_damage(1, combat_pos + Vector2(48.0, 0.0), false)
+	player.debug_invulnerable = true
+	await tick(14)
+	check(hurt_ok and player.hp > 0 and scene.active_challenge_id == challenge_id and is_instance_valid(lock) and scene.challenge_alive_ids.size() == expected_foes.size(),
+		challenge_id + " nonlethal player hit preserves the active trial without accidental abort")
+	player.hurt_timer = 0.0
+	player.velocity = Vector2.ZERO
+	scene._clear_active_challenge(false)
+	await tick(2)
 	await free_challenge_foes()

@@ -73,7 +73,7 @@ static func trigger_whispers(level: Node, trigger: String, key: String) -> void:
 
 
 static func show_dialogue(level: Node, area: Area2D, line: String) -> void:
-    var display_line := preload("res://scripts/authored_control_hints.gd").render(line) if line.contains("{key:") else line
+    var display_line := preload("res://scripts/authored_control_hints.gd").render(line)
     var voice_requested := false
     if level.ui_shell != null and is_instance_valid(level.ui_shell.get("build_panel")):
         level.ui_shell.build_panel.visible = false

@@ -25,7 +25,7 @@ func _run() -> void:
         enemy.set_physics_process(false)
     var ui: Control = world.ui_shell
     ui.set_process(false)
-    for action in ["interact", "jump", "attack", "close_overlay", "skill_1","hook","bell_guard","lantern_phase","crown_resonance"]:
+    for action in ["interact", "jump", "attack", "close_overlay", "skill_1","hook","bell_guard","lantern_phase","crown_resonance","dash"]:
         original_bindings[action] = InputMap.action_get_events(action).duplicate()
     _bind("interact", [_key(KEY_F), _button(JOY_BUTTON_BACK)])
     _bind("jump", [_key(KEY_SPACE), _button(JOY_BUTTON_A)])
@@ -184,8 +184,21 @@ func _authored_hints(world: Node) -> void:
     _bind("bell_guard",[_key(KEY_Z),_button(JOY_BUTTON_LEFT_SHOULDER)])
     _bind("lantern_phase",[_key(KEY_C),_axis(JOY_AXIS_TRIGGER_LEFT,1)])
     _bind("crown_resonance",[_key(KEY_V),_button(JOY_BUTTON_Y)])
+    _bind("dash",[_key(KEY_ALT),_button(JOY_BUTTON_RIGHT_STICK)])
     PROMPTS.observe(_key(KEY_P))
     _check(hints.render(source)=="按 F 钩住铜环；按 Z 格挡；按住 C 穿影门；按 V 共鸣。","authored ability instructions resolve all four current keyboard bindings")
+    _check(hints.render("{key:dash} 冲刺拨开计时栅闩。")=="Alt 冲刺拨开计时栅闩。","authored dash placeholder resolves remapped keyboard binding")
+    _check(hints.render("Shift 冲刺拨开计时栅闩。")=="Alt 冲刺拨开计时栅闩。","legacy Shift dash hint resolves remapped keyboard binding")
+    _check(hints.gate_instruction("thread_dash")=="在门前按 Alt，冲刺拨开计时栅闩。","thread_dash gate instruction uses remapped dash binding")
+    var dialogue_fixture := Area2D.new()
+    dialogue_fixture.set_meta("label", "测试")
+    dialogue_fixture.set_meta("identity", "")
+    dialogue_fixture.set_meta("help", "")
+    world.add_child(dialogue_fixture)
+    world._show_dialogue(dialogue_fixture, "按 F 交谈，按 Shift 冲刺。")
+    _check(String(world.dialogue_text_label.text) == "按 E 交谈，按 Alt 冲刺。", "dialogue renderer resolves legacy key hints without explicit {key:} tokens")
+    world._close_overlays()
+    dialogue_fixture.queue_free()
     _check(hints.render("按 K 钩住；按 F 交谈。")=="按 F 钩住；按 E 交谈。","inserted labels are never reinterpreted as another action's legacy key")
     _check(hints.render("按 Key 记录；K 是题记编号。")=="按 Key 记录；K 是题记编号。","ordinary prose and key-name prefixes stay unchanged")
     var room: Dictionary=world.config.map_rooms[0]
@@ -203,6 +216,7 @@ func _authored_hints(world: Node) -> void:
     _check(knowledge.gate_tooltip(gate,{"echo_hook":1},{"action_gate_hint_gate":true}).ends_with("已接通"),"opened gate shows its persistent state instead of another activation command")
     PROMPTS.observe(_button(JOY_BUTTON_GUIDE,7))
     _check(hints.render(source)=="按 手柄 RB 钩住铜环；按 手柄 LB 格挡；按住 手柄 L2 穿影门；按 手柄 Y 共鸣。","authored text switches all four ability hints to the active controller")
+    _check(hints.render("{key:dash} 冲刺拨开计时栅闩。")=="手柄 R3 冲刺拨开计时栅闩。" and hints.gate_instruction("thread_dash").contains("手柄 R3"),"dash placeholder and thread_dash gate instruction follow controller binding")
     _check(world._room_map_copy(String(room.id),"guide","").contains("手柄 RB") and world._item_display_description("remap_hint_fixture").contains("手柄 LB"),"real room and item readers refresh without changing source data")
     _check(knowledge.marker_records(config,flags,"hint_region",{"echo_hook":1})[0].tooltip.contains("手柄 RB"),"map gate refresh switches to controller too")
     _bind("hook",[])
