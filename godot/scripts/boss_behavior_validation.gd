@@ -7,6 +7,7 @@ const AUDIO = preload("res://scripts/enemy_combat_audio.gd")
 const DIRECTOR = preload("res://scripts/audio_director.gd")
 const SKILL = preload("res://scripts/boss_skill_art.gd")
 const BOSS_STYLE = preload("res://scripts/boss_combat_style.gd")
+const ENEMY_ACTOR = preload("res://scripts/enemy_actor.gd")
 var checks := 0
 var failures := 0
 
@@ -232,13 +233,16 @@ func run() -> void:
     check_bishop_grounded_settle(stage,target)
     check_bride_low_skim(stage,target)
     check_phase_two_openings(stage,target)
+    check_phase_two_openings_airborne_and_far(stage,target)
     check_shears_bounds_and_thread(stage,target)
     check_boss_ground_pattern_bounds(stage,target)
     check_boss_stagger_and_guard_counter(stage,target)
     check_phase_transition_protection(stage,target)
     check_unblockable_presentation_cleanup(stage)
+    check_bishop_arena_bounds(stage,target)
     check_crown_gate_fallback()
     await check_bride_mirror_blink(stage,target)
+    await check_shared_blink_landing(stage,target)
     RETIRE.retire_tree(stage)
     stage.queue_free()
     await process_frame
@@ -750,31 +754,48 @@ func check_shears_bounds_and_thread(stage: Stage, target: Target) -> void:
         open_knots[0].shared_wound_receipt[0] = false
     actor._cancel_attack_effects()
 
-    # Authored C2_B01 arena [5290, 5930]: home and near-wall casts stay strictly inside bounds without stacking.
+    # Authored C2_B01 arena [5290, 5930]: home and near-wall casts stay strictly inside bounds,
+    # never push knots behind the Boss, and never compress adjacent hitboxes into a solid wall.
     actor.arena_min_x = 5290.0
     actor.arena_max_x = 5930.0
     var radius := float(knots_move.get("radius", 32.0))
     var low := actor.arena_min_x + radius
     var high := actor.arena_max_x - radius
-    for sample: Array in [[5610.0, -1, "home west"], [5610.0, 1, "home east"], [5860.0, 1, "east wall"], [5340.0, -1, "west wall"]]:
-        actor.position = Vector2(float(sample[0]), 300.0)
-        actor.attack_direction = int(sample[1])
-        actor.attack_target = actor.position + Vector2(actor.attack_direction * 180.0, -2.0)
+    var min_gap := (radius + 23.0) * 2.0
+    for sample: Array in [
+        [5610.0, -1, "home west", 3],
+        [5610.0, 1, "home east", 3],
+        [5730.0, 1, "mid east", 2],
+        [5860.0, 1, "east wall", 1],
+        [5340.0, -1, "west wall", 1],
+    ]:
+        var boss_x := float(sample[0])
+        var dir := int(sample[1])
+        var expected_count := int(sample[3])
+        actor.position = Vector2(boss_x, 300.0)
+        actor.attack_direction = dir
+        actor.attack_target = actor.position + Vector2(dir * 180.0, -2.0)
         actor._spawn_command_effects(knots_move, true)
         var knots: Array = actor.owned_attack_effects.duplicate()
-        var in_bounds := knots.size() == 3
-        var separated := knots.size() == 3
-        if knots.size() == 3:
-            for knot in knots:
-                in_bounds = in_bounds and knot.global_position.x >= low - 0.01 and knot.global_position.x <= high + 0.01
-            separated = absf(knots[1].global_position.x - knots[0].global_position.x) >= radius * 2.0 - 0.5 \
-                and absf(knots[2].global_position.x - knots[1].global_position.x) >= radius * 2.0 - 0.5
+        var in_bounds := knots.size() == expected_count
+        var forward_only := knots.size() == expected_count
+        var separated := knots.size() == expected_count
+        for i in knots.size():
+            var kx: float = knots[i].global_position.x
+            in_bounds = in_bounds and kx >= low - 0.01 and kx <= high + 0.01
+            forward_only = forward_only and (kx - boss_x) * float(dir) >= -0.01
+            if i > 0:
+                separated = separated and absf(kx - knots[i - 1].global_position.x) >= min_gap - 0.5
+        if knots.size() >= 2:
             knots[0].shared_wound_receipt[0] = true
-            check(knots[1].shared_wound_receipt[0] and knots[2].shared_wound_receipt[0],
-                "boss_shears_knots keeps shared_wound_receipt at " + String(sample[2]))
+            var shared_ok := true
+            for i in range(1, knots.size()):
+                shared_ok = shared_ok and knots[i].shared_wound_receipt[0]
+            check(shared_ok, "boss_shears_knots keeps shared_wound_receipt at " + String(sample[2]))
             knots[0].shared_wound_receipt[0] = false
         check(in_bounds, "boss_shears_knots stays inside [arena_min_x+r, arena_max_x-r] at " + String(sample[2]))
-        check(separated, "boss_shears_knots avoids wall-corner stacking at " + String(sample[2]))
+        check(forward_only, "boss_shears_knots never pushes knots behind Boss at " + String(sample[2]))
+        check(separated, "boss_shears_knots avoids wall-corner dead-wall stacking at " + String(sample[2]))
         actor._cancel_attack_effects()
 
     # boss_shears_thread threatens standing retreating players across dx > 225 while remaining jumpable.
@@ -1122,4 +1143,254 @@ func check_bride_mirror_blink(stage: Stage, target: Target) -> void:
     RETIRE.retire_tree(actor)
     actor.queue_free()
     col.queue_free()
+    await physics_frame
+
+
+func check_phase_two_openings_airborne_and_far(stage: Stage, target: Target) -> void:
+    var cases: Array = [
+        {"kind": "rust_crown_guardian", "branch": "root_crown_opening", "move": "boss_moss_roots", "hp": 22, "far_dx": 420.0},
+        {"kind": "sunken_hammer_smith", "branch": "shears_turn_opening", "move": "boss_shears_turn", "hp": 26, "far_dx": 520.0},
+        {"kind": "saltwhite_contract_judge", "branch": "mantis_flurry_opening", "move": "boss_mantis_flurry", "hp": 22, "far_dx": 420.0},
+        {"kind": "broken_string_gardener", "branch": "bishop_cage_opening", "move": "boss_bishop_cage", "hp": 22, "far_dx": 420.0},
+        {"kind": "silent_pilgrim_commander", "branch": "bride_dash_opening", "move": "boss_bride_dash", "hp": 22, "far_dx": 560.0},
+        {"kind": "silent_crown_core", "branch": "crown_gate_opening", "move": "boss_key_gate", "hp": 28, "far_dx": 420.0},
+    ]
+    for entry: Dictionary in cases:
+        var kind: String = entry.kind
+        var branch: String = entry.branch
+        var move_id: String = entry.move
+        var max_hp: int = entry.hp
+        var far_dx: float = entry.far_dx
+        # 1. Airborne player during Phase 2 entry must still receive the signature opening (including Boss 6).
+        var air_actor := NativeSoundBoss.new()
+        air_actor.configure({"id": "phase_air_" + kind, "kind": kind, "hp": max_hp}, "", true)
+        air_actor.position = Vector2(500.0, 300.0)
+        stage.add_child(air_actor)
+        air_actor.set_physics_process(false)
+        air_actor.arena_min_x = 100.0
+        air_actor.arena_max_x = 1100.0
+        target.position = Vector2(650.0, 220.0)
+        target.velocity = Vector2(0.0, -180.0)
+        target.attack_timer = 0.0
+        target.heal_timer = 0.0
+        air_actor.hp = int(floor(float(max_hp) * 0.5))
+        var before: int = air_actor.attack_execution_serial
+        for _i in 240:
+            air_actor._physics_process(1.0 / 60.0)
+            if air_actor.attack_execution_serial != before:
+                break
+        check(air_actor.battle_phase == 2 and air_actor.last_attack_id == move_id and air_actor.boss_brain.last_branch == branch,
+            kind + " triggers Phase 2 signature opener " + move_id + " even against an airborne player")
+        check(air_actor.boss_brain.committed_phases.has(2) and not air_actor.boss_brain.intent_allowed(branch),
+            kind + " consumes one-shot Phase 2 opener after airborne trigger")
+        air_actor._cancel_attack_effects()
+        RETIRE.retire_tree(air_actor)
+        air_actor.queue_free()
+
+        # 2. Far-range Phase 2 entry (dx = 420px / out-of-opener-range) must never permanently swallow the opener.
+        var far_actor := NativeSoundBoss.new()
+        far_actor.configure({"id": "phase_far_" + kind, "kind": kind, "hp": max_hp}, "", true)
+        far_actor.position = Vector2(260.0, 300.0)
+        stage.add_child(far_actor)
+        far_actor.set_physics_process(false)
+        far_actor.arena_min_x = 100.0
+        far_actor.arena_max_x = 1100.0
+        target.position = Vector2(260.0 + far_dx, 260.0)
+        target.velocity = Vector2(0.0, -180.0)
+        far_actor.hp = int(floor(float(max_hp) * 0.5))
+        var seen_opener := false
+        var preserved_after_gap_closer := true
+        var last_serial: int = far_actor.attack_execution_serial
+        for _tick in 960:
+            far_actor._physics_process(1.0 / 60.0)
+            if far_actor.attack_execution_serial != last_serial:
+                last_serial = far_actor.attack_execution_serial
+                if far_actor.last_attack_id == move_id:
+                    seen_opener = true
+                    break
+                elif far_actor.boss_brain.committed_phases.has(2):
+                    preserved_after_gap_closer = false
+        check(preserved_after_gap_closer,
+            kind + " fallback gap-closer at far range does not prematurely lock committed_phases[2]")
+        check(seen_opener and far_actor.boss_brain.committed_phases.has(2),
+            kind + " still delivers Phase 2 signature opener " + move_id + " from far range dx=%.0f" % far_dx)
+        far_actor._cancel_attack_effects()
+        RETIRE.retire_tree(far_actor)
+        far_actor.queue_free()
+    target.velocity = Vector2.ZERO
+
+
+func check_bishop_arena_bounds(stage: Stage, target: Target) -> void:
+    var actor := NativeSoundBoss.new()
+    actor.configure({"id": "bishop_bounds", "kind": "broken_string_gardener", "hp": 22}, "", true)
+    actor.position = Vector2(6070.0, 300.0)
+    stage.add_child(actor)
+    actor.set_physics_process(false)
+    actor.arena_min_x = 5670.0
+    actor.arena_max_x = 6250.0
+    var roots_move: Dictionary = {}
+    var cage_move: Dictionary = {}
+    for command: Dictionary in actor.ai_commands:
+        if command.id == "boss_bishop_roots": roots_move = command
+        if command.id == "boss_bishop_cage": cage_move = command
+    check(not roots_move.is_empty() and not cage_move.is_empty(), "Bishop exposes roots and cage moves")
+    if not roots_move.is_empty() and not cage_move.is_empty():
+        var root_margin := float(roots_move.get("radius", 25.0))
+        var root_low := actor.arena_min_x + root_margin
+        var root_high := actor.arena_max_x - root_margin
+        var cage_margin := float(cage_move.get("radius", 32.0))
+        var cage_low := actor.arena_min_x + cage_margin
+        var cage_high := actor.arena_max_x - cage_margin
+        for sample_x: float in [5700.0, 5800.0, 5830.0, 5960.0, 6120.0, 6210.0]:
+            actor.attack_target = Vector2(sample_x, 298.0)
+            actor.attack_direction = -1 if sample_x < actor.position.x else 1
+            actor._spawn_command_effects(roots_move, true)
+            var roots: Array = actor.owned_attack_effects.duplicate()
+            var roots_ok := roots.size() == 4
+            if roots.size() == 4:
+                for root_effect in roots:
+                    roots_ok = roots_ok and root_effect.global_position.x >= root_low - 0.01 and root_effect.global_position.x <= root_high + 0.01
+                roots_ok = roots_ok and roots[0].global_position.x < roots[2].global_position.x and roots[1].global_position.x > roots[3].global_position.x
+            check(roots_ok, "boss_bishop_roots stays inside Ch4 arena [%.0f, %.0f] with staggered order at target x=%.0f" % [root_low, root_high, sample_x])
+            actor._cancel_attack_effects()
+
+            actor._spawn_command_effects(cage_move, true)
+            var pools: Array = actor.owned_attack_effects.duplicate()
+            var cage_in_bounds := pools.size() == 4
+            var cage_spaced := pools.size() == 4
+            var cage_exit_clear := pools.size() == 4
+            if pools.size() == 4:
+                for i in pools.size():
+                    var px: float = pools[i].global_position.x
+                    cage_in_bounds = cage_in_bounds and px >= cage_low - 0.01 and px <= cage_high + 0.01
+                    cage_exit_clear = cage_exit_clear and absf(px - sample_x) >= 125.0 - 0.5
+                    if i > 0:
+                        cage_spaced = cage_spaced and absf(px - pools[i - 1].global_position.x) >= cage_margin * 2.0 - 0.5
+            check(cage_in_bounds, "boss_bishop_cage stays inside Ch4 arena [%.0f, %.0f] at target x=%.0f" % [cage_low, cage_high, sample_x])
+            check(cage_spaced, "boss_bishop_cage avoids stacking near walls at target x=%.0f" % sample_x)
+            check(cage_exit_clear, "boss_bishop_cage preserves central exit at target x=%.0f" % sample_x)
+            actor._cancel_attack_effects()
+    RETIRE.retire_tree(actor)
+    actor.queue_free()
+
+
+func check_shared_blink_landing(stage: Stage, target: Target) -> void:
+    var wall := StaticBody2D.new()
+    wall.collision_layer = 1
+    wall.position = Vector2(250.0, 300.0)
+    var wall_col := CollisionShape2D.new()
+    var wall_rect := RectangleShape2D.new()
+    wall_rect.size = Vector2(24.0, 220.0)
+    wall_col.shape = wall_rect
+    wall.add_child(wall_col)
+    stage.add_child(wall)
+    await physics_frame
+    await physics_frame
+
+    # 1. Wall standing between actor origin and movement_limits must stop BOTH minor and Boss blinks in front of the wall.
+    var minor := ENEMY_ACTOR.new()
+    minor.configure({"id": "blink_wall_minor", "kind": "phase_censor", "hp": 6}, "")
+    minor.position = Vector2(500.0, 300.0)
+    stage.add_child(minor)
+    minor.set_physics_process(false)
+    minor.hurtbox_size = Vector2(30.0, 44.0)
+    minor.hurtbox_offset = Vector2(0.0, -22.0)
+    minor.motion_box_size = Vector2(30.0, 44.0)
+    minor.motion_box_offset = Vector2(0.0, -22.0)
+    minor.spawn_position = Vector2(500.0, 300.0)
+    minor.leash_radius = 200.0
+    minor.global_position = Vector2(180.0, 300.0)
+    minor.attack_direction = 1
+    minor.direction = 1
+    minor.attack_target = Vector2(500.0, 260.0)
+    var minor_blink: Dictionary = {}
+    for cmd: Dictionary in minor.ai_commands:
+        if cmd.id == "censor_blink": minor_blink = cmd
+    await physics_frame
+    minor._spawn_command_effects(minor_blink, false)
+    check(minor.global_position.x < 238.0, "minor blink stops before solid wall between origin and leash limits without re-clamp tunneling")
+    minor._cancel_attack_effects()
+
+    var boss := NativeSoundBoss.new()
+    boss.configure({"id": "blink_wall_boss", "kind": "silent_pilgrim_commander", "hp": 22}, "", true)
+    boss.position = Vector2(500.0, 300.0)
+    stage.add_child(boss)
+    boss.set_physics_process(false)
+    boss.arena_min_x = 300.0
+    boss.arena_max_x = 900.0
+    boss.global_position = Vector2(150.0, 300.0)
+    boss.direction = 1
+    boss.attack_direction = 1
+    target.position = Vector2(520.0, 340.0)
+    var boss_blink: Dictionary = {}
+    for cmd: Dictionary in boss.ai_commands:
+        if cmd.id == "boss_bride_mirror": boss_blink = cmd
+    await physics_frame
+    boss._begin_attack(boss_blink)
+    check(boss.boss_blink_destination.x < 238.0, "Boss blink_destination stops before solid wall between origin and arena limits")
+    boss._update_windup(float(boss_blink.windup) + 0.01)
+    check(boss.global_position.x < 238.0, "Boss mirror_committed_shift stops before solid wall without tunneling into arena limits")
+    boss._cancel_attack_effects()
+    boss._clear_telegraph()
+
+    wall.queue_free()
+    await physics_frame
+    await physics_frame
+
+    # 2. Minor enemy with ONLY leash_radius (no platform/arena bounds) clamps blink inside [spawn - leash, spawn + leash].
+    minor.arena_min_x = -INF
+    minor.arena_max_x = INF
+    minor.platform_min_x = -INF
+    minor.platform_max_x = INF
+    minor.spawn_position = Vector2(500.0, 300.0)
+    minor.leash_radius = 240.0
+    minor.global_position = Vector2(500.0, 300.0)
+    minor.attack_direction = 1
+    minor.attack_target = Vector2(1050.0, 260.0)
+    minor._spawn_command_effects(minor_blink, false)
+    check(is_equal_approx(minor.global_position.x, 740.0), "minor blink honors leash_radius east bound when arena/platform bounds are absent")
+    minor._cancel_attack_effects()
+    minor.global_position = Vector2(500.0, 300.0)
+    minor.attack_direction = -1
+    minor.attack_target = Vector2(50.0, 260.0)
+    minor._spawn_command_effects(minor_blink, false)
+    check(is_equal_approx(minor.global_position.x, 260.0), "minor blink honors leash_radius west bound when arena/platform bounds are absent")
+    minor._cancel_attack_effects()
+
+    # 3. Zero-vector shot_dir protection on both minor blink and Boss mirror_committed_shift (origin == attack_target).
+    minor.arena_min_x = -INF
+    minor.arena_max_x = INF
+    minor.platform_min_x = -INF
+    minor.platform_max_x = INF
+    minor.spawn_position = Vector2(400.0, 300.0)
+    minor.leash_radius = 100.0
+    minor.global_position = Vector2(500.0, 300.0)
+    minor.attack_direction = -1
+    minor.direction = -1
+    minor.attack_target = Vector2(500.0 - 20.0, 300.0 - 24.0)
+    minor._spawn_command_effects(minor_blink, false)
+    var minor_shots := minor.owned_attack_effects.filter(func(e): return is_instance_valid(e) and e.effect_kind == "projectile")
+    check(is_equal_approx(minor.global_position.x, 500.0) and minor_shots.size() == 1 and minor_shots[0].velocity.length() > 100.0 and signf(minor_shots[0].velocity.x) == -1.0,
+        "minor blink falls back to facing unit vector when muzzle coincides with attack_target")
+    minor._cancel_attack_effects()
+
+    boss.state = "patrol"
+    boss.active_attack = {}
+    boss.arena_min_x = 100.0
+    boss.arena_max_x = 1100.0
+    boss.global_position = Vector2(500.0, 300.0)
+    boss.boss_blink_destination = Vector2(500.0, 300.0)
+    boss.attack_direction = -1
+    boss.direction = -1
+    boss.attack_target = Vector2(500.0 - 20.0, 300.0 - 24.0)
+    boss._spawn_command_effects(boss_blink, false)
+    var boss_shots := boss.owned_attack_effects.filter(func(e): return is_instance_valid(e) and e.effect_kind == "projectile")
+    check(boss_shots.size() == 1 and boss_shots[0].velocity.length() > 100.0 and signf(boss_shots[0].velocity.x) == -1.0,
+        "Boss mirror_committed_shift falls back to facing unit vector when muzzle coincides with attack_target")
+    boss._cancel_attack_effects()
+
+    RETIRE.retire_tree(minor)
+    minor.queue_free()
+    RETIRE.retire_tree(boss)
+    boss.queue_free()
     await physics_frame

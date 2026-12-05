@@ -1,5 +1,6 @@
 extends RefCounted
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
+const BLINK_LANDING := preload("res://scripts/enemy_blink_landing.gd")
 ## Authored attack identities share collision primitives, not identical patterns.
 static var catalog: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/boss_combat_styles.json"))
 
@@ -31,8 +32,7 @@ static func floor_point(actor: Node2D, x: float, fallback_y: float) -> Vector2:
     return Vector2(x,fallback_y-5)
 
 static func blink_destination(actor: Node2D, command: Dictionary) -> Vector2:
-    var x:=clampf(actor.attack_target.x-actor.attack_direction*float(command.get("blink_offset",155)),actor.arena_min_x,actor.arena_max_x)
-    return preload("res://scripts/enemy_motion_sweep.gd").constrain(actor,actor.global_position,Vector2(x,actor.global_position.y),false,true)
+    return BLINK_LANDING.destination(actor, command, 155.0)
 
 static func combo_stage(command: Dictionary, progress: float) -> Dictionary:
     var beats: Array=command.get("combo_beats",[])
@@ -75,29 +75,38 @@ static func spawn(actor: Node2D, command: Dictionary, warning: bool) -> bool:
         "scissor_knot_row":
             # This is one simultaneous release. Keep every hazard visible, but
             # don't let the first wound's knockback collect the entire row.
+            if count <= 0:
+                return true
             var wound_receipt: Array[bool] = [false]
             var radius := float(command.get("radius", 32.0))
             var spacing := float(command.get("spacing", 125.0))
             var dir := -1.0 if actor.attack_direction < 0 else 1.0
-            var start_x: float = actor.global_position.x + dir * 100.0
-            var end_x: float = start_x + dir * spacing * float(maxi(0, count - 1))
-            var arena_min := float(actor.arena_min_x)
-            var arena_max := float(actor.arena_max_x)
-            if is_finite(arena_min) and is_finite(arena_max):
-                var low := minf(arena_min, arena_max) + radius
-                var high := maxf(arena_min, arena_max) - radius
-                if low > high:
-                    var mid := (arena_min + arena_max) * 0.5
-                    low = mid
-                    high = mid
-                start_x = clampf(start_x, low, high)
-                end_x = clampf(end_x, low, high)
+            var ideal_start: float = actor.global_position.x + dir * 100.0
+            var span := _arena_hazard_bounds(actor, radius)
+            var fit_count := count
+            var start_x := ideal_start
+            var end_x := ideal_start + dir * spacing * float(maxi(0, count - 1))
+            if is_finite(span.x) and is_finite(span.y):
+                var low := span.x
+                var high := span.y
+                var edge := high if dir > 0.0 else low
+                var forward_origin := clampf(actor.global_position.x + dir * radius, low, high)
+                var band_low := minf(forward_origin, edge)
+                var band_high := maxf(forward_origin, edge)
+                var available_forward := maxf(0.0, (edge - forward_origin) * dir)
+                # Keep adjacent pool hit circles (radius + 23px each) from fusing into a solid wall
+                # and never push knots behind the Boss when facing a wall.
+                var min_sep := minf(spacing, maxf((radius + 23.0) * 2.0, radius * 2.0))
                 if count > 1:
-                    var min_span := minf(high - low, float(count - 1) * minf(spacing, maxf(radius * 2.0, 64.0)))
+                    fit_count = mini(count, 1 + int(floor(available_forward / maxf(1.0, min_sep))))
+                start_x = clampf(ideal_start, band_low, band_high)
+                end_x = clampf(start_x + dir * spacing * float(maxi(0, fit_count - 1)), band_low, band_high)
+                if fit_count > 1:
+                    var min_span := minf(available_forward, float(fit_count - 1) * min_sep)
                     if absf(end_x - start_x) < min_span:
-                        start_x = clampf(end_x - dir * min_span, low, high)
-            for i in count:
-                var x: float = start_x if count <= 1 else lerpf(start_x, end_x, float(i) / float(count - 1))
+                        start_x = clampf(end_x - dir * min_span, band_low, band_high)
+            for i in fit_count:
+                var x: float = start_x if fit_count <= 1 else lerpf(start_x, end_x, float(i) / float(fit_count - 1))
                 var knot: Node2D=actor._effect("pool",floor_point(actor,x,actor.global_position.y+40),Vector2.ZERO,command,windup+float(command.get("warning",.65)),life)
                 if knot!=null:knot.shared_wound_receipt=wound_receipt
             return true
@@ -145,12 +154,7 @@ static func spawn(actor: Node2D, command: Dictionary, warning: bool) -> bool:
             return true
         "mirror_committed_shift":
             preload("res://scripts/boss_skill_art.gd").spawn_departure(actor,command)
-            actor.global_position=preload("res://scripts/enemy_motion_sweep.gd").constrain(actor,actor.global_position,actor.boss_blink_destination,false,true)
-            actor.reset_physics_interpolation()
-            actor.attack_direction=-1 if actor.attack_target.x<actor.global_position.x else 1
-            actor.direction=actor.attack_direction;actor._set_sprite_flip(actor.direction<0)
-            origin=actor.global_position+Vector2(actor.attack_direction*20,-24)
-            actor._effect("projectile",origin,origin.direction_to(actor.attack_target)*float(command.get("projectile_speed",290)),command,.12,2.2)
+            BLINK_LANDING.arrive_and_fire(actor, command, actor.boss_blink_destination, 290.0, 2.2)
             return true
         "crown_gate_corridor":
             var remote:=command.duplicate(true);remote.remote_origin=true
@@ -204,6 +208,8 @@ static func _fit_ordered_span(xs: Array[float], bounds: Vector2, min_gap: float)
 
 static func _fit_side_cage(center_x: float, offsets: Array[float], bounds: Vector2, min_gap: float) -> Array[float]:
     var raw: Array[float] = []
+    if offsets.is_empty():
+        return raw
     for offset: float in offsets:
         raw.append(center_x + offset)
     var bounded := is_finite(bounds.x) and is_finite(bounds.y)
@@ -218,32 +224,34 @@ static func _fit_side_cage(center_x: float, offsets: Array[float], bounds: Vecto
             kept.append(clampf(x, low, high))
     if kept.size() == target_count:
         return kept
-    var safe_half := 125.0
-    var step := 115.0
-    # Keep the central safe exit around center_x whenever arena width allows it.
-    var placed: Array[float] = kept.duplicate()
-    for spacing_step: float in [step, min_gap]:
-        var candidates: Array[float] = []
-        var right_x := center_x + safe_half
-        while right_x <= high + 0.01 and candidates.size() < 16:
-            candidates.append(clampf(right_x, low, high))
-            right_x += spacing_step
-        var left_x := center_x - safe_half
-        while left_x >= low - 0.01 and candidates.size() < 32:
-            candidates.append(clampf(left_x, low, high))
-            left_x -= spacing_step
-        candidates.sort_custom(func(a: float, b: float) -> bool: return absf(a - center_x) < absf(b - center_x))
-        for candidate: float in candidates:
-            if placed.size() >= target_count:
-                break
-            if not _has_gap_conflict(candidate, placed, min_gap):
-                placed.append(candidate)
-        if placed.size() >= target_count:
-            break
-    if placed.size() < target_count:
-        return _separate_points(raw, bounds, min_gap, 1.0)
-    placed.sort()
-    return placed
+    var safe_half := INF
+    for offset: float in offsets:
+        var dist := absf(offset)
+        if dist > 0.0:
+            safe_half = minf(safe_half, dist)
+    if not is_finite(safe_half):
+        safe_half = 125.0
+    var west_space := maxf(0.0, center_x - low)
+    var east_space := maxf(0.0, high - center_x)
+    var open_dir := 1.0 if east_space >= west_space else -1.0
+    var cramped_dir := -open_dir
+    # Keep authored pools that still fit on the cramped side and compress the
+    # remainder across the open span so the central safe exit around center_x stays intact.
+    var placed: Array[float] = []
+    for x: float in kept:
+        if (x - center_x) * cramped_dir > 0.0:
+            placed.append(x)
+    var open_count := target_count - placed.size()
+    var open_start := maxf(low, center_x + safe_half) if open_dir > 0.0 else minf(high, center_x - safe_half)
+    var open_edge := high if open_dir > 0.0 else low
+    var open_span := (open_edge - open_start) * open_dir
+    if open_span >= -0.01 and (open_count <= 1 or open_span >= float(open_count - 1) * min_gap - 0.01):
+        var step := 115.0 if open_count <= 1 else minf(115.0, maxf(0.0, open_span) / float(open_count - 1))
+        for i in open_count:
+            placed.append(clampf(open_start + open_dir * step * float(i), low, high))
+        placed.sort()
+        return placed
+    return _separate_points(raw, bounds, min_gap, open_dir)
 
 static func _separate_points(raw_xs: Array[float], bounds: Vector2, min_gap: float, prefer_dir: float) -> Array[float]:
     var count := raw_xs.size()

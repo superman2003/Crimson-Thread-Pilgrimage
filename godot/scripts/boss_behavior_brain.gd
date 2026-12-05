@@ -88,6 +88,14 @@ func step(delta: float, player: CharacterBody2D) -> void:
     if sensed.is_empty():
         actor._set_enemy_animation("ready_guard")
         return
+    if tree.status != BeehaveNode.RUNNING and _needs_approach_for_phase_opener():
+        if delta <= 0.0:
+            actor._face_target(target)
+            return
+        var before_x: float = actor.global_position.x
+        perform_stance("approach", delta)
+        if absf(actor.global_position.x - before_x) > 0.01:
+            return
     tree.blackboard.set_value("delta", delta)
     tree.blackboard.set_value("phase", actor.battle_phase)
     tree.blackboard.set_value("intent", intent)
@@ -128,6 +136,51 @@ func response_matches(response: String) -> bool:
         "grounded": return action not in ["jump", "fall", "slash_up", "slash_down", "falling_attack"]
     return false
 
+func _phase_opener_moves(phase: int) -> Array[String]:
+    var moves: Array[String] = []
+    for item: Dictionary in kit.branches:
+        if bool(item.get("first_attack_in_phase", false)) and int(item.get("phase", 1)) == phase:
+            for move_id in item.get("opening", []):
+                moves.append(String(move_id))
+    return moves
+
+func _is_phase_opener_branch(branch_id: String) -> bool:
+    for item: Dictionary in kit.branches:
+        if String(item.get("id", "")) == branch_id:
+            return bool(item.get("first_attack_in_phase", false)) and int(item.get("phase", 1)) <= actor.battle_phase
+    return false
+
+func _needs_approach_for_phase_opener() -> bool:
+    if target == null or sensed.is_empty() or committed_phases.has(actor.battle_phase):
+        return false
+    var opener_moves := _phase_opener_moves(actor.battle_phase)
+    if opener_moves.is_empty():
+        return false
+    var eligible := eligible_commands()
+    for command: Dictionary in eligible:
+        var cid := String(command.get("id", ""))
+        if cid in opener_moves:
+            return false
+        if String(command.get("type", "")) in ["lunge", "blink", "vault"]:
+            return false
+    var seen: Vector2 = sensed.position
+    var dx := maxf(absf(seen.x - actor.global_position.x), absf(target.global_position.x - actor.global_position.x))
+    var dy := absf(target.global_position.y - actor.global_position.y)
+    var has_los: bool = _tick_has_los if _tick_los_frame == Engine.get_physics_frames() else bool(actor._has_line_of_sight(target))
+    if not has_los:
+        return false
+    for command: Dictionary in actor.ai_commands:
+        var cid := String(command.get("id", ""))
+        if cid not in opener_moves:
+            continue
+        if int(command.get("phase", 1)) > actor.battle_phase:
+            continue
+        if float(actor.cooldowns.get(cid, 0.0)) > 0.0:
+            continue
+        if dy <= actor._command_vertical_tolerance(command) and dx > float(command.get("range", 70.0)):
+            return true
+    return false
+
 func intent_allowed(id: String) -> bool:
     if sensed.is_empty() or target == null:
         return false
@@ -139,19 +192,20 @@ func intent_allowed(id: String) -> bool:
     var gate := String(branch.get("when", "always"))
     if int(branch.get("phase", 1)) > actor.battle_phase:
         return false
-    # Authored phase openers use the ordinary eligible-command checks;
-    # an out-of-range or cooling-down move does not reserve the boss.
+    # Authored phase openers use ordinary reach/cooldown checks, but stay
+    # unconsumed until the signature opening move actually executes.
     var phase_opener := bool(branch.get("first_attack_in_phase", false))
     if phase_opener and committed_phases.has(actor.battle_phase):
         return false
     var allowed := gate == "always" or response_matches(gate)
-    # A neglected *eligible* action takes precedence over favoured branches.
+    # A neglected *eligible* action takes precedence over ordinary branches,
+    # without delaying an uncommitted phase-opening signature move.
     var overdue := overdue_command()
-    if not overdue.is_empty():
+    if not overdue.is_empty() and not phase_opener:
         allowed = overdue in branch.get("opening", [])
     if not allowed:
         return false
-    var available := select_command(branch.get("opening", []))
+    var available := select_command(branch.get("opening", []), phase_opener)
     if available.is_empty() and (gate != "always" or phase_opener):
         return false
     intent = id
@@ -206,13 +260,14 @@ func overdue_command() -> String:
     _ensure_tick_cache()
     return _tick_overdue
 
-func select_command(preferences: Array) -> Dictionary:
+func select_command(preferences: Array, ignore_overdue: bool = false) -> Dictionary:
     _ensure_tick_cache()
     var eligible := _tick_eligible
     var overdue := _tick_overdue
-    if not overdue.is_empty() and overdue not in preferences:
+    var bypass_overdue := ignore_overdue or (_is_phase_opener_branch(intent) and not committed_phases.has(actor.battle_phase))
+    if not bypass_overdue and not overdue.is_empty() and overdue not in preferences:
         return {}
-    if not overdue.is_empty():
+    if not bypass_overdue and not overdue.is_empty():
         for command: Dictionary in eligible:
             if command.id == overdue:
                 return command
@@ -229,7 +284,9 @@ func record_attack(command: Dictionary) -> void:
     history.append(command.id)
     while history.size() > 12:
         history.pop_front()
-    committed_phases[actor.battle_phase] = true
+    var opener_moves := _phase_opener_moves(actor.battle_phase)
+    if opener_moves.is_empty() or String(command.get("id", "")) in opener_moves:
+        committed_phases[actor.battle_phase] = true
     attack_count += 1
     _tick_eval_frame = -1
     tree.blackboard.set_value("attack_history", history.duplicate())

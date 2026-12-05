@@ -62,9 +62,10 @@ static func update_locomotion(actor: Node, delta: float, target: CharacterBody2D
         return
     var terrain: Node = LEVEL_HOST.of(actor).get("chapter_terrain")
     if terrain!=null:
-        var floor_y: float = terrain.floor_height(actor.global_position.x,actor.spawn_position.y+40,210)
+        var clearance: float = float(actor.ground_clearance)
+        var floor_y: float = terrain.floor_height(actor.global_position.x,actor.spawn_position.y+clearance,210)
         if is_finite(floor_y):
-            actor.global_position.y=floor_y-40
+            actor.global_position.y=floor_y-clearance
 
 
 static func spawn_command_effects(actor: Node, command: Dictionary, warning: bool) -> void:

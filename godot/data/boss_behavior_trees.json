@@ -582,32 +582,6 @@
           ]
         },
         {
-          "id": "gate_then_ground",
-          "when": "grounded",
-          "opening": [
-            "boss_key_gate"
-          ],
-          "steps": [
-            {
-              "moves": [
-                "boss_key_gate"
-              ]
-            },
-            {
-              "moves": [
-                "boss_key_rings"
-              ],
-              "response": "grounded",
-              "optional": true
-            },
-            {
-              "task": "settle",
-              "duration": 0.3
-            }
-          ],
-          "phase": 2
-        },
-        {
           "id": "keys_cover_escape",
           "when": "retreat",
           "opening": [
@@ -633,6 +607,32 @@
             {
               "task": "settle",
               "duration": 0.45
+            }
+          ]
+        },
+        {
+          "id": "gate_then_ground",
+          "when": "grounded",
+          "phase": 2,
+          "opening": [
+            "boss_key_gate"
+          ],
+          "steps": [
+            {
+              "moves": [
+                "boss_key_gate"
+              ]
+            },
+            {
+              "moves": [
+                "boss_key_rings"
+              ],
+              "response": "grounded",
+              "optional": true
+            },
+            {
+              "task": "settle",
+              "duration": 0.3
             }
           ]
         },

@@ -4,7 +4,11 @@ const POLICY := preload("res://scripts/combat_visual_policy.gd")
 const ART := preload("res://scripts/hand_drawn_assets.gd")
 const MANIFEST := "res://assets/vfx/minor_enemy_skills/manifest.json"
 const HAZARD_TYPES := ["beam", "pool", "rootline"]
+const RANGED_MUZZLE_OFFSET := Vector2(18.0, -22.0)
 static var data: Dictionary = {}
+
+static func ranged_muzzle_offset(dir: int) -> Vector2:
+    return Vector2(float(dir) * RANGED_MUZZLE_OFFSET.x, RANGED_MUZZLE_OFFSET.y)
 
 static func registry() -> Dictionary:
     if data.is_empty() and FileAccess.file_exists(MANIFEST):
@@ -241,9 +245,10 @@ class SkillVisual extends Node2D:
     func dive_warning_heading(actor: Node) -> Vector2:
         if mode != "warning" or String(command.get("type", "")) != "dive":
             return Vector2.ZERO
-        # Every authored dive cel points down-forward. The dive commits a led
-        # target, which can be across the flyer from its current facing.
-        var delta: Vector2 = actor.attack_target - actor.attack_start_position
+        # Every authored dive cel points down-forward. Use the actor's live
+        # global_position so the tell stays aligned with the actual release
+        # origin while the flyer hovers during windup.
+        var delta: Vector2 = actor.attack_target - actor.global_position
         if not delta.is_finite() or delta.length_squared() < 1.0:
             return Vector2.ZERO
         return delta.normalized()
@@ -265,38 +270,52 @@ class SkillVisual extends Node2D:
             return false
         return attack_type == "fan" or (attack_type == "projectile" and command.has("spread"))
 
+    func _muzzle_offset() -> Vector2:
+        return Vector2(float(direction) * RANGED_MUZZLE_OFFSET.x, RANGED_MUZZLE_OFFSET.y)
+
+    func _fan_spread() -> float:
+        var spread := float(command.get("spread", 0.5))
+        return spread if is_finite(spread) else 0.5
+
     func fan_warning_heading(actor: Node) -> Vector2:
         if not _is_fan_warning():
             return Vector2.ZERO
         # Match the real fan muzzle and precommitted led target, not the sprite.
         # Nominal starting heading only: gravity or terrain can bend/stop a shot.
-        var muzzle: Vector2 = actor.global_position + Vector2(direction * 18, -22)
+        var muzzle: Vector2 = actor.global_position + _muzzle_offset()
         var aim: Vector2 = actor.attack_target - muzzle
         if not aim.is_finite() or aim.length_squared() < 1.0:
             return Vector2.ZERO
         return aim.normalized()
-
-    func censer_warning_heading(actor: Node) -> Vector2:
-        return fan_warning_heading(actor) if String(command.get("id", "")) == "censer_rain" else Vector2.ZERO
 
     func fan_warning_angles() -> PackedFloat32Array:
         var angles := PackedFloat32Array()
         if not _is_fan_warning():
             return angles
         var count := int(command.get("shot_count", 1))
-        var spread := float(command.get("spread", 0.5))
-        if not is_finite(spread):
-            spread = 0.5
+        var spread := _fan_spread()
         if absf(spread) <= 0.001:
             angles.append(0.0)
         elif count <= 5:
             for index in range(count):
                 angles.append((float(index) / float(maxi(1, count - 1)) - 0.5) * spread)
+        elif count % 2 == 0:
+            var inner := spread * (0.5 / float(count - 1))
+            angles.append(-spread * 0.5)
+            angles.append(-inner)
+            angles.append(inner)
+            angles.append(spread * 0.5)
         else:
             angles.append(-spread * 0.5)
             angles.append(0.0)
             angles.append(spread * 0.5)
         return angles
+
+    func fan_warning_color(reduced: bool = false) -> Color:
+        var blockable := bool(command.get("blockable", true))
+        var pigment := Color("#f2bd73") if blockable else Color("#f08256")
+        pigment.a = 0.87 if reduced else 0.73
+        return pigment
 
     func _draw_fan_warning(actor: Node, reduced: bool) -> void:
         var heading := fan_warning_heading(actor)
@@ -305,11 +324,9 @@ class SkillVisual extends Node2D:
         var angles := fan_warning_angles()
         if angles.is_empty():
             return
-        var muzzle := Vector2(direction * 18, -22)
-        var half_spread := absf(float(command.get("spread", 0.5))) * 0.5
-        var blockable := bool(command.get("blockable", true))
-        var pigment := Color("#f2bd73") if blockable else Color("#f08256")
-        pigment.a = 0.87 if reduced else 0.73
+        var muzzle := _muzzle_offset()
+        var half_spread := absf(_fan_spread()) * 0.5
+        var pigment := fan_warning_color(reduced)
         var shadow := Color(0.08, 0.04, 0.03, 0.65)
         # Keep the original charge cel. Short strokes near the muzzle show the
         # committed spread angles and safe gaps, not rays or guaranteed landings.
