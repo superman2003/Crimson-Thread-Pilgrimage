@@ -4,6 +4,7 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Moved out of enemy_actor.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const ATTACK_EFFECT := preload("res://scripts/enemy_attack_effect.gd")
+const BLINK_LANDING := preload("res://scripts/enemy_blink_landing.gd")
 const BOSS_STYLE := preload("res://scripts/boss_combat_style.gd")
 const CONTACT_ART := preload("res://scripts/player_contact_art.gd")
 const MINOR_SKILL_ART := preload("res://scripts/minor_enemy_skill_art.gd")
@@ -62,10 +63,14 @@ static func effect(actor: Node, effect_kind: String, point: Vector2, vel: Vector
     return effect
 
 
+static func ranged_muzzle_offset(dir: int) -> Vector2:
+    return MINOR_SKILL_ART.ranged_muzzle_offset(dir)
+
+
 static func spawn_command_effects(actor: Node, command: Dictionary, warning: bool) -> void:
     if BOSS_STYLE.spawn(actor,command,warning):return
     var type := String(command.get("type","melee"))
-    var origin = actor.global_position+Vector2(actor.attack_direction*18,-22)
+    var origin: Vector2 = actor.global_position + ranged_muzzle_offset(actor.attack_direction)
     var aim = (actor.attack_target-origin).normalized()
     var count := int(command.get("shot_count",1))
     var projectile_speed := float(command.get("projectile_speed",220))
@@ -103,27 +108,8 @@ static func spawn_command_effects(actor: Node, command: Dictionary, warning: boo
     elif type=="blink":
         BOSS_SKILL_ART.spawn_departure(actor,command)
         MINOR_SKILL_ART.spawn_departure(actor,command)
-        var has_bounds: bool = (is_finite(actor.platform_min_x) and is_finite(actor.platform_max_x) and actor.platform_min_x < actor.platform_max_x) \
-            or (is_finite(actor.arena_min_x) and is_finite(actor.arena_max_x) and actor.arena_min_x < actor.arena_max_x)
-        var limits: Vector2 = actor.movement_limits() if has_bounds else Vector2.ZERO
-        var x: float = actor.attack_target.x - actor.attack_direction * float(command.get("blink_offset", 115))
-        if has_bounds and limits.x < limits.y:
-            x = clampf(x, limits.x, limits.y)
-        var target_pos := Vector2(x, actor.global_position.y)
-        if actor.is_inside_tree():
-            target_pos = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, actor.global_position, target_pos, false, true)
-        actor.global_position.x = clampf(target_pos.x, limits.x, limits.y) if has_bounds and limits.x < limits.y else target_pos.x
-        actor.reset_physics_interpolation()
-        var aim_dx: float = actor.attack_target.x - actor.global_position.x
-        if not is_zero_approx(aim_dx):
-            actor.attack_direction = -1 if aim_dx < 0.0 else 1
-        actor.direction = actor.attack_direction
-        actor._set_sprite_flip(actor.direction < 0)
-        origin = actor.global_position + Vector2(actor.attack_direction * 20, -24)
-        var shot_dir: Vector2 = origin.direction_to(actor.attack_target)
-        if shot_dir.length_squared() <= 0.0:
-            shot_dir = Vector2(actor.attack_direction, 0)
-        actor._effect("projectile", origin, shot_dir * projectile_speed, command, .12, 2.5)
+        var desired_x: float = actor.attack_target.x - actor.attack_direction * float(command.get("blink_offset", 115.0))
+        BLINK_LANDING.arrive_and_fire(actor, command, Vector2(desired_x, actor.global_position.y), projectile_speed, 2.5)
 
 
 static func show_telegraph(actor: Node, command: Dictionary) -> void:

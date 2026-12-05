@@ -1,6 +1,7 @@
 extends SceneTree
 ## Exercises actual configured ordinary/elite attacks. No damage timing is derived from artwork.
 const ENEMY := preload("res://scripts/enemy_actor.gd")
+const ENEMY_EFFECTS := preload("res://scripts/enemy_effects.gd")
 const ART := preload("res://scripts/minor_enemy_skill_art.gd")
 const SHARED_ART := preload("res://scripts/hand_drawn_assets.gd")
 const POLICY := preload("res://scripts/combat_visual_policy.gd")
@@ -148,16 +149,23 @@ func run() -> void:
                     check(mark.direction == facing and mark.z_index == POLICY.WARNING_Z and not mark.z_as_relative,cid + " primary cue retains committed facing and danger layer")
                     if is_dive:
                         var previous_aim: Vector2 = actor.attack_target
+                        var previous_pos: Vector2 = actor.global_position
                         # Aim intentionally crosses the displayed facing, as can happen with leading.
                         actor.attack_target = actor.attack_start_position + Vector2(-facing * 100, 68)
                         var placement: Transform2D = mark.source_warning_placement(actor)
-                        var axis: Vector2 = actor.attack_start_position.direction_to(actor.attack_target)
+                        var axis: Vector2 = actor.global_position.direction_to(actor.attack_target)
                         var cel_tip := placement.basis_xform(Vector2(facing, 1).normalized())
                         check(mark.dive_warning_heading(actor).is_equal_approx(axis), cid + " dive heading follows committed aim across facing")
                         check(cel_tip.is_equal_approx(axis), cid + " dive cel tip follows committed aim, even across facing")
                         check(placement.origin.is_equal_approx(Vector2(0, -28) + axis * 24),
                             cid + " dive remains a near-body tell rather than promising a clear path")
-                        actor.attack_target = actor.attack_start_position
+                        # Flight hover shifts global_position during windup; warning must track live release origin.
+                        actor.global_position = actor.attack_start_position + Vector2(0, -11.0)
+                        var hovered_axis: Vector2 = actor.global_position.direction_to(actor.attack_target)
+                        check(mark.dive_warning_heading(actor).is_equal_approx(hovered_axis) and not hovered_axis.is_equal_approx(axis),
+                            cid + " dive heading tracks live global_position during flight hover")
+                        actor.global_position = previous_pos
+                        actor.attack_target = actor.global_position
                         check(mark.dive_warning_heading(actor) == Vector2.ZERO and mark.source_warning_placement(actor) == Transform2D(0.0, Vector2(facing * 24,-28)),
                             cid + " degenerate dive keeps the existing local warning")
                         actor.attack_target = previous_aim
@@ -165,18 +173,24 @@ func run() -> void:
                         check(mark.dive_warning_heading(actor) == Vector2.ZERO and mark.source_warning_placement(actor) == Transform2D(0.0, Vector2(facing * 24, -28)),
                             cid + " non-dive warning keeps default local source placement")
                     if is_fan:
-                        var muzzle: Vector2 = actor.global_position + Vector2(facing * 18, -22)
+                        var shared_offset := ENEMY_EFFECTS.ranged_muzzle_offset(facing)
+                        check(shared_offset == ART.ranged_muzzle_offset(facing),
+                            cid + " fan warning shares muzzle offset with enemy_effects")
+                        var muzzle: Vector2 = actor.global_position + shared_offset
                         var expected_axis := Vector2(-facing * 99, 117).normalized()
                         actor.attack_target = muzzle + Vector2(-facing * 99, 117)
                         fan_axis = mark.fan_warning_heading(actor)
                         check(fan_axis.is_equal_approx(expected_axis),
                             cid + " fan points where the committed shots will go, across the old facing")
-                        if cid == "censer_rain":
-                            check(mark.censer_warning_heading(actor).is_equal_approx(expected_axis),
-                                "rain-censer retains backwards-compatible heading helper")
-                        else:
-                            check(mark.censer_warning_heading(actor) == Vector2.ZERO,
-                                cid + " keeps censer helper scoped to censer_rain")
+                        check(not mark.has_method("censer_warning_heading"),
+                            cid + " removes unused censer_warning_heading alias")
+                        var expected_pigment := Color("#f2bd73") if bool(command.get("blockable", true)) else Color("#f08256")
+                        var normal_color: Color = mark.fan_warning_color(false)
+                        var reduced_color: Color = mark.fan_warning_color(true)
+                        check(is_equal_approx(normal_color.r, expected_pigment.r) and is_equal_approx(normal_color.g, expected_pigment.g)
+                            and is_equal_approx(normal_color.b, expected_pigment.b) and is_equal_approx(normal_color.a, 0.73)
+                            and is_equal_approx(reduced_color.a, 0.87),
+                            cid + " fan warning pigment matches blockability color (#f08256 unblockable / #f2bd73 blockable)")
                         fan_angles = mark.fan_warning_angles()
                         var expected_count := int(command.get("shot_count", 1))
                         var spread := float(command.get("spread", 0.5))
@@ -190,6 +204,33 @@ func run() -> void:
                                 if is_zero_approx(strand_angle):
                                     has_center_stroke = true
                             check(not has_center_stroke, cid + " even-shot fan keeps its center safe gap unobstructed")
+                        if cid == "echo_wheel_elite":
+                            check(not bool(command.get("blockable", true)) and is_equal_approx(normal_color.r, Color("#f08256").r)
+                                and is_equal_approx(normal_color.g, Color("#f08256").g) and is_equal_approx(normal_color.b, Color("#f08256").b),
+                                "echo_wheel_elite uses warm vermilion #f08256 unblockable fan warning pigment")
+                            var saved_cmd: Dictionary = mark.command
+                            mark.command = saved_cmd.duplicate(true)
+                            mark.command["shot_count"] = 6
+                            mark.command["spread"] = 0.6
+                            var even_six: PackedFloat32Array = mark.fan_warning_angles()
+                            var has_fake_zero := false
+                            for angle in even_six:
+                                if is_zero_approx(angle):
+                                    has_fake_zero = true
+                            check(even_six.size() == 4 and not has_fake_zero
+                                and is_equal_approx(even_six[0], -0.3) and is_equal_approx(even_six[1], -0.06)
+                                and is_equal_approx(even_six[2], 0.06) and is_equal_approx(even_six[3], 0.3),
+                                "count=6 even fan draws symmetric quantile strands without fake 0.0 center line")
+                            mark.command["shot_count"] = 7
+                            var odd_seven: PackedFloat32Array = mark.fan_warning_angles()
+                            check(odd_seven.size() == 3 and is_equal_approx(odd_seven[0], -0.3)
+                                and is_zero_approx(odd_seven[1]) and is_equal_approx(odd_seven[2], 0.3),
+                                "count=7 odd fan keeps true 0.0 center strand")
+                            mark.command["spread"] = NAN
+                            var nan_angles: PackedFloat32Array = mark.fan_warning_angles()
+                            check(nan_angles.size() == 3 and is_finite(nan_angles[0]) and is_finite(nan_angles[2]) and is_equal_approx(mark._fan_spread(), 0.5),
+                                "non-finite spread falls back safely in fan warning angles and draw helper")
+                            mark.command = saved_cmd
                         actor.attack_target = muzzle
                         check(mark.fan_warning_heading(actor) == Vector2.ZERO, cid + " degenerate fan aim suppresses stray strands")
                         actor.attack_target = muzzle + Vector2(-facing * 99, 117)

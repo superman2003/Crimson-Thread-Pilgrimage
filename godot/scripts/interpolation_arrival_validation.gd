@@ -87,7 +87,7 @@ func run() -> void:
     root.add_child(stage)
     for boss in [true,false]:
         var actor := MarkerEnemy.new()
-        actor.configure({"kind":"silent_pilgrim_commander" if boss else "moss_larva","id":"interpolation_marker","hp":999},"",boss)
+        actor.configure({"kind":"silent_pilgrim_commander" if boss else "moss_larva","id":"interpolation_marker","hp":999,"leash_radius":9999.0},"",boss)
         actor.position = Vector2(120,140)
         stage.add_child(actor)
         actor.set_physics_process(false)

@@ -45,8 +45,13 @@ func run() -> void:
         await physics_frame
         if first.state in ["windup","active"]:attack_seen=true
     check(attack_seen,"production AI actually begins attacks against the cloned fighter")
-    await process_frame;await RenderingServer.frame_post_draw
-    root.get_texture().get_image().save_png("/tmp/f03-arena.png")
+    await process_frame
+    if DisplayServer.get_name() != "headless":
+        await RenderingServer.frame_post_draw
+        var capture := root.get_texture().get_image()
+        if capture != null:
+            var out_path := "/tmp/f03-arena.png" if DirAccess.dir_exists_absolute("/tmp") else ProjectSettings.globalize_path("user://f03-arena.png")
+            capture.save_png(out_path)
     arena.player.global_position = arena.ORIGIN + Vector2(240.0, 0.0)
     first.take_hit(999,1);await process_frame
     check(arena.wave==1 and arena.alive.is_empty() and arena.pending_wave_timer > 0.0,"clearing wave 1 enters 0.6s wave preview instead of instant face-spawn")
@@ -221,6 +226,13 @@ func _check_sparring_grounding(main: Node, bouts: Array) -> void:
             for effect: Node2D in larva.owned_attack_effects:
                 grounded = grounded and absf(effect.global_position.y - (arena.ORIGIN.y - 5.0)) <= 1.0
             check(grounded,"field_06 echo_larva_mark spawns on sparring floor even when player is airborne")
+            var custom_clearance := 56.0
+            larva.ground_clearance = custom_clearance
+            larva.spawn_position = Vector2(larva.global_position.x, arena.ORIGIN.y - custom_clearance)
+            larva.global_position.y = arena.ORIGIN.y - 12.0
+            larva._update_locomotion(1.0 / 60.0, arena.player)
+            check(is_equal_approx(larva.global_position.y, arena.ORIGIN.y - custom_clearance),
+                "enemy_commands ground locomotion honors actor.ground_clearance instead of hardcoded 40")
         arena.close()
         await process_frame
 
