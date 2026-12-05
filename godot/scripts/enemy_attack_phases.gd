@@ -4,11 +4,36 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const BOSS_STYLE := preload("res://scripts/boss_combat_style.gd")
 const COMBAT_AUDIO := preload("res://scripts/enemy_combat_audio.gd")
+const CONTACT_ART := preload("res://scripts/player_contact_art.gd")
+const ENEMY_ATTACK_CHOICE := preload("res://scripts/enemy_attack_choice.gd")
 const MINOR_SKILL_ART := preload("res://scripts/minor_enemy_skill_art.gd")
 const BOSS_SKILL_ART := preload("res://scripts/boss_skill_art.gd")
 const SEAL_PRESENTATION := preload("res://scripts/seal_presentation.gd")
 const SWEEP := preload("res://scripts/enemy_motion_sweep.gd")
 const PLAYER_DAMAGE := preload("res://scripts/player_damage.gd")
+const RANGED_ATTACK_TYPES := ["projectile", "fan", "mortar", "beam", "pool", "rootline", "wave"]
+const OFFSCREEN_RANGED_MARGIN := 64.0
+
+
+static func _actor_visible_for_ranged(actor: Node) -> bool:
+    if actor.is_boss or not actor.is_inside_tree():
+        return true
+    var viewport: Viewport = actor.get_viewport()
+    if viewport == null:
+        return true
+    var camera: Camera2D = viewport.get_camera_2d()
+    if camera == null or not is_instance_valid(camera) or not camera.enabled:
+        return true
+    var visible_rect: Rect2 = viewport.get_visible_rect()
+    if visible_rect.size.x <= 0.0 or visible_rect.size.y <= 0.0:
+        return true
+    var zoom: Vector2 = camera.zoom
+    var safe_zoom := Vector2(maxf(absf(zoom.x), 0.01), maxf(absf(zoom.y), 0.01))
+    var world_size := Vector2(visible_rect.size.x / safe_zoom.x, visible_rect.size.y / safe_zoom.y)
+    var center: Vector2 = camera.get_screen_center_position()
+    var view_world := Rect2(center - world_size * 0.5, world_size).grow(OFFSCREEN_RANGED_MARGIN)
+    var actor_rect: Rect2 = actor.get_hurtbox_rect() if actor.has_method("get_hurtbox_rect") else Rect2((actor as Node2D).global_position - Vector2(24.0, 48.0), Vector2(48.0, 48.0))
+    return view_world.intersects(actor_rect)
 
 static func try_start_attack(actor: Node, target: CharacterBody2D) -> bool:
     if actor.ai_commands.is_empty() or not actor._has_line_of_sight(target):
@@ -25,15 +50,25 @@ static func try_start_attack(actor: Node, target: CharacterBody2D) -> bool:
     if actor.attack_desire < desire_threshold and actor._player_command_pressure(actor.last_player_command) < 0.85:
         actor.last_ai_decision = "build_desire"
         return false
+    var ranged_visible := _actor_visible_for_ranged(actor)
     var candidates: Array = []
+    var offscreen_blocked := false
     for command in actor.ai_commands:
         var id := String(command.get("id", "attack"))
         if float(actor.cooldowns.get(id, 0.0)) <= 0.0 and actor._attack_can_reach_target(command, target):
+            if not ranged_visible and String(command.get("type", "")) in RANGED_ATTACK_TYPES:
+                offscreen_blocked = true
+                continue
             candidates.append(command)
     if candidates.is_empty():
+        if offscreen_blocked:
+            actor.last_ai_decision = "offscreen_hold"
         return false
-    # Take turns: a crowd circles while two of them press, elites cut the line.
-    actor.waiting_for_turn = not actor.is_boss and not actor.is_elite and actor._count_other_attackers(target) >= actor.MAX_SIMULTANEOUS_ATTACKERS
+    # Take turns: a crowd circles while two of them press; elites cut ahead of
+    # ordinary crowds, while recent wind-ups stagger ordinary/duo-elite starts.
+    var over_cap: bool = not actor.is_boss and not actor.is_elite and actor._count_other_attackers(target) >= actor.MAX_SIMULTANEOUS_ATTACKERS
+    var staggered: bool = not actor.is_boss and ENEMY_ATTACK_CHOICE.ally_recently_started_windup(actor, target)
+    actor.waiting_for_turn = over_cap or staggered
     if actor.waiting_for_turn:
         actor.last_ai_decision = "wait_turn"
         return false
@@ -87,6 +122,7 @@ static func begin_attack(actor: Node, command: Dictionary) -> void:
         actor.boss_press_timer = maxf(0.0, actor.boss_press_timer - float(command.get("desire_cost", 0.72)) * 0.35)
     actor.attack_desire = maxf(0.0, actor.attack_desire - float(command.get("desire_cost", 0.72 if actor.is_boss else 0.86)))
     actor.state = "windup"
+    actor.windup_elapsed = 0.0
     actor.state_timer = float(command.get("windup", 0.25))
     actor.cooldowns[String(command.get("id", "attack"))] = float(command.get("cooldown", 1.2))
     if not actor.original_visual:
@@ -97,26 +133,38 @@ static func begin_attack(actor: Node, command: Dictionary) -> void:
     actor._spawn_windup_vfx(command)
     if String(command.get("boss_pattern",""))=="mirror_committed_shift":BOSS_SKILL_ART.spawn_arrival(actor,command,actor.boss_blink_destination)
     if not bool(command.get("blockable", true)):
+        var cue_duration := minf(1.25, maxf(0.15, float(command.get("windup", 0.5))))
         var presentation := Node2D.new()
         presentation.name = "UnblockablePresentation"
         presentation.set_meta("unblockable_presentation", true)
+        presentation.set_meta("unblockable_duration", cue_duration)
         presentation.set_script(SEAL_PRESENTATION)
+        if actor.is_inside_tree():
+            presentation.reduced_flash = CONTACT_ART.reduced_for(actor.get_tree())
         actor.add_child(presentation)
         presentation.cue_unblockable(actor.global_position + Vector2(0,-65))
-        var cleanup: Tween = actor._combat_tween()
-        cleanup.tween_interval(1.0)
-        cleanup.tween_callback(func() -> void:
-            if is_instance_valid(presentation) and not presentation.is_queued_for_deletion():
-                presentation.queue_free())
+        for effect in presentation._effects:
+            if is_instance_valid(effect) and not effect.is_queued_for_deletion():
+                effect.lifetime = cue_duration
+        var cleanup: Tween = presentation.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+        actor.combat_tweens.append(cleanup)
+        if actor.combat_visuals_paused:
+            cleanup.pause()
+        presentation.set_meta("cleanup_tween", cleanup)
+        cleanup.tween_interval(cue_duration + 0.15)
+        cleanup.tween_callback(Callable(presentation, "queue_free"))
     if String(command.get("type","")) in ["beam","pool","rootline"]:
         actor._spawn_command_effects(command,true)
 
 
 static func update_windup(actor: Node, delta: float) -> void:
+    if is_finite(delta) and delta > 0.0:
+        actor.windup_elapsed = delta if not is_finite(actor.windup_elapsed) else actor.windup_elapsed + delta
     actor.state_timer -= delta
     actor._advance_pose_loop()
     if actor.state_timer <= 0.0:
         actor.state = "active"
+        actor.windup_elapsed = INF
         actor._stop_parade_layer()
         actor.state_timer = float(actor.active_attack.get("active", 0.16))
         # Flight wind-ups continue hovering. Start the dive where the actor
@@ -352,6 +400,7 @@ static func update_recover(actor: Node, delta: float) -> void:
         actor.recovery_velocity_x=0.0
         actor.active_attack = {}
         actor.pose_loop_role = ""
+        actor.windup_elapsed = INF
         actor.state = "patrol"
         if finished_attack:
             actor.completed_attack_count+=1

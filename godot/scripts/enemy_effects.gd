@@ -266,6 +266,13 @@ static func clear_telegraph(actor: Node) -> void:
     if actor.windup_vfx != null and is_instance_valid(actor.windup_vfx):
         actor.windup_vfx.queue_free()
     actor.windup_vfx = null
+    for child in actor.get_children():
+        if is_instance_valid(child) and not child.is_queued_for_deletion() and (String(child.name).begins_with("UnblockablePresentation") or child.has_meta("unblockable_presentation")):
+            var cleanup_tween: Variant = child.get_meta("cleanup_tween", null)
+            if cleanup_tween is Tween and is_instance_valid(cleanup_tween) and cleanup_tween.is_valid():
+                cleanup_tween.kill()
+            child.visible = false
+            child.queue_free()
 
 
 static func original_attack_arc(actor: Node, command: Dictionary, warning: bool) -> void:
@@ -445,6 +452,175 @@ static func spawn_hit_spark(actor: Node, hit_direction: int, contact_call: int =
     CONTACT_ART.receiver_hit(actor, hit_direction, contact_call)
 
 
+const DEATH_BURST_PALETTES := {
+    "death_moss": [Color("6f8a58"), Color("c4b898"), Color("4a5c3d")],
+    "death_copper": [Color("b87e4a"), Color("5f9a8d"), Color("e2c07a")],
+    "death_salt": [Color("e6dfd0"), Color("3a3638"), Color("cfd8dc")],
+    "death_fiber": [Color("c94a44"), Color("e0b963"), Color("5e8253")],
+    "death_obsidian": [Color("2d2a34"), Color("d96b43"), Color("b7b3bd")],
+    "death_silent": [Color("e4dcc8"), Color("d49a5a"), Color("5d636e")],
+}
+
+
+static func spawn_death_burst(actor: Node, hit_direction: int = 1) -> Node2D:
+    if not is_instance_valid(actor) or not actor.is_inside_tree() or actor.is_queued_for_deletion():
+        return null
+    var dir := -1 if hit_direction < 0 else 1
+    var is_boss_actor: bool = actor.get("is_boss") == true
+    var burst := EnemyDeathBurst.new()
+    burst.name = "BossDeathBurst" if is_boss_actor else "EnemyDeathBurst"
+    burst.z_index = 58
+    burst.top_level = true
+    burst.is_boss = is_boss_actor
+    burst.reduced_flash = CONTACT_ART.reduced_for(actor.get_tree())
+    var raw_material: Variant = actor.get("death_sfx_key")
+    var material_key := String(raw_material) if raw_material is String else ""
+    burst.palette = DEATH_BURST_PALETTES.get(material_key, DEATH_BURST_PALETTES["death_moss"])
+    burst.lifetime = 0.92 if burst.is_boss else 0.46
+    var raw_spawn: Variant = actor.get("spawn_id")
+    var raw_kind: Variant = actor.get("kind")
+    var seed_val := hash((String(raw_spawn) if raw_spawn is String else "") + ":" + (String(raw_kind) if raw_kind is String else "") + ":" + str(Engine.get_physics_frames()))
+    var count := 10 if burst.is_boss else 8
+    var spread_r := 22.0 if burst.is_boss else 10.0
+    burst.init_shards(seed_val, dir, count, spread_r, 150.0 if burst.is_boss else 120.0, 270.0 if burst.is_boss else 220.0, false)
+    if not VISUAL_POLICY.attach_secondary(actor, burst, &"motion", actor):
+        return null
+    var center: Vector2 = actor.body_center() if actor.has_method("body_center") else (actor as Node2D).global_position + Vector2(0.0, -24.0)
+    burst.global_position = center
+    return burst
+
+
+static func spawn_stationary_hit_chips(actor: Node, hit_direction: int = 1) -> Node2D:
+    if not is_instance_valid(actor) or not actor.is_inside_tree() or actor.is_queued_for_deletion():
+        return null
+    var dir := -1 if hit_direction < 0 else 1
+    var chips := EnemyDeathBurst.new()
+    chips.name = "EnemyHitChips"
+    chips.z_index = 56
+    chips.top_level = true
+    chips.is_boss = false
+    chips.reduced_flash = CONTACT_ART.reduced_for(actor.get_tree())
+    var raw_material: Variant = actor.get("death_sfx_key")
+    var material_key := String(raw_material) if raw_material is String else ""
+    chips.palette = DEATH_BURST_PALETTES.get(material_key, DEATH_BURST_PALETTES["death_moss"])
+    chips.lifetime = 0.28
+    var raw_spawn: Variant = actor.get("spawn_id")
+    var seed_val := hash((String(raw_spawn) if raw_spawn is String else "") + ":chip:" + str(Engine.get_physics_frames()))
+    chips.init_shards(seed_val, dir, 4, 4.0, 125.0, 215.0, true)
+    if not VISUAL_POLICY.attach_secondary(actor, chips, &"motion", actor):
+        return null
+    var hurtbox: Rect2 = actor.get_hurtbox_rect() if actor.has_method("get_hurtbox_rect") else Rect2((actor as Node2D).global_position - Vector2(28.0, 44.0), Vector2(56.0, 56.0))
+    var exit_x := hurtbox.get_center().x + float(dir) * (maxf(28.0, hurtbox.size.x * 0.82) + 8.0)
+    chips.global_position = Vector2(exit_x, hurtbox.get_center().y)
+    return chips
+
+
+class EnemyDeathBurst extends Node2D:
+    const RING_BEATS := [0.0, 0.30, 0.62]
+    const RING_LIFE := 0.34
+    const INK := Color(0.08, 0.06, 0.08, 0.80)
+    const BOSS_CRIMSON := Color(0.88, 0.28, 0.24, 0.90)
+    const BOSS_GOLD := Color(0.95, 0.78, 0.44, 0.92)
+
+    var is_boss := false
+    var reduced_flash := false
+    var palette: Array = []
+    var lifetime := 0.52
+    var age := 0.0
+    var sampled := false
+    var _positions: PackedVector2Array = PackedVector2Array()
+    var _velocities: PackedVector2Array = PackedVector2Array()
+    var _sizes: PackedFloat32Array = PackedFloat32Array()
+    var _angles: PackedFloat32Array = PackedFloat32Array()
+    var _spins: PackedFloat32Array = PackedFloat32Array()
+    var _color_indices: PackedInt32Array = PackedInt32Array()
+    var _threads: PackedInt32Array = PackedInt32Array()
+
+    func init_shards(seed_val: int, dir: int, count: int, spread_r: float, min_speed: float, max_speed: float, outward_only: bool) -> void:
+        var rng := RandomNumberGenerator.new()
+        rng.seed = seed_val
+        _positions.resize(count)
+        _velocities.resize(count)
+        _sizes.resize(count)
+        _angles.resize(count)
+        _spins.resize(count)
+        _color_indices.resize(count)
+        _threads.resize(count)
+        for i in range(count):
+            var ox := rng.randf_range(0.0, spread_r) * float(dir) if outward_only else rng.randf_range(-spread_r, spread_r)
+            var oy := rng.randf_range(-spread_r, spread_r)
+            _positions[i] = Vector2(ox, oy)
+            var cone := rng.randf_range(-0.55, 0.35) if outward_only else rng.randf_range(-1.15, 0.45)
+            var base_angle := 0.0 if dir > 0 else PI
+            var launch_angle := base_angle + (cone if dir > 0 else -cone)
+            var spd := rng.randf_range(min_speed, max_speed)
+            _velocities[i] = Vector2.from_angle(launch_angle) * spd + Vector2(0.0, -rng.randf_range(35.0, 95.0))
+            _sizes[i] = rng.randf_range(2.6, 4.4) if outward_only else rng.randf_range(3.6, 6.8 if is_boss else 5.6)
+            _angles[i] = rng.randf_range(0.0, TAU)
+            _spins[i] = rng.randf_range(-9.0, 9.0)
+            _color_indices[i] = i % maxi(1, palette.size())
+            _threads[i] = 1 if (not outward_only and i % 3 == 0) else 0
+
+    func _process(delta: float) -> void:
+        if is_queued_for_deletion():
+            return
+        if is_inside_tree():
+            var player := get_tree().get_first_node_in_group("player")
+            if player != null and (player.get("ui_input_locked") == true):
+                return
+            reduced_flash = CONTACT_ART.reduced_for(get_tree())
+        var step := maxf(0.0, delta)
+        if not sampled:
+            sampled = true
+        else:
+            age += step
+            var drag := exp(-step * 3.2)
+            for i in range(_positions.size()):
+                var vel := _velocities[i]
+                vel.x *= drag
+                vel.y = vel.y * drag + 420.0 * step
+                _velocities[i] = vel
+                _positions[i] += vel * step
+                _angles[i] += _spins[i] * step
+        if age >= lifetime:
+            visible = false
+            queue_free()
+            return
+        queue_redraw()
+
+    func _draw() -> void:
+        var t := clampf(age / maxf(0.001, lifetime), 0.0, 1.0)
+        var alpha_fade := clampf((1.0 - t) / 0.35, 0.0, 1.0) * (0.58 if reduced_flash else 0.92)
+        if is_boss:
+            for beat_start in RING_BEATS:
+                var local_age: float = age - float(beat_start)
+                if local_age < 0.0 or local_age > RING_LIFE:
+                    continue
+                var rt := clampf(local_age / RING_LIFE, 0.0, 1.0)
+                var ring_alpha := (1.0 - rt) * (0.45 if reduced_flash else 0.88)
+                var r_outer := lerpf(24.0, 128.0, 1.0 - pow(1.0 - rt, 2.0))
+                var r_inner := r_outer * 0.78
+                draw_arc(Vector2.ZERO, r_outer, 0.0, TAU, 36, Color(BOSS_CRIMSON, ring_alpha), 3.0 * (1.0 - rt * 0.4), true)
+                draw_arc(Vector2.ZERO, r_inner, 0.0, TAU, 28, Color(BOSS_GOLD, ring_alpha * 0.85), 1.6, true)
+        if alpha_fade <= 0.01:
+            return
+        for i in range(_positions.size()):
+            var pos := _positions[i]
+            var sz := _sizes[i]
+            var col: Color = palette[_color_indices[i]] if not palette.is_empty() else Color.WHITE
+            col.a = alpha_fade
+            if _threads[i] == 1:
+                var dir := Vector2.from_angle(_angles[i])
+                draw_line(pos - dir * sz * 1.5, pos + dir * sz * 1.5, col, 1.8, true)
+            else:
+                var ang := _angles[i]
+                var p0 := pos + Vector2(sz, 0.0).rotated(ang)
+                var p1 := pos + Vector2(-sz * 0.65, sz * 0.72).rotated(ang)
+                var p2 := pos + Vector2(-sz * 0.82, -sz * 0.55).rotated(ang)
+                draw_colored_polygon(PackedVector2Array([p0, p1, p2]), col)
+                draw_polyline(PackedVector2Array([p0, p1, p2, p0]), Color(INK, INK.a * alpha_fade), 1.0, true)
+
+
 static func cancel_attack_effects(actor: Node) -> void:
     for effect in actor.owned_attack_effects:
         if is_instance_valid(effect) and not effect.is_queued_for_deletion():
@@ -461,6 +637,9 @@ static func cancel_unarmed_attack_effects(actor: Node) -> void:
         var effect = actor.owned_attack_effects[index]
         if not is_instance_valid(effect) or effect.is_queued_for_deletion():
             actor.owned_attack_effects.remove_at(index)
-        elif float(effect.get("age")) < float(effect.get("arm_delay")):
-            effect.cancel()
-            actor.owned_attack_effects.remove_at(index)
+        else:
+            var raw_age: Variant = effect.get("age")
+            var raw_delay: Variant = effect.get("arm_delay")
+            if (raw_age is float or raw_age is int) and (raw_delay is float or raw_delay is int) and float(raw_age) < float(raw_delay):
+                effect.cancel()
+                actor.owned_attack_effects.remove_at(index)

@@ -4,7 +4,9 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const BOSS_STYLE := preload("res://scripts/boss_combat_style.gd")
 const CONTACT_ART := preload("res://scripts/player_contact_art.gd")
+const ENEMY_EFFECTS := preload("res://scripts/enemy_effects.gd")
 const ORIGINAL_ART := preload("res://scripts/hand_drawn_assets.gd")
+const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
 
 static func configure(actor: Node, data: Dictionary, sprite_path: String, boss_flag: bool = false, profile: Dictionary = {}) -> void:
     actor.spawn_id = String(data.get("id", "enemy"))
@@ -104,7 +106,7 @@ static func inherit_species_motion_policy(overrides: Array, species_attacks: Arr
                     var policy: Variant = authored.get(policy_key)
                     if not command.has(policy_key) and policy is bool:
                         command[policy_key] = policy
-                for numeric_key in ["min_runway", "face_after_landing", "face_after_landing_min_dx"]:
+                for numeric_key in ["min_runway", "face_after_plant", "face_after_landing", "face_after_landing_min_dx"]:
                     var numeric_policy: Variant = authored.get(numeric_key)
                     var valid_number := (numeric_policy is int or numeric_policy is float) and is_finite(float(numeric_policy))
                     if not command.has(numeric_key) and valid_number and (float(numeric_policy) >= 0.0 if numeric_key == "min_runway" else float(numeric_policy) > 0.0):
@@ -156,6 +158,7 @@ static func react_to_hit(actor: Node, hit_direction: int) -> void:
     actor.attack_recovery=false
     actor.recovery_velocity_x=0.0
     actor.active_attack = {}
+    actor.windup_elapsed = INF
     actor.pose_loop_animation = ""
     actor.pose_loop_role = ""
     actor.pose_loop_fit = 0.0
@@ -180,13 +183,18 @@ static func begin_death_dissolve(actor: Node) -> void:
     actor.dying = true
     if actor.boss_brain != null:actor.boss_brain.reset_plan()
     actor.active_attack = {}
+    actor.windup_elapsed = INF
     actor.state = "dead"
     actor._cancel_attack_effects()
+    if actor.status_cues != null and is_instance_valid(actor.status_cues):
+        actor.status_cues.reset()
     # Death may be triggered by an Area callback during physics flushing.
     actor.set_deferred("monitoring", false)
     actor.set_deferred("monitorable", false)
     actor.remove_from_group("enemy")
-    actor.knockback_velocity = 0.0
+    var burst_dir: int = actor.last_hit_direction if int(actor.last_hit_direction) != 0 else (-1 if actor.knockback_velocity < 0.0 else 1)
+    if actor.locomotion == "stationary":
+        actor.knockback_velocity = 0.0
     # 材质化死亡音（音频规格 §4.3）：挂到父节点播放，避免溶解 queue_free 截断尾音。
     actor._play_detached_sfx("boss_death" if actor.is_boss else actor.death_sfx_key, -4.0 if actor.is_boss else -6.0)
     # ch3 beat `contract_break`（manifest ch03_beat_03）：盐白契约判官死亡时
@@ -197,20 +205,49 @@ static func begin_death_dissolve(actor: Node) -> void:
     actor._set_enemy_animation("death")
     actor._pose_sprite("death")
     actor._clear_telegraph()
+    ENEMY_EFFECTS.spawn_death_burst(actor, burst_dir)
+    if actor.is_boss:
+        actor._trigger_feel_feedback(0.0, 0.38)
     actor.died.emit(actor.spawn_id, actor.is_boss, actor.kind)
     if actor.is_queued_for_deletion():
         return
     if actor.sprite == null or not is_instance_valid(actor.sprite):
         actor.queue_free()
         return
-    var duration = 0.9 if actor.is_boss else 0.45
+    var duration := 0.9 if actor.is_boss else 0.45
+    var hold_before_fade := 0.075
+    var fade_duration := maxf(0.10, duration - 0.025)
     actor._fit_animation_duration(duration)
+    actor._set_presentation_alpha(1.0)
     var tween = actor.create_tween()
     tween.tween_interval(0.05)
-    tween.tween_callback(func() -> void: actor._set_flash_amount(0.0))
-    tween.tween_property(actor.sprite, "modulate:a", 0.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-    tween.parallel().tween_property(actor.sprite, "position:y", actor.sprite.position.y + 14.0, duration)
+    tween.tween_callback(Callable(actor, "_set_flash_amount").bind(0.0))
+    tween.tween_interval(hold_before_fade - 0.05)
+    tween.tween_method(Callable(actor, "_set_presentation_alpha"), 1.0, 0.0, fade_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+    tween.parallel().tween_property(actor.sprite, "position:y", actor.sprite.position.y + 14.0, fade_duration)
     tween.finished.connect(Callable(actor, "queue_free"))
+    if actor.is_boss:
+        var pulse_tween = actor.create_tween()
+        pulse_tween.tween_interval(0.30)
+        pulse_tween.tween_callback(Callable(actor, "_trigger_feel_feedback").bind(0.0, 0.16))
+        pulse_tween.tween_interval(0.32)
+        pulse_tween.tween_callback(Callable(actor, "_trigger_feel_feedback").bind(0.0, 0.22))
+
+
+static func tick_death_slide(actor: Node, delta: float) -> void:
+    if not is_finite(delta) or delta <= 0.0 or actor.locomotion == "stationary":
+        return
+    if absf(actor.knockback_velocity) <= 0.0:
+        return
+    var tau: float = actor.KNOCKBACK_TAU * (1.15 if actor.is_boss else 1.35)
+    var decay := exp(-maxf(0.0, delta) / tau)
+    var start: Vector2 = actor.global_position
+    var finish: Vector2 = start + Vector2(actor.knockback_velocity * tau * (1.0 - decay), 0.0)
+    actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, start, finish, false, true) if actor.is_inside_tree() else finish
+    actor.knockback_velocity = 0.0 if absf(actor.global_position.x - finish.x) > 0.01 else actor.knockback_velocity * decay
+    if absf(actor.knockback_velocity) < 8.0:
+        actor.knockback_velocity = 0.0
+    actor._clamp_movement_bounds()
 
 
 static func fit_hurtbox_to_art(actor: Node) -> void:
@@ -331,8 +368,9 @@ static func tick_timers(actor: Node, delta: float) -> void:
         if absf(actor.knockback_velocity) < 8.0:
             actor.knockback_velocity = 0.0
         actor._clamp_movement_bounds()
+    var cooldown_rate := 1.15 if actor.is_boss and actor.battle_phase >= 2 else 1.0
     for key in actor.cooldowns.keys():
-        actor.cooldowns[key] = maxf(0.0, float(actor.cooldowns[key]) - delta)
+        actor.cooldowns[key] = maxf(0.0, float(actor.cooldowns[key]) - delta * cooldown_rate)
     if actor.boss_tactic_timer > 0.0:
         actor.boss_tactic_timer = maxf(0.0, actor.boss_tactic_timer - delta)
 
@@ -358,6 +396,16 @@ static func set_flash_amount(actor: Node, amount: float) -> void:
         var material := material_value as ShaderMaterial
         if material != null:
             material.set_shader_parameter("flash_amount", amount)
+
+
+static func set_presentation_alpha(actor: Node, alpha: float) -> void:
+    var clamped := clampf(alpha, 0.0, 1.0)
+    if actor.sprite != null and is_instance_valid(actor.sprite):
+        actor.sprite.modulate.a = clamped
+    for material_value in actor.flash_materials:
+        var material := material_value as ShaderMaterial
+        if material != null:
+            material.set_shader_parameter("presentation_alpha", clamped)
 
 
 static func is_attack_state(actor: Node) -> bool:
@@ -411,6 +459,7 @@ static func reset_for_respawn(actor: Node) -> void:
     actor.attack_completed_serial = -1
     actor.paid_body_or_strike_serial = -1
     CONTACT_ART.clear_receiver(actor)
+    VISUAL_POLICY.clear_secondary(actor)
     actor._cancel_attack_effects()
     actor._clear_telegraph()
     actor._stop_parade_layer()
@@ -426,6 +475,7 @@ static func reset_for_respawn(actor: Node) -> void:
     actor.boss_stagger_meter = 0.0
     actor.boss_stagger_cooldown = 0.0
     actor.attack_elapsed = 0.0
+    actor.windup_elapsed = INF
     actor.vault_rise_blocked = false
     actor.vault_rise_landed = false
     actor.vault_needs_ground_landing = false
@@ -462,6 +512,10 @@ static func reset_for_respawn(actor: Node) -> void:
     actor.interference_timer = 0.0
     actor.lure_timer = 0.0
     actor.trip_timer = 0.0
+    actor.poise_timer = 0.0
+    actor.poise_cooldown = 0.0
+    actor.backstep_cooldown = 0.0
+    actor.recent_hit_times.clear()
     actor.last_player_command = "none"
     actor.last_ai_decision = "patrol"
     actor.last_attack_id = ""
@@ -482,6 +536,9 @@ static func reset_for_respawn(actor: Node) -> void:
     actor.contact_timer = 0.0
     actor.flash_timer = 0.0
     actor.modulate = Color.WHITE
+    actor._set_presentation_alpha(1.0)
+    if actor.status_cues != null and is_instance_valid(actor.status_cues):
+        actor.status_cues.reset()
     actor.monitoring = true
     actor.monitorable = true
     actor._clear_telegraph()

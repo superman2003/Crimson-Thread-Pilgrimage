@@ -25,6 +25,7 @@ const ENEMY_ATTACK_PHASES := preload("res://scripts/enemy_attack_phases.gd")
 const DAMAGE_CONTACT := preload("res://scripts/damage_contact.gd")
 const PLAYER_DAMAGE := preload("res://scripts/player_damage.gd")
 const ENEMY_LIFECYCLE := preload("res://scripts/enemy_lifecycle.gd")
+const ENEMY_STATUS_CUES := preload("res://scripts/enemy_status_cues.gd")
 const ENEMY_COMMANDS := preload("res://scripts/enemy_commands.gd")
 const ENEMY_GROUND_BODY := preload("res://scripts/enemy_ground_body.gd")
 var ground_body: ENEMY_GROUND_BODY
@@ -37,6 +38,9 @@ var locomotion := "ground"
 var flight_clock := 0.0
 var hover_height := 0.0
 var attack_elapsed := 0.0
+var windup_elapsed := INF
+var last_hit_direction := 1
+var status_cues: Node2D
 var vault_rise_blocked := false
 var vault_rise_landed := false
 var vault_needs_ground_landing := false
@@ -81,12 +85,16 @@ func apply_salt_mark(seconds: float) -> void:
 func consume_salt_mark() -> bool:
     var present := salt_mark_timer > 0.0
     clear_salt_mark()
+    if present and status_cues != null and is_instance_valid(status_cues):
+        status_cues.notify_salt_consumed()
     return present
 
 func extend_salt_mark_once(seconds: float) -> void:
     if salt_mark_timer > 0.0 and not salt_mark_extended:
         salt_mark_timer += minf(2.0, maxf(0.0, seconds))
         salt_mark_extended = true
+        if status_cues != null and is_instance_valid(status_cues):
+            status_cues.notify_salt_extended()
 
 func clear_salt_mark() -> void:
     salt_mark_timer = 0.0
@@ -125,6 +133,7 @@ func apply_stagger(seconds: float) -> void:
     attack_recovery = false
     recovery_velocity_x = 0.0
     active_attack = {}
+    windup_elapsed = INF
     pose_loop_animation = ""
     pose_loop_role = ""
     pose_loop_fit = 0.0
@@ -140,9 +149,12 @@ func apply_stagger(seconds: float) -> void:
     flash_timer = FLASH_TOTAL_TIME
     flash_started_process_frame = Engine.get_process_frames()
     _play_sfx("hit_armor", -4.0, 0.78, 0)
+    _trigger_feel_feedback(85.0, 0.26)
 
 func apply_trip(seconds: float) -> void:
     ENEMY_COMMANDS.apply_trip(self, seconds)
+    if trip_timer > 0.0:
+        windup_elapsed = INF
 
 func apply_target_interference(seconds: float) -> void:
     if not is_boss:
@@ -406,6 +418,11 @@ func prepare_presentation() -> void:
     ENEMY_PRESENTATION.build_shape(self)
     ENEMY_PRESENTATION.build_sprite(self)
     ENEMY_LIFECYCLE.fit_hurtbox_to_art(self)
+    if status_cues == null or not is_instance_valid(status_cues):
+        status_cues = ENEMY_STATUS_CUES.new()
+        status_cues.name = "EnemyStatusCues"
+        status_cues.setup(self)
+        add_child(status_cues)
     if is_boss: boss_skill_texture = BOSS_SKILL_ART.texture_for(kind)
     MINOR_SKILL_ART.prepare(self)
     presentation_prepared = true
@@ -460,7 +477,15 @@ func _step_enemy(delta: float) -> void:
     # An interrupted or retired charge never leaves its footfalls running.
     if parade_voice != null and state != "windup":
         _stop_parade_layer()
-    if dying or is_queued_for_deletion():
+    if is_queued_for_deletion():
+        return
+    if dying:
+        if world_residency_active():
+            var death_player := get_tree().get_first_node_in_group("player")
+            var death_paused: bool = death_player != null and (death_player.get("ui_input_locked") == true)
+            _set_combat_visuals_paused(death_paused)
+            if not death_paused:
+                ENEMY_LIFECYCLE.tick_death_slide(self, delta)
         return
     if not world_residency_active():
         if state == "support": _finish_support()
@@ -535,6 +560,7 @@ func _check_boss_phase_transition() -> void:
         reset_physics_interpolation()
     state = "patrol"
     active_attack = {}
+    windup_elapsed = INF
     attack_recovery = false
     recovery_velocity_x = 0.0
     vault_needs_ground_landing = false
@@ -552,16 +578,7 @@ func _check_boss_phase_transition() -> void:
     _set_enemy_animation("phase", true)
     _fit_animation_duration(phase_pause)
     BOSS_SKILL_ART.spawn_phase(self)
-    var feel := get_node_or_null("/root/FeelKit")
-    if feel != null and feel.has_method("add_trauma"):
-        var shake_scale := 1.0
-        var player_node := get_tree().get_first_node_in_group("player") if is_inside_tree() else null
-        if player_node != null:
-            var raw_scale: Variant = player_node.get_meta("accessibility", {}).get("camera_shake", 1.0)
-            if raw_scale is float or raw_scale is int:
-                shake_scale = clampf(float(raw_scale), 0.0, 1.0)
-        if shake_scale > 0.0:
-            feel.add_trauma(0.32 * shake_scale)
+    _trigger_feel_feedback(75.0, 0.32)
     if LEVEL_HOST.of(self).has_method("_toast"):
         LEVEL_HOST.of(self)._toast(String(ai_profile.get("phase_name", "第二阶段")))
 
@@ -664,14 +681,16 @@ func take_hit(amount: int, hit_direction: int) -> void:
         _play_sfx("hit_armor", -4.0, 1.32, 0)
         _play_attack_sfx("windup")
         _spawn_guard_deflect_spark()
+        _trigger_feel_feedback(32.0, 0.10)
         if state == "windup":
             state_timer = minf(state_timer, 0.08)
         return
     # 受击分档（音频规格 §4.3）：致命一击独立，其余按敌人材质族走 soft/shell/armor 三档。
     if hp - amount <= 0:
-        _play_sfx("hit_kill", -5.0, 1.0, 0)
+        _play_sfx("hit_kill", -5.0, 0.95, 0)
     else:
-        _play_sfx(_hit_tier_key(), -6.0)
+        _play_sfx(_hit_tier_key(), -6.0, combat_audio_rng.randf_range(0.94, 1.06))
+    last_hit_direction = -1 if hit_direction < 0 else 1
     ENEMY_EFFECTS.spawn_hit_spark(self, hit_direction, contact_call)
     var armored := hp - amount > 0 and ((not is_boss and ENEMY_LIFECYCLE.hit_is_armored(self)) or (is_boss and _is_attack_state()))
     if not armored:
@@ -684,6 +703,8 @@ func take_hit(amount: int, hit_direction: int) -> void:
     hp -= amount
     var base_speed := 140.0 if is_boss else (460.0 if amount >= 2 else 320.0)
     knockback_velocity = float(hit_direction) * base_speed * (1.4 if hp <= 0 else 1.0)
+    if hp > 0 and locomotion == "stationary":
+        ENEMY_EFFECTS.spawn_stationary_hit_chips(self, last_hit_direction)
     _set_flash_amount(1.0)
     flash_timer = FLASH_TOTAL_TIME
     flash_started_process_frame = Engine.get_process_frames()
@@ -730,6 +751,27 @@ func _tick_timers(delta: float) -> void:
 
 func _set_flash_amount(amount: float) -> void:
     ENEMY_LIFECYCLE.set_flash_amount(self, amount)
+
+
+func _set_presentation_alpha(alpha: float) -> void:
+    ENEMY_LIFECYCLE.set_presentation_alpha(self, alpha)
+
+
+func _trigger_feel_feedback(hitstop_ms: float, trauma: float) -> void:
+    var feel := get_node_or_null("/root/FeelKit")
+    if feel == null:
+        return
+    if hitstop_ms > 0.0 and feel.has_method("hitstop"):
+        feel.hitstop(hitstop_ms)
+    if trauma > 0.0 and feel.has_method("add_trauma"):
+        var shake_scale := 1.0
+        var player_node := get_tree().get_first_node_in_group("player") if is_inside_tree() else null
+        if player_node != null:
+            var raw_scale: Variant = player_node.get_meta("accessibility", {}).get("camera_shake", 1.0)
+            if raw_scale is float or raw_scale is int:
+                shake_scale = clampf(float(raw_scale), 0.0, 1.0)
+        if shake_scale > 0.0:
+            feel.add_trauma(trauma * shake_scale)
 
 
 func _is_attack_state() -> bool:

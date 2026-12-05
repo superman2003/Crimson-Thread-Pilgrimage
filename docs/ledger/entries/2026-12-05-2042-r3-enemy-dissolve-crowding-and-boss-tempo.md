@@ -1,0 +1,23 @@
+## 2026-12-05：全物种死亡溶解与受击物理修复、敌怪状态印记、多怪错峰/防屏外狙击与首领二阶段升挡（WP-3）
+
+- **全 46 物种死亡溶解修复、1.4× 致命滑行、六区材质碎屑与打击反馈**：
+  - 在 `godot/scripts/enemy_actor.gd`、`godot/scripts/enemy_lifecycle.gd` 与 `godot/scripts/enemy_presentation.gd` 同步驱动 `hit_flash.gdshader` 的 `presentation_alpha` 统一变量（修复全部 46 物种死亡淡出不透明与 `book_burrow`/`echo_larva_burrow` 潜地前摇 `0.24` 半透明失效），并在死亡前 4 物理帧内保持 `presentation_alpha >= 0.92`、非致命受击不改 `sprite.position/scale`、`reset_for_respawn` 完整复原 `presentation_alpha = 1.0` 与霸体计时；
+  - `begin_death_dissolve` 保留非 `stationary` 敌怪的 `1.4×` 致命击退速度，在后续溶解物理帧经 `enemy_motion_sweep.constrain(..., false, true)` 与边界裁剪阻尼安全滑行（不瞬移、不穿墙、不延迟 `died` 信号）；
+  - 在 `godot/scripts/enemy_effects.gd` 新增单节点自绘 `EnemyDeathBurst`（六区材质色板喷溅 6–10 枚甲壳碎屑/丝絮，Boss 叠加 0.0s / 0.30s / 0.62s 三拍绯金丝环与 `FeelKit.add_trauma` 脉冲）及 8 种 `stationary` 敌怪受击外侧微碎屑 `EnemyHitChips`，均归入 `SECONDARY_GROUP` `&"motion"`（严禁占 `CONTACT_GROUP`）并遵循 `flash_enabled`；
+  - 在 `godot/scripts/enemy_actor.gd` 为 Boss `apply_stagger` 补 `85ms` 顿帧 + `0.26×` 震屏、Boss 转阶段补 `75ms` 顿帧 + `0.32×` 震屏、`front_guard` 弹刀分支补 `32ms` 顿帧 + `0.10×` 震屏，为受击音加入 `0.94..1.06` 微变调（致命 `hit_kill` 固定 `0.95` 厚重音高）。
+- **敌怪本体状态印记（`godot/scripts/enemy_status_cues.gd`）**：
+  - 新建常驻零 GC 自绘节点 `EnemyStatusCues`（`z_index = 74 < CONTACT_Z`，由 `enemy_actor.gd` 静态 `preload`），无激活状态或 `dying` 时隐藏且 0 像素绘制，激活时区分绘制旋转盐印（含延长态/引爆残闪）、双交叉绯金缚丝结、盐雾盲化微环、诱铃声波弧与 `poise_timer > 0` 霸体肩闪，服从 `flash_enabled`、`combat_visuals_paused` 与 `reset_for_respawn`。
+- **多怪错峰、飞行微错位与屏外远程门控**：
+  - 在 `godot/scripts/enemy_attack_choice.gd` 新增 `0.28s` 同场起手错峰门控（普通怪与双精英后手错开一拍、攻击中精英计入普通怪并发上限，同时完整保留单精英对双普通怪的插队优先权）；
+  - 在 `godot/scripts/enemy_engagement.gd::ally_queue_offset()` 补齐 `flight` 敌怪防重叠微幅错位；
+  - 在 `godot/scripts/enemy_attack_phases.gd::try_start_attack()` 对非 Boss 远程招式（`projectile`/`fan`/`mortar`/`beam`/`pool`/`rootline`/`wave`）增加活跃 `Camera2D` 可视世界矩形 + `64px` 容差检查（无活跃相机时默认放行）。
+- **首领二阶段节奏升挡（零改招式原值）**：
+  - 在 `godot/scripts/boss_behavior_brain.gd`、`godot/scripts/boss_behavior_action.gd` 与 `godot/scripts/enemy_actor.gd` 仅当 `is_boss and battle_phase >= 2` 时启用二阶段升挡：中性站桩步骤（`guard`/`approach`/`backstep`/`settle`）时长 `× 0.78`、移速 `× 1.14`、技能冷却衰减 `× 1.15`、第 4/6 章 Boss 反应节拍 `× 0.85`，未改任何 Boss JSON 招式参数。
+- **10 招长收招 `face_after_plant`、全前摇不可格挡提示与延迟陷阱倒计时环**：
+  - 在 `godot/scripts/enemy_lifecycle.gd::inherit_species_motion_policy()` 与 `art_requests/minor_enemy_skills_v4/build_list.py` 补齐 `face_after_plant` 继承与白名单，并在 `godot/data/original_creature_combat.json` 为 `chariot_charge`、`heavy_roll`、`chariot_elite_drift`、`wax_charge`、`minor_lances`、`wheel_elite_ride`、`book_burrow`、`larva_curl`、`gear_elite_spin`、`page_elite_flurry` 配置 `0.32–0.36s` `face_after_plant`（保留 `>= 0.45s` 反击窗、未改 `wheel_charge`）；
+  - `enemy_attack_phases.gd` 与 `enemy_effects.gd` 将 `UnblockablePresentation` 持续时长对齐 `minf(1.25, windup)` 并绑定清理 Tween 于提示节点，打断/破防/死亡/重生时彻底回收且零悬空 Lambda；
+  - `godot/scripts/enemy_attack_effect.gd::_draw()` 为 `pool`/`eruption` 的 `age < arm_delay` 补极细内收倒计时环与跨 `arm_delay` 瞬态亮环。
+- **验证与门禁（Godot 4.6.1 + Python，全部 `failures=0`、0 引擎错误）**：
+  - 扩充 `enemy_lifecycle_regression_validation.gd`（`76/76`）与 `boss_behavior_validation.gd`（`1163/1163`）；
+  - 全部 19 项必跑套件 + 像素回归全绿：Real-GL `enemy_hit_feedback`（`623/623`，46 角色）、Real-GL `combat_visual_budget`（`52/52` + `44/44`）、Real-GL & Headless `player_contact_art`（`178/178`）、Real-GL `world_neighbor_gameplay_live`（`54/54`；Headless `52/52`）、Real-GL `enemy_effect_lifetime`（`300/375/609/441/46`）、`boss_combat_identity`（`338/338`）、`boss_move_matrix`（`115/115`）、`boss_move_matrix_late`（`114/114`）、`boss_heal_windows`（`62/62`）、`boss_heal_windows_late`（`62/62`）、`enemy_attack_motion`（`899/899`）、`enemy_ai_behavior`（`201/201`）、`enemy_encounter_roles`（`19/19`）、`enemy_move_matrix`（`183/183`）、`enemy_move_matrix_late`（`231/231`）、`enemy_motion_transitions`（`112/112`）、`enemy_combat_continuity`（`225/225`）、`sparring_hall`（`166/166`）；
+  - Python 门禁全绿：`build_list.py --check`、`build_ledger.py --validate`、`test_build_ledger.py`、`contracts.py lint`、`test_contracts.py`、`audit_export_contents.py`、`test_ui_text_colors.py`、`audit_ui_translations.py`。

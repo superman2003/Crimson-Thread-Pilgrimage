@@ -66,7 +66,11 @@ static func apply_snare(actor: Node, seconds: float) -> void:
 
 
 static func movement_speed(actor: Node) -> float:
-    return 0.0 if actor.trip_timer > 0.0 else actor.speed * ((0.82 if actor.is_boss else 0.5) if actor.snare_timer > 0.0 else 1.0)
+    if actor.trip_timer > 0.0:
+        return 0.0
+    var phase_mult := 1.14 if actor.is_boss and actor.battle_phase >= 2 else 1.0
+    var snare_mult := (0.82 if actor.is_boss else 0.5) if actor.snare_timer > 0.0 else 1.0
+    return actor.speed * phase_mult * snare_mult
 
 
 static func update_patrol_or_aggro(actor: Node, delta: float, target: CharacterBody2D) -> void:
@@ -381,16 +385,25 @@ static func move_in_combat(actor: Node, delta: float, target: CharacterBody2D) -
 
 
 static func ally_queue_offset(actor: Node, target: CharacterBody2D) -> float:
-    # A ground ally already closer on the same side: hang back instead of stacking.
-    if actor.is_boss or actor.locomotion != "ground":
+    # A closer ally on the same side: hang back instead of stacking.
+    if actor.is_boss or actor.locomotion not in ["ground", "flight"]:
         return 0.0
+    var is_flight: bool = actor.locomotion == "flight"
+    var spacing_x := 76.0 if is_flight else 70.0
+    var spacing_y := 75.0 if is_flight else 60.0
+    var offset := 54.0 if is_flight else 60.0
     var my_side = signf(actor.global_position.x - target.global_position.x)
     var my_distance := absf(actor.global_position.x - target.global_position.x)
     for node in actor.get_tree().get_nodes_in_group("enemy"):
-        if node == actor or not is_instance_valid(node) or bool(node.get("is_boss")) or String(node.get("locomotion")) != "ground":
+        if node == actor or not is_instance_valid(node) or not (node is Node2D):
+            continue
+        if node.get("is_boss") == true or node.get("locomotion") != actor.locomotion:
+            continue
+        if node.has_method("world_residency_active") and not node.world_residency_active():
             continue
         var other := node as Node2D
         var other_distance := absf(other.global_position.x - target.global_position.x)
-        if signf(other.global_position.x - target.global_position.x) == my_side and other_distance < my_distance and my_distance - other_distance < 70.0 and absf(other.global_position.y - actor.global_position.y) < 60.0:
-            return 60.0
+        var closer := other_distance < my_distance or (is_flight and is_equal_approx(other_distance, my_distance) and other.get_instance_id() < actor.get_instance_id())
+        if signf(other.global_position.x - target.global_position.x) == my_side and closer and my_distance - other_distance < spacing_x and absf(other.global_position.y - actor.global_position.y) < spacing_y:
+            return offset
     return 0.0
