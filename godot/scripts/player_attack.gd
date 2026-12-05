@@ -4,6 +4,10 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const HAZARD_POGO := preload("res://scripts/hazard_pogo.gd")
 const HOOK_ART := preload("res://scripts/player_hook_art.gd")
+const PLAYER_SEALS := preload("res://scripts/player_seals.gd")
+const BOSS_KILL_FLASH_COLOR := Color(1.0, 0.94, 0.76, 1.0)
+const ELITE_KILL_FLASH_COLOR := Color(1.0, 0.96, 0.86, 1.0)
+const RECOIL_BACKSPEED_CAP := 200.0
 
 static func start_attack(player: Node, animation: StringName, allow_traversal_action: bool = true, queued_direction: Vector2 = Vector2.ZERO) -> void:
     player._release_guard_contact_grace()
@@ -66,6 +70,14 @@ static func start_attack(player: Node, animation: StringName, allow_traversal_ac
     player.attack_pogo_paid = false
     player.attack_primary_feedback_paid = false
     player.attack_kill_feedback_paid = false
+    player.set_meta(&"_attack_boss_kill_feedback_paid", false)
+    player.set_meta(&"_attack_elite_kill_feedback_paid", false)
+    player.set_meta(&"_attack_recoil_queued", false)
+    player.set_meta(&"_attack_heavy_hit_sfx_paid", false)
+    if player.has_meta(&"pending_hit_recoil_x"):
+        player.remove_meta(&"pending_hit_recoil_x")
+    if player.has_meta(&"pending_hit_recoil_gen"):
+        player.remove_meta(&"pending_hit_recoil_gen")
     player.gate_strike_paid = false
     player.hook_latch_played = false
     player.hook_reel_played = false
@@ -88,6 +100,31 @@ static func attack_line_clear(player: Node, target: Vector2) -> bool:
 
 
 static func update_attack(player: Node, delta: float) -> void:
+    # Aerial Silk Bind hover (crimson heal_airborne): damp vertical fall after gravity, before move_and_slide, with zero upward lift.
+    if player.heal_timer > 0.0 and not player.is_on_floor() and player._heal_airborne():
+        player.velocity.y = clampf(player.velocity.y, 0.0, 36.0)
+    # Next-physics-frame horizontal melee recoil: preserves hit-frame move_and_slide & spark anchors,
+    # cancels cleanly across guard/wall-jump/dash/grapple/heal/hurt/overlay, and caps retreat speed.
+    if player.has_meta(&"pending_hit_recoil_x"):
+        var recoil_x := float(player.get_meta(&"pending_hit_recoil_x", 0.0))
+        var recoil_gen := int(player.get_meta(&"pending_hit_recoil_gen", -1))
+        player.remove_meta(&"pending_hit_recoil_x")
+        if player.has_meta(&"pending_hit_recoil_gen"):
+            player.remove_meta(&"pending_hit_recoil_gen")
+        if is_finite(recoil_x) and not is_zero_approx(recoil_x) \
+                and recoil_gen == int(player.combat_effect_generation) \
+                and not player.ui_input_locked \
+                and player.hurt_timer <= 0.0 and player.dash_timer <= 0.0 and player.grapple_timer <= 0.0 \
+                and player.guard_timer <= 0.0 and player.wall_jump_lock <= 0.0 \
+                and player.heal_timer <= 0.0 and player.death_timer <= 0.0:
+            var recoil_dir: float = signf(recoil_x)
+            var prior_along: float = maxf(0.0, float(player.velocity.x) * recoil_dir)
+            var base_cap: float = maxf(absf(recoil_x), minf(RECOIL_BACKSPEED_CAP, float(player.speed) * 0.75))
+            var max_along: float = maxf(prior_along, base_cap)
+            var next_vx: float = float(player.velocity.x) + recoil_x
+            if next_vx * recoil_dir > max_along:
+                next_vx = recoil_dir * max_along
+            player.velocity.x = next_vx
     if player.attack_timer <= 0.0:
         player.attack_shape.disabled = true
         player.active_skill.clear()
@@ -101,16 +138,18 @@ static func update_attack(player: Node, delta: float) -> void:
     var window := preload("res://scripts/action_time_window.gd")
     var crossed: bool = window.intersects(previous, elapsed, player.attack_windup, player.attack_active_time)
     var active: bool = player.attack_timer > 0 and window.contains(elapsed, player.attack_windup, player.attack_active_time)
-    var special = not player.active_skill.is_empty() and String(player.active_skill.get("kind", "melee")) not in ["melee", "thrust", "crosscut"]
-    if crossed and not player.attack_vfx_started:
+    var special: bool = not player.active_skill.is_empty() and String(player.active_skill.get("kind", "melee")) not in ["melee", "thrust", "crosscut"]
+    var entered_active: bool = crossed and not player.attack_vfx_started
+    if entered_active:
         player.attack_vfx_started = true
         if player.traversal_downstrike_active:
             player.velocity.y = maxf(player.velocity.y, 760.0)
-        # The heavy strike's impact peaks at once: play it with the strike, not the windup.
-        if player.current_attack == &"attack_2" and player.active_skill.is_empty():
-            player._play_sfx("skill", -7.0)
         if not player.active_skill.is_empty():
-            player._seal_present(String(player.active_skill.get("id", "cleave")), "active")
+            var explicit_skill_id := String(player.active_skill.get("id", ""))
+            var skill_id := explicit_skill_id if not explicit_skill_id.is_empty() else "cleave"
+            player._seal_present(skill_id, "active")
+            if explicit_skill_id in ["cleave", "shockwave"] or String(player.active_skill.get("kind", "")) == "shockwave":
+                player._add_trauma(0.06)
         if not special: player._spawn_attack_vfx(player.current_attack)
     if crossed and special and not player.skill_effect_started:
         player.skill_effect_started = true
@@ -128,6 +167,12 @@ static func update_attack(player: Node, delta: float) -> void:
             for terrain in player.get_tree().get_nodes_in_group("fragile_terrain"):
                 if is_instance_valid(terrain) and terrain is Node2D and terrain.is_visible_in_tree() and terrain.has_method("receive_ability_action") and terrain.global_position.distance_to(player.global_position) < 100.0:
                     terrain.receive_ability_action("thorn_downstrike", player.global_position, Vector2.DOWN)
+    if entered_active and player.current_attack == &"attack_2" and player.active_skill.is_empty():
+        # Heavy swing carries blade wind on the strike frame; full heavy impact only
+        # plays on accepted contact, while a whiff keeps a subdued air-heft tail.
+        player._play_sfx("attack", -6.5, 0.82, "player_attack")
+        if not bool(player.get_meta(&"_attack_heavy_hit_sfx_paid", false)):
+            player._play_sfx("skill", -19.0, 0.84)
     if player.current_attack == &"hook_throw" and player.active_skill.is_empty() \
             and (elapsed >= player.attack_windup + player.attack_active_time or player.attack_timer <= 0.0) \
             and not player.hook_latch_played and not player.hook_reel_played:
@@ -140,6 +185,7 @@ static func update_attack(player: Node, delta: float) -> void:
         if player.bell_pressure_hit_confirmed:
             player.bell_pressure = 0
             player.bell_pressure_hit_confirmed = false
+            PLAYER_SEALS.sync_aura(player, false)
         player.attack_bell_pressure_spent = 0
         player.active_skill.clear()
         player.skill_effect_started = false
@@ -151,6 +197,9 @@ static func apply_attack_hits(player: Node) -> void:
     var attack_rect := Rect2(center - attack_size * 0.5, attack_size)
     var frame_hit := false
     var frame_killed := false
+    var frame_boss_killed := false
+    var frame_elite_killed := false
+    var frame_recoil_eligible := false
     var last_hit_pos: Vector2 = player.global_position
     for node in player.get_tree().get_nodes_in_group("enemy"):
         if not is_instance_valid(node) or not node is Node2D or not node.is_visible_in_tree() or not node.has_method("take_hit"):
@@ -167,6 +216,11 @@ static func apply_attack_hits(player: Node) -> void:
             player.hit_targets[id] = true
             var target_hp_before := int(node.get("hp"))
             var practice_contact: bool=node.has_meta("seal_training_target") or node.has_meta("tool_training_target")
+            var raw_boss: Variant = node.get("is_boss")
+            var target_is_boss: bool = raw_boss is bool and raw_boss
+            var raw_elite: Variant = node.get("is_elite")
+            var target_is_elite: bool = raw_elite is bool and raw_elite
+            var solid_enemy: bool = not practice_contact and (target_is_boss or node is CollisionObject2D or node.get("body_size") is Vector2)
             var contact_call: int = int(node.contact_visual_call_serial()) + 1 if node.has_method("contact_visual_call_serial") else -1
             node.take_hit(player.attack_damage, attack_hit_direction(player))
             var accepted := is_instance_valid(node) and int(node.get("hp")) < target_hp_before
@@ -187,9 +241,8 @@ static func apply_attack_hits(player: Node) -> void:
                 if player.footstep_material == "copper":
                     player._play_sfx("ch02_beat_echo_hook", -10.0)
             var killed := not is_instance_valid(node) or int(node.get("hp")) <= 0
-            var observed_boss: Variant=node.get("is_boss")
-            player.combat_observed.emit({"kind":"strike","damage":maxi(0,target_hp_before-maxi(0,int(node.get("hp")))),"killed":killed,
-                "boss":observed_boss is bool and observed_boss,"practice":node.has_meta("seal_training_target") or node.has_meta("tool_training_target")})
+            player.combat_observed.emit({"kind":"strike","damage":maxi(0,target_hp_before-maxi(0,int(node.get("hp"))) if is_instance_valid(node) else target_hp_before),"killed":killed,
+                "boss":target_is_boss,"practice":practice_contact})
             if player.active_skill.is_empty():
                 player.gain_energy(player.energy_per_hit,practice_contact)
                 player._basic_seal_hit()
@@ -205,10 +258,31 @@ static func apply_attack_hits(player: Node) -> void:
                 player.attack_pogo_paid = true
             frame_hit = true
             frame_killed = frame_killed or killed
+            if killed and not practice_contact:
+                frame_boss_killed = frame_boss_killed or target_is_boss
+                frame_elite_killed = frame_elite_killed or (target_is_elite and not target_is_boss)
+            frame_recoil_eligible = frame_recoil_eligible or solid_enemy
             last_hit_pos = node.global_position if is_instance_valid(node) else player.global_position
             player._spawn_hit_confirm_vfx(node.global_position, player.current_attack, node, contact_call)
     if frame_hit:
-        trigger_hit_feedback(player, frame_killed)
+        if player.current_attack == &"attack_2" and player.active_skill.is_empty() and not bool(player.get_meta(&"_attack_heavy_hit_sfx_paid", false)):
+            player.set_meta(&"_attack_heavy_hit_sfx_paid", true)
+            var heavy_pitch := 0.94 if int(player.attack_bell_pressure_spent) > 0 else 1.0
+            player._play_sfx("skill", -6.0, heavy_pitch, "player_heavy_hit")
+        if frame_recoil_eligible and player.active_skill.is_empty() \
+                and player.current_attack in [&"attack_1", &"attack_2"] \
+                and absf(player.current_attack_direction.x) > 0.5 \
+                and absf(player.current_attack_direction.y) <= 0.5 \
+                and not bool(player.get_meta(&"_attack_recoil_queued", false)):
+            var dir_sign: float = signf(player.current_attack_direction.x)
+            var recoil_speed: float = 135.0 if player.current_attack == &"attack_2" else 110.0
+            var move_input: float = float(player._move_axis())
+            if absf(move_input) > 0.1 and signf(move_input) == dir_sign:
+                recoil_speed *= 0.5
+            player.set_meta(&"pending_hit_recoil_x", -dir_sign * recoil_speed)
+            player.set_meta(&"pending_hit_recoil_gen", int(player.combat_effect_generation))
+            player.set_meta(&"_attack_recoil_queued", true)
+        trigger_hit_feedback(player, frame_killed, frame_boss_killed, frame_elite_killed)
         var hit_cue := String(player.active_skill.get("id", "")) if not player.active_skill.is_empty() else ""
         if hit_cue not in ["cleave", "crosscut"]:
             hit_cue = player._crest()
@@ -265,20 +339,84 @@ static func _hit_feedback_profile(player: Node) -> Dictionary:
     return {"stop_ms": 45.0, "kill_stop_ms": 90.0, "trauma": 0.16}
 
 
-static func trigger_hit_feedback(player: Node, killed: bool) -> void:
+static func _apply_camera_kick(player: Node, direction: Vector2, pixels: float, decay_s: float = 0.09) -> void:
+    if player.feel == null or not player.feel.has_method("add_kick"):
+        return
+    var shake_scale := clampf(float(player._accessibility().get("camera_shake", 1.0)), 0.0, 1.0)
+    if shake_scale <= 0.0:
+        return
+    var kick_dir := direction if not direction.is_zero_approx() else Vector2(float(player.facing), 0.0)
+    player.feel.add_kick(kick_dir, pixels * shake_scale, decay_s)
+
+
+static func trigger_hit_feedback(player: Node, killed: bool, boss_killed: bool = false, elite_killed: bool = false) -> void:
     if player.feel == null:
         return
     var profile := _hit_feedback_profile(player)
+    var strike_dir: Vector2 = player.current_attack_direction if not player.current_attack_direction.is_zero_approx() else Vector2(float(player.facing), 0.0)
+    var is_empowered: bool = (not player.active_skill.is_empty() and bool(player.active_skill.get("empowered", false))) \
+        or (player.active_skill.is_empty() and player.current_attack == &"attack_2" and int(player.attack_bell_pressure_spent) > 0)
     if not player.attack_primary_feedback_paid:
         player.attack_primary_feedback_paid = true
         player.attack_kill_feedback_paid = killed
+        if boss_killed:
+            player.set_meta(&"_attack_boss_kill_feedback_paid", true)
+            if player.feel.has_method("extend_hitstop"):
+                player.feel.extend_hitstop(200.0, 0.06)
+            else:
+                player.feel.hitstop(200.0, 0.06)
+            if player.feel.has_method("melee_rumble"):
+                player.feel.melee_rumble(&"boss_kill", true, strike_dir)
+            player._add_trauma(0.42)
+            _apply_camera_kick(player, strike_dir, 7.0, 0.26)
+            player._flash_screen(BOSS_KILL_FLASH_COLOR, 0.12, 2)
+            return
         var stop_ms: float = float(profile.kill_stop_ms) if killed else float(profile.stop_ms)
+        var trauma: float = float(profile.trauma)
+        if elite_killed:
+            player.set_meta(&"_attack_elite_kill_feedback_paid", true)
+            stop_ms += 35.0
+            trauma += 0.08
+        if is_empowered:
+            stop_ms += 15.0
+            trauma += 0.06
         player.feel.hitstop(stop_ms)
         if player.feel.has_method("melee_rumble"):
             player.feel.melee_rumble(player.current_attack, killed, player.current_attack_direction)
-        player._add_trauma(float(profile.trauma))
+        player._add_trauma(trauma)
+        if elite_killed:
+            _apply_camera_kick(player, strike_dir, 5.5, 0.09)
+        elif is_empowered:
+            _apply_camera_kick(player, strike_dir, 5.0, 0.09)
         if killed:
-            player._flash_screen(Color.WHITE, 0.08, 1)
+            player._flash_screen(ELITE_KILL_FLASH_COLOR if elite_killed else Color.WHITE, 0.10 if elite_killed else 0.08, 1)
+        return
+    if boss_killed and not bool(player.get_meta(&"_attack_boss_kill_feedback_paid", false)):
+        player.set_meta(&"_attack_boss_kill_feedback_paid", true)
+        player.attack_kill_feedback_paid = true
+        if player.feel.has_method("extend_hitstop"):
+            player.feel.extend_hitstop(200.0, 0.06)
+        else:
+            player.feel.hitstop(200.0, 0.06)
+        if player.feel.has_method("melee_rumble"):
+            player.feel.melee_rumble(&"boss_kill", true, strike_dir)
+        player._add_trauma(0.42)
+        _apply_camera_kick(player, strike_dir, 7.0, 0.26)
+        player._flash_screen(BOSS_KILL_FLASH_COLOR, 0.12, 2)
+        return
+    if elite_killed and not bool(player.get_meta(&"_attack_elite_kill_feedback_paid", false)):
+        player.set_meta(&"_attack_elite_kill_feedback_paid", true)
+        var already_kill: bool = bool(player.attack_kill_feedback_paid)
+        player.attack_kill_feedback_paid = true
+        var elite_delta: float = (0.0 if already_kill else maxf(0.0, float(profile.kill_stop_ms) - float(profile.stop_ms))) + 35.0
+        if elite_delta > 0.0:
+            if player.feel.has_method("extend_hitstop"):
+                player.feel.extend_hitstop(elite_delta)
+            else:
+                player.feel.hitstop(float(profile.kill_stop_ms) + 35.0)
+        player._add_trauma(0.08)
+        _apply_camera_kick(player, strike_dir, 5.5, 0.09)
+        player._flash_screen(ELITE_KILL_FLASH_COLOR, 0.10, 1)
         return
     if not killed or player.attack_kill_feedback_paid:
         return
