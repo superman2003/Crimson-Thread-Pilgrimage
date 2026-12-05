@@ -46,12 +46,6 @@ static func region_prepare_jobs(level: Node, prepared_config: Dictionary = {}) -
         jobs.append({"method": "_commit_world_catalog_prepare", "args": []})
     jobs.append_array([
         {"method": "_prepare_campaign_metadata", "args": []},
-        {"method": "_begin_chapter_metadata", "args": []}
-    ])
-    for path in chapter_metadata_paths(level):
-        jobs.append({"method": "_prepare_chapter_metadata", "args": [path]})
-    jobs.append_array([
-        {"method": "_prepare_av_metadata", "args": []},
         {"method": "_prepare_item_lore_metadata", "args": []},
         {"method": "_resolve_chapter_world_and_spawn", "args": []},
         {"method": "_prepare_inventory_state", "args": []}
@@ -294,7 +288,7 @@ static func publish_region(level: Node) -> void:
         level.world_gameplay_residency.warm_enemy_arrival(level, level.player.global_position)
     level._check_wish_board_rewards()
     level._refresh_hud()
-    if level.demo_complete:
+    if level.demo_complete and not level.boss_trial_mode:
         level._spawn_ending_gates()
     if level.world_save_blocked and level.world_initial_error.is_empty():
         level.world_initial_error = "原归途记录已保留，自动保存仍暂停。请恢复备份或开始新旅途。"

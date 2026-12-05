@@ -35,6 +35,9 @@ static func record_death_cache(level: Node) -> void:
     if not level.world_mode or level.death_recorded or level.world_state == null:
         return
     var lost := int(level.currency_count / 2)
+    if lost <= 0:
+        level.death_recorded = true
+        return
     var recovery = level.last_safe_ground if level.last_safe_ground != Vector2.ZERO else level.active_spawn
     if level.boss_spawned:recovery=level.active_spawn
     var cache: Dictionary={"region_id":String(level.config.get("id","")),"position":[recovery.x,recovery.y],"currency":lost}

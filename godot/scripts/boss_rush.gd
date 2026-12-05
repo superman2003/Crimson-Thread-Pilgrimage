@@ -11,6 +11,15 @@ const STAGES: Array[String] = [
     "res://data/demo_ch05_obsidian_pilgrim_road.json", "res://data/demo_ch06_silent_crown_core.json",
 ]
 const QUIT_HOLD := 1.2
+const VICTORY_HOLD_SECONDS := 0.8
+const STAGE_ABILITY_GRANTS: Array = [
+    ["thread_dash"],
+    ["silk_wall_grip"],
+    ["bell_guard"],
+    ["thorn_downstrike", "double_thread_jump"],
+    ["lantern_phase", "echo_hook"],
+    ["crown_resonance"],
+]
 signal finished(result: Dictionary)
 var stages: Array[String] = STAGES
 var store := preload("res://scripts/journey_desk_store.gd").new()
@@ -23,9 +32,26 @@ var elapsed := 0.0
 var splits: Array[float] = []
 var quit_held := 0.0
 var done := false
+var stage_clear_delay := VICTORY_HOLD_SECONDS
+var clear_wait := -1.0
 ## Validation hooks: production loads the real scenes.
 var make_stage: Callable
 var make_world: Callable
+
+static func cumulative_abilities_for_stage(stage_path: String, stage_index: int = -1) -> Array[String]:
+    var resolved := STAGES.find(stage_path)
+    if resolved < 0:
+        resolved = stage_index
+    if resolved < 0:
+        return []
+    var limit := mini(resolved, STAGE_ABILITY_GRANTS.size() - 1)
+    var abilities: Array[String] = []
+    for idx in range(limit + 1):
+        for ability_id in STAGE_ABILITY_GRANTS[idx]:
+            var id := String(ability_id)
+            if not abilities.has(id):
+                abilities.append(id)
+    return abilities
 
 ## Offered once every gatekeeper has been beaten in some journey.
 static func available() -> bool:
@@ -79,7 +105,46 @@ func begin(world: Node) -> void:
     _swap(world,null)
     _next()
 
+func _clear_feel_kit() -> void:
+    var feel := get_node_or_null("/root/FeelKit")
+    if feel == null:
+        return
+    if feel.has_method("cancel_hitstop"):
+        feel.cancel_hitstop()
+    if feel.has_method("cancel_rumble"):
+        feel.cancel_rumble()
+    if feel.has_method("_clear_camera_shake"):
+        feel._clear_camera_shake()
+    if feel.has_method("_clear_screen_effect"):
+        feel._clear_screen_effect()
+    if feel.get("_trauma") != null:
+        feel.set("_trauma", 0.0)
+
+func _apply_stage_abilities(level: Node, stage_path: String, stage_index: int) -> void:
+    if not is_instance_valid(level) or level.get("boss_trial_mode") != true:
+        return
+    var counts: Variant = level.get("inventory_counts")
+    if not (counts is Dictionary):
+        return
+    var abilities := cumulative_abilities_for_stage(stage_path, stage_index)
+    if abilities.is_empty():
+        return
+    var unlocked: Variant = level.get("unlocked_abilities")
+    for ability_id in abilities:
+        if int(counts.get(ability_id, 0)) <= 0:
+            if level.has_method("_add_inventory_item"):
+                level._add_inventory_item(ability_id, 1, false)
+            else:
+                counts[ability_id] = 1
+        if unlocked is Dictionary and not unlocked.has(ability_id):
+            unlocked[ability_id] = ability_id
+    if level.has_method("_sync_player_abilities"):
+        level._sync_player_abilities()
+    if level.has_method("_refresh_hud"):
+        level._refresh_hud()
+
 func _swap(old: Node, new: Node) -> void:
+    _clear_feel_kit()
     var tree:=get_tree()
     if is_instance_valid(old):
         RETIRE.retire_tree(old)
@@ -92,10 +157,12 @@ func _swap(old: Node, new: Node) -> void:
         get_parent().add_child(new);tree.current_scene=new
 
 func _next() -> void:
-    fighting=false;stage+=1
+    fighting=false;clear_wait=-1.0;stage+=1
     if stage>=stages.size():
         _finish(true);return
-    _swap(scene,make_stage.call(stages[stage]))
+    var stage_path := stages[stage]
+    _swap(scene,make_stage.call(stage_path))
+    _apply_stage_abilities(scene, stage_path, stage)
     _refresh()
 
 func _any_joy_back_pressed() -> bool:
@@ -111,13 +178,32 @@ func _process(delta: float) -> void:
     if quit_held>=QUIT_HOLD:
         _finish(false);return
     if not is_instance_valid(scene):return
+    if clear_wait >= 0.0:
+        if not get_tree().paused:
+            clear_wait -= minf(delta, 0.25)
+        if clear_wait <= 0.0:
+            clear_wait = -1.0
+            _next()
+            return
+        _refresh()
+        return
     if not fighting:
         # The clock starts when the gatekeeper stands in the arena, not while loading.
         var boss: Variant=scene.get("boss_actor")
-        if boss is Node and is_instance_valid(boss):fighting=true
+        if boss is Node and is_instance_valid(boss):
+            fighting=true
+            var player_node: Variant = scene.get("player")
+            if player_node is Node and is_instance_valid(player_node) and player_node.has_method("reset_camera_after_arrival"):
+                player_node.reset_camera_after_arrival()
         _refresh();return
-    if bool(scene.get("demo_complete")):
-        splits.append(elapsed);_next();return
+    if scene.get("demo_complete") == true:
+        splits.append(elapsed)
+        if stage_clear_delay <= 0.0:
+            _next()
+            return
+        clear_wait = stage_clear_delay
+        _refresh()
+        return
     if not get_tree().paused:elapsed+=minf(delta,0.25)
     _refresh()
 

@@ -20,10 +20,29 @@ func _run() -> void:
     scene.player.arrival_guard_timer=0.0
     _check(scene.boss_unlocked and not scene.boss_spawned,"earned World unlock is not a fight")
     await _fixture_ground(Vector2(1960,1562))
+    var ledge_safe: Vector2=scene.last_safe_ground
+    _check(ledge_safe.distance_to(scene.active_spawn)>100.0 and ledge_safe.y<scene.fall_y-40.0,"standing on distant permanent ledge updates last_safe_ground")
+    scene.player.hp=scene.player.max_hp
+    scene.player.global_position.y=scene.fall_y+1.0
+    scene._void_respawn()
+    _check(scene.player.hp==scene.player.max_hp-1 and scene.player.global_position.distance_to(ledge_safe)<2.0,
+        "non-lethal void fall returns player to valid last_safe_ground instead of distant shrine")
+    _check(scene.world_gameplay_residency==null or bool(scene.world_gameplay_residency.snapshot().get("window_ready",false)),
+        "non-lethal void return warms residency at last_safe_ground")
+    scene.last_safe_ground=Vector2(ledge_safe.x,scene.fall_y-10.0)
+    scene.player.hp=scene.player.max_hp
+    scene.player.global_position.y=scene.fall_y+1.0
+    scene._void_respawn()
+    _check(scene.player.global_position.distance_to(scene.active_spawn)<2.0,
+        "non-lethal void fall falls back to active_spawn when last_safe_ground is unsafe")
+    await _fixture_ground(Vector2(1960,1562))
+    if scene.audio_director!=null:
+        scene.audio_director.enter_combat()
+        _check(scene.audio_director.combat_active,"fixture enters normal combat music before field death")
     await _fixture_death()
     _check(not scene.boss_spawned and not is_instance_valid(scene.boss_actor),"field respawn does not summon unlocked Boss")
     _check(not is_instance_valid(scene.boss_arena_lock_body),"field respawn leaves arena unlocked")
-    _check(scene.audio_director!=null and not scene.audio_director.boss_active,"field respawn keeps exploration music")
+    _check(scene.audio_director!=null and not scene.audio_director.boss_active and not scene.audio_director.combat_active,"field respawn keeps exploration music and exits combat layer")
     await _fixture_ground(Vector2(1960,1562))
     var safe: Vector2=scene.last_safe_ground
     await _fixture_death()

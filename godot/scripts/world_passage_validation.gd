@@ -106,6 +106,13 @@ func _run() -> void:
         "entry sign persists while idle without a live interaction area")
     _check(scene.story_flags == flags_before and scene.world_state.data.death_cache.is_empty(), "tube actions/deferred callbacks cannot mutate source progression")
     # Explicit cancellation is allowed to return to the entry, not the far end.
+    # Let staged background build run for a few frames, then verify cancel
+    # returns loader.phase to idle on the same frame so immediate re-entry succeeds.
+    await _frames(4)
+    passage._return_to_source(true)
+    _check(not passage.active and not scene.world_loading and scene.world_loader.phase == "idle",
+        "cancel from staged passage immediately returns loader phase to idle")
+    _check(passage.begin("moss_rain_pipe"), "immediate same-frame re-entry after staged cancel is accepted")
     passage._return_to_source(true)
     await _frames(3)
     _check(not passage.active and scene.player.global_position == portal.global_position, "cancel returns to source endpoint")

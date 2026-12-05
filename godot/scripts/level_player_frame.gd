@@ -54,6 +54,13 @@ static func configure_player_camera(level: Node) -> void:
         feel.register_camera(camera)
 
 
+static func _valid_void_return_point(level: Node) -> Vector2:
+    var candidate: Variant = level.get("last_safe_ground")
+    if candidate is Vector2 and candidate.is_finite() and candidate != Vector2.ZERO and candidate.y < float(level.fall_y) - 40.0:
+        return candidate
+    return level.active_spawn
+
+
 static func void_respawn(level: Node) -> void:
     if level.player == null or not is_instance_valid(level.player):
         return
@@ -61,7 +68,8 @@ static func void_respawn(level: Node) -> void:
         if level.player.death_timer > 0.0:
             level.player.global_position = level.active_spawn
             if level.world_gameplay_residency != null: level.world_gameplay_residency.warm_arrival(level, level.active_spawn)
-            level.chapter_terrain.warm_focus(level.active_spawn)
+            if is_instance_valid(level.chapter_terrain):
+                level.chapter_terrain.warm_focus(level.active_spawn)
             if is_instance_valid(level.cave_world):
                 level.cave_world.warm_collision_focus(level.active_spawn)
             if level.world_platforms != null:
@@ -81,14 +89,16 @@ static func void_respawn(level: Node) -> void:
             level._refresh_hud()
             return
         level.player._reset_traversal_state()
-        level.player.global_position = level.active_spawn
+        var return_point := _valid_void_return_point(level)
+        level.player.global_position = return_point
         level.player.velocity = Vector2.ZERO
-        if level.world_gameplay_residency != null: level.world_gameplay_residency.warm_arrival(level, level.active_spawn)
-        level.chapter_terrain.warm_focus(level.active_spawn)
+        if level.world_gameplay_residency != null: level.world_gameplay_residency.warm_arrival(level, return_point)
+        if is_instance_valid(level.chapter_terrain):
+            level.chapter_terrain.warm_focus(return_point)
         if is_instance_valid(level.cave_world):
-            level.cave_world.warm_collision_focus(level.active_spawn)
+            level.cave_world.warm_collision_focus(return_point)
         if level.world_platforms != null:
-            level.world_platforms.warm(level, level.active_spawn)
+            level.world_platforms.warm(level, return_point)
         level.player.reset_camera_after_arrival()
         level._update_room_visit()
         level._save_world()

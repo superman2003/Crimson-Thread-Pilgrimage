@@ -20,6 +20,24 @@ const LEVEL_HUD_BUILD := preload("res://scripts/level_hud_build.gd")
 const HANDOVER_JOBS := ["_start_audio_explore", "_start_audio_ambience", "_finish_region_spawn",
     "_restore_world_player", "_warm_arrival_cave", "_warm_arrival_terrain", "_warm_arrival_platforms",
     "_restore_world_discovery", "_bind_region_audio"]
+static var _staging_generation := 0
+static var _loader_staging_generations: Dictionary = {}
+
+
+static func _advance_staging_generation(loader: RefCounted) -> int:
+    _staging_generation += 1
+    _loader_staging_generations[loader.get_instance_id()] = _staging_generation
+    return _staging_generation
+
+
+static func _staging_generation_current(loader: RefCounted, expected: int) -> bool:
+    return int(_loader_staging_generations.get(loader.get_instance_id(), 0)) == expected
+
+
+static func _clear_staging_generation(loader: RefCounted, expected: int) -> void:
+    var key := loader.get_instance_id()
+    if int(_loader_staging_generations.get(key, 0)) == expected:
+        _loader_staging_generations.erase(key)
 
 
 static func switched_in(loader: RefCounted) -> bool:
@@ -68,6 +86,7 @@ static func hold_back(loader: RefCounted, jobs: Array) -> Array:
 static func stage_region_async(loader: RefCounted, host: Node, path: String, entry: Vector2) -> bool:
     if loader.phase != "idle" or not loader.staging.is_empty() or not loader._alive(host) or not is_instance_valid(host.player) or not is_instance_valid(host.region_root):
         return false
+    var staging_gen := _advance_staging_generation(loader)
     loader.phase = "staging"
     loader.cancel_requested = false
     loader.last_error = ""
@@ -75,7 +94,7 @@ static func stage_region_async(loader: RefCounted, host: Node, path: String, ent
     loader.last_transition = {"source": source_id, "target_path": path, "rolled_back": false, "staged": true}
     var started := Time.get_ticks_usec()
     var target: Dictionary = await loader._preflight_async(path, entry, host.world_prefetch, host)
-    if not loader._alive(host):
+    if not loader._alive(host) or not _staging_generation_current(loader, staging_gen):
         return false
     var route_generation := int(loader.last_transition.get("preflight_route_generation", -1))
     if target.is_empty() or loader.cancel_requested or route_generation < 0 or ROUTES.cached_generation() != route_generation:
@@ -83,6 +102,7 @@ static func stage_region_async(loader: RefCounted, host: Node, path: String, ent
             loader.last_error = "区域路线清单在目标预检后已变化，请重试。"
         loader.phase = "idle"
         loader.cancel_requested = false
+        _clear_staging_generation(loader, staging_gen)
         loader._disconnect_startup_frames_if_idle()
         return false
     var root := Node2D.new()
@@ -104,15 +124,18 @@ static func stage_region_async(loader: RefCounted, host: Node, path: String, ent
     loader._set_destination(host, path, entry, source_id, target)
     loader.phase = "staging"
     var built: bool = await loader._construct_budgeted(host, target, true)
+    if not loader._alive(host) or not _staging_generation_current(loader, staging_gen):
+        return false
     if built and ROUTES.cached_generation() == route_generation:
         built = await loader._finish_budgeted(host, true)
-    if not loader._alive(host):
+    if not loader._alive(host) or not _staging_generation_current(loader, staging_gen):
         return false
     leave(loader)
     if not built or loader.cancel_requested or ROUTES.cached_generation() != route_generation:
         _drop(loader)
         loader.phase = "idle"
         loader.cancel_requested = false
+        _clear_staging_generation(loader, staging_gen)
         loader._disconnect_startup_frames_if_idle()
         return false
     loader.last_transition["staging_wall_usec"] = Time.get_ticks_usec() - started
@@ -124,20 +147,32 @@ static func stage_region_async(loader: RefCounted, host: Node, path: String, ent
 ## Requests the hidden build to stop, or drops a finished one.
 static func cancel(loader: RefCounted) -> void:
     if loader.phase == "staging":
+        _advance_staging_generation(loader)
         loader.cancel_requested = true
-        # Restore pre-staging world/build state synchronously before live
-        # gameplay resumes so async unwind cannot overwrite later edits.
-        _drop(loader)
+        # Restore pre-staging world/build state and detach the retiring tree
+        # synchronously before waking the suspended staging coroutine so it
+        # unwinds cleanly and phase returns to idle on this same frame.
+        var detached := _detach_staged_root(loader)
+        loader._wake_startup_frame()
+        loader.phase = "idle"
+        loader.cancel_requested = false
+        _loader_staging_generations.erase(loader.get_instance_id())
+        if is_instance_valid(detached.root):
+            _retire(loader, detached.root, detached.tree)
+        loader._disconnect_startup_frames_if_idle()
     elif loader.phase == "staged":
+        _advance_staging_generation(loader)
         _drop(loader)
         loader.phase = "idle"
+        loader.cancel_requested = false
+        _loader_staging_generations.erase(loader.get_instance_id())
         loader._disconnect_startup_frames_if_idle()
 
 
-static func _drop(loader: RefCounted) -> void:
+static func _detach_staged_root(loader: RefCounted) -> Dictionary:
     var staging: Dictionary = loader.staging
     if staging.is_empty():
-        return
+        return {"root": null, "tree": null}
     var host: Variant = staging.host
     if is_instance_valid(host):
         # Region-owned services stop the way a departing region's do.
@@ -152,16 +187,33 @@ static func _drop(loader: RefCounted) -> void:
         host.world_catalog = staging.catalog
     loader.staging = {}
     loader.region_texture_hold.clear()
-    _retire(loader, staging.root)
+    var root: Node = staging.root
+    var tree: SceneTree = root.get_tree() if is_instance_valid(root) else null
+    if is_instance_valid(root):
+        root.name = "RegionRetiring"
+        if root.get_parent() != null:
+            root.get_parent().remove_child(root)
+    return {"root": root, "tree": tree}
 
 
-## Frees a dropped container a few nodes per frame, like any region eviction.
-static func _retire(loader: RefCounted, root: Node) -> void:
+static func _drop(loader: RefCounted) -> void:
+    var detached := _detach_staged_root(loader)
+    if is_instance_valid(detached.root):
+        _retire(loader, detached.root, detached.tree)
+
+
+## Detaches a dropped container from the SceneTree immediately (O(1)) so no
+## hidden enemies or gates remain in live groups, then frees its children
+## across frames within the loader's frame budget.
+static func _retire(loader: RefCounted, root: Node, tree: SceneTree = null) -> void:
     if not is_instance_valid(root):
         return
-    loader.staging_retiring += 1
+    if tree == null:
+        tree = root.get_tree()
     root.name = "RegionRetiring"
-    var tree := root.get_tree()
+    if root.get_parent() != null:
+        root.get_parent().remove_child(root)
+    loader.staging_retiring += 1
     while is_instance_valid(root) and root.get_child_count() > 0 and tree != null and not loader.shutting_down:
         var started := Time.get_ticks_usec()
         var operations := 0
@@ -172,7 +224,10 @@ static func _retire(loader: RefCounted, root: Node) -> void:
             root.remove_child(child)
             child.free()
             operations += 1
+        var yielded_frame := Engine.get_process_frames()
         await loader._frame_signal(tree)
+        while not loader.shutting_down and Engine.get_process_frames() == yielded_frame:
+            await loader._frame_signal(tree)
     if is_instance_valid(root):
         root.free()
     loader.staging_retiring -= 1
@@ -187,6 +242,7 @@ static func handover_async(loader: RefCounted, host: Node, arrival: Vector2 = Ve
     if loader.phase != "staged" or loader.staging.is_empty() or loader.staging.host != host or not loader._alive(host):
         return false
     var staging: Dictionary = loader.staging
+    _loader_staging_generations.erase(loader.get_instance_id())
     loader.phase = "unloading"
     var previous_mode: int = host.process_mode
     host.process_mode = Node.PROCESS_MODE_DISABLED

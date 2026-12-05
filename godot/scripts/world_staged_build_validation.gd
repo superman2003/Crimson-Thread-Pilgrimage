@@ -250,6 +250,14 @@ func _run() -> void:
 		_check(not audio_stolen and audio_script.instance == src_audio, label + " hidden build never steals AudioDirector singleton")
 		_check(touched.is_empty(), label + " source untouched while the build runs (" + touched + ")")
 		loader.cancel_staging()
+		_check(loader.phase == "idle" and loader.staging.is_empty(), label + " cancel immediately returns loader phase to idle")
+		_check(_containers() == ["Region"], label + " cancel immediately detaches RegionRetiring from SceneTree (" + ",".join(_containers()) + ")")
+		var ghost_leaks := 0
+		for group_name in ["enemy", "fragile_terrain", "phase_gate"]:
+			for node in get_nodes_in_group(group_name):
+				if not LEVEL_HOST.owns(scene, node):
+					ghost_leaks += 1
+		_check(ghost_leaks == 0, label + " cancel leaves zero retiring enemies/gates in live SceneTree groups")
 		var saved_currency := int(scene.world_state.data.get("currency", 0))
 		scene.world_state.data["currency"] = saved_currency + 17
 		frames = 0
@@ -265,6 +273,15 @@ func _run() -> void:
 		_check(_containers() == ["Region"], label + " cancelled build leaves no container (" + ",".join(_containers()) + ")")
 		var after_cancel := _differences(before, _source_fingerprint())
 		_check(after_cancel.is_empty(), label + " source identical after a cancelled build (" + after_cancel + ")")
+		# Same-frame re-staging immediately after cancel must not be rejected.
+		loader.stage_region_async(scene, ROUTES.config_path(id), _entry(id))
+		_check(loader.phase == "staging", label + " immediate re-staging after cancel is admitted without a 1-frame gap")
+		loader.cancel_staging()
+		_check(loader.phase == "idle" and loader.staging.is_empty(), label + " immediate re-cancel returns cleanly to idle")
+		frames = 0
+		while (loader.phase != "idle" or loader.staging_retiring > 0) and frames < 4000:
+			await process_frame
+			frames += 1
 		# 2. A finished hidden build, with the source resident throughout.
 		loader.stage_region_async(scene, ROUTES.config_path(id), _entry(id))
 		frames = 0

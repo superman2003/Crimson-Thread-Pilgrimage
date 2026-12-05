@@ -7,13 +7,7 @@ const STATE := preload("res://scripts/world_state.gd")
 const SAVE := "user://world_prepare_budget_validation.json"
 const SHARED_PATHS := [
 	"res://data/campaign_chapters.json",
-	"res://data/audio_visual_manifest.json",
-	"res://data/item_lore.json",
-	"res://data/chapters/ch02_rain_foundry_canal.json",
-	"res://data/chapters/ch03_saltwhite_archive.json",
-	"res://data/chapters/ch04_broken_string_greenhouse.json",
-	"res://data/chapters/ch05_obsidian_pilgrim_road.json",
-	"res://data/chapters/ch06_silent_crown_core.json"
+	"res://data/item_lore.json"
 ]
 
 var checks := 0
@@ -241,13 +235,21 @@ func _check_cache_baseline(snapshot: Dictionary) -> void:
 	expected.sort()
 	var actual: Array = snapshot.get("cache_paths", []).duplicate()
 	actual.sort()
-	_check(actual == expected, "initial World host caches the eight shared metadata sources")
+	_check(actual == expected, "initial World host caches only the two live shared metadata sources")
 	var reads: Dictionary = snapshot.get("reads", {})
 	var parses: Dictionary = snapshot.get("parses", {})
 	var bytes: Dictionary = snapshot.get("bytes", {})
-	_check(reads.size() == 8 and reads.values().all(func(value): return int(value) == 1), "each shared metadata source has one cumulative body read")
-	_check(parses == reads and bytes.size() == 8 and bytes.values().all(func(value): return int(value) > 0), "metadata parse and byte counters record those reads")
+	_check(reads.size() == 2 and reads.values().all(func(value): return int(value) == 1), "each live shared metadata source has one cumulative body read")
+	_check(parses == reads and bytes.size() == 2 and bytes.values().all(func(value): return int(value) > 0), "metadata parse and byte counters record those reads")
 	_check(snapshot.get("failures", {}).values().all(func(value): return int(value) == 0), "production metadata has no cache load failures")
+	_check(scene.chapter_file_configs.is_empty() and scene.audio_visual_manifest.is_empty(), "diagnostic chapter files and audio-visual manifest stay off the hot path")
+	var plan_methods: Array[String] = []
+	for job in scene._region_prepare_jobs({}):
+		plan_methods.append(String(job.get("method", "")))
+	_check(not plan_methods.has("_begin_chapter_metadata") and not plan_methods.has("_prepare_chapter_metadata") and not plan_methods.has("_prepare_av_metadata"), "prepare plan omits the seven dead diagnostic metadata jobs")
+	var diag_state: Dictionary = scene.get_demo_state()
+	_check(int(diag_state.get("chapter_file_total", 0)) >= 5 and int(diag_state.get("av_runtime_event_total", 0)) >= 8, "diagnostic get_demo_state lazily exposes chapter registry and audio-visual manifest counts")
+	_check(scene.world_shared_metadata_snapshot() == snapshot, "diagnostic lazy metadata lookup leaves live shared metadata cache counters untouched")
 
 func _check_cache_retained(baseline: Dictionary, label: String) -> void:
 	var current := _metadata_snapshot()

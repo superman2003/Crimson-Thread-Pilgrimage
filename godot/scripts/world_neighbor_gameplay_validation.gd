@@ -166,20 +166,18 @@ func verify_shared_metadata_cache() -> void:
     var reads: Dictionary = shared_metadata_baseline.reads
     var parses: Dictionary = shared_metadata_baseline.parses
     var bytes: Dictionary = shared_metadata_baseline.bytes
-    var expected_paths: Array[String] = ["res://data/campaign_chapters.json", "res://data/audio_visual_manifest.json", "res://data/item_lore.json"]
-    for chapter_name in ["ch02_rain_foundry_canal.json", "ch03_saltwhite_archive.json", "ch04_broken_string_greenhouse.json", "ch05_obsidian_pilgrim_road.json", "ch06_silent_crown_core.json"]:
-        expected_paths.append("res://data/chapters/" + chapter_name)
+    var expected_paths: Array[String] = ["res://data/campaign_chapters.json", "res://data/item_lore.json"]
     var expected_keys: Array[String] = []
     for expected_path in expected_paths:
         expected_keys.append(scene._world_shared_metadata_key(expected_path))
     expected_keys.sort()
     var actual_keys: Array = reads.keys()
     actual_keys.sort()
-    check(actual_keys == expected_keys and reads.values().all(func(n): return int(n) == 1), "World host reads eight known immutable metadata sources once")
-    check(parses == reads and bytes.size() == 8 and bytes.values().all(func(n): return int(n) > 0), "metadata parse/byte counters record actual successful source reads")
+    check(actual_keys == expected_keys and reads.values().all(func(n): return int(n) == 1), "World host reads the two live immutable metadata sources once")
+    check(parses == reads and bytes.size() == 2 and bytes.values().all(func(n): return int(n) > 0), "metadata parse/byte counters record actual successful source reads")
     var failures: Dictionary = shared_metadata_baseline.failures
     check(expected_keys.all(func(key): return int(failures.get(key, 0)) == 0), "all production metadata sources parse without failure")
-    check(scene.campaign.get("chapters", []).size() == 6 and scene.chapter_file_configs.size() == 5 and not scene.audio_visual_manifest.get("runtime_events", {}).is_empty() and not scene.item_lore.is_empty(), "production metadata has expected campaign, chapter, audio, and lore contents")
+    check(scene.campaign.get("chapters", []).size() == 6 and not scene.item_lore.is_empty() and scene.chapter_file_configs.is_empty() and scene.audio_visual_manifest.is_empty(), "production metadata loads campaign and lore while keeping diagnostic chapter/AV files off the hot path")
     var campaign_path := "res://data/campaign_chapters.json"
     var campaign_key: String = scene._world_shared_metadata_key(campaign_path)
     var campaign_reads_before := int(scene.world_shared_metadata_reads.get(campaign_key, 0))

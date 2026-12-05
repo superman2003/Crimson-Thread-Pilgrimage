@@ -86,6 +86,16 @@ func run() -> void:
     scene.death_recorded=false
     scene._record_death_cache()
     check(scene.currency_count==51 and scene.world_state.data.death_cache.currency==50,"actual death creates a fifty-coin knot from an odd wallet")
+    var existing_cache: Dictionary=scene.world_state.data.death_cache.duplicate(true)
+    var existing_knot: Area2D=scene.death_cache_area
+    for low_wallet in [1, 0]:
+        scene.currency_count=low_wallet
+        scene.death_recorded=false
+        scene.toast_label.text=""
+        scene._record_death_cache()
+        check(scene.death_recorded and scene.currency_count==low_wallet and scene.world_state.data.death_cache==existing_cache and scene.death_cache_area==existing_knot and not scene.toast_label.text.contains("一半碎钱留在归途结"),
+            "zero-loss death with wallet=%d preserves existing recovery knot without bogus toast" % low_wallet)
+    scene.currency_count=51
     var region:=String(scene.config.id)
     var point: Vector2=scene.death_cache_area.position
     var room:=PINS.owner(scene.config,point)

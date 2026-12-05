@@ -248,6 +248,8 @@ func run() -> void:
 	var reset_snapshot: Dictionary = scene.world_gameplay_residency.snapshot()
 	check(matching_after_respawn == 1 and int(scene.currency_count) == reward_wallet - expected_lost and int(scene.enemy_defeated) == 0 and reward_count > 0 and int(reset_snapshot.enemy_tracked) > 0,
 		"death reset clears old tracked nodes, rebuilds one generation, and grants no repeat reward")
+	check(int(reset_snapshot.enemy_suspended) > 0 and int(reset_snapshot.enemy_active) < int(reset_snapshot.enemy_tracked),
+		"death respawn immediately warm-suspends off-window enemies instead of activating the entire region")
 
 	# Exercise one normal authored spawn from each of the six region configs using
 	# the actual host travel/build path. These are location fixtures, not a
