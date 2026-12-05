@@ -3,6 +3,7 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Real Player input along the full connector, with fixture endpoint placement.
 ## The tube has no encounters; this is not six-region combat acceptance.
 const SAVE := "user://world_passage_validation.json"
+const PASSAGE := preload("res://scripts/world_passage.gd")
 const ROUTES := preload("res://scripts/world_routes.gd")
 const COORD := preload("res://scripts/world_coordinates.gd")
 const STATE := preload("res://scripts/world_state.gd")
@@ -71,9 +72,12 @@ func _run() -> void:
     _check(not scene.player._can_start_action(), "source actors cannot be attacked while frozen")
     _check(not scene.ui_canvas.visible, "source UI hidden in pipe")
     _check(not mouth_caption.visible, "frozen mouth F caption is explicitly hidden")
+    _check(not mouth_wayfinding.nearby and mouth_wayfinding.interaction_caption.is_empty()
+        and is_equal_approx(mouth_wayfinding.self_modulate.a, WAYFINDING.DISTANT_SIGN_ALPHA),
+        "frozen source plaque clears nearby state and dims to distant alpha during transit")
     _check(passage.passage_cue != null and passage.passage_cue.visible
         and passage.passage_cue.direction == Vector2.RIGHT and passage.passage_cue.symbol == "forge"
-        and _cue_is_text_free(passage.passage_cue),
+        and PASSAGE.is_text_free_cue(passage.passage_cue),
         "stationary player sees one in-world forward sign without a text HUD")
     # W00 stage 6: the room stays on screen at the mouth; it only stops.
     _check(scene.chapter_terrain.visible and scene.cave_world.visible and scene.chapter_terrain.process_mode == Node.PROCESS_MODE_DISABLED and scene.cave_world.process_mode == Node.PROCESS_MODE_DISABLED, "source terrain stays visible but stopped in the pipe")
@@ -132,7 +136,7 @@ func _run() -> void:
     _check(not mouth_caption.visible, "English locale hides frozen mouth caption during transit")
     _check(passage.passage_cue != null and passage.passage_cue.visible
         and passage.passage_cue.direction == Vector2.RIGHT and passage.passage_cue.symbol == "forge"
-        and _cue_is_text_free(passage.passage_cue),
+        and PASSAGE.is_text_free_cue(passage.passage_cue),
         "English locale shows the same text-free direction cue")
     passage._return_to_source(true)
     await _frames(3)
@@ -143,7 +147,19 @@ func _run() -> void:
     UI_LANGUAGE.apply("zh_CN")
     mouth_wayfinding._process(0)
     _check(mouth_wayfinding.interaction_caption == zh_caption, "restoring Chinese returns original source caption")
+    # Disabling compact_hud keeps the frozen source plaque at full opacity while still clearing nearby/caption.
+    var saved_compact_pref: bool = bool(scene.ui_shell.accessibility.get("compact_hud", true))
+    scene.ui_shell.accessibility["compact_hud"] = false
+    mouth_wayfinding._process(0)
+    _check(passage.begin("moss_rain_pipe"), "full-HUD entry admits physical pipe")
+    _check(not mouth_caption.visible and not mouth_wayfinding.nearby and is_equal_approx(mouth_wayfinding.self_modulate.a, 1.0),
+        "frozen source plaque respects compact_hud=false by keeping full opacity while clearing nearby")
+    passage._return_to_source(true)
+    await _frames(2)
+    scene.ui_shell.accessibility["compact_hud"] = saved_compact_pref
+    mouth_wayfinding._process(0)
     _check_cardinal_direction_cues(passage)
+    _check_near_vertical_tube_and_landing_material(passage)
 
     var changed_after := 0
     for enemy in get_nodes_in_group("enemy"):
@@ -156,8 +172,9 @@ func _run() -> void:
         "reentry hides source caption and shows entry cue before reversal")
     await _walk(-1, false)
     _check(String(scene.config.id) == origin_id and not passage.active, "walking backwards exits into source")
-    _check(mouth_caption.visible and passage.passage_cue == null and not passage.has_node("PassageEntryCue"),
-        "walking backwards restores the source caption and clears the entry cue")
+    _check(mouth_caption.visible and not mouth_wayfinding.nearby and mouth_wayfinding.interaction_caption.is_empty()
+        and passage.passage_cue == null and not passage.has_node("PassageEntryCue"),
+        "walking backwards restores caption layer without a stale 1-frame nearby flash")
     for portal_id in ["moss_rain_pipe", "rain_moss_pipe"]:
         portal = LEVEL_HOST.find(scene, portal_id)
         if portal == null:
@@ -191,7 +208,7 @@ func _run() -> void:
         _check(passage.passage_cue != null and passage.passage_cue.visible
             and passage.passage_cue.direction == Vector2(direction, 0)
             and passage.passage_cue.symbol == ("forge" if direction > 0 else "bell")
-            and _cue_is_text_free(passage.passage_cue),
+            and PASSAGE.is_text_free_cue(passage.passage_cue),
             "each authored mouth points to the correct destination")
         scene.player.process_mode = Node.PROCESS_MODE_INHERIT
         # Invalidate after admission while ordinary prefetch is suspended.
@@ -401,15 +418,72 @@ func _frames(count: int = 1) -> void:
         await physics_frame
         await process_frame
 
-func _cue_is_text_free(cue: Node2D) -> bool:
-    if cue == null or not cue.physical_sign or cue.interact_to_enter or cue.is_processing():
-        return false
-    if not cue.interaction_caption.is_empty() or not cue.key_hint.is_empty():
-        return false
-    for child in cue.get_children():
-        if child is Label or child is CanvasLayer:
-            return false
-    return true
+func _check_near_vertical_tube_and_landing_material(passage: Node) -> void:
+    var saved_source_id: String = passage.source_id
+    var saved_dest_id: String = passage.destination_id
+    var saved_source_pt: Vector2 = passage.source_point
+    var saved_dest_pt: Vector2 = passage.destination_point
+    var saved_route: Dictionary = passage.route.duplicate(true)
+    var saved_pref: RefCounted = scene.world_prefetch
+    # Guard against division by zero when absf(dx) < 1.0 in _build_tube.
+    passage.source_id = String(scene.config.id)
+    passage.destination_id = String(scene.config.id)
+    passage.source_point = Vector2(500.0, 600.0)
+    passage.destination_point = Vector2(500.25, 220.0)
+    passage.route = {"id": "vertical_guard_fixture", "material": "moss_cavern"}
+    scene.world_prefetch = null
+    passage._build_tube()
+    var polygons_finite := true
+    var polygon_count := 0
+    for child in passage.get_children():
+        if child is StaticBody2D:
+            for shape in child.get_children():
+                if shape is CollisionPolygon2D:
+                    polygon_count += 1
+                    for pt in shape.polygon:
+                        if not pt.is_finite():
+                            polygons_finite = false
+    _check(polygon_count >= 2 and polygons_finite, "_build_tube produces finite collision polygons when absf(dx) < 1.0")
+    passage._clear()
+    # Verify PassageLanding passes authored platform material through to footstep_surface.
+    var pref := preload("res://scripts/world_prefetch.gd").new()
+    var region_id := String(scene.config.id)
+    var cfg_path := ROUTES.config_path(region_id)
+    var stamp := FileAccess.get_modified_time(cfg_path)
+    var entry := Vector2(1200.0, 700.0)
+    pref.configs[region_id] = {"prepared": {"id": region_id}, "stamp": stamp}
+    pref.desired[region_id] = {"path": cfg_path, "entry": entry}
+    pref.entities[region_id] = {
+        "entry": entry,
+        "collisions": {},
+        "bodies": {
+            "crown_dock": {
+                "body": null,
+                "data": {
+                    "id": "crown_dock",
+                    "rect": [1080.0, 720.0, 240.0, 48.0],
+                    "collision_role": "floor",
+                    "material": "crown_bone",
+                }
+            }
+        }
+    }
+    passage.source_id = region_id
+    passage.destination_id = region_id
+    passage.destination_point = entry
+    scene.world_prefetch = pref
+    passage._build_landing_support()
+    var landing := passage.get_node_or_null("PassageLanding") as StaticBody2D
+    _check(landing != null and String(landing.get_meta("footstep_surface", "")) == "crown_bone",
+        "PassageLanding forwards platform material to PLATFORM_BODY footstep_surface")
+    passage._clear()
+    pref.shutdown()
+    scene.world_prefetch = saved_pref
+    passage.source_id = saved_source_id
+    passage.destination_id = saved_dest_id
+    passage.source_point = saved_source_pt
+    passage.destination_point = saved_dest_pt
+    passage.route = saved_route
 
 func _check_cardinal_direction_cues(passage: Node) -> void:
     var saved_source: Vector2 = passage.source_point
@@ -430,7 +504,7 @@ func _check_cardinal_direction_cues(passage: Node) -> void:
         var cue: Node2D = passage.passage_cue
         _check(cue != null and cue.visible and cue.direction == expected_dir
             and cue.symbol == WAYFINDING.region_symbol(passage.destination_id)
-            and _cue_is_text_free(cue),
+            and PASSAGE.is_text_free_cue(cue),
             "cardinal entry cue matches direction %s" % str(expected_dir))
         passage._update_direction_cue(saved_player_pos + expected_dir * (passage.CUE_CLEAR_DISTANCE - 8.0))
         _check(cue != null and cue.visible, "entry cue stays visible before CUE_CLEAR_DISTANCE for %s" % str(expected_dir))

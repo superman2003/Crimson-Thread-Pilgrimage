@@ -229,10 +229,12 @@ func _build_tube() -> void:
     var b := destination_point if source_point.x < destination_point.x else source_point
     var floor_a := a + Vector2(0, 40)
     var floor_b := b + Vector2(0, 40)
-    var length := b.x - a.x
-    var slope := (floor_b.y-floor_a.y)/length
-    var cap_a := floor_a - Vector2(96,96*slope)
-    var cap_b := floor_b + Vector2(96,96*slope)
+    var dx := b.x - a.x
+    var horizontal := absf(dx) >= 1.0
+    var length := absf(dx) if horizontal else 1.0
+    var slope := (floor_b.y - floor_a.y) / length if horizontal else 0.0
+    var cap_a := floor_a - Vector2(96, 96 * slope)
+    var cap_b := floor_b + Vector2(96, 96 * slope)
     var theme := String(route.get("material", "moss_cavern"))
     var stone_material := ROCK.for_theme(theme)
     support_material = ShaderMaterial.new()
@@ -271,16 +273,18 @@ func _build_tube() -> void:
         cap.shape = shape
         cap.position = point
         body.add_child(cap)
-    for index in range(int(length / 640) + 1):
-        var x := a.x + index * 640
-        var y := floor_a.y + (floor_b.y - floor_a.y) * (x - a.x) / length
+    for index in range(int(maxf(0.0, dx) / 640.0) + 1):
+        var x := a.x + index * 640.0
+        var t := clampf((x - a.x) / length, 0.0, 1.0) if horizontal else 0.0
+        var y := lerpf(floor_a.y, floor_b.y, t)
         # Raised rear-wall foot, separated from the playable foreground lane.
         _painted_ornament("MossWallPilaster_%d" % index, SUPPORT_REGION,
             Vector2(x, y - 52), 208.0, "support", true)
-        if x + 320 < b.x:
-            var lamp_y := floor_a.y + (floor_b.y - floor_a.y) * (x + 320 - a.x) / length
+        if horizontal and x + 320.0 < b.x:
+            var lamp_t := clampf((x + 320.0 - a.x) / length, 0.0, 1.0)
+            var lamp_y := lerpf(floor_a.y, floor_b.y, lamp_t)
             _painted_ornament("DrainpipeLantern_%d" % index, LANTERN_REGION,
-                Vector2(x + 320, lamp_y - 246), 98.0, "lantern", false)
+                Vector2(x + 320.0, lamp_y - 246), 98.0, "lantern", false)
     # Continuous rear-wall plinth covers the pilaster feet 56px above the lane.
     var plinth := ROCK.face(rear_wall, PackedVector2Array([
         edge_a + Vector2(0,-56), edge_b + Vector2(0,-56),
@@ -289,7 +293,7 @@ func _build_tube() -> void:
     plinth.color = Color(0.19, 0.25, 0.23)
     plinth.z_index = 2
     # Sideways travel ends here; rear-wall ornaments are never entrances.
-    var direction := signf(destination_point.x - source_point.x)
+    var direction := 1.0 if destination_point.x >= source_point.x else -1.0
     _endpoint_marker(source_point, source_id, -direction)
     _endpoint_marker(destination_point, destination_id, direction)
     _build_landing_support()
@@ -349,7 +353,7 @@ func _build_landing_support() -> void:
         var bounds := Rect2(value[0], value[1], value[2], value[3])
         if not bounds.has_point(target + Vector2(0, 50)):
             continue
-        var support := PLATFORM_BODY.create("PassageLanding", bounds.intersection(window), String(data.get("collision_role", "")))
+        var support := PLATFORM_BODY.create("PassageLanding", bounds.intersection(window), String(data.get("collision_role", "")), String(data.get("material", "")))
         support.position += offset
         support.collision_layer = TRANSIT_LAYER
         support.collision_mask = 0
@@ -401,6 +405,17 @@ func _painted_ornament(node_name: String, region: Rect2, anchor: Vector2,
     sprite.set_meta("passage_ornament", kind)
     sprite.set_meta("original_map_asset", DECOR_ATLAS)
     rear_wall.add_child(sprite)
+
+static func is_text_free_cue(cue: Node2D) -> bool:
+    if cue == null or not cue.physical_sign or cue.interact_to_enter or cue.is_processing():
+        return false
+    if not cue.interaction_caption.is_empty() or not cue.key_hint.is_empty():
+        return false
+    for child in cue.get_children():
+        if child is Label or child is CanvasLayer:
+            return false
+    return true
+
 
 func _entry_direction() -> Vector2:
     var delta := destination_point - source_point
@@ -601,6 +616,7 @@ func _finish_arrival() -> void:
 ## walking into a mouth keeps the room in view (W00 stage 6). Only what would
 ## read as wrong when frozen is hidden: the HUD/dialog layers and enemies.
 func _freeze_current_region() -> void:
+    _suppress_source_portal_caption()
     frozen.clear()
     # Region nodes one by one: the persistent container itself is never frozen,
     # so the destination built into it starts live, as fresh host children did.
@@ -613,7 +629,6 @@ func _freeze_current_region() -> void:
             record["visible"] = node.visible
             node.visible = false
         frozen.append(record)
-    _suppress_source_portal_caption()
 
 
 func _suppress_source_portal_caption() -> void:
@@ -621,9 +636,15 @@ func _suppress_source_portal_caption() -> void:
     if source_portal_id.is_empty():
         return
     var portal := LEVEL_HOST.find(host, NodePath(source_portal_id))
-    var wayfinding := portal.get_node_or_null("Wayfinding") if portal != null else null
+    var wayfinding := portal.get_node_or_null("Wayfinding") as Node2D if portal != null else null
     if wayfinding == null:
         return
+    wayfinding.nearby = false
+    wayfinding.key_hint = ""
+    wayfinding.interaction_caption = ""
+    wayfinding._last_state = []
+    wayfinding.self_modulate.a = float(wayfinding.distant_sign_alpha()) if wayfinding.has_method("distant_sign_alpha") else WAYFINDING.DISTANT_SIGN_ALPHA
+    wayfinding.queue_redraw()
     var caption := wayfinding.get_node_or_null("Caption") as Node2D
     if caption == null and wayfinding.has_method("_caption_layer"):
         caption = wayfinding._caption_layer() as Node2D
@@ -631,6 +652,7 @@ func _suppress_source_portal_caption() -> void:
         suppressed_caption = caption
         suppressed_caption_visible = caption.visible
         caption.hide()
+        caption.queue_redraw()
 
 
 func _restore_source_portal_caption() -> void:

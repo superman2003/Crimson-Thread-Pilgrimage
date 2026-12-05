@@ -86,9 +86,9 @@ func _process(_delta: float) -> void:
     if nearby:
         host._show_first_interaction_hint(area)
     # Off-route plaques remain discoverable across every region without
-    # outshining the active prompt. Only the sign artwork is dimmed; the
-    # caption has its own layer.
-    var next_alpha := DISTANT_SIGN_ALPHA if physical_sign and not nearby else 1.0
+    # outshining the active prompt. Only the sign artwork is dimmed when
+    # compact HUD is enabled; the caption has its own layer.
+    var next_alpha := distant_sign_alpha() if physical_sign and not nearby else 1.0
     if self_modulate.a != next_alpha:
         self_modulate.a = next_alpha
     var next_visible := physical_sign or nearby
@@ -101,6 +101,18 @@ func _process(_delta: float) -> void:
         return
     _last_state = [symbol, nearby, gate_state, key_hint, interaction_caption, mount, physical_sign, scale]
     queue_redraw()
+
+func _compact_hud_enabled() -> bool:
+    if is_instance_valid(host):
+        var shell: Variant = host.get("ui_shell")
+        if shell is Object and is_instance_valid(shell):
+            var prefs: Variant = shell.get("accessibility")
+            if prefs is Dictionary:
+                return bool(prefs.get("compact_hud", true))
+    return true
+
+func distant_sign_alpha() -> float:
+    return DISTANT_SIGN_ALPHA if physical_sign and _compact_hud_enabled() else 1.0
 
 func _sign_center() -> Vector2:
     if physical_sign:

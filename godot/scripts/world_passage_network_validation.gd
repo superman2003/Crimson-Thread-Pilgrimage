@@ -53,16 +53,6 @@ func spawn_region(region: String, point: Vector2) -> void:
 var walk_loading_frames := 0
 var walk_cue_hidden := false
 
-func _cue_is_text_free(cue: Node2D) -> bool:
-    if cue == null or not cue.physical_sign or cue.interact_to_enter or cue.is_processing():
-        return false
-    if not cue.interaction_caption.is_empty() or not cue.key_hint.is_empty():
-        return false
-    for child in cue.get_children():
-        if child is Label or child is CanvasLayer:
-            return false
-    return true
-
 func walk(direction: int) -> bool:
     release()
     Input.action_press("move_right" if direction>0 else "move_left")
@@ -168,12 +158,13 @@ func _run() -> void:
                 quit(1)
                 return
             check(passage.route.id==route.id,"Selected connector descriptor matches mouth")
-            check(not mouth_caption.visible,
-                String(mouth.portal)+": frozen source portal caption is hidden during transit")
+            check(not mouth_caption.visible and not wayfinding.nearby
+                and is_equal_approx(wayfinding.self_modulate.a, WAYFINDING.DISTANT_SIGN_ALPHA),
+                String(mouth.portal)+": frozen source portal caption is hidden and plaque dims during transit")
             check(passage.passage_cue!=null and passage.passage_cue.visible
                 and passage.passage_cue.direction==expected_dir
                 and passage.passage_cue.symbol==expected_symbol
-                and _cue_is_text_free(passage.passage_cue),
+                and PASSAGE.is_text_free_cue(passage.passage_cue),
                 String(mouth.portal)+": text-free entry cue matches real walking direction and destination emblem")
             if side=="a" or is_interact_mouth:
                 Input.action_press("close_overlay")
@@ -201,7 +192,7 @@ func _run() -> void:
                     check(passage.passage_cue!=null and passage.passage_cue.visible
                         and passage.passage_cue.direction==expected_dir
                         and passage.passage_cue.symbol==expected_symbol
-                        and _cue_is_text_free(passage.passage_cue),
+                        and PASSAGE.is_text_free_cue(passage.passage_cue),
                         String(mouth.portal)+": English entry keeps the text-free direction cue")
                     Input.action_press("close_overlay")
                     passage.step()

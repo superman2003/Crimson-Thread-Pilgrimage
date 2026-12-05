@@ -202,6 +202,23 @@ func compact_hud_and_settings_layout(main: Node) -> void:
     ui._process(0.0)
     check(not ui.hearts.visible and not ui.energy_status.visible and not ui.mechanism_status.visible,
         "global compact HUD hides full HP/thread numbers and unrepaired crest outside opening rooms")
+    # Visibility must follow real mechanism state rather than Chinese text suffix matching.
+    var saved_mech_text: String = ui.mechanism_status.text
+    var saved_crimson_repaired: bool = bool(player.build_profile.get("crimson_repaired", false))
+    ui.mechanism_status.text = "Line · Unrepaired"
+    ui.INTERFACE_HUD.apply_compact_hud(ui, true, 0.0)
+    check(not ui.mechanism_status.visible, "compact HUD hides unrepaired crest from boolean state even when label text is non-Chinese")
+    player.build_profile["mechanism_unlocked"] = true
+    player.build_profile["crimson_repaired"] = true
+    ui.mechanism_status.text = "线势 · 尚未修复"
+    ui.INTERFACE_HUD.apply_compact_hud(ui, true, 0.0)
+    check(ui.mechanism_status.visible, "compact HUD shows repaired crest from boolean state regardless of label suffix")
+    player.build_profile["mechanism_unlocked"] = false
+    player.build_profile["crimson_repaired"] = saved_crimson_repaired
+    ui.mechanism_status.text = saved_mech_text
+    ui._process(0.0)
+    var hud_methods: Array = ui.INTERFACE_HUD.get_script_method_list().map(func(method): return String(method.name))
+    check(not hud_methods.has("apply_opening_hud"), "dead apply_opening_hud wrapper is removed")
     for button: Button in ui.quick_actions:
         check(is_equal_approx(button.self_modulate.a, 0.70), "idle quick action dims to 0.70 under compact HUD")
     # Taking damage or spending thread surfaces the corresponding numeric readout at once.
@@ -252,15 +269,54 @@ func compact_hud_and_settings_layout(main: Node) -> void:
     check(bool(guarded.accessibility.compact_hud), "malformed compact_hud keeps default true")
     restored.free()
     guarded.free()
-    # Distant physical portal sign dimming applies globally outside the opening rooms.
+    # Settings profiles and visual_default preset both preserve/reset compact_hud cleanly.
+    const COMFORT := preload("res://scripts/controller_preferences.gd")
+    const PROFILES := preload("res://scripts/settings_profiles.gd")
+    const COMPARE := preload("res://scripts/settings_profile_comparison.gd")
+    var preset_reset := COMFORT.preset({"compact_hud": false, "controller_deadzone": 0.45}, "visual_default")
+    check(bool(preset_reset.get("compact_hud", false)) and is_equal_approx(float(preset_reset.get("controller_deadzone", 0.0)), 0.45),
+        "visual_default preset restores compact_hud=true without altering controller deadzone")
+    var profile_scope := "ui_world_compact_hud_profile_" + str(OS.get_process_id())
+    var profiles := PROFILES.new()
+    profiles.configure(profile_scope)
+    ui.accessibility["compact_hud"] = false
+    var full_hud_snapshot := profiles.capture(ui)
+    check(not bool(full_hud_snapshot.values.get("compact_hud", true)), "profile capture records compact_hud=false")
+    check(profiles.manage("save", "", "全量界面", full_hud_snapshot).ok, "profile store saves compact_hud=false")
+    ui.accessibility["compact_hud"] = true
+    var compact_snapshot := profiles.capture(ui)
+    check(bool(compact_snapshot.values.get("compact_hud", false)), "profile capture records compact_hud=true")
+    var reloaded_profiles := PROFILES.new()
+    reloaded_profiles.configure(profile_scope)
+    check(reloaded_profiles.profiles.has("全量界面") and not bool(reloaded_profiles.profiles["全量界面"].values.get("compact_hud", true)),
+        "reloaded profile preserves compact_hud=false from disk")
+    var diff_report := COMPARE.compare(compact_snapshot, reloaded_profiles.profiles["全量界面"], ui.REMAPPABLE_ACTIONS, 1)
+    var compact_diff_found := false
+    for entry in diff_report.get("rows", []):
+        if String(entry.get("id", "")) == "compact_hud" and bool(entry.get("changed", false)) and String(entry.get("label", "")) == "紧凑 HUD":
+            compact_diff_found = true
+    check(diff_report.ok and compact_diff_found, "profile comparison exposes compact_hud differences with its label")
+    var visual_quote := reloaded_profiles.quote("全量界面", ui, 1)
+    check(visual_quote.ok and not bool(visual_quote.values.get("compact_hud", true)) and String("\n".join(visual_quote.lines)).contains("紧凑 HUD"),
+        "visual profile quote previews compact_hud change")
+    check(reloaded_profiles.apply("全量界面", ui, 1, visual_quote.snapshot).ok and not bool(ui.accessibility.get("compact_hud", true)),
+        "applying visual profile restores compact_hud=false live and to ConfigFile")
+    for suffix in ["", ".bak", ".tmp"]:
+        DirAccess.remove_absolute(ProjectSettings.globalize_path(profiles.store.path + suffix))
+    # Distant physical portal sign dimming respects compact_hud preference globally.
     var portal: Area2D = LEVEL_HOST.find(main, "moss_rain_pipe") as Area2D
     check(is_instance_valid(portal), "physical portal exists for global wayfinding dimming check")
     if is_instance_valid(portal):
         var sign: Node2D = portal.get_node("Wayfinding")
         player.global_position = portal.global_position + Vector2(600, 0)
+        ui.accessibility["compact_hud"] = false
+        sign._process(0.0)
+        check(sign.physical_sign and not sign.nearby and is_equal_approx(sign.self_modulate.a, 1.0),
+            "distant physical sign stays full 1.0 opacity when compact_hud is disabled")
+        ui.accessibility["compact_hud"] = true
         sign._process(0.0)
         check(sign.physical_sign and not sign.nearby and is_equal_approx(sign.self_modulate.a, 0.63),
-            "distant physical sign dims to 0.63 globally")
+            "distant physical sign dims to 0.63 globally when compact_hud is enabled")
         player.global_position = portal.global_position
         sign._process(0.0)
         check(sign.nearby and is_equal_approx(sign.self_modulate.a, 1.0),

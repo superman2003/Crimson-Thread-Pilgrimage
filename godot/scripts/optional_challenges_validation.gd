@@ -4,6 +4,7 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## one-time rewards tied to evidence / growth, never blocking the main combat clear.
 const ROUTES := preload("res://scripts/world_routes.gd")
 const STATE := preload("res://scripts/world_state.gd")
+const OPTIONAL_CHALLENGES := preload("res://scripts/optional_challenges.gd")
 const SAVE := "user://optional_challenges_validation.json"
 const CH01 := "demo_ch01_moss_bell_court"
 const CH02 := "demo_ch02_rain_foundry_canal"
@@ -126,6 +127,8 @@ func check_tongue_overhead_exit(data: Dictionary) -> void:
 	player.move_and_slide()
 	await tick(3)
 	check(scene.current_room_id == "core_shaft" and not player.is_on_floor(), "ch06 overhead apex is airborne in the shaft room")
+	check(not scene.has_meta("_optional_challenge_overhead_dodge") and String(scene.challenge_overhead_dodge.get("room_id", "")) == "core_shaft",
+		"ch06 overhead dodge tracks state in managed region_runtime field without dynamic meta")
 	check(scene.active_challenge_id == data.id and is_instance_valid(lock) and scene.challenge_arena_lock_body == lock and challenge_enemy("CH06_N1") == clapper and challenge_enemy("CH06_N2") == larva, "ch06 airborne shaft excursion preserves the same fight and gate")
 	# West half of the vault sits under ring_west (x in [2530, 2635]); a high
 	# jump above CH06_N1 must also stay alive until grounded in ring_west.
@@ -167,6 +170,144 @@ func check_tongue_overhead_exit(data: Dictionary) -> void:
 	await tick(19)
 	check(scene.current_room_id == "ring_west" and player.is_on_floor(), "ch06 fixture lands on actual ring_west terrain")
 	check(scene.active_challenge_id.is_empty() and scene.challenge_arena_lock_body == null and not scene.story_flags.get(flag, false), "ch06 a grounded ring_west departure still ends the fight without a clear")
+	await free_challenge_foes()
+
+	# Horizontal out-of-well airborne exit (west into ring_west outside bell_tongue_vault) aborts without waiting for floor touch.
+	player.global_position = origin
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	scene._start_optional_challenge(data)
+	await tick(2)
+	player.global_position = Vector2(2580, 2710)
+	player.velocity = Vector2.ZERO
+	player.move_and_slide()
+	await tick(2)
+	check(scene.current_room_id == "ring_west" and not player.is_on_floor() and scene.active_challenge_id == data.id,
+		"ch06 horizontal out-of-well fixture starts airborne inside the chamber well")
+	player.global_position = Vector2(2260, 2450)
+	player.velocity = Vector2.ZERO
+	player.move_and_slide()
+	await tick(2)
+	check(scene.current_room_id == "ring_west" and not player.is_on_floor(), "ch06 horizontal out-of-well fixture stays airborne in ring_west")
+	check(scene.active_challenge_id.is_empty() and scene.challenge_overhead_dodge.is_empty() and scene.challenge_arena_lock_body == null,
+		"ch06 airborne horizontal departure beyond the chamber well aborts immediately")
+	await free_challenge_foes()
+
+	# Prolonged wall-cling / airborne hover inside an overhead room expires by timeout.
+	player.global_position = origin
+	player.velocity = Vector2.ZERO
+	await tick(3)
+	scene._start_optional_challenge(data)
+	await tick(2)
+	player.global_position = apex
+	player.velocity = Vector2.ZERO
+	player.move_and_slide()
+	await tick(2)
+	check(scene.current_room_id == "core_shaft" and not player.is_on_floor() and scene.active_challenge_id == data.id,
+		"ch06 prolonged hover fixture starts airborne in core_shaft")
+	player.set_physics_process(false)
+	for step in range(5):
+		OPTIONAL_CHALLENGES.tick_knockback_exit(scene, 0.5)
+	player.set_physics_process(true)
+	await tick(2)
+	check(scene.active_challenge_id.is_empty() and scene.challenge_overhead_dodge.is_empty() and scene.challenge_arena_lock_body == null,
+		"ch06 prolonged overhead hover without landing expires instead of stalling the trial")
+	await free_challenge_foes()
+
+
+func check_tongue_overhead_knockback_landing(data: Dictionary) -> void:
+	var player: CharacterBody2D = scene.player
+	var origin := Vector2(2708, 2899.925)
+	var flag := String(data.clear_flag)
+	var wallet: int = scene.currency_count
+	var evidence: int = int(scene.inventory_counts.get("evidence_bell_tongue_echo", 0))
+	for return_in_time in [true, false]:
+		player.debug_invulnerable = true
+		player.global_position = origin
+		player.velocity = Vector2.ZERO
+		player.hurt_timer = 0.0
+		player.mercy_timer = 0.0
+		player.arrival_guard_timer = 0.0
+		player.hp = player.max_hp
+		await tick(3)
+		scene._start_optional_challenge(data)
+		await tick(2)
+		var clapper := challenge_enemy("CH06_N1")
+		var lock: Node = scene.challenge_arena_lock_body
+		# Knock the player airborne into core_shaft above its ledge, then let real physics land them.
+		player.global_position = Vector2(2920, 2670)
+		player.velocity = Vector2.ZERO
+		player.debug_invulnerable = false
+		check(player.take_damage(1, player.global_position + Vector2(-40, 0), false),
+			"ch06 overhead knockback takes real nonlethal damage (return=%s)" % str(return_in_time))
+		player.debug_invulnerable = true
+		player.velocity.x = 0.0
+		player.velocity.y = 80.0
+		var landed_in_shaft := false
+		for step in range(30):
+			await tick()
+			if scene.current_room_id == "core_shaft" and player.is_on_floor():
+				landed_in_shaft = true
+				break
+		check(landed_in_shaft, "ch06 knockback player lands on actual core_shaft ledge (return=%s)" % str(return_in_time))
+		check(scene.active_challenge_id == String(data.id) and scene.challenge_exit_grace_remaining > 0.0
+			and scene.challenge_overhead_dodge.is_empty() and is_instance_valid(clapper) and is_instance_valid(lock),
+			"ch06 overhead knockback landing enters knockback_return_seconds instead of 0-frame abort (return=%s)" % str(return_in_time))
+		if return_in_time:
+			player.global_position = origin
+			player.velocity = Vector2.ZERO
+			await tick(4)
+			check(scene.current_room_id == String(data.room_id) and scene.challenge_exit_grace_remaining == 0.0
+				and scene.active_challenge_id == String(data.id) and challenge_enemy("CH06_N1") == clapper
+				and scene.challenge_arena_lock_body == lock,
+				"ch06 returning from overhead knockback ledge within grace continues the original trial")
+			scene._clear_active_challenge(false)
+			await tick(2)
+		else:
+			player.set_physics_process(false)
+			var remaining := float(scene.challenge_exit_grace_remaining)
+			for step in range(8):
+				OPTIONAL_CHALLENGES.tick_knockback_exit(scene, maxf(0.15, remaining / 4.0))
+			player.set_physics_process(true)
+			await tick(2)
+			check(scene.active_challenge_id.is_empty() and scene.challenge_exit_grace_remaining == 0.0
+				and scene.challenge_arena_lock_body == null and not is_instance_valid(clapper)
+				and scene.currency_count == wallet and int(scene.inventory_counts.get("evidence_bell_tongue_echo", 0)) == evidence
+				and not bool(scene.story_flags.get(flag, false)),
+				"ch06 staying on overhead knockback ledge past grace expires the trial without reward")
+		await free_challenge_foes()
+
+
+func check_schema_and_default_grace() -> void:
+	check(not OPTIONAL_CHALLENGES._is_airborne_overhead_room({"airborne_overhead_room": "core_shaft"}, "core_shaft"),
+		"deprecated singular airborne_overhead_room key is no longer accepted")
+	check(OPTIONAL_CHALLENGES._is_airborne_overhead_room({"airborne_overhead_rooms": ["core_shaft"]}, "core_shaft"),
+		"plural airborne_overhead_rooms array is accepted")
+	for region_id in [CH01, CH02, CH03, CH04, CH05, CH06]:
+		var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ROUTES.config_path(region_id)))
+		for entry in raw.get("optional_challenges", []):
+			if entry is Dictionary:
+				check(not entry.has("airborne_overhead_room"),
+					"%s %s migrates off deprecated airborne_overhead_room" % [region_id, String(entry.get("id", ""))])
+	# Verify engine default spawn_contact_grace_seconds=0.2 applies when omitted, and explicit 0.0 overrides it.
+	var base_trial := challenge("ch06_bell_tongue_trial").duplicate(true)
+	base_trial.erase("spawn_contact_grace_seconds")
+	scene.player.global_position = Vector2(2708, 2899.925)
+	scene.player.velocity = Vector2.ZERO
+	await tick(2)
+	scene._start_optional_challenge(base_trial)
+	var default_foe := challenge_enemy("CH06_N2")
+	check(default_foe != null and default_foe.contact_timer >= 0.15,
+		"omitted spawn_contact_grace_seconds falls back to engine default 0.2s")
+	scene._clear_active_challenge(false)
+	await free_challenge_foes()
+	var zero_trial := base_trial.duplicate(true)
+	zero_trial["spawn_contact_grace_seconds"] = 0.0
+	scene._start_optional_challenge(zero_trial)
+	var zero_foe := challenge_enemy("CH06_N2")
+	check(zero_foe != null and is_zero_approx(zero_foe.contact_timer),
+		"explicit spawn_contact_grace_seconds=0.0 overrides engine default")
+	scene._clear_active_challenge(false)
 	await free_challenge_foes()
 
 
@@ -714,6 +855,7 @@ func run() -> void:
 	scene._clear_active_challenge(false)
 	await tick(2)
 	await check_tongue_overhead_exit(ch06)
+	await check_tongue_overhead_knockback_landing(ch06)
 	await check_tongue_clapper_dive(ch06)
 	await run_challenge_clear("ch06_bell_tongue_trial", "evidence_bell_tongue_echo")
 	check(scene._save_world(), "ch06 challenge progress saves")
@@ -790,6 +932,7 @@ func run() -> void:
 	await travel(CH06, Vector2(2660, 2860))
 	await check_spawn_contact("ch06_bell_tongue_trial", "CH06_N2", "bell_tongue_vault", Vector2(2760,2900), Vector2(2620,2900), Vector2(3039,2890), 2)
 	await check_tongue_overhead_victory(challenge("ch06_bell_tongue_trial"))
+	await check_schema_and_default_grace()
 	finish()
 
 func wax_vault_knockback_exit() -> void:

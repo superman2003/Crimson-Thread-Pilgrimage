@@ -176,10 +176,13 @@ static func refresh_combat_status(ui: Node, player: Node) -> void:
     ui.combat_status.text=" · ".join(skill_lines)+"\n"+" · ".join(tool_lines)
     if player.has_method("get_seal_mechanism_snapshot"):
         var mechanism: Dictionary=player.call("get_seal_mechanism_snapshot")
+        var unlocked := bool(mechanism.get("unlocked",true))
+        if ui.mechanism_status != null:
+            ui.mechanism_status.set_meta("mechanism_unlocked", unlocked)
         var maximum:=int(mechanism.get("max_stacks",mechanism.get("max",3)))
         var amount:=int(mechanism.get("stacks",mechanism.get("value",0)))
         ui.mechanism_status.text=String(mechanism.get("label",mechanism.get("name","契印")))+"  "+("%d / %d" % [amount,maximum] if maximum>0 else "%d 个目标" % amount)
-        if not bool(mechanism.get("unlocked",true)):
+        if not unlocked:
             ui.mechanism_status.text=String(mechanism.get("label","契印"))+" · 尚未修复"
         elif float(mechanism.get("remaining",0.0))>0.0 and amount>0:
             ui.mechanism_status.text+=" · %.1fs" % float(mechanism.remaining)
@@ -236,6 +239,26 @@ static func mark_overlay_quick_action_recent(ui: Node, overlay: String) -> void:
         mark_quick_action_recent(ui, int(OVERLAY_QUICK_ACTION[overlay]))
 
 
+static func _mechanism_unlocked(ui: Node, player: Node) -> bool:
+    if player != null and is_instance_valid(player):
+        if player.has_method("_seal_mechanism_ready"):
+            var unlocked := bool(player.call("_seal_mechanism_ready"))
+            if ui.mechanism_status != null:
+                ui.mechanism_status.set_meta("mechanism_unlocked", unlocked)
+            return unlocked
+        if ui.mechanism_status != null and ui.mechanism_status.has_meta("mechanism_unlocked"):
+            return bool(ui.mechanism_status.get_meta("mechanism_unlocked", true))
+        if player.has_method("get_seal_mechanism_snapshot"):
+            var mechanism: Dictionary = player.call("get_seal_mechanism_snapshot")
+            var unlocked := bool(mechanism.get("unlocked", true))
+            if ui.mechanism_status != null:
+                ui.mechanism_status.set_meta("mechanism_unlocked", unlocked)
+            return unlocked
+    if ui.mechanism_status != null and ui.mechanism_status.has_meta("mechanism_unlocked"):
+        return bool(ui.mechanism_status.get_meta("mechanism_unlocked", true))
+    return true
+
+
 ## Keep all equipped slots and shortcuts, but stop spending canvas on empty
 ## placeholders, duplicate full-resource numbers, and the idle crest message.
 static func apply_compact_hud(ui: Node, compact: bool, delta: float = 0.0) -> void:
@@ -248,7 +271,7 @@ static func apply_compact_hud(ui: Node, compact: bool, delta: float = 0.0) -> vo
         if ui.energy_status != null:
             ui.energy_status.visible = not compact or int(player.energy) < int(player.max_energy)
     if ui.mechanism_status != null:
-        ui.mechanism_status.visible = visible_gameplay and (not compact or not String(ui.mechanism_status.text).ends_with("尚未修复"))
+        ui.mechanism_status.visible = visible_gameplay and (not compact or _mechanism_unlocked(ui, player))
     var step := maxf(delta, 0.0)
     for index in ui.quick_actions.size():
         var recent := false
@@ -258,10 +281,6 @@ static func apply_compact_hud(ui: Node, compact: bool, delta: float = 0.0) -> vo
             recent = float(ui.quick_action_recent_timers[index]) > 0.0
         var button: Button = ui.quick_actions[index]
         button.self_modulate.a = QUICK_ACTION_DIM_ALPHA if compact and not button.is_hovered() and not button.has_focus() and not recent else 1.0
-
-
-static func apply_opening_hud(ui: Node, opening: bool) -> void:
-    apply_compact_hud(ui, opening, 0.0)
 
 
 static func hud_groups(ui: Node) -> Dictionary:

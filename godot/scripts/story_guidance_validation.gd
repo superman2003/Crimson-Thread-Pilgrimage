@@ -12,6 +12,11 @@ const CONFIG_PATHS := [
     "res://data/demo_ch05_obsidian_pilgrim_road.json",
     "res://data/demo_ch06_silent_crown_core.json"
 ]
+const FORBIDDEN_NPC_TEMPLATE_PHRASES := [
+    "无需清空全图小怪",
+    "竖井升降笼",
+    "洞内沿地面与缓坡前进"
+]
 
 
 func _initialize() -> void:
@@ -81,9 +86,40 @@ func _validate_dynamic_map_binding_and_ch06_route_short(scene: Node) -> void:
         var translated := String(scene.dialogue_text_label.atr(remapped_text))
         _assert(not translated.contains("{key:") and translated.contains("Press Tab for the map."), "cartographer remapped route translates cleanly into English")
         ui_lang.apply("zh_CN")
+        var original_interact_events: Array = InputMap.action_get_events("interact").duplicate()
+        InputMap.action_erase_events("interact")
+        var key_e := InputEventKey.new()
+        key_e.physical_keycode = KEY_E
+        key_e.pressed = true
+        InputMap.action_add_event("interact", key_e)
+        scene._show_dialogue(cartographer, "按 F 呼叫升降笼，按 M 打开地图。")
+        var legacy_rendered := String(scene.dialogue_text_label.text)
+        _assert(legacy_rendered.contains("按 E 呼叫升降笼") and legacy_rendered.contains("按 Tab 打开地图")
+            and not legacy_rendered.contains("按 F") and not legacy_rendered.contains("按 M"),
+            "level_dialogue renders legacy hardcoded key hints without requiring {key:} placeholders")
+        InputMap.action_erase_events("interact")
+        for ev in original_interact_events:
+            InputMap.action_add_event("interact", ev)
         InputMap.action_erase_events("map")
         for ev in original_map_events:
             InputMap.action_add_event("map", ev)
+
+    var ch05 := _load_json("res://data/demo_ch05_obsidian_pilgrim_road.json")
+    var ch05_hint := String(ch05.get("exploration_hint", ""))
+    _assert(not ch05_hint.contains("按 F") and ch05_hint.contains("{key:interact}"), "ch05 top-level exploration_hint uses dynamic {key:interact} binding")
+    var obsidian_guide := {}
+    for item in ch05.get("npcs", []):
+        if item is Dictionary and String(item.get("id", "")) == "npc_obsidian_guide":
+            obsidian_guide = item
+            break
+    var guide_topics: Dictionary = obsidian_guide.get("dialogue_topics", {})
+    var guide_route := String(guide_topics.get("route", ""))
+    var guide_short := String(guide_topics.get("route_short", ""))
+    _assert(not guide_route.is_empty() and not guide_route.contains("竖井升降笼") and not guide_route.contains("无需清空全图小怪") and not guide_route.contains("按 F"),
+        "ch05 npc_obsidian_guide route removes residual lift-cage boilerplate and hardcoded key")
+    _assert(not guide_short.is_empty() and guide_short != guide_route and guide_short.length() < guide_route.length(),
+        "ch05 npc_obsidian_guide provides a concise route_short")
+    _validate_route_details_toggle(scene, obsidian_guide, "ch05 npc_obsidian_guide")
 
     var ch06 := _load_json("res://data/demo_ch06_silent_crown_core.json")
     var echo_npc := {}
@@ -96,36 +132,9 @@ func _validate_dynamic_map_binding_and_ch06_route_short(scene: Node) -> void:
     var echo_short := String(echo_topics.get("route_short", ""))
     _assert(not echo_route.is_empty() and not echo_route.contains("竖井升降笼") and not echo_route.contains("按 F"), "ch06 npc_first_pilgrim_echo route removes residual lift-cage template")
     _assert(not echo_short.is_empty() and echo_short != echo_route and echo_short.length() < echo_route.length(), "ch06 npc_first_pilgrim_echo provides a concise route_short")
-    # Exercise real DialogueRouteDetails collapse/expand toggle with the authored Ch6 route topics.
-    var echo_fixture := Area2D.new()
-    echo_fixture.set_meta("label", String(echo_npc.get("name", "初代巡礼者回声")))
-    echo_fixture.set_meta("identity", String(echo_npc.get("identity", "")))
-    echo_fixture.set_meta("help", String(echo_npc.get("help", "")))
-    echo_fixture.set_meta("kind", "npc")
-    echo_fixture.set_meta("npc_id", "npc_first_pilgrim_echo")
-    echo_fixture.set_meta("dialogue_topics", echo_topics)
-    scene.add_child(echo_fixture)
-    scene._show_dialogue(echo_fixture, "...")
-    var details_btn: Button = scene.ui_shell.dialogue.get_node("DialogueRouteDetails") as Button
-    scene.ui_shell._topic("route")
-    _assert(String(scene.dialogue_text_label.text) == echo_short and details_btn.visible, "ch06 echo route opens concise route_short with details toggle")
-    details_btn.pressed.emit()
-    _assert(String(scene.dialogue_text_label.text) == echo_route, "ch06 echo route details expands to clean full route")
-    details_btn.pressed.emit()
-    _assert(String(scene.dialogue_text_label.text) == echo_short, "ch06 echo route details collapses back to route_short")
-    scene._close_overlays()
-    echo_fixture.queue_free()
+    _validate_route_details_toggle(scene, echo_npc, "ch06 echo")
 
-    # Verify CH05 guide route cleanup, dynamic interact collectible note, and canonical names across CH01/CH02/CH05.
-    var ch05 := _load_json("res://data/demo_ch05_obsidian_pilgrim_road.json")
-    var ch05_guide := {}
-    for item in ch05.get("npcs", []):
-        if item is Dictionary and String(item.get("id", "")) == "npc_obsidian_guide":
-            ch05_guide = item
-            break
-    var ch05_route := String(ch05_guide.get("dialogue_topics", {}).get("route", ""))
-    _assert(not ch05_route.is_empty() and not ch05_route.contains("竖井升降笼") and not ch05_route.contains("按 F"),
-        "ch05 npc_obsidian_guide route removes residual lift-cage template")
+    # Preserve #845 CH05 collectible dynamic interact hint and canonical naming checks across CH01/CH02/CH05/world_routes.
     var ch05_note := String(ch05.get("collectibles", [{}, {}, {}, {}])[3].get("note", ""))
     _assert(ch05_note.contains("{key:interact}") and ch05_note.contains("逃旗手") and not ch05_note.contains("按 F"),
         "ch05 silent_order collectible note uses dynamic {key:interact} and canonical 逃旗手")
@@ -137,6 +146,55 @@ func _validate_dynamic_map_binding_and_ch06_route_short(scene: Node) -> void:
     var world_routes_raw := FileAccess.get_file_as_string("res://data/world_routes.json")
     _assert(not world_routes_raw.contains("Shift 冲刺拨开计时栅闩") and world_routes_raw.contains("{key:dash} 冲刺拨开计时栅闩"),
         "world_routes uses dynamic {key:dash} for timed dash latch hints")
+
+
+func _validate_route_details_toggle(scene: Node, npc_data: Dictionary, label: String) -> void:
+    var topics: Dictionary = npc_data.get("dialogue_topics", {})
+    var full_route := String(topics.get("route", ""))
+    var short_route := String(topics.get("route_short", ""))
+    var fixture := Area2D.new()
+    fixture.set_meta("label", String(npc_data.get("name", label)))
+    fixture.set_meta("identity", String(npc_data.get("identity", "")))
+    fixture.set_meta("help", String(npc_data.get("help", "")))
+    fixture.set_meta("kind", "npc")
+    fixture.set_meta("npc_id", String(npc_data.get("id", label)))
+    fixture.set_meta("dialogue_topics", topics)
+    scene.add_child(fixture)
+    scene._show_dialogue(fixture, "...")
+    var details_btn: Button = scene.ui_shell.dialogue.get_node("DialogueRouteDetails") as Button
+    scene.ui_shell._topic("route")
+    _assert(String(scene.dialogue_text_label.text) == short_route and details_btn.visible, label + " route opens concise route_short with details toggle")
+    details_btn.pressed.emit()
+    _assert(String(scene.dialogue_text_label.text) == full_route, label + " route details expands to clean full route")
+    details_btn.pressed.emit()
+    _assert(String(scene.dialogue_text_label.text) == short_route, label + " route details collapses back to route_short")
+    scene._close_overlays()
+    fixture.queue_free()
+
+
+func _collect_strings(value: Variant, out: Array[String]) -> void:
+    if value is String:
+        out.append(String(value))
+    elif value is Array:
+        for entry in value:
+            _collect_strings(entry, out)
+    elif value is Dictionary:
+        for entry in value.values():
+            _collect_strings(entry, out)
+
+
+func _validate_npc_clean_copy(config_path: String, npc: Dictionary) -> void:
+    var npc_id := String(npc.get("id", ""))
+    var texts: Array[String] = []
+    _collect_strings(npc.get("dialogue", []), texts)
+    _collect_strings(npc.get("story_dialogue", {}), texts)
+    _collect_strings(npc.get("dialogue_topics", {}), texts)
+    var hardcoded_key := RegEx.new()
+    hardcoded_key.compile("(?:长?按\\s*[A-Z](?![A-Za-z0-9_])|(?<![A-Za-z0-9_{:])[A-Z]\\s*打开地图)")
+    for text in texts:
+        for phrase in FORBIDDEN_NPC_TEMPLATE_PHRASES:
+            _assert(not text.contains(phrase), "%s NPC %s contains no residual boilerplate '%s'" % [config_path, npc_id, phrase])
+        _assert(hardcoded_key.search(text) == null, "%s NPC %s contains no bare hardcoded key prompt: %s" % [config_path, npc_id, text])
 
 
 func _validate_config(config_path: String) -> void:
@@ -151,6 +209,7 @@ func _validate_config(config_path: String) -> void:
         _assert(npc.get("dialogue", []).size() >= 2, config_path + " NPC has greeting and route dialogue: " + String(npc.get("id", "")))
         var topics: Dictionary = npc.get("dialogue_topics", {})
         _assert(not String(topics.get("route", "")).is_empty() and not String(topics.get("wish", "")).is_empty(), config_path + " NPC has route and wish choices: " + String(npc.get("id", "")))
+        _validate_npc_clean_copy(config_path, npc)
     await process_frame
 
 

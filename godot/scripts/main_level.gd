@@ -426,6 +426,7 @@ var skill_practice_serials: Dictionary = {}
 var challenge_arena_lock_body: StaticBody2D
 var active_challenge_id := ""
 var challenge_exit_grace_remaining := 0.0
+var challenge_overhead_dodge: Dictionary = {}
 var challenge_alive_ids: Dictionary = {}
 ## Validation-only: these spawn ids are treated as `_enemy` returning null.
 var challenge_spawn_null_ids_for_validation: Dictionary = {}
