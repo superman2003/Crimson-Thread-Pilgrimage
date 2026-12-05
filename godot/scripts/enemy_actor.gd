@@ -23,6 +23,7 @@ const ENEMY_ENGAGEMENT := preload("res://scripts/enemy_engagement.gd")
 const ENEMY_ATTACK_CHOICE := preload("res://scripts/enemy_attack_choice.gd")
 const ENEMY_ATTACK_PHASES := preload("res://scripts/enemy_attack_phases.gd")
 const DAMAGE_CONTACT := preload("res://scripts/damage_contact.gd")
+const PLAYER_DAMAGE := preload("res://scripts/player_damage.gd")
 const ENEMY_LIFECYCLE := preload("res://scripts/enemy_lifecycle.gd")
 const ENEMY_COMMANDS := preload("res://scripts/enemy_commands.gd")
 const ENEMY_GROUND_BODY := preload("res://scripts/enemy_ground_body.gd")
@@ -37,6 +38,7 @@ var flight_clock := 0.0
 var hover_height := 0.0
 var attack_elapsed := 0.0
 var vault_rise_blocked := false
+var vault_rise_landed := false
 var vault_needs_ground_landing := false
 var attack_recovery := false
 var recovery_velocity_x := 0.0
@@ -117,10 +119,15 @@ func apply_stagger(seconds: float) -> void:
         reset_physics_interpolation()
     vault_needs_ground_landing = false
     vault_rise_blocked = false
+    vault_rise_landed = false
+    if ground_body != null:
+        ground_body.reset_vault_landing()
     attack_recovery = false
     recovery_velocity_x = 0.0
     active_attack = {}
     pose_loop_animation = ""
+    pose_loop_role = ""
+    pose_loop_fit = 0.0
     state = "recover"
     state_timer = maxf(state_timer, BOSS_STAGGER_DURATION)
     if original_visual and _has_enemy_animation("ready_settle"):
@@ -519,6 +526,7 @@ func _check_boss_phase_transition() -> void:
             _play_sfx("ch06_beat_crown_resonance", -7.0)
     _cancel_attack_effects()
     _clear_telegraph()
+    _stop_parade_layer()
     if interrupted_vault:
         if is_inside_tree():
             global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(self, global_position, Vector2(global_position.x, attack_start_position.y), false, true)
@@ -531,11 +539,16 @@ func _check_boss_phase_transition() -> void:
     recovery_velocity_x = 0.0
     vault_needs_ground_landing = false
     vault_rise_blocked = false
+    vault_rise_landed = false
+    if ground_body != null:
+        ground_body.reset_vault_landing()
     knockback_velocity = 0.0
     snare_timer = 0.0
     trip_timer = 0.0
     boss_stagger_meter = 0.0
     pose_loop_animation = ""
+    pose_loop_role = ""
+    pose_loop_fit = 0.0
     _set_enemy_animation("phase", true)
     _fit_animation_duration(phase_pause)
     BOSS_SKILL_ART.spawn_phase(self)
@@ -954,7 +967,10 @@ func _clear_telegraph() -> void:
 
 
 func shares_body_and_strike_contact() -> bool:
-    return state == "active" and bool(active_attack.get("share_body_and_strike_contact", false))
+    if state != "active" or active_attack.is_empty():
+        return false
+    var attack_type := String(active_attack.get("type", ""))
+    return bool(active_attack.get("share_body_and_strike_contact", attack_type in ["vault", "lunge", "dive"]))
 
 
 func _on_body_entered(body: Node) -> void:
@@ -974,7 +990,23 @@ func _on_body_entered(body: Node) -> void:
             if paid_body_or_strike_serial == attack_execution_serial:
                 return
             contact_timer = 0.65
-            if DAMAGE_CONTACT.apply(body, damage, global_position, false):
+            var guard_before := float(body.get("guard_timer")) if body.get("guard_timer") != null else 0.0
+            var body_blockable: bool = bool(active_attack.get("blockable", false))
+            var guard_source_pos := ENEMY_ATTACK_PHASES.strike_source_position(self, body as Node2D, active_attack, Vector2.INF)
+            var travel_dir := ENEMY_ATTACK_PHASES.strike_travel_direction(self, active_attack, Vector2.INF)
+            if guard_source_pos.is_finite():
+                body.set_meta(PLAYER_DAMAGE.GUARD_SOURCE_META, guard_source_pos)
+            if travel_dir != 0:
+                body.set_meta(PLAYER_DAMAGE.INCOMING_DIRECTION_META, travel_dir)
+            var accepted := DAMAGE_CONTACT.apply(body, damage, global_position, body_blockable)
+            if is_instance_valid(body) and not body.is_queued_for_deletion():
+                if body.has_meta(PLAYER_DAMAGE.GUARD_SOURCE_META):
+                    body.remove_meta(PLAYER_DAMAGE.GUARD_SOURCE_META)
+                if body.has_meta(PLAYER_DAMAGE.INCOMING_DIRECTION_META):
+                    body.remove_meta(PLAYER_DAMAGE.INCOMING_DIRECTION_META)
+            var guard_after := float(body.get("guard_timer")) if is_instance_valid(body) and not body.is_queued_for_deletion() and body.get("guard_timer") != null else 0.0
+            var blocked := guard_before > 0.0 and guard_after <= 0.0
+            if accepted or blocked:
                 paid_body_or_strike_serial = attack_execution_serial
             return
         contact_timer = 0.65

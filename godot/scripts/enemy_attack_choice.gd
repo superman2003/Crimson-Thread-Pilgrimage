@@ -2,6 +2,8 @@ extends RefCounted
 ## Leash and engage windows, attack reach, attack desire and scoring, and reading the player's commands.
 ## Moved out of enemy_actor.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
+const SWEEP := preload("res://scripts/enemy_motion_sweep.gd")
+const DEFAULT_GROUND_VAULT_MIN_RUNWAY := 40.0
 
 static func patrol(actor: Node, delta: float) -> void:
     if actor.locomotion=="stationary":
@@ -134,20 +136,33 @@ static func attack_can_reach_target(actor: Node, command: Dictionary, target: Ch
     var signed_dx: float = target.global_position.x - actor.global_position.x
     if String(command.get("type", "")) == "vault" and not actor.is_boss and actor.locomotion == "ground":
         # Ground vaults require horizontal runway inside the actor's own limits
-        # instead of hopping vertically against a ledge boundary.
-        var minimum_runway := float(actor.ai_profile.get("vault_min_runway", command.get("min_runway", 0.0)))
+        # and clear of forward solid terrain instead of hopping in place.
+        var raw_runway: Variant = command.get("min_runway", DEFAULT_GROUND_VAULT_MIN_RUNWAY)
+        var minimum_runway: float = float(raw_runway) if (raw_runway is int or raw_runway is float) else DEFAULT_GROUND_VAULT_MIN_RUNWAY
         if is_finite(minimum_runway) and minimum_runway > 0.0:
+            var aim: int = actor.direction if signed_dx == 0.0 else (-1 if signed_dx < 0.0 else 1)
             var limits: Vector2 = actor.movement_limits()
             if limits.x < limits.y:
-                var aim: int = actor.direction if signed_dx == 0.0 else (-1 if signed_dx < 0.0 else 1)
                 var runway: float = limits.y - actor.global_position.x if aim > 0 else actor.global_position.x - limits.x
                 if runway < minimum_runway:
                     return false
+            if not _has_vault_terrain_runway(actor, aim, minimum_runway):
+                return false
     var dx := absf(signed_dx)
     var dy := absf(target.global_position.y - actor.global_position.y)
     var max_range := float(command.get("range", 70.0))
     var min_range := float(command.get("min_range", 0.0))
     return dx <= max_range and dx >= min_range and dy <= actor._command_vertical_tolerance(command)
+
+
+static func _has_vault_terrain_runway(actor: Node, aim: int, minimum_runway: float) -> bool:
+    if aim == 0 or not actor.is_inside_tree():
+        return true
+    var box: Rect2 = actor.get_motion_rect() if actor.has_method("get_motion_rect") else actor.get_hurtbox_rect()
+    var probe_y: float = minf(box.get_center().y, actor.global_position.y - 12.0)
+    var start := Vector2(box.get_center().x, probe_y)
+    var finish := start + Vector2(float(aim) * (box.size.x * 0.5 + minimum_runway), 0.0)
+    return not SWEEP.has_static_terrain_ray_hit(actor, start, finish)
 
 
 static func command_vertical_tolerance(actor: Node, command: Dictionary) -> float:

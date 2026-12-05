@@ -100,13 +100,14 @@ static func inherit_species_motion_policy(overrides: Array, species_attacks: Arr
             continue
         for authored in species_attacks:
             if authored is Dictionary and authored.get("id", "") == key and authored.get("type", "") == type:
-                for policy_key in ["recover_on_travel_block", "land_on_rise_block", "shallow_underside_release"]:
+                for policy_key in ["recover_on_travel_block", "land_on_rise_block", "shallow_underside_release", "share_body_and_strike_contact"]:
                     var policy: Variant = authored.get(policy_key)
                     if not command.has(policy_key) and policy is bool:
                         command[policy_key] = policy
                 for numeric_key in ["min_runway", "face_after_landing", "face_after_landing_min_dx"]:
                     var numeric_policy: Variant = authored.get(numeric_key)
-                    if not command.has(numeric_key) and (numeric_policy is int or numeric_policy is float) and is_finite(float(numeric_policy)) and float(numeric_policy) > 0.0:
+                    var valid_number := (numeric_policy is int or numeric_policy is float) and is_finite(float(numeric_policy))
+                    if not command.has(numeric_key) and valid_number and (float(numeric_policy) >= 0.0 if numeric_key == "min_runway" else float(numeric_policy) > 0.0):
                         command[numeric_key] = numeric_policy
                 break
     return commands
@@ -156,6 +157,8 @@ static func react_to_hit(actor: Node, hit_direction: int) -> void:
     actor.recovery_velocity_x=0.0
     actor.active_attack = {}
     actor.pose_loop_animation = ""
+    actor.pose_loop_role = ""
+    actor.pose_loop_fit = 0.0
     actor.state = "recover"
     actor.state_timer = 0.16
     if not actor.original_visual:actor._fit_animation_duration(actor.state_timer)
@@ -323,7 +326,7 @@ static func tick_timers(actor: Node, delta: float) -> void:
         var decay = exp(-maxf(0.0,delta)/actor.KNOCKBACK_TAU)
         var start = actor.global_position
         var finish = start+Vector2(actor.knockback_velocity*actor.KNOCKBACK_TAU*(1.0-decay),0)
-        actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor,start,finish) if actor.is_inside_tree() else finish
+        actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor,start,finish,false,true) if actor.is_inside_tree() else finish
         actor.knockback_velocity = 0.0 if absf(actor.global_position.x-finish.x)>.01 else actor.knockback_velocity*decay
         if absf(actor.knockback_velocity) < 8.0:
             actor.knockback_velocity = 0.0
@@ -406,9 +409,11 @@ static func reset_for_respawn(actor: Node) -> void:
     if actor.boss_brain != null:actor.boss_brain.reset_encounter()
     actor.attack_execution_serial += 1
     actor.attack_completed_serial = -1
+    actor.paid_body_or_strike_serial = -1
     CONTACT_ART.clear_receiver(actor)
     actor._cancel_attack_effects()
     actor._clear_telegraph()
+    actor._stop_parade_layer()
     for tween in actor.combat_tweens:
         if is_instance_valid(tween) and tween.is_valid():
             tween.kill()
@@ -422,9 +427,13 @@ static func reset_for_respawn(actor: Node) -> void:
     actor.boss_stagger_cooldown = 0.0
     actor.attack_elapsed = 0.0
     actor.vault_rise_blocked = false
+    actor.vault_rise_landed = false
     actor.vault_needs_ground_landing = false
     actor.attack_recovery=false
     actor.recovery_velocity_x=0.0
+    actor.pose_loop_animation = ""
+    actor.pose_loop_role = ""
+    actor.pose_loop_fit = 0.0
     actor.completed_attack_count=0
     actor.boss_target_history.clear()
     actor.boss_attack_history.clear()
@@ -438,6 +447,7 @@ static func reset_for_respawn(actor: Node) -> void:
     actor.knockback_velocity = 0.0
     if actor.ground_body != null:
         actor.ground_body.velocity = Vector2.ZERO
+        actor.ground_body.reset_vault_landing()
     actor._set_flash_amount(0.0)
     actor.global_position = actor.spawn_position
     actor.reset_physics_interpolation()

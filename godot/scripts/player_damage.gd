@@ -8,6 +8,9 @@ const DASH_ART := preload("res://scripts/player_dash_art.gd")
 const GUARD_ART := preload("res://scripts/player_guard_art.gd")
 const HOOK_ART := preload("res://scripts/player_hook_art.gd")
 const HURT_ART := preload("res://scripts/player_hurt_art.gd")
+const INCOMING_DIRECTION_META := &"_incoming_attack_direction"
+const GUARD_SOURCE_META := &"_incoming_guard_source_position"
+const GUARD_OVERLAP_TOLERANCE_X := 18.0
 
 static func _is_debug_invulnerable(player: Node) -> bool:
     return OS.is_debug_build() and player.debug_invulnerable
@@ -23,7 +26,18 @@ static func practice_guard_contact(player: Node, source_position: Vector2) -> bo
     return player.guard_timer <= 0.0
 
 
-static func take_damage(player: Node, amount: int, source_position: Vector2, blockable: bool) -> bool:
+static func take_damage(player: Node, amount: int, source_position: Vector2, blockable: bool, incoming_direction: int = 0) -> bool:
+    var attack_dir := incoming_direction
+    if player.has_meta(INCOMING_DIRECTION_META):
+        if attack_dir == 0:
+            attack_dir = int(player.get_meta(INCOMING_DIRECTION_META, 0))
+        player.remove_meta(INCOMING_DIRECTION_META)
+    var guard_source := Vector2.INF
+    if player.has_meta(GUARD_SOURCE_META):
+        var raw_guard_source: Variant = player.get_meta(GUARD_SOURCE_META, Vector2.INF)
+        if raw_guard_source is Vector2:
+            guard_source = raw_guard_source
+        player.remove_meta(GUARD_SOURCE_META)
     if player.arrival_guard_timer > 0.0:
         return false
     if _is_debug_invulnerable(player):
@@ -35,8 +49,17 @@ static func take_damage(player: Node, amount: int, source_position: Vector2, blo
     player.camera_focus.clear_look()
     player._clear_action_buffer()
     player.clear_damage_knockback_drift()
-    var source_side = signf(source_position.x - player.global_position.x)
-    if blockable and player.guard_timer > 0.0 and (source_side == 0.0 or int(source_side) == player.facing):
+    var dx: float = source_position.x - float(player.global_position.x)
+    var source_side: int = 0 if absf(dx) <= 0.001 else (-1 if dx < 0.0 else 1)
+    var guard_covers: bool = source_side == 0 or source_side == int(player.facing)
+    if not guard_covers and guard_source.is_finite():
+        var guard_dx: float = guard_source.x - float(player.global_position.x)
+        var guard_side: int = 0 if absf(guard_dx) <= 0.001 else (-1 if guard_dx < 0.0 else 1)
+        if guard_side == 0 or guard_side == int(player.facing):
+            guard_covers = true
+    if not guard_covers and attack_dir != 0 and -signi(attack_dir) == int(player.facing) and absf(dx) <= GUARD_OVERLAP_TOLERANCE_X:
+        guard_covers = true
+    if blockable and player.guard_timer > 0.0 and guard_covers:
         var from_defense_skill := String(player.active_skill.get("kind", "")) == "defense"
         var perfect = player.guard_timer >= player.guard_initial_duration - 0.14 and not player.guard_refunded
         if perfect:
@@ -131,7 +154,7 @@ static func take_damage(player: Node, amount: int, source_position: Vector2, blo
     player.mercy_timer = player.hurt_timer + player.difficulty_mercy if player.difficulty_mercy > 0.0 else 0.0
     var knockback_dir = signf(player.global_position.x - source_position.x)
     if knockback_dir == 0.0:
-        knockback_dir = -player.facing
+        knockback_dir = float(signi(attack_dir)) if attack_dir != 0 else float(-player.facing)
     if player.heal_stability_timer > 0.0:
         player.heal_stability_timer = 0.0
         player.velocity = Vector2.ZERO
