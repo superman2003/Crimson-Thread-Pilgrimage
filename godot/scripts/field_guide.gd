@@ -37,7 +37,7 @@ static func ability_records(inventory: Dictionary, bindings: Dictionary) -> Arra
         "double_thread_jump":["空中第二跳", "离地后再次按 {jump}，可使用一次额外跳跃；落地后恢复。\n\n先松开再按跳跃键，持续按住不会连续消耗第二跳。"],
         "echo_hook":["回声钩索", "面向可见钩环按 {hook}。用 {aim_up} / {aim_down} 调整瞄准方向；拉向钩环时按 {jump} 可松开。\n\n只会抓取范围内、未被地形挡住的钩环。没有合适钩环时，按键仍执行原有的掷钩攻击。"],
         "bell_guard":["钟壳格挡", "面向来袭方向按 {bell_guard}，短暂展开钟壳。\n\n格挡消耗绯线，不能一直保持。及时接住可格挡的攻击有少量返还；身后攻击和不可格挡危险仍需躲避。"],
-        "thorn_downstrike":["荆棘下劈", "在空中按住 {aim_down} 并按 {attack}，向脚下出针。\n\n可作用于相应的脆弱地形；普通针击也能借可反弹尖刺起跳。留意下方落点，装饰裂纹不一定是通路。"],
+        "thorn_downstrike":["棘线下劈", "在空中按住 {aim_down} 并按 {attack}，向脚下出针。\n\n可作用于相应的脆弱地形；普通针击也能借可反弹尖刺起跳。留意下方落点，装饰裂纹不一定是通路。"],
         "lantern_phase":["灯影相位", "按住 {lantern_phase} 进入相位，松开结束。启动与维持都消耗绯线。\n\n相位只允许通过对应灯影门，并不能穿过普通岩壁。入门前留足绯线并确认出口；受击或绯线耗尽会结束相位。"],
         "crown_resonance":["王冠共鸣", "按 {crown_resonance} 消耗绯线，向周围释放共鸣。\n\n可回应对应的共鸣设施，也能用于战斗；需要等待收势后再次使用。共鸣不会代替其它能力开启所有门。"]}
     var result: Array[Dictionary]=[]

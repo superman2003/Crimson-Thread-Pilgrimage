@@ -23,7 +23,7 @@
   "crests": {
     "crimson": {
       "name": "缝名契印",
-      "description": "线势：连续命中三层强化下一技能；受击清空。",
+      "description": "快攻连击契印：短距快针、高反弹下劈，可在空中快速缝补。",
       "source": "苔钟庭学徒重新缀合被带回的名字。",
       "slots": 4,
       "max_hp": 5,
@@ -54,7 +54,7 @@
       "heal_mark_extension": 0.0,
       "attack_description": "短距离快速针击；高反弹下劈。",
       "mechanism": "线势：连续命中三层强化下一技能；受击清空。",
-      "unlock_hint": "苔钟庭学徒重新缀合被带回的名字。",
+      "unlock_hint": "在苔钟庭完成织线学徒的归名委托后唤醒。",
       "slot_layout": {
         "tool": [
           {
@@ -174,7 +174,7 @@
     },
     "bell": {
       "name": "司铸契印",
-      "description": "钟压：精准防御积累两层，下一重击消耗并增强冲击。",
+      "description": "厚重承力契印：宽幅重击、双格厚缝，适合稳守反击。",
       "source": "铸雨渠工匠修复无名工人的铜徽章与承力线结。",
       "slots": 5,
       "max_hp": 5,
@@ -205,7 +205,7 @@
       "heal_mark_extension": 0.0,
       "attack_description": "范围较宽的承力重击；后摇较长，低反弹。",
       "mechanism": "钟压：精准防御积累两层，下一重击消耗并增强冲击。",
-      "unlock_hint": "铸雨渠工匠修复无名工人的铜徽章与承力线结。",
+      "unlock_hint": "在铸雨渠协助雨铸匠修好铜徽章与承力线结后获得。",
       "slot_layout": {
         "tool": [
           {
@@ -326,7 +326,7 @@
     },
     "salt": {
       "name": "校录契印",
-      "description": "盐记：回声针施加，盐印缚线消耗；治疗仅延长一次。",
+      "description": "远程控场契印：长距线针、低耗校录缝，擅长印记联动。",
       "source": "盐白书库核对删名记录后复原的校录印记。",
       "slots": 3,
       "max_hp": 5,
@@ -357,7 +357,7 @@
       "heal_mark_extension": 2.0,
       "attack_description": "远距离线针刺击；普攻速度及回能较低。",
       "mechanism": "盐记：回声针施加，盐印缚线消耗；治疗仅延长一次。",
-      "unlock_hint": "盐白书库核对删名记录后复原的校录印记。",
+      "unlock_hint": "在盐白书库核对删名记录、复原校录印记后获得。",
       "slot_layout": {
         "tool": [
           {
@@ -478,7 +478,7 @@
   "skills": {
     "cleave": {
       "name": "绯线穿刺",
-      "description": "短暂准备后向前突刺；不穿墙、不带无敌。缝名线势仅增加攻击范围。",
+      "description": "短暂蓄势后向前突刺，以高倍率直线贯穿近前目标。",
       "kind": "thrust",
       "energy_cost": 25,
       "cooldown": 0.6,
@@ -495,13 +495,13 @@
       "boss_control_mult": 0.35,
       "max_instances": 1,
       "mark_duration": 5.0,
-      "synergy": "短暂准备后向前突刺；不穿墙、不带无敌。缝名线势仅增加攻击范围。",
+      "synergy": "缝名契印三层线势可延长本次突刺范围。",
       "cancel_rules": "准备期受击可打断；扣除资源不返还；有效与收势不可连锁取消。",
       "refund_on_interrupt": 0,
       "icon": "res://assets/ui/seals/cleave.svg",
       "source": "人物传授、生活遗物或旧设施发现",
       "unlock_hint": "相关人物回应或发现遗物后解锁",
-      "risk": "短暂准备后向前突刺；不穿墙、不带无敌。缝名线势仅增加攻击范围。",
+      "risk": "不穿墙、无无敌帧；蓄势期间受击会被打断且不返还绯线。",
       "branches": {
         "a": {
           "name": "远刺",
@@ -524,7 +524,7 @@
     },
     "needle": {
       "name": "回声针",
-      "description": "线针命中或碰墙消失；单次单目标。校录命中施加盐记。",
+      "description": "向前掷出高速线针，远距离点杀单个目标。",
       "kind": "ranged",
       "energy_cost": 20,
       "cooldown": 0.5,
@@ -541,13 +541,13 @@
       "boss_control_mult": 0.35,
       "max_instances": 1,
       "mark_duration": 5.0,
-      "synergy": "线针命中或碰墙消失；单次单目标。校录命中施加盐记。",
+      "synergy": "校录契印下命中可为目标施加盐记，便于后续缚线联动。",
       "cancel_rules": "准备期受击可打断；扣除资源不返还；有效与收势不可连锁取消。",
       "refund_on_interrupt": 0,
       "icon": "res://assets/ui/seals/needle.svg",
       "source": "人物传授、生活遗物或旧设施发现",
       "unlock_hint": "相关人物回应或发现遗物后解锁",
-      "risk": "线针命中或碰墙消失；单次单目标。校录命中施加盐记。",
+      "risk": "单次仅命中一个目标，碰墙或命中后即消失；无穿透效果。",
       "branches": {
         "a": {
           "name": "远针",
@@ -569,7 +569,7 @@
     },
     "snare": {
       "name": "盐印缚线",
-      "description": "前方落点短暂线阵；校录消耗盐记延长本次控制。Boss控制较弱。",
+      "description": "在前方落点布下短暂线阵，伤害并定身踏入其中的敌人。",
       "kind": "control",
       "energy_cost": 30,
       "cooldown": 2.0,
@@ -586,13 +586,13 @@
       "boss_control_mult": 0.35,
       "max_instances": 2,
       "mark_duration": 5.0,
-      "synergy": "前方落点短暂线阵；校录消耗盐记延长本次控制。Boss控制较弱。",
+      "synergy": "校录契印可消耗目标身上的盐记，延长本次定身时长。",
       "cancel_rules": "准备期受击可打断；扣除资源不返还；有效与收势不可连锁取消。",
       "refund_on_interrupt": 0,
       "icon": "res://assets/ui/seals/snare.svg",
       "source": "人物传授、生活遗物或旧设施发现",
       "unlock_hint": "相关人物回应或发现遗物后解锁",
-      "risk": "前方落点短暂线阵；校录消耗盐记延长本次控制。Boss控制较弱。",
+      "risk": "耗线较高且冷却较长；对首领的控制时间显著缩短。",
       "branches": {
         "a": {
           "name": "久缚",
@@ -613,7 +613,7 @@
     },
     "ward": {
       "name": "守钟架势",
-      "description": "针架与承力线只防可防御攻击；精准成功为司铸积累钟压。",
+      "description": "展开针架与承力线格挡正面来袭，把握时机即可化解攻势。",
       "kind": "defense",
       "energy_cost": 20,
       "cooldown": 1.0,
@@ -630,13 +630,13 @@
       "boss_control_mult": 0.35,
       "max_instances": 1,
       "mark_duration": 5.0,
-      "synergy": "针架与承力线只防可防御攻击；精准成功为司铸积累钟压。",
+      "synergy": "司铸契印下精准防住攻击可积累钟压，强化下一次重击。",
       "cancel_rules": "准备期受击可打断；扣除资源不返还；有效与收势不可连锁取消。",
       "refund_on_interrupt": 0,
       "icon": "res://assets/ui/seals/ward.svg",
       "source": "人物传授、生活遗物或旧设施发现",
       "unlock_hint": "相关人物回应或发现遗物后解锁",
-      "risk": "针架与承力线只防可防御攻击；精准成功为司铸积累钟压。",
+      "risk": "仅能抵挡可防御的正面攻击，身后袭击与不可格挡招式仍须回避。",
       "branches": {
         "a": {
           "name": "长架",
@@ -657,7 +657,7 @@
     },
     "shockwave": {
       "name": "钟鸣震波",
-      "description": "地面敲击钟器向前震波，空中不可用；司铸可消耗钟压。",
+      "description": "落地敲击钟器向前推开震波，正面压制地面敌人。",
       "kind": "shockwave",
       "energy_cost": 35,
       "cooldown": 1.0,
@@ -674,13 +674,13 @@
       "boss_control_mult": 0.35,
       "max_instances": 1,
       "mark_duration": 5.0,
-      "synergy": "地面敲击钟器向前震波，空中不可用；司铸可消耗钟压。",
+      "synergy": "司铸契印可消耗已积累的钟压，大幅增强本次震波冲击。",
       "cancel_rules": "准备期受击可打断；扣除资源不返还；有效与收势不可连锁取消。",
       "refund_on_interrupt": 0,
       "icon": "res://assets/ui/seals/shockwave.svg",
       "source": "人物传授、生活遗物或旧设施发现",
       "unlock_hint": "相关人物回应或发现遗物后解锁",
-      "risk": "地面敲击钟器向前震波，空中不可用；司铸可消耗钟压。",
+      "risk": "仅限地面施放，空中不可用；起手与收势偏慢，需看准空档。",
       "branches": {
         "a": {
           "name": "远波",
@@ -702,7 +702,7 @@
     },
     "crosscut": {
       "name": "断弦回斩",
-      "description": "原地前后交叉斩，无位移、无无敌；缝名线势增加有限命中回能。",
+      "description": "在原地挥出前后交叉双斩，兼顾身前与背后贴身敌人。",
       "kind": "crosscut",
       "energy_cost": 30,
       "cooldown": 0.8,
@@ -719,13 +719,13 @@
       "boss_control_mult": 0.35,
       "max_instances": 1,
       "mark_duration": 5.0,
-      "synergy": "原地前后交叉斩，无位移、无无敌；缝名线势增加有限命中回能。",
+      "synergy": "缝名契印三层线势可让本次命中额外返还有限绯线。",
       "cancel_rules": "准备期受击可打断；扣除资源不返还；有效与收势不可连锁取消。",
       "refund_on_interrupt": 0,
       "icon": "res://assets/ui/seals/crosscut.svg",
       "source": "人物传授、生活遗物或旧设施发现",
       "unlock_hint": "相关人物回应或发现遗物后解锁",
-      "risk": "原地前后交叉斩，无位移、无无敌；缝名线势增加有限命中回能。",
+      "risk": "原地出招无位移、无无敌帧；范围较近，贴身缠斗易吃反击。",
       "branches": {
         "a": {
           "name": "宽斩",
@@ -762,7 +762,7 @@
       "icon": "res://assets/ui/seals/shard.svg",
       "source": "苔钟庭旧钟匠的密封铜罐，保留泥模上的绕线封口。",
       "unlock_hint": "相关人物回应或发现遗物后解锁",
-      "risk": "抛物线投掷，落地后提示再爆裂；不穿墙。 补给消耗碎钱与材料。",
+      "risk": "爆裂有延迟且不穿墙；耗尽后须在钟龛花碎钱与苔壳补给。",
       "synergy": "效果由契印统一计算，不影响永久探索能力。",
       "practice": "苔钟庭·排水计时闸门外的练习傀儡。练习区内使用不消耗次数。",
       "encounter": "苔钟庭·水窖环廊：两只地面敌人常并排走来，爆圈能一次命中两只。",
@@ -775,7 +775,7 @@
     },
     "mine": {
       "name": "绊线钉",
-      "description": "地面陷阱，最多两个；Boss不被定身。 钟龛可用碎钱与湿壳补给。",
+      "description": "地面绊线钉，场上最多同时保留两枚；首领不会被定身。钟龛可用碎钱与湿壳补给。",
       "kind": "trap",
       "damage": 3,
       "range": 180,
@@ -789,7 +789,7 @@
       "icon": "res://assets/ui/seals/mine.svg",
       "source": "铸雨渠泵闸的绷线卡榫，雨铸匠沿用配重机关的扣法。",
       "unlock_hint": "相关人物回应或发现遗物后解锁",
-      "risk": "地面陷阱，最多两个；Boss不被定身。 补给消耗碎钱与材料。",
+      "risk": "场上上限两枚且无法定身首领；耗尽后须在钟龛花碎钱与湿壳补给。",
       "synergy": "效果由契印统一计算，不影响永久探索能力。",
       "practice": "铸雨渠·泵房上检修舱门外的练习傀儡，会走向你。练习区内使用不消耗次数。",
       "encounter": "铸雨渠·立管井口：敌人沿管道直冲过来，先在来路布钉。",
@@ -816,7 +816,7 @@
       "icon": "res://assets/ui/seals/fog.svg",
       "source": "盐白书库收存盐粉的封蜡小瓶，沿用压页台旁的旧配比。",
       "unlock_hint": "相关人物回应或发现遗物后解锁",
-      "risk": "干扰普通远程敌人索敌；不影响已发射弹体。 补给消耗碎钱与材料。",
+      "risk": "仅干扰普通远程索敌，无法消除已发射弹体；补给消耗碎钱与盐晶碎片。",
       "synergy": "效果由契印统一计算，不影响永久探索能力。",
       "practice": "盐白书库·运书吊篮仓门外的练习傀儡，会射出无害的练习光束。练习区内使用不消耗次数。",
       "encounter": "盐白书库·封存书堆：先罩住远程擦除的法警，再处理近身的书虫。",
@@ -829,7 +829,7 @@
     },
     "lure": {
       "name": "回响诱铃",
-      "description": "可诱导小怪调查落点，之后可重新发现玩家；Boss免疫。 钟龛可用碎钱与花蜡补给。",
+      "description": "可诱导普通敌人调查落点，片刻后仍会重新发现你；首领免疫。钟龛可用碎钱与花蜡补给。",
       "kind": "lure",
       "damage": 0,
       "range": 180,
@@ -843,7 +843,7 @@
       "icon": "res://assets/ui/seals/lure.svg",
       "source": "温室园工报剪枝节拍的小铃，由雨铸匠铸铃舌，配上传声弦。",
       "unlock_hint": "相关人物回应或发现遗物后解锁",
-      "risk": "可诱导小怪调查落点，之后可重新发现玩家；Boss免疫。 补给消耗碎钱与材料。",
+      "risk": "首领免疫诱导，且小怪在声停后会重新索敌；补给消耗碎钱与花蜡。",
       "synergy": "效果由契印统一计算，不影响永久探索能力。",
       "practice": "断弦温室·蜂蜡影闩室门外的练习傀儡，会跟着你走。练习区内使用不消耗次数。",
       "encounter": "断弦温室·根须南廊：把会走动的敌人引开，再逐个处理。",
@@ -858,7 +858,7 @@
   "passives": {
     "reflux": {
       "name": "工匠线轴",
-      "description": "普攻回能提高20%，技能伤害降低10%。",
+      "description": "普攻回能提高 20%，加快积攒绯线节奏。",
       "cost": 2,
       "group": "thread_spool",
       "modifiers": {
@@ -870,13 +870,13 @@
       "icon": "res://assets/ui/seals/reflux.svg",
       "source": "人物传授、生活遗物或旧设施发现",
       "unlock_hint": "相关人物回应或发现遗物后解锁",
-      "risk": "普攻回能提高20%，技能伤害降低10%。",
+      "risk": "线技伤害降低 10%，占用 2 点铭饰容量；与逆潮线轴、冠舌调线坠互斥。",
       "synergy": "效果由契印统一计算，不影响永久探索能力。",
       "family": "combat_accessory"
     },
     "spur": {
       "name": "盐页书签",
-      "description": "远程触及增加20%，近战回能降低15%。",
+      "description": "远程线针与投具触及增加 20%，拉长安全输出距离。",
       "cost": 2,
       "group": "",
       "modifiers": {
@@ -888,13 +888,13 @@
       "icon": "res://assets/ui/seals/spur.svg",
       "source": "人物传授、生活遗物或旧设施发现",
       "unlock_hint": "相关人物回应或发现遗物后解锁",
-      "risk": "远程触及增加20%，近战回能降低15%。",
+      "risk": "近战普攻回能降低 15%，占用 2 点铭饰容量。",
       "synergy": "效果由契印统一计算，不影响永久探索能力。",
       "family": "travel_accessory"
     },
     "shell": {
       "name": "铜背扣",
-      "description": "击退降低25%，治疗准备时间增加15%。",
+      "description": "受击击退降低 25%，在窄台与近身对拼中更易稳住站位。",
       "cost": 2,
       "group": "",
       "modifiers": {
@@ -906,13 +906,13 @@
       "icon": "res://assets/ui/seals/shell.svg",
       "source": "人物传授、生活遗物或旧设施发现",
       "unlock_hint": "相关人物回应或发现遗物后解锁",
-      "risk": "击退降低25%，治疗准备时间增加15%。",
+      "risk": "疗伤准备时间增加 15%，占用 2 点铭饰容量。",
       "synergy": "效果由契印统一计算，不影响永久探索能力。",
       "family": "combat_accessory"
     },
     "stride": {
       "name": "巡礼鞋结",
-      "description": "地面移动提高8%；不增加跳高。",
+      "description": "地面移动速度提高 8%，加快跑图与走位拉扯。",
       "cost": 1,
       "group": "",
       "modifiers": {
@@ -923,13 +923,13 @@
       "icon": "res://assets/ui/seals/stride.svg",
       "source": "人物传授、生活遗物或旧设施发现",
       "unlock_hint": "相关人物回应或发现遗物后解锁",
-      "risk": "地面移动提高8%；不增加跳高。",
+      "risk": "不增加跳跃高度或空中位移，占用 1 点铭饰容量。",
       "synergy": "效果由契印统一计算，不影响永久探索能力。",
       "family": "travel_accessory"
     },
     "mender": {
       "name": "静钟碎片",
-      "description": "治疗完成后短暂降低状态积累，不清除已有状态。",
+      "description": "疗伤完成后短暂降低异常状态积累速度。",
       "cost": 1,
       "group": "",
       "modifiers": {
@@ -940,13 +940,13 @@
       "icon": "res://assets/ui/seals/mender.svg",
       "source": "人物传授、生活遗物或旧设施发现",
       "unlock_hint": "相关人物回应或发现遗物后解锁",
-      "risk": "治疗完成后短暂降低状态积累，不清除已有状态。",
+      "risk": "不清除已积累的状态，也不提高回复量，占用 1 点铭饰容量。",
       "synergy": "效果由契印统一计算，不影响永久探索能力。",
       "family": "combat_accessory"
     },
     "needlecase": {
       "name": "余声针匣",
-      "description": "铜铃投罐与绊线钉容量增加一次，技能消耗增加10%。",
+      "description": "铜铃投罐与绊线钉携带上限各增加 1 次。",
       "cost": 2,
       "group": "",
       "modifiers": {
@@ -958,7 +958,7 @@
       "icon": "res://assets/ui/seals/needlecase.svg",
       "source": "人物传授、生活遗物或旧设施发现",
       "unlock_hint": "相关人物回应或发现遗物后解锁",
-      "risk": "铜铃投罐与绊线钉容量增加一次，技能消耗增加10%。",
+      "risk": "线技绯线消耗增加 10%，占用 2 点铭饰容量；不赠送免费补给。",
       "synergy": "效果由契印统一计算，不影响永久探索能力。",
       "family": "travel_accessory"
     },
@@ -979,7 +979,7 @@
     },
     "tide_reel": {
       "name": "逆潮线轴",
-      "description": "远程触及增加15%，技能伤害降低10%；与工匠线轴、冠舌调线坠互斥。",
+      "description": "远程触及增加 15%，便于中远距离持续压制。",
       "cost": 2,
       "group": "thread_spool",
       "modifiers": {
@@ -990,13 +990,13 @@
       "icon": "res://assets/ui/seals/tide_reel.svg",
       "source": "渠影追踪的爪痕显示逆水时如何收紧线圈，雨铸匠据此反绕线轴。",
       "unlock_hint": "铸雨渠·渠影追踪首清后，向雨铸匠出示「证据·渠影爪痕」。",
-      "risk": "远程触及增加15%，技能伤害降低10%；与工匠线轴、冠舌调线坠互斥。",
+      "risk": "线技伤害降低 10%，占用 2 点铭饰容量；与工匠线轴、冠舌调线坠互斥。",
       "synergy": "效果只在装备后计算；不改变永久探索能力。",
       "family": "combat_accessory"
     },
     "wax_stitch": {
       "name": "蜂蜡缝托",
-      "description": "治疗准备时间缩短12%，受到的击退提高15%；治疗耗线与回复量不变。",
+      "description": "疗伤准备时间缩短 12%，在紧促空档中更易完成缝补。",
       "cost": 2,
       "group": "",
       "modifiers": {
@@ -1007,13 +1007,13 @@
       "icon": "res://assets/ui/seals/wax_stitch.svg",
       "source": "蜂蜡余响保留了软化缝托的配方，蜂蜡商人能使绯线收紧得更快，却较易受撞。",
       "unlock_hint": "断弦温室·蜂蜡试炼首清后，向蜂蜡商人出示「证据·蜂蜡余响」。",
-      "risk": "治疗准备时间缩短12%，受到的击退提高15%；治疗耗线与回复量不变。",
+      "risk": "受到的击退提高 15%，且不改变耗线与回复量，占用 2 点铭饰容量。",
       "synergy": "效果只在装备后计算；不改变永久探索能力。",
       "family": "combat_accessory"
     },
     "ash_ring": {
       "name": "灰旗收针环",
-      "description": "地面移动速度提高6%，受到的击退提高15%；不改变跳跃或永久能力。",
+      "description": "地面移动速度提高 6%，不改变跳跃或永久能力。",
       "cost": 1,
       "group": "",
       "modifiers": {
@@ -1024,13 +1024,13 @@
       "icon": "res://assets/ui/seals/ash_ring.svg",
       "source": "灰旗的针迹显示如何收住散线，织线学徒把旧旗环缝成较沉的收针环。",
       "unlock_hint": "黑曜巡礼道·灰旗追踪首清后，回苔钟庭找织线学徒出示「证据·灰旗爪痕」。",
-      "risk": "地面移动速度提高6%，受到的击退提高15%；不改变跳跃或永久能力。",
+      "risk": "受到的击退提高 15%，占用 1 点铭饰容量。",
       "synergy": "效果只在装备后计算；不改变永久探索能力。",
       "family": "travel_accessory"
     },
     "crown_pendant": {
       "name": "冠舌调线坠",
-      "description": "普攻回能提高10%，治疗准备时间增加12%；与工匠线轴、逆潮线轴互斥。",
+      "description": "普攻回能提高 10%，提升近身缠斗的绯线续航。",
       "cost": 2,
       "group": "thread_spool",
       "modifiers": {
@@ -1041,7 +1041,7 @@
       "icon": "res://assets/ui/seals/crown_pendant.svg",
       "source": "钟舌余响留下最后一次调音的节拍，雨铸匠用冠响碎片铆成调线坠，让命中更易收线，缝补却更慢。",
       "unlock_hint": "无声王冠·钟舌试炼首清后，带冠响碎片回铸雨渠找雨铸匠。",
-      "risk": "普攻回能提高10%，治疗准备时间增加12%；与工匠线轴、逆潮线轴互斥。",
+      "risk": "疗伤准备时间增加 12%，占用 2 点铭饰容量；与工匠线轴、逆潮线轴互斥。",
       "synergy": "效果只在装备后计算；不改变永久探索能力。",
       "family": "combat_accessory"
     },
@@ -1079,7 +1079,7 @@
     },
     "pilgrim_braid": {
       "name": "巡礼缀带",
-      "description": "移动更快，缝补更慢。",
+      "description": "地面移动速度提高 10%，适合长距离穿梭与追击。",
       "cost": 1,
       "group": "",
       "modifiers": {
@@ -1091,12 +1091,12 @@
       "family": "travel_accessory",
       "source": "织线学徒依巡礼印编成。",
       "unlock_hint": "出示第五区巡礼印。",
-      "risk": "移动更快，缝补更慢。",
+      "risk": "疗伤准备时间增加 12%，占用 1 点铭饰容量。",
       "synergy": "可与既有同族饰件组合，仍受契印容量和槽位限制。"
     },
     "watchmans_knot": {
       "name": "守路结扣",
-      "description": "受击击退减轻，攻击回线减慢。",
+      "description": "受击击退减轻 18%，面对连击更易守住落脚点。",
       "cost": 2,
       "group": "",
       "modifiers": {
@@ -1108,7 +1108,7 @@
       "family": "combat_accessory",
       "source": "蜂蜡商人依巡礼印编成。",
       "unlock_hint": "出示第六区巡礼印。",
-      "risk": "受击击退减轻，攻击回线减慢。",
+      "risk": "普攻回线速度降低 8%，占用 2 点铭饰容量。",
       "synergy": "可与既有同族饰件组合，仍受契印容量和槽位限制。"
     }
   },
