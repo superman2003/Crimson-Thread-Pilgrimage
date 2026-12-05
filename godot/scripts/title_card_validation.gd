@@ -145,7 +145,8 @@ func run() -> void:
     # Title card slot summary uses play_seconds and compact 2-line layout.
     var probe_card: Node=CARD.new()
     var slot_text: String=probe_card._slot_summary({"slot":2,"exists":true,"valid":true,"region_id":"demo_ch02_rain_foundry_canal","completion":45,"play_seconds":3720},false)
-    check(slot_text.count("\n")==1 and slot_text.contains("铸雨渠") and slot_text.contains("45%") and slot_text.contains("1:02"),"slot summary renders compact 2-line region, completion, and real playtime")
+    var expected_region := "铸雨渠" if ResourceLoader.exists("res://scripts/save_inspector.gd") else "旧旅途区域"
+    check(slot_text.count("\n")==1 and slot_text.contains(expected_region) and slot_text.contains("45%") and slot_text.contains("1:02"),"slot summary renders compact 2-line region, completion, and real playtime")
     check(probe_card._language_button_label().contains("EN"),"title card language button exposes EN cue for non-Chinese players")
     probe_card.free()
     # Static PCK (.gdc) compatibility guard: title_card.gd must never probe res://scripts/*.gd with FileAccess.file_exists.

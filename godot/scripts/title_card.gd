@@ -211,7 +211,9 @@ func setup(world: Node, has_journey: bool) -> void:
         language_cue_label.text = "English UI available — select English (EN)"
         language_cue_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         language_cue_label.add_theme_font_size_override("font_size", TYPE.CAPTION)
-        language_cue_label.add_theme_color_override("font_color", Color("e9c276"))
+        var cue_color: Variant = shell.get("GOLD")
+        if cue_color is Color:
+            language_cue_label.add_theme_color_override("font_color", cue_color)
         column.add_child(language_cue_label)
         _refresh_language_cue()
     buttons["continue"].call_deferred("grab_focus")
