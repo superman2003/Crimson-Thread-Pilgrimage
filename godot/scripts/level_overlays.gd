@@ -112,11 +112,13 @@ static func close_overlays(level: Node) -> void:
     # UI 关闭音（音频规格 §4.5）：按正在关的 overlay 选音，空关不发声。
     if level.active_overlay == "backpack":
         level._play_sfx("ui_inventory_close", -3.0)
+    elif level.active_overlay == "build":
+        level._play_sfx("ui_inventory_close", -3.0)
     elif level.active_overlay == "map":
         level._play_sfx("ui_map_close", -3.0)
     elif level.active_overlay == "dialogue":
         level._play_sfx("ui_dialogue_close", -4.0)
-    elif level.active_overlay == "settings":
+    elif level.active_overlay in ["settings", "cartographer", "recall", "new_journey"]:
         level._play_sfx("ui_menu_cancel", -4.0)
     var map_purchase = LEVEL_HOST.find(level, "MapPurchaseDialog")
     if map_purchase != null:

@@ -10,6 +10,12 @@ const ITEM_USE_PATH := "res://data/item_use_summaries.json"
 
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const TOOL_LAUNCHERS := ["ResourcePurposeButton","GoalDeskButton","CombatDeskButton","JournalMarkButton"]
+const WISH_COMPLETE_FLAGS := {
+    "map_fragment": "item_map_fragment_returned",
+    "worker_badge": "item_worker_badge_returned",
+    "pollen_wax": "item_pollen_wax_returned",
+    "silent_order": "item_silent_order_returned",
+}
 
 static func build_bag(ui: Node) -> void:
     build_bag_frame(ui)
@@ -45,11 +51,16 @@ static func build_bag_frame(ui: Node) -> void:
     var categories:= ["全部","织具","遗物","材料","要物","旅记"]
     for i in categories.size():
         var category: String=categories[i]
-        var button = ui._button(ui.bag,category,Vector2(34+i*108,136),Vector2(100,38),func():
+        var width := 116.0 if category=="旅记" else 100.0
+        var button = ui._button(ui.bag,category,Vector2(34+i*108,136),Vector2(width,38),func():
+            if ui.level!=null and ui.level.has_method("_play_sfx"):ui.level.call("_play_sfx","ui_menu_move_1",-6.0)
             ui.bag_category=category
             ui.refresh_inventory())
         ui.bag_tabs.append(button)
+        button.set_meta("bag_category",category)
         button.set_meta("inscription_tab",true)
+        button.clip_text=true
+        button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
         button.add_theme_font_size_override("font_size",20)
 
 
@@ -71,18 +82,23 @@ static func build_bag_list(ui: Node) -> void:
     var filters:=[["all","全部"],["main","主线"],["quest","委托"],["evidence","证词"],["enemy","敌人"],["ending","结局"],["guide","手册"],["ability","能力"],["people","人物"],["voice","自述"]]
     for pair in filters:
         var filter_id:=String(pair[0])
-        var filter_button = ui._button(ui.journal_filters,String(pair[1]),Vector2.ZERO,Vector2(0,28),func():
+        var filter_label:=String(pair[1])
+        var filter_button = ui._button(ui.journal_filters,filter_label,Vector2.ZERO,Vector2(0,28),func():
+            if ui.level!=null and ui.level.has_method("_play_sfx"):ui.level.call("_play_sfx","ui_menu_move_2",-6.0)
             ui.journal_filter=filter_id
             ui.journal_selection=0
             ui.bag_scroll.scroll_vertical=0
             ui.refresh_inventory())
+        filter_button.set_meta("filter_label",filter_label)
         filter_button.custom_minimum_size.y=28
         filter_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+        filter_button.clip_text=true
+        filter_button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
         for state in ["normal","hover","focus","pressed","disabled"]:
             var frame: StyleBox = filter_button.get_theme_stylebox(state)
             frame.set_content_margin(SIDE_LEFT,4)
             frame.set_content_margin(SIDE_RIGHT,4)
-        filter_button.add_theme_font_size_override("font_size",TYPE.CONTROL)
+        filter_button.add_theme_font_size_override("font_size",TYPE.CAPTION)
         ui.journal_filter_buttons[filter_id]=filter_button
 
 
@@ -301,17 +317,151 @@ static func begin_inventory_refresh(ui: Node) -> void:
     ui.inventory_build_selection=ui._reconcile_inventory_selection()
 
 
+static func is_deliverable_wish_item(ui: Node, item_id: String) -> bool:
+    if ui.level == null or item_id.is_empty():
+        return false
+    var counts: Variant = ui.level.get("inventory_counts")
+    var flags: Variant = ui.level.get("story_flags")
+    if not counts is Dictionary or int(counts.get(item_id, 0)) <= 0:
+        return false
+    if not flags is Dictionary:
+        return false
+    if WISH_COMPLETE_FLAGS.has(item_id):
+        return not bool(flags.get(WISH_COMPLETE_FLAGS[item_id], false))
+    var cfg: Variant = ui.level.get("config")
+    if cfg is Dictionary:
+        for npc in cfg.get("npcs", []):
+            if not npc is Dictionary:
+                continue
+            var quest: Variant = npc.get("dialogue_topics", {}).get("quest", {})
+            if quest is Dictionary and String(quest.get("item", "")) == item_id:
+                var done_flag := String(quest.get("complete_flag", ""))
+                return done_flag.is_empty() or not bool(flags.get(done_flag, false))
+    return false
+
+
+static func _all_known_journal_records(ui: Node) -> Array:
+    if ui.level == null or not bool(ui.level.get("world_mode")):
+        return []
+    var narrative: Variant = ui.level.get("world_narrative")
+    if narrative == null:
+        return []
+    var guide_bindings: Dictionary = {}
+    for action in ui.REMAPPABLE_ACTIONS:
+        guide_bindings[action] = ui._short_binding(action)
+    var heal: Dictionary = {}
+    if is_instance_valid(ui.level.player) and ui.level.player.has_method("get_combat_ui_state"):
+        heal = ui.level.player.get_combat_ui_state().get("heal", {})
+    var recall := preload("res://scripts/death_recall.gd")
+    var records: Array = preload("res://scripts/field_guide.gd").records(heal, guide_bindings, recall.bosses_defeated(ui.level.story_flags) >= recall.REQUIRED_BOSSES, ui.level.inventory_counts)
+    records.append_array(preload("res://scripts/scene_history.gd").records(ui.level.story_flags))
+    records.append_array(preload("res://scripts/hidden_clue_notes.gd").journal(preload("res://scripts/world_routes.gd").cached_hidden_clues(), ui.level.story_flags))
+    records.append_array(preload("res://scripts/protagonist_voice.gd").records(ui.level.inventory_counts, ui.level.story_flags))
+    records.append_array(preload("res://scripts/npc_recollections.gd").records(ui.level.story_flags))
+    records.append_array(preload("res://scripts/narrative_inquiries.gd").records(ui.level.story_flags))
+    records.append_array(preload("res://scripts/ending_return_journal.gd").records(ui.level.inventory_counts, ui.level.story_flags))
+    records.append_array(preload("res://scripts/known_world_terms.gd").records(ui.level.inventory_counts))
+    records.append_array(preload("res://scripts/guardian_identities.gd").records(ui.level.story_flags))
+    records.append_array(preload("res://scripts/known_inquiry_contacts.gd").records(ui.level.inventory_counts, ui.level.story_flags))
+    var progress: Dictionary = {}
+    if narrative.has_method("evaluate_progress"):
+        progress = narrative.call("evaluate_progress", ui.level.inventory_counts, ui.level.story_flags)
+    if not progress.is_empty():
+        if progress.get("main_line") is Dictionary and not progress.main_line.is_empty():
+            var main_entry: Dictionary = progress.main_line.duplicate(true)
+            main_entry["record_kind"] = "main"
+            records.push_front(main_entry)
+        for value in progress.get("quests", []):
+            var entry: Dictionary = value.duplicate(true)
+            entry["record_kind"] = "quest"
+            records.append(entry)
+        for value in progress.get("known_entries", progress.get("entries", [])):
+            var entry: Dictionary = value.duplicate(true)
+            entry["record_kind"] = "evidence"
+            records.append(entry)
+        for value in progress.get("endings", []):
+            var entry: Dictionary = value.duplicate(true)
+            entry["record_kind"] = "ending"
+            records.append(entry)
+    else:
+        if narrative.has_method("quest_journal"):
+            for value in narrative.call("quest_journal", ui.level.inventory_counts, ui.level.story_flags):
+                var entry: Dictionary = value.duplicate(true)
+                entry["record_kind"] = "quest"
+                records.append(entry)
+        if narrative.has_method("evaluate_evidence"):
+            var evidence: Dictionary = narrative.call("evaluate_evidence", ui.level.inventory_counts, ui.level.story_flags)
+            for value in evidence.get("entries", []):
+                var entry: Dictionary = value.duplicate(true)
+                entry["record_kind"] = "evidence"
+                records.append(entry)
+    records.append_array(preload("res://scripts/enemy_journal.gd").records(ui.level.story_flags))
+    return records
+
+
+static func refresh_journal_badges(ui: Node) -> void:
+    var counts := {"all": 0}
+    var records := _all_known_journal_records(ui)
+    if not records.is_empty():
+        ui.journal_catalog.path = ui.journal_preferences_path
+        var scope_value: Variant = ui.level.get("world_save_path")
+        ui.journal_catalog.configure(scope_value if scope_value is String else "session")
+        var read_map: Dictionary = ui.journal_catalog.profiles.get(ui.journal_catalog.scope, {}).get("read", {})
+        for entry in records:
+            if not entry is Dictionary:
+                continue
+            var key := String(entry.get("record_kind", "")) + ":" + String(entry.get("id", ""))
+            var is_read_entry := false
+            if read_map.has(key):
+                var presentation: Dictionary = ui._journal_presentation(entry)
+                var title := String(entry.get("title", entry.get("id", "")))
+                var fp := (title + "\n" + String(presentation.category) + "\n" + String(presentation.text)).sha256_text()
+                is_read_entry = String(read_map[key]) == fp
+            if is_read_entry:
+                continue
+            counts["all"] = int(counts.get("all", 0)) + 1
+            var kind := String(entry.get("record_kind", ""))
+            if not kind.is_empty():
+                counts[kind] = int(counts.get(kind, 0)) + 1
+            if ABILITY_ROLES.is_ability(entry):
+                counts["ability"] = int(counts.get("ability", 0)) + 1
+    var total := int(counts.get("all", 0))
+    for tab in ui.bag_tabs:
+        var cat := String(tab.get_meta("bag_category", tab.text))
+        if cat == "旅记":
+            var next_tab_text := "旅记" + ("(%d)" % total) if total > 0 else "旅记"
+            if tab.text != next_tab_text:
+                tab.text = next_tab_text
+        tab.add_theme_stylebox_override("normal", ui._tab_style(cat == ui.bag_category))
+    for filter_id in ui.journal_filter_buttons:
+        var btn: Button = ui.journal_filter_buttons[filter_id]
+        var base := String(btn.get_meta("filter_label", btn.text))
+        var n := int(counts.get(filter_id, 0))
+        var next_filter_text := ("%s(%d)" % [base, n]) if n > 0 else base
+        if btn.text != next_filter_text:
+            btn.text = next_filter_text
+
+
 static func append_inventory_item(ui: Node, item_id: String) -> void:
     var button = ui._button(ui.bag_grid,"",Vector2.ZERO,Vector2(94,98),func():
         ui.level.backpack_selection=ui.level.backpack_entry_ids.find(item_id)
         ui.level._refresh_backpack_detail()
         ui.refresh_inventory())
     button.set_meta("item_id",item_id)
-    button.set_meta("inventory_normal_style", button.get_theme_stylebox("normal"))
+    var wish_ready := is_deliverable_wish_item(ui, item_id)
+    var normal_style: StyleBox = ui._style(Color(0.22, 0.17, 0.08, 0.78), ui.GOLD, 2) if wish_ready else button.get_theme_stylebox("normal")
+    button.set_meta("inventory_normal_style", normal_style)
+    if wish_ready:
+        button.set_meta("wish_deliverable", true)
+        button.add_theme_stylebox_override("normal", normal_style)
     button.custom_minimum_size=Vector2(94,98)
     if item_id==ui.inventory_build_selection:
         button.add_theme_stylebox_override("normal",ui._style(Color(.2,.065,.055,.2),ui.RED,2))
     ui._icon(button,ART.item(item_id),Vector2(15,8),Vector2(64,58))
+    if wish_ready:
+        var wish_badge: Label = ui._label(button,"★",Vector2(4,2),Vector2(20,20),TYPE.CAPTION,ui.GOLD)
+        wish_badge.name="WishDeliverableBadge"
+        wish_badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
     var count: int=ui.level.currency_count if item_id=="currency" else int(ui.level.inventory_counts.get(item_id,0))
     var name_label: Label = ui._label(button,ui.level._item_display_name(item_id),Vector2(4,70),Vector2(87,22),12)
     name_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -330,7 +480,7 @@ static func reset_item_detail_layout(ui: Node) -> void:
 static func finish_inventory_refresh(ui: Node) -> void:
     var selected = ui.inventory_build_selection
     for tab in ui.bag_tabs:
-        tab.add_theme_stylebox_override("normal",ui._tab_style(tab.text==ui.bag_category))
+        tab.add_theme_stylebox_override("normal",ui._tab_style(String(tab.get_meta("bag_category",tab.text))==ui.bag_category))
     ui.bag_pin.disabled=selected.is_empty()
     if selected.is_empty():
         reset_item_detail_layout(ui)
@@ -341,6 +491,7 @@ static func finish_inventory_refresh(ui: Node) -> void:
         ui.bag_pin.text="钉在旅记"
     else:
         show_inventory_detail(ui, selected)
+    refresh_journal_badges(ui)
 
 
 static func show_inventory_detail(ui: Node, selected: String) -> void:
@@ -362,7 +513,7 @@ static func show_inventory_detail(ui: Node, selected: String) -> void:
     ui.bag_pin.size.x=200 if details.visible else 330
     ui.bag_pin.text="取消旅记标记" if bool(ui.level.story_flags.get("ui_pin_"+selected,false)) else "钉在旅记"
     for i in ui.bag_tabs.size():
-        ui.bag_tabs[i].add_theme_stylebox_override("normal",ui._tab_style(ui.bag_tabs[i].text==ui.bag_category))
+        ui.bag_tabs[i].add_theme_stylebox_override("normal",ui._tab_style(String(ui.bag_tabs[i].get_meta("bag_category",ui.bag_tabs[i].text))==ui.bag_category))
 
 
 static func short_item_use(ui: Node, item_id: String) -> String:
@@ -396,6 +547,7 @@ static func pin_item(ui: Node) -> void:
     for key in ui.level.story_flags.keys():
         if String(key).begins_with("ui_pin_"):ui.level.story_flags[key]=false
     ui.level.story_flags["ui_pin_"+id]=not was_pinned
+    if "_pinned_dirty" in ui:ui._pinned_dirty=true
     ui.refresh_inventory()
 
 

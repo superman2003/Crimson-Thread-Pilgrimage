@@ -43,6 +43,7 @@ var build_heading: Label
 var build_emblem: TextureRect
 var build_art: Control
 var build_art_caption: Label
+var build_footer_hint: Label
 var tactical_signatures: Array[String]=["","","",""]
 var thread_bar: ProgressBar
 var thread_thresholds: Control
@@ -152,6 +153,23 @@ var last_build_signature := ""
 ## build state; a full snapshot costs ~5ms, so it is rebuilt only on change.
 var combat_snapshot: Dictionary = {}
 var combat_snapshot_key := 0
+var combat_snapshot_sig: Array = []
+var _binding_revision := 0
+var _binding_refresh_elapsed := 0.0
+var _binding_refresh_device := -2
+var _binding_refresh_revision := -1
+var _last_hud_hp := -999999
+var _last_hud_max_hp := -999999
+var _last_hud_energy := -999999
+var _last_hud_max_energy := -999999
+var _last_hud_currency := -999999
+var _last_hud_room_key := ""
+var _last_boss_sig: Array = []
+var _pinned_dirty := true
+var _last_pinned_key := ""
+var _last_pinned_text := ""
+var _last_story_flags_size := -1
+var _pinned_scan_elapsed := 0.0
 var applied_player: Node
 var save_slot_buttons: Dictionary={}
 var journey_history_button: Button
@@ -311,6 +329,11 @@ func finish_bind(defer_desks: bool = false) -> void:
         # Dropdown popups are internal children that find_children does not list.
         for menu in scope.find_children("*","OptionButton",true,false)+scope.find_children("*","MenuButton",true,false):_bridge_dialog_focus(menu.get_popup())
     _fit_viewport()
+    for field in [equipment_search, journal_search]:
+        if is_instance_valid(field):
+            _bind_virtual_keyboard_control(field)
+    if is_instance_valid(dialog_reading) and dialog_reading.has_method("scan"):
+        dialog_reading.scan()
     if not defer_desks:
         complete_bind()
         for index in range(DESKS.size()):
@@ -733,14 +756,23 @@ func _process(delta: float) -> void:
         var reading_axis: float = reading_axis_override if is_finite(reading_axis_override) else READING_SCROLL.stick_axis(float(accessibility.get("controller_deadzone", 0.2)))
         if reading_axis != 0.0:
             READING_SCROLL.scroll(self, reading_axis * READING_SCROLL.SPEED * delta)
-    _refresh_quick_action_bindings()
-    if dialogue.visible:
-        dialogue_hint.text = _dialogue_binding_hint()
-        dialogue_hint.tooltip_text = dialogue_hint.text
+    _binding_refresh_elapsed += maxf(delta, 0.0)
+    var current_device := PROMPT_BINDINGS.controller_device
+    var need_bindings := delta <= 0.0 or _binding_refresh_revision != _binding_revision or _binding_refresh_device != current_device or _binding_refresh_elapsed >= 0.25
+    if need_bindings:
+        _binding_refresh_elapsed = 0.0
+        _binding_refresh_revision = _binding_revision
+        _binding_refresh_device = current_device
+        _refresh_quick_action_bindings()
+        if dialogue.visible:
+            var next_dialogue_hint := _dialogue_binding_hint()
+            if dialogue_hint.text != next_dialogue_hint:
+                dialogue_hint.text = next_dialogue_hint
+                dialogue_hint.tooltip_text = next_dialogue_hint
     _sync_overlay_visibility_and_focus(delta)
     _refresh_player_vitals_hud(delta)
-    _refresh_location_and_toast(delta)
-    _refresh_boss_and_pinned_hud()
+    _refresh_location_and_toast(delta, need_bindings)
+    _refresh_boss_and_pinned_hud(delta)
 
 
 func _sync_overlay_visibility_and_focus(delta: float) -> void:
@@ -761,6 +793,8 @@ func _sync_overlay_visibility_and_focus(delta: float) -> void:
         var previous_overlay := last_overlay
         last_overlay = String(level.active_overlay)
         if last_overlay == "build":
+            if level.has_method("_play_sfx"):
+                level._play_sfx("ui_inventory_open", -3.0)
             refresh_build()
             _focus_overlay(last_overlay)
         elif last_overlay == "settings":
@@ -778,7 +812,7 @@ func _sync_overlay_visibility_and_focus(delta: float) -> void:
     build_refresh_elapsed += delta
     if build_panel.visible and build_refresh_elapsed >= 0.4:
         build_refresh_elapsed = 0.0
-        if JSON.stringify(_build_snapshot()) != last_build_signature:
+        if _build_panel_signature() != last_build_signature:
             refresh_build()
     if settings.visible:
         refresh_settings_selection()
@@ -792,31 +826,50 @@ func _refresh_player_vitals_hud(delta: float) -> void:
     if player == null:
         return
     var hp: int = int(player.hp)
-    hearts.text = "%d / %d" % [hp, int(player.max_hp)]
-    if health_glyphs.hp != maxi(0, hp) or health_glyphs.maximum != maxi(1, int(player.max_hp)):
+    var max_hp: int = int(player.max_hp)
+    if hp != _last_hud_hp or max_hp != _last_hud_max_hp:
+        _last_hud_hp = hp
+        _last_hud_max_hp = max_hp
+        hearts.text = "%d / %d" % [hp, max_hp]
+        hearts.modulate = RED if hp <= 1 else IVORY
+    if health_glyphs.hp != maxi(0, hp) or health_glyphs.maximum != maxi(1, max_hp):
         health_glyphs.hp = maxi(0, hp)
-        health_glyphs.maximum = maxi(1, int(player.max_hp))
+        health_glyphs.maximum = maxi(1, max_hp)
         health_glyphs.queue_redraw()
-    hearts.modulate = RED if hp <= 1 else IVORY
-    thread_bar.max_value = player.max_energy
-    thread_bar.value = player.energy
-    energy_status.text = "%d / %d" % [int(player.energy), int(player.max_energy)]
+    var energy: int = int(player.energy)
+    var max_energy: int = int(player.max_energy)
+    if energy != _last_hud_energy or max_energy != _last_hud_max_energy:
+        _last_hud_energy = energy
+        _last_hud_max_energy = max_energy
+        thread_bar.max_value = max_energy
+        thread_bar.value = energy
+        energy_status.text = "%d / %d" % [energy, max_energy]
     INTERFACE_HUD.refresh_thread_thresholds(self, player)
     _refresh_combat_status(player)
     INTERFACE_HUD.apply_compact_hud(self, INTERFACE_HUD.compact_hud_enabled(self), delta)
     INTERFACE_HUD.refresh_hud_occlusion(self, delta)
 
 
-func _refresh_location_and_toast(delta: float) -> void:
+func _refresh_location_and_toast(delta: float, bindings_changed: bool = true) -> void:
     var is_world: bool = "world_mode" in level and level.world_mode
     var teaching_room: bool = FIRST_COURT.hud_active(level) if is_world \
         else bool(level.config.get("first_journey_teaching", false)) and level.current_room_id in FIRST_COURT.ROOMS
     tutorial_hint.visible = bool(accessibility.get("tutorial_hints", true)) and level.active_overlay == "" and not teaching_room
-    if tutorial_hint.visible:
-        tutorial_hint.text = "%s 跳跃   /   %s 普攻   /   %s 治疗" % [_short_binding("jump"), _short_binding("attack"), _short_binding("heal")]
-    currency.text = str(level.currency_count)
-    var room: Dictionary = level._map_room_by_id(level.current_room_id)
-    location.text = String(room.get("name", room.get("label", level.config.get("chapter_name", "绯线巡礼"))))
+    if tutorial_hint.visible and (bindings_changed or tutorial_hint.text.is_empty()):
+        var next_tutorial := "%s 跳跃   /   %s 普攻   /   %s 治疗" % [_short_binding("jump"), _short_binding("attack"), _short_binding("heal")]
+        if tutorial_hint.text != next_tutorial:
+            tutorial_hint.text = next_tutorial
+    var current_currency := int(level.currency_count)
+    if current_currency != _last_hud_currency:
+        _last_hud_currency = current_currency
+        currency.text = str(current_currency)
+    var room_key := "%s|%s" % [String(level.current_room_id), String(level.config.get("chapter_name", "绯线巡礼"))]
+    if room_key != _last_hud_room_key or location.text.is_empty():
+        _last_hud_room_key = room_key
+        var room: Dictionary = level._map_room_by_id(level.current_room_id)
+        var next_loc := String(room.get("name", room.get("label", level.config.get("chapter_name", "绯线巡礼"))))
+        if location.text != next_loc:
+            location.text = next_loc
     toast_age += delta
     if toast.text != last_toast:
         last_toast = toast.text
@@ -825,25 +878,40 @@ func _refresh_location_and_toast(delta: float) -> void:
     toast.modulate.a = clampf(5.5 - toast_age, 0, 1)
     # Interaction is shown at the object by WorldWayfinding.
     prompt.visible = false
-    prompt.text = ""
+    if not prompt.text.is_empty():
+        prompt.text = ""
 
 
-func _refresh_boss_and_pinned_hud() -> void:
+func _refresh_boss_and_pinned_hud(delta: float = 0.0) -> void:
     var actor: Node = level.boss_actor if is_instance_valid(level.boss_actor) else null
     var show_boss: bool = actor != null and is_instance_valid(actor) and not level.demo_complete and level.active_overlay == ""
     boss_name.visible = show_boss
     boss_bar.visible = show_boss
     if show_boss:
-        boss_name.text = level._boss_display_name(level.config.get("boss", {})) + "  ·  " + ("第二乐章" if int(actor.battle_phase) == 2 else "第一乐章")
-        boss_bar.max_value = actor.max_hp
-        boss_bar.value = actor.hp
-    var next_pinned := ""
-    for key in level.story_flags.keys():
-        if String(key).begins_with("ui_pin_") and bool(level.story_flags[key]):
-            next_pinned = "旅记 · " + level._item_display_name(String(key).trim_prefix("ui_pin_"))
-            break
-    if pinned.text != next_pinned:
-        pinned.text = next_pinned
+        var boss_sig := [actor.get_instance_id(), int(actor.battle_phase), int(actor.hp), int(actor.max_hp)]
+        if boss_sig != _last_boss_sig:
+            _last_boss_sig = boss_sig
+            var next_boss: String = String(level._boss_display_name(level.config.get("boss", {}))) + "  ·  " + ("第二乐章" if int(actor.battle_phase) == 2 else "第一乐章")
+            if boss_name.text != next_boss:
+                boss_name.text = next_boss
+            boss_bar.max_value = actor.max_hp
+            boss_bar.value = actor.hp
+    _pinned_scan_elapsed += maxf(delta, 0.0)
+    var flags_size: int = level.story_flags.size()
+    var pinned_still_active := not _last_pinned_key.is_empty() and bool(level.story_flags.get(_last_pinned_key, false))
+    if _pinned_dirty or delta <= 0.0 or flags_size != _last_story_flags_size or not pinned_still_active or _pinned_scan_elapsed >= 0.5:
+        _pinned_dirty = false
+        _pinned_scan_elapsed = 0.0
+        _last_story_flags_size = flags_size
+        _last_pinned_key = ""
+        _last_pinned_text = ""
+        for key in level.story_flags:
+            if String(key).begins_with("ui_pin_") and bool(level.story_flags[key]):
+                _last_pinned_key = String(key)
+                _last_pinned_text = "旅记 · " + level._item_display_name(_last_pinned_key.trim_prefix("ui_pin_"))
+                break
+    if pinned.text != _last_pinned_text:
+        pinned.text = _last_pinned_text
 
 func _visible_inventory_ids() -> Array[String]:
     return INTERFACE_BAG.visible_inventory_ids(self)
@@ -896,32 +964,72 @@ func _binding_name(event: InputEvent) -> String:
 func _short_binding(action: String) -> String:
     return PROMPT_BINDINGS.action_label(action)
 
+func invalidate_binding_cache() -> void:
+    _binding_revision += 1
+    _binding_refresh_elapsed = 1.0
+
 ## The list is walked with the remappable up/down actions, so the footer names
 ## whatever they are bound to now instead of the default keys.
 func _refresh_bag_footer_hint() -> void:
     if bag_footer_hint==null:return
-    bag_footer_hint.text="%s/%s 查看  ·  %s 返回" % [_short_binding("aim_up"),_short_binding("aim_down"),_short_binding("close_overlay")]
+    var next_text := "%s/%s 查看  ·  %s 返回" % [_short_binding("aim_up"),_short_binding("aim_down"),_short_binding("close_overlay")]
+    if bag_footer_hint.text != next_text:
+        bag_footer_hint.text = next_text
+
+func _refresh_build_footer_hint() -> void:
+    if build_footer_hint==null:return
+    var next_text := "%s %s  ·  %s %s" % [_short_binding("ui_accept"),"操作",_short_binding("close_overlay"),"返回"]
+    if build_footer_hint.text != next_text:
+        build_footer_hint.text = next_text
 
 func _refresh_quick_action_bindings() -> void:
     _refresh_bag_footer_hint()
+    _refresh_build_footer_hint()
     var actions := ["build_menu", "inventory", "map", "audio_settings"]
     var titles := ["构筑", "行囊", "地图", "设置"]
     for index in mini(quick_actions.size(), actions.size()):
         var hint := _short_binding(actions[index])
+        var next_label := ""
         if actions[index] == "audio_settings" and hint.begins_with("键盘 "):
             hint = _short_binding("inventory") + "→"
-            quick_actions[index].text = hint + titles[index]
+            next_label = hint + titles[index]
         else:
-            quick_actions[index].text = hint + " " + titles[index]
+            next_label = hint + " " + titles[index]
+        if quick_actions[index].text != next_label:
+            quick_actions[index].text = next_label
         quick_actions[index].text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-        quick_actions[index].tooltip_text = quick_actions[index].text
+        if quick_actions[index].tooltip_text != next_label:
+            quick_actions[index].tooltip_text = next_label
 
 func _dialogue_binding_hint() -> String:
     var action := "继续查看 / 记入旅记" if is_instance_valid(dialogue_area) and String(dialogue_area.get_meta("kind",""))=="history" else "继续"
     return "%s %s\n%s 离开" % [_short_binding("interact"),action,_short_binding("close_overlay")]
 
+func _build_panel_signature() -> String:
+    if level == null: return ""
+    var system: Variant = level.call("get_build_system") if level.has_method("get_build_system") else null
+    var sys_sig: Variant = system.call("hud_state_signature") if system is Object and system.has_method("hud_state_signature") else hash(system.get("state")) if system is Object else 0
+    var at_shrine := bool(level.call("is_near_shrine")) if level.has_method("is_near_shrine") else false
+    var artisan := String(level.call("near_artisan_id")) if level.has_method("near_artisan_id") else ""
+    var flags: Variant = level.get("story_flags")
+    var counts: Variant = level.get("inventory_counts")
+    var practiced := 0
+    if flags is Dictionary:
+        for key in flags:
+            if String(key).begins_with("skill_practiced_") and bool(flags[key]): practiced += 1
+    var counts_sig := hash(counts) if counts is Dictionary else 0
+    var wallet := int(level.get("currency_count")) if "currency_count" in level else 0
+    return "%s|%s|%s|%d|%d|%d|%s|%s|%d" % [str(sys_sig), str(at_shrine), artisan, wallet, practiced, counts_sig, build_category, build_family, build_assign_slot]
+
 func _combat_snapshot() -> Dictionary:
     var system: Variant=level.call("get_build_system") if level!=null and level.has_method("get_build_system") else null
+    if system is Object and system.has_method("hud_state_signature"):
+        var sig: Array = system.call("hud_state_signature")
+        sig.push_front(system.get_instance_id())
+        if combat_snapshot.is_empty() or sig != combat_snapshot_sig:
+            combat_snapshot = _build_snapshot()
+            combat_snapshot_sig = sig
+        return combat_snapshot
     var source: Variant=system.get("state") if system is Object else null
     if not source is Dictionary:return _build_snapshot()
     var key:=hash([system.get_instance_id(),source])
@@ -936,6 +1044,7 @@ func _refresh_combat_status(player: Node) -> void:
 
 func _refresh_journal() -> void:
     INTERFACE_JOURNAL.refresh_journal(self)
+    INTERFACE_BAG.refresh_journal_badges(self)
 
 func _journal_presentation(entry: Dictionary) -> Dictionary:
     return INTERFACE_JOURNAL.journal_presentation(self, entry)
@@ -943,11 +1052,99 @@ func _journal_presentation(entry: Dictionary) -> Dictionary:
 func _show_journal_record(entry: Dictionary) -> void:
     INTERFACE_JOURNAL.show_journal_record(self, entry)
 
+func _bind_virtual_keyboard_tree(node: Node) -> void:
+    if not is_instance_valid(node):
+        return
+    if node is LineEdit or node is TextEdit:
+        _bind_virtual_keyboard_control(node)
+    if not node.child_entered_tree.is_connected(_bind_virtual_keyboard_tree):
+        node.child_entered_tree.connect(_bind_virtual_keyboard_tree)
+    for child in node.get_children():
+        _bind_virtual_keyboard_tree(child)
+
+func _bind_virtual_keyboard_control(control: Control) -> void:
+    if control.has_meta("virtual_keyboard_bound"):
+        return
+    control.set_meta("virtual_keyboard_bound", true)
+    var ref: WeakRef = weakref(control)
+    control.focus_entered.connect(func():
+        if not DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+            return
+        var target := ref.get_ref() as Control
+        if not is_instance_valid(target):
+            return
+        if target is LineEdit:
+            DisplayServer.virtual_keyboard_show(target.text, Rect2(), DisplayServer.KEYBOARD_TYPE_DEFAULT, target.max_length, target.caret_column, target.caret_column)
+        elif target is TextEdit:
+            DisplayServer.virtual_keyboard_show(target.text, Rect2(), DisplayServer.KEYBOARD_TYPE_MULTILINE))
+    control.focus_exited.connect(func():
+        if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+            DisplayServer.virtual_keyboard_hide())
+
+func exit_text_entry_focus() -> bool:
+    var vp := get_viewport()
+    var focused := vp.gui_get_focus_owner() if vp != null else null
+    if focused is LineEdit or focused is TextEdit:
+        focused.release_focus()
+        if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+            DisplayServer.virtual_keyboard_hide()
+        var active := String(level.active_overlay) if is_instance_valid(level) and "active_overlay" in level else ""
+        if active == "build" and is_instance_valid(build_panel):
+            var first: Control = equipment_filter.first_enabled(build_grid) if build_grid != null else null
+            if is_instance_valid(first) and _is_navigable_focus(first):
+                first.grab_focus()
+                return true
+            for tab in build_tabs:
+                if _is_navigable_focus(tab):
+                    tab.grab_focus()
+                    return true
+        elif active == "backpack" and is_instance_valid(bag):
+            if bag_grid != null and bag_grid.get_child_count() > 0:
+                var idx := clampi(journal_selection, 0, bag_grid.get_child_count() - 1) if bag_category == "旅记" else 0
+                var target := bag_grid.get_child(idx) as Control
+                if is_instance_valid(target) and _is_navigable_focus(target):
+                    target.grab_focus()
+                    return true
+            for tab in bag_tabs:
+                if _is_navigable_focus(tab):
+                    tab.grab_focus()
+                    return true
+        if not active.is_empty():
+            for ctrl in INTERFACE_SETTINGS.overlay_controls(self, active):
+                if not (ctrl is LineEdit or ctrl is TextEdit):
+                    ctrl.grab_focus()
+                    return true
+        return true
+    for reference in text_entry_windows.duplicate():
+        var window := reference.get_ref() as Window
+        if not is_instance_valid(window):
+            text_entry_windows.erase(reference)
+            continue
+        if not window.visible:
+            continue
+        var win_focus := window.gui_get_focus_owner()
+        if win_focus is LineEdit or win_focus is TextEdit:
+            win_focus.release_focus()
+            if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+                DisplayServer.virtual_keyboard_hide()
+            if window is AcceptDialog:
+                var ok_btn: Button = window.get_ok_button()
+                if is_instance_valid(ok_btn) and ok_btn.is_visible_in_tree():
+                    ok_btn.grab_focus()
+            return true
+    return false
+
 func register_text_entry_window(window: Window) -> void:
     INTERFACE_JOURNAL.register_text_entry_window(self, window)
+    if not is_instance_valid(window):
+        return
+    _bind_virtual_keyboard_tree(window)
 
 func _registered_window_visibility(reference: WeakRef) -> void:
     INTERFACE_JOURNAL.registered_window_visibility(self, reference)
+    var window := reference.get_ref() as Window
+    if (not is_instance_valid(window) or not window.visible) and DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+        DisplayServer.virtual_keyboard_hide()
 
 func has_modal_window() -> bool:
     return INTERFACE_JOURNAL.has_modal_window(self)

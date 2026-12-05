@@ -164,6 +164,38 @@ func _process(delta: float) -> void:
     content.position -= direction * PAN_SPEED * delta
     clamp_pan()
 
+static func _action_matches_key(action: String, event: InputEventKey, code: int) -> bool:
+    if not InputMap.has_action(action):
+        return false
+    if event.is_action(action):
+        return true
+    for bound in InputMap.action_get_events(action):
+        if bound is InputEventKey:
+            var bound_code: int = bound.physical_keycode if bound.physical_keycode != 0 else bound.keycode
+            if bound_code == code and bound_code != 0:
+                return true
+    return false
+
+func _pan_slot(event: InputEventKey, code: int) -> String:
+    if not (code in [KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER,KEY_SPACE,KEY_TAB]):
+        if _action_matches_key("aim_up", event, code): return "up"
+        if _action_matches_key("aim_down", event, code): return "down"
+        if _action_matches_key("move_left", event, code): return "left"
+        if _action_matches_key("move_right", event, code): return "right"
+    match code:
+        KEY_W: return "up"
+        KEY_S: return "down"
+        KEY_A: return "left"
+        KEY_D: return "right"
+    return ""
+
+func _recompute_keyboard_pan() -> void:
+    var active := pan_keys.values()
+    keyboard_pan = Vector2(
+        (1.0 if active.has("right") else 0.0) - (1.0 if active.has("left") else 0.0),
+        (1.0 if active.has("down") else 0.0) - (1.0 if active.has("up") else 0.0)
+    )
+
 func _input(event: InputEvent) -> void:
     # Release beyond the clipped viewport must also end a drag.
     if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
@@ -172,11 +204,14 @@ func _input(event: InputEvent) -> void:
     if not navigation_available():_cancel_navigation();return
     if event is InputEventKey:
         var code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-        if code in [KEY_W,KEY_A,KEY_S,KEY_D]:
+        var slot := _pan_slot(event, code)
+        if not slot.is_empty() or (not event.pressed and pan_keys.has(code)):
             if not event.echo:
-                var value := 1.0 if event.pressed else 0.0
-                pan_keys[code]=value
-                keyboard_pan = Vector2(float(pan_keys.get(KEY_D,0.0))-float(pan_keys.get(KEY_A,0.0)),float(pan_keys.get(KEY_S,0.0))-float(pan_keys.get(KEY_W,0.0)))
+                if event.pressed:
+                    pan_keys[code] = slot
+                else:
+                    pan_keys.erase(code)
+                _recompute_keyboard_pan()
             get_viewport().set_input_as_handled()
         elif event.pressed and not event.echo and code in [KEY_PAGEUP,KEY_PAGEDOWN,KEY_HOME]:
             if code == KEY_HOME: reset()

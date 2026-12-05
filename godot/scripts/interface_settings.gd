@@ -34,9 +34,9 @@ static func build_settings_audio(ui: Node) -> void:
     var rows: Array=ui.level.AUDIO_SETTINGS_ROWS
     for i in rows.size():
         var key:=String(rows[i][0])
-        ui.settings_labels[key]=ui._label(ui.settings,String(rows[i][1]).split(" ")[0],Vector2(34,140+i*43),Vector2(145,30),16)
+        ui.settings_labels[key]=ui._label(ui.settings,String(rows[i][1]).split(" ")[0],Vector2(34,136+i*40),Vector2(145,30),16)
         var slider:=HSlider.new()
-        slider.position=Vector2(190,146+i*43)
+        slider.position=Vector2(190,142+i*40)
         slider.size=Vector2(257,22)
         slider.min_value=0
         slider.max_value=100
@@ -52,13 +52,15 @@ static func build_settings_audio(ui: Node) -> void:
             ui.refresh_settings_selection())
         ui.settings.add_child(slider)
         ui.settings_sliders[key]=slider
-    ui._accessibility_toggle("npc_landmarks","NPC声音地标",Vector2(34,300))
+    ui._accessibility_toggle("npc_landmarks","NPC声音地标",Vector2(34,292),Vector2(206,34),TYPE.CONTROL)
     var comfort_button: Button = ui._button(ui.settings,"手柄校准 / 舒适预设",Vector2(34,332),Vector2(200,32),ui._open_controller_comfort)
     comfort_button.name="ControllerComfortButton";comfort_button.add_theme_font_size_override("font_size",TYPE.CONTROL)
+    comfort_button.clip_text=true;comfort_button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
     # Row 332 to the right of the comfort button belongs to the danger-caption
     # desk; the retry sits beside the NPC toggle, its notice by the section title.
-    ui.settings_save_retry=ui._button(ui.settings,"重试保存当前设置",Vector2(245,298),Vector2(200,32),ui._retry_accessibility_save)
+    ui.settings_save_retry=ui._button(ui.settings,"重试保存当前设置",Vector2(245,292),Vector2(200,34),ui._retry_accessibility_save)
     ui.settings_save_retry.add_theme_font_size_override("font_size",TYPE.CONTROL)
+    ui.settings_save_retry.clip_text=true;ui.settings_save_retry.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
     ui.settings_save_retry.tooltip_text="保存本次已生效的设置与按键；不重置输入、音量或旅途资源。"
     ui.settings_save_notice=ui._label(ui.settings,"",Vector2(250,102),Vector2(220,24),TYPE.CAPTION,ui.GOLD)
     ui.settings_save_notice.clip_text=true
@@ -104,9 +106,12 @@ static func finish_settings(ui: Node) -> void:
         ui.save_slot_buttons[slot]=ui._button(ui.settings,"存档槽 %d" % slot,Vector2(34+slot_index*219,573),Vector2(206,30),func():ui._select_save_slot(slot))
         ui.save_slot_buttons[slot].add_theme_font_size_override("font_size",TYPE.CONTROL)
         ui.save_slot_buttons[slot].text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-    ui._button(ui.settings,"恢复当前槽备份",Vector2(691,573),Vector2(137,30),ui._restore_save_backup).add_theme_font_size_override("font_size",TYPE.CONTROL)
+    var restore_btn: Button = ui._button(ui.settings,"恢复当前槽备份",Vector2(691,573),Vector2(137,30),ui._restore_save_backup)
+    restore_btn.add_theme_font_size_override("font_size",TYPE.CONTROL)
+    restore_btn.clip_text=true;restore_btn.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
     ui.journey_history_button=ui._button(ui.settings,"浏览旧旅途",Vector2(838,573),Vector2(134,30),ui._show_journey_history)
     ui.journey_history_button.add_theme_font_size_override("font_size",TYPE.CONTROL)
+    ui.journey_history_button.clip_text=true;ui.journey_history_button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 
 
 ## The settings dialogs, two per job, in their original order.
@@ -429,6 +434,8 @@ static func refresh_remap_labels(ui: Node) -> void:
         ui.remap_buttons[action].text=String(ui.REMAPPABLE_ACTIONS[action])+" · "+(" / ".join(names) if not names.is_empty() else "未设置")
         ui.remap_buttons[action].text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
         ui.remap_buttons[action].tooltip_text=ui.remap_buttons[action].text
+    if ui.has_method("invalidate_binding_cache"):
+        ui.invalidate_binding_cache()
     ui._refresh_quick_action_bindings()
 
 
@@ -486,6 +493,11 @@ static func input(ui: Node, event: InputEvent) -> void:
         ui.get_viewport().set_input_as_handled()
         return
     if ui.has_modal_window():return
+    if (event.is_action_pressed("ui_cancel") or event.is_action_pressed("close_overlay")) and ui.is_text_entry_focused():
+        if ui.has_method("exit_text_entry_focus") and ui.exit_text_entry_focus():
+            ui.modal_closed_frame = Engine.get_process_frames()
+            ui.get_viewport().set_input_as_handled()
+            return
     if event is InputEventKey and ui.is_text_entry_focused():return
     # Keep the pre-GUI input from also reaching ui_accept or ui_focus_next.
     # Main still sees the action state and owns the one atlas transition.
@@ -508,15 +520,27 @@ static func input(ui: Node, event: InputEvent) -> void:
             ui._scroll_journal(step)
             ui.get_viewport().set_input_as_handled()
             return
-    if ui.bag.visible and ui.bag_category != "旅记" and event is InputEventKey and (event.is_action_pressed("ui_left", true) or event.is_action_pressed("ui_right", true)):
-        # Let native GUI navigation choose the neighbor first. Only an
-        # actual horizontal key movement onto a tile previews that item.
-        BAG.select_after_horizontal_focus.call_deferred(ui, BAG.item_focus_id(ui))
-    if ui.bag.visible and event is InputEventKey and event.pressed and event.physical_keycode in [KEY_UP,KEY_DOWN]:
-        # Main polls these keys to move bag selection; consume GUI navigation
-        # so one key never advances both the gameplay selection and focus.
-        ui.get_viewport().set_input_as_handled()
-        return
+    if ui.bag.visible and ui.bag_category != "旅记":
+        var horizontal_nav := event.is_action_pressed("ui_left", true) or event.is_action_pressed("ui_right", true)
+        var joy_vertical_nav := event is InputEventJoypadButton and (event.is_action_pressed("ui_up", true) or event.is_action_pressed("ui_down", true))
+        if ((event is InputEventKey or event is InputEventJoypadButton) and horizontal_nav) or joy_vertical_nav:
+            # Let native GUI navigation choose the neighbor first. Only an
+            # actual key/d-pad movement onto a tile previews that item.
+            BAG.select_after_horizontal_focus.call_deferred(ui, BAG.item_focus_id(ui))
+    if ui.bag.visible and event is InputEventKey:
+        var nav_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+        if nav_code in [KEY_UP,KEY_DOWN]:
+            if not event.pressed:
+                ui.set_meta("bag_vertical_native", false)
+            else:
+                var focused_ctrl: Control = ui.get_viewport().gui_get_focus_owner()
+                if focused_ctrl == null or ui.bag_grid.is_ancestor_of(focused_ctrl):
+                    ui.set_meta("bag_vertical_native", false)
+                    # Main polls these keys to move bag selection; consume GUI navigation
+                    # so one key never advances both the gameplay selection and focus.
+                    ui.get_viewport().set_input_as_handled()
+                    return
+                ui.set_meta("bag_vertical_native", true)
     if build_pressed:
         ui._request_build_toggle()
         ui.get_viewport().set_input_as_handled()

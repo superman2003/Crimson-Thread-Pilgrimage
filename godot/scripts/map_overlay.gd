@@ -46,7 +46,9 @@ static func build_map_overlay(level: Node) -> void:
     title.add_theme_color_override("font_color", PILGRIMAGE_UI_SCRIPT.IVORY)
     level.map_panel.add_child(title)
 
-    level.ui_shell._button(level.map_panel,"返回",Vector2(1080,18),Vector2(62,34),func():level._close_overlays())
+    var return_button: Button = level.ui_shell._button(level.map_panel,"返回",Vector2(1066,18),Vector2(76,34),func():level._close_overlays())
+    return_button.clip_text = true
+    return_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
     level.map_draw_root = Control.new()
     level.map_draw_root.name = "MapDrawRoot"
@@ -67,11 +69,13 @@ static func build_map_overlay(level: Node) -> void:
         level.survey_map_view.content = level.map_draw_root
         level.map_panel.add_child(level.survey_map_view)
         level.survey_map_view.add_child(level.map_draw_root)
-        var out_button: Button = level.ui_shell._button(level.map_panel,"−",Vector2(946,18),Vector2(34,34),func():level.survey_map_view.magnify(0.8))
+        var out_button: Button = level.ui_shell._button(level.map_panel,"−",Vector2(908,18),Vector2(34,34),func():level.survey_map_view.magnify(0.8))
         out_button.tooltip_text = "缩小地图"
-        var in_button: Button = level.ui_shell._button(level.map_panel,"+",Vector2(984,18),Vector2(34,34),func():level.survey_map_view.magnify(1.25))
+        var in_button: Button = level.ui_shell._button(level.map_panel,"+",Vector2(946,18),Vector2(34,34),func():level.survey_map_view.magnify(1.25))
         in_button.tooltip_text = "放大地图"
-        var reset_button: Button = level.ui_shell._button(level.map_panel,"复位",Vector2(1022,18),Vector2(50,34),func():level.survey_map_view.reset())
+        var reset_button: Button = level.ui_shell._button(level.map_panel,"复位",Vector2(986,18),Vector2(74,34),func():level.survey_map_view.reset())
+        reset_button.clip_text = true
+        reset_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
         reset_button.tooltip_text = "显示完整地图"
     else:
         level.map_panel.add_child(level.map_draw_root)
@@ -124,6 +128,8 @@ static func switch_world_view(level: Node, restore_room: bool = true) -> void:
     var focused := viewport.gui_get_focus_owner() if viewport != null else null
     var overview: Control = level.map_panel.get_node_or_null(ATLAS_BUTTON)
     level.world_map_view = not level.world_map_view
+    if level.has_method("_play_sfx"):
+        level._play_sfx("ui_menu_move_1", -4.0)
     level.remove_meta(ROOM_CONTEXT.RESTORE_PENDING)
     if level.world_map_view and restore_room and (focused == null or focused != overview) and level.has_meta(ROOM_CONTEXT.ATLAS_FOCUS):
         level.set_meta(ROOM_CONTEXT.RESTORE_PENDING, true)
@@ -185,7 +191,8 @@ static func display_state(level: Node) -> Array:
         level.active_save_point_id, level.bell_count, level.shortcut_open, level.boss_unlocked,
         level.demo_complete, CARTOGRAPHY_UI.shows_position(level), level.world_save_blocked,
         level.world_state.data.regions.hash() if level.world_state != null else 0,
-        level.world_state.data.death_cache.hash() if level.world_state != null else 0]
+        level.world_state.data.death_cache.hash() if level.world_state != null else 0,
+        String(level.get_meta("map_marker_filter", "all"))]
 
 static func refresh_map_overlay(level: Node, restore_atlas_focus: bool = true) -> void:
     if level.map_draw_root == null or level.map_text == null:
@@ -220,6 +227,7 @@ static func refresh_map_overlay(level: Node, restore_atlas_focus: bool = true) -
         level._draw_world_atlas()
         MAP_PLAYER_PINS.refresh(level)
         preload("res://scripts/death_recovery_map.gd").render(level)
+        preload("res://scripts/map_control_layout.gd").apply_marker_filter(level)
         # The first paint may wait for the async routes manifest. Restore
         # only after an atlas actually exists, without forcing a synchronous load.
         if level.has_meta(ROOM_CONTEXT.RESTORE_PENDING) and level.map_draw_root.has_meta("world_atlas_frame"):
@@ -230,6 +238,7 @@ static func refresh_map_overlay(level: Node, restore_atlas_focus: bool = true) -
         CARTOGRAPHY_UI.render(level)
         MAP_PLAYER_PINS.refresh(level)
         preload("res://scripts/death_recovery_map.gd").render(level)
+        preload("res://scripts/map_control_layout.gd").apply_marker_filter(level)
         return
     add_map_route_line(level, rooms, draw_width, base_y, depth_step, layout_bounds, draw_size)
     for room in rooms:

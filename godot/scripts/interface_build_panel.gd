@@ -12,11 +12,15 @@ static func build_build_panel(ui: Node) -> void:
     ui._well(ui.build_panel,Vector2(26,174),Vector2(588,368))
     ui.build_art=CHROME.new()
     ui.build_art.kind="seal_art"
-    ui.build_art.position=Vector2(288,192)
-    ui.build_art.size=Vector2(309,309)
+    ui.build_art.position=Vector2(294,184)
+    ui.build_art.size=Vector2(294,294)
     ui.build_panel.add_child(ui.build_art)
-    ui.build_art_caption=ui._label(ui.build_panel,"以线缝名，借势出针。",Vector2(278,508),Vector2(332,28),18,ui.GOLD)
+    ui.build_art_caption=ui._label(ui.build_panel,"以线缝名，借势出针。",Vector2(274,482),Vector2(334,52),14,ui.GOLD)
     ui.build_art_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+    ui.build_art_caption.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+    ui.build_art_caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    ui.build_art_caption.clip_text=true
+    ui.build_art_caption.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
     ui.build_summary=ui._label(ui.build_panel,"",Vector2(34,101),Vector2(860,26),16,ui.GOLD)
     # Keep the six established pages while exposing both accessory families
     # through an explicit selector inside the 铭饰 page.
@@ -24,6 +28,7 @@ static func build_build_panel(ui: Node) -> void:
     for i in categories.size():
         var category:=categories[i]
         var tab = ui._button(ui.build_panel,category,Vector2(34+i*173,135),Vector2(162,38),func():
+            if ui.level!=null and ui.level.has_method("_play_sfx"):ui.level.call("_play_sfx","ui_menu_move_1",-6.0)
             ui.build_category=category
             ui.build_selection=""
             if category=="铭饰":ui.build_family="combat_accessory"
@@ -31,6 +36,8 @@ static func build_build_panel(ui: Node) -> void:
         tab.set_meta("build_category",category)
         tab.set_meta("inscription_tab",true)
         tab.add_theme_font_size_override("font_size",21)
+        tab.clip_text=true
+        tab.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
         ui.build_tabs.append(tab)
     var scroll:=ScrollContainer.new()
     scroll.position=Vector2(34,180)
@@ -69,6 +76,7 @@ static func build_build_panel(ui: Node) -> void:
     for family in ["combat_accessory","travel_accessory"]:
         var family_id:=String(family)
         var family_button = ui._button(ui.build_panel,family_id,Vector2(640+ui.family_selector_buttons.size()*216,174),Vector2(207,33),func():
+            if ui.level!=null and ui.level.has_method("_play_sfx"):ui.level.call("_play_sfx","ui_menu_move_2",-6.0)
             ui.build_family=family_id
             ui.build_assign_slot=0
             ui.build_selection=""
@@ -96,7 +104,10 @@ static func build_build_panel(ui: Node) -> void:
     ui.resupply_planner_button.add_theme_font_size_override("font_size",TYPE.CONTROL)
     ui.craft_cart_button=ui._button(ui.build_panel,"多件制作清单",Vector2(640,535),Vector2(430,30),ui._open_craft_cart)
     ui.craft_cart_button.add_theme_font_size_override("font_size",14)
-    ui._label(ui.build_panel,"确认键执行  ·  Esc 返回",Vector2(150,561),Vector2(470,13),11,ui.MUTED)
+    ui.build_footer_hint=ui._label(ui.build_panel,"",Vector2(226,568),Vector2(400,24),TYPE.CAPTION,ui.MUTED)
+    ui.build_footer_hint.clip_text=true
+    ui.build_footer_hint.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+    if ui.has_method("_refresh_build_footer_hint"):ui.call("_refresh_build_footer_hint")
 
 
 static func request_build_toggle(ui: Node) -> void:
@@ -321,6 +332,7 @@ static func ensure_family_slot_buttons(ui: Node, snapshot: Dictionary, family_id
     while ui.build_slot_buttons.size()<slots.size():
         var slot_index = ui.build_slot_buttons.size()
         var button = ui._button(ui.build_panel,"",Vector2.ZERO,Vector2(207,33),func():
+            if ui.level!=null and ui.level.has_method("_play_sfx"):ui.level.call("_play_sfx","ui_menu_move_2",-6.0)
             ui.build_assign_slot=slot_index
             ui.refresh_build())
         ui.build_slot_buttons.append(button)

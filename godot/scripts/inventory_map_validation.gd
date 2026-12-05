@@ -81,9 +81,23 @@ func _bag_focus_flow(scene: Node) -> void:
     _assert(root.gui_get_focus_owner() == second and ui.inventory_build_selection == second_id and ui.bag_name.text == scene._item_display_name(second_id), "Right updates the focused tile detail without rebuilding the grid")
     await _bag_arrow(KEY_LEFT)
     _assert(root.gui_get_focus_owner() == first and ui.inventory_build_selection == "currency" and ui.bag_name.text == scene._item_display_name("currency"), "Left restores the first tile and its detail on one key press")
+    # UI-02: joypad D-pad left/right also updates the right-hand item preview immediately,
+    # and KEY_DOWN from top category tabs is not hijacked by bag_grid stepping.
+    await _bag_joy(JOY_BUTTON_DPAD_RIGHT)
+    _assert(root.gui_get_focus_owner() == second and ui.inventory_build_selection == second_id and ui.bag_name.text == scene._item_display_name(second_id), "Joypad D-pad Right syncs bag tile preview immediately")
+    await _bag_joy(JOY_BUTTON_DPAD_LEFT)
+    _assert(root.gui_get_focus_owner() == first and ui.inventory_build_selection == "currency", "Joypad D-pad Left restores first tile preview")
+    ui.bag_tabs[0].grab_focus()
+    await process_frame
+    var sel_before_tab_down: String = ui.inventory_build_selection
+    await _bag_arrow(KEY_DOWN)
+    _assert(root.gui_get_focus_owner() != ui.bag_tabs[0] and ui.inventory_build_selection == sel_before_tab_down, "KEY_DOWN on top bag tabs moves focus natively instead of stepping bag selection")
+    first.grab_focus()
+    await process_frame
+    await process_frame
     var row: Control = ui.bag_grid.get_child(1)
     var selected: String = row.get_meta("item_id")
-    var click_at := row.get_global_transform_with_canvas() * (row.size * 0.5)
+    var click_at := root.get_final_transform() * (row.get_global_transform_with_canvas() * (row.size * 0.5))
     for held in [true, false]:
         var event := InputEventMouseButton.new()
         event.position = click_at
@@ -186,6 +200,32 @@ func _bag_focus_flow(scene: Node) -> void:
     await process_frame
     await process_frame
     _assert(root.gui_get_focus_owner() == settings, "reopening still restores a deliberately focused bag command")
+    # UI-04: deliverable wish item gets gold highlight & ★ badge.
+    var had_fragment: bool = scene.inventory_counts.has("map_fragment")
+    var prev_fragment_count := int(scene.inventory_counts.get("map_fragment", 0))
+    var prev_returned: Variant = scene.story_flags.get("item_map_fragment_returned", null)
+    scene.inventory_counts["map_fragment"] = 1
+    scene.story_flags["item_map_fragment_returned"] = false
+    scene._refresh_backpack_overlay()
+    await process_frame
+    await process_frame
+    var found_wish_badge := false
+    for tile in ui.bag_grid.get_children():
+        if String(tile.get_meta("item_id", "")) == "map_fragment":
+            found_wish_badge = bool(tile.get_meta("wish_deliverable", false)) and tile.get_node_or_null("WishDeliverableBadge") != null
+            break
+    _assert(found_wish_badge, "deliverable wish item shows highlight and star badge in backpack")
+    if had_fragment:
+        scene.inventory_counts["map_fragment"] = prev_fragment_count
+    else:
+        scene.inventory_counts.erase("map_fragment")
+    if prev_returned == null:
+        scene.story_flags.erase("item_map_fragment_returned")
+    else:
+        scene.story_flags["item_map_fragment_returned"] = prev_returned
+    scene._refresh_backpack_overlay()
+    await process_frame
+    await process_frame
 
 
 

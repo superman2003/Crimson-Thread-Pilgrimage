@@ -34,7 +34,10 @@ static func build_hud(ui: Node) -> void:
     ui.hearts=ui._label(ui.hud_card,"",Vector2(266,17),Vector2(55,27),TYPE.ACTION,ui.IVORY)
     ui.hearts.add_theme_font_override("font",ui.display_font())
     ui.hearts.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
-    ui._label(ui.hud_card,"绯线",Vector2(79,58),Vector2(65,22),TYPE.CONTROL,ui.GOLD).add_theme_font_override("font",ui.display_font())
+    var thread_title: Label = ui._label(ui.hud_card,"绯线",Vector2(79,58),Vector2(120,22),TYPE.CONTROL,ui.GOLD)
+    thread_title.add_theme_font_override("font",ui.display_font())
+    thread_title.clip_text=true
+    thread_title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
     ui.energy_status=ui._label(ui.hud_card,"",Vector2(205,58),Vector2(112,22),TYPE.CONTROL,ui.IVORY)
     ui.energy_status.add_theme_font_override("font",ui.display_font())
     ui.energy_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT

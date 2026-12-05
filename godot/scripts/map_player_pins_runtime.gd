@@ -13,7 +13,7 @@ static func setup(level: Node) -> void:
     var toolbar := Control.new()
     toolbar.name = "PlayerPinToolbar"
     toolbar.position = Vector2(350, 18)
-    toolbar.size = Vector2(668, 34)
+    toolbar.size = Vector2(678, 34)
     toolbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
     level.map_panel.add_child(toolbar)
     var host_ref: WeakRef = weakref(level)
@@ -21,34 +21,46 @@ static func setup(level: Node) -> void:
     var view_ref: WeakRef = weakref(view)
     var kinds := OptionButton.new()
     kinds.name = "PinKind"
-    kinds.size = Vector2(96, 34)
+    kinds.size = Vector2(92, 34)
+    kinds.clip_text = true
+    kinds.add_theme_font_size_override("font_size", TYPE.CONTROL)
     kinds.focus_mode = Control.FOCUS_ALL
     toolbar.add_child(kinds)
     for index in PINS.KINDS.size(): kinds.add_item(PINS.SYMBOLS[index] + " " + PINS.NAMES[index], index)
-    var add_button: Button = level.ui_shell._button(toolbar, "标记当前位置", Vector2(102, 0), Vector2(140, 34), func():
+    var add_button: Button = level.ui_shell._button(toolbar, "标记当前位置", Vector2(98, 0), Vector2(168, 34), func():
         _dispatch(host_ref, toolbar_ref, view_ref, "add"))
     add_button.name = "PinCurrent"
+    add_button.clip_text = true
+    add_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+    add_button.add_theme_font_size_override("font_size", TYPE.CONTROL)
     add_button.tooltip_text = "只在已购且已补绘的房间标记；鼠标也可在地图上右键放置。"
     var list := OptionButton.new()
     list.name = "PinList"
-    list.position = Vector2(248, 0)
-    list.size = Vector2(150, 34)
+    list.position = Vector2(272, 0)
+    list.size = Vector2(136, 34)
     list.clip_text = true
     list.add_theme_font_size_override("font_size", TYPE.CONTROL)
     list.focus_mode = Control.FOCUS_ALL
     toolbar.add_child(list)
-    var locate_button: Button = level.ui_shell._button(toolbar,"查看图钉",Vector2(404,0),Vector2(76,34),func():
+    var locate_button: Button = level.ui_shell._button(toolbar,"查看图钉",Vector2(414,0),Vector2(82,34),func():
         _dispatch(host_ref,toolbar_ref,view_ref,"locate"))
     locate_button.name="PinLocate"
+    locate_button.clip_text = true
+    locate_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
     locate_button.add_theme_font_size_override("font_size",TYPE.CONTROL)
     locate_button.tooltip_text="把已知图钉移到视野内；跨区图钉使用世界图，不移动角色。"
-    var delete_button: Button = level.ui_shell._button(toolbar, "删除图钉", Vector2(486, 0), Vector2(92, 34), func():
+    var delete_button: Button = level.ui_shell._button(toolbar, "删除图钉", Vector2(502, 0), Vector2(92, 34), func():
         _dispatch(host_ref, toolbar_ref, view_ref, "delete"))
     delete_button.name = "PinDelete"
+    delete_button.clip_text = true
+    delete_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+    delete_button.add_theme_font_size_override("font_size", TYPE.CONTROL)
     delete_button.tooltip_text = "删除列表中选中的自定义图钉。"
-    var edit_button: Button = level.ui_shell._button(toolbar, "编辑图钉", Vector2(584, 0), Vector2(84, 34), func():
+    var edit_button: Button = level.ui_shell._button(toolbar, "编辑图钉", Vector2(600, 0), Vector2(78, 34), func():
         _dispatch(host_ref, toolbar_ref, view_ref, "edit"))
     edit_button.name = "PinEdit"
+    edit_button.clip_text = true
+    edit_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
     edit_button.add_theme_font_size_override("font_size", TYPE.CONTROL)
     edit_button.tooltip_text = "给已知图钉命名、更改类型，或移至已定位的当前位置。"
     list.item_selected.connect(func(_index: int):
@@ -411,6 +423,8 @@ static func locate_selected(level: Node) -> Dictionary:
         if not level.survey_map_view.center_on(point):return {"ok":false,"reason":"图钉位置无法显示。"}
         if entered_atlas:
             preload("res://scripts/map_room_context.gd").clear_atlas_focus(level)
+        if level.has_method("_play_sfx"):
+            level._play_sfx("ui_menu_move_1", -4.0)
         _notify(level,"正在查看图钉 %d；角色与旅途进度不变。" % selected)
         return {"ok":true,"id":selected}
     return {"ok":false,"reason":"请选择一个已知图钉。"}
@@ -429,6 +443,8 @@ static func _notify(level: Node, message: String) -> void:
 
 static func _commit(level: Node, result: Dictionary) -> Dictionary:
     if not result.ok:
+        if level.has_method("_play_sfx"):
+            level._play_sfx("ui_menu_cancel", -5.0)
         _notify(level, result.reason)
         return result
     var existed: bool = level.story_flags.has(PINS.KEY)
@@ -439,6 +455,8 @@ static func _commit(level: Node, result: Dictionary) -> Dictionary:
         else: level.story_flags.erase(PINS.KEY)
         result = {"ok": false, "reason": "图钉未能保存，本次修改已撤回。"}
     level._refresh_map_overlay()
+    if level.has_method("_play_sfx"):
+        level._play_sfx("ui_menu_confirm" if bool(result.get("ok", false)) else "ui_menu_cancel", -4.0)
     _notify(level, result.reason)
     return result
 
@@ -499,5 +517,7 @@ static func edit_selected(level: Node) -> void:
             var panel: Control=panel_ref.get_ref()
             if is_instance_valid(panel) and panel.visibility_changed.is_connected(close):panel.visibility_changed.disconnect(close))
         dialog.get_ok_button().text = "保存图钉修改";dialog.get_cancel_button().text = "保留原图钉"
+        if level.has_method("_play_sfx"):
+            level._play_sfx("ui_menu_move_2", -5.0)
         dialog.popup_centered();dialog.get_cancel_button().grab_focus()
         return
