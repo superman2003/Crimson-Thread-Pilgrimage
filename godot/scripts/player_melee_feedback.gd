@@ -71,11 +71,6 @@ static func melee_contact_point(attack_rect: Rect2, hurtbox: Rect2, direction: V
     return point
 
 
-## Horizontal compatibility alias kept for existing callers and tests.
-static func bell_contact_point(attack_rect: Rect2, hurtbox: Rect2, direction: float, fallback: Vector2) -> Vector2:
-    return melee_contact_point(attack_rect, hurtbox, Vector2(1.0 if direction >= 0.0 else -1.0, 0.0), fallback)
-
-
 static func spawn_hit(parent_node: Node2D, world_position: Vector2, direction: Vector2, animation: StringName, preferences: Dictionary = {}, receiver: Node2D = null, contact_call: int = -1, effect_owner: Node = null) -> Node2D:
     if not is_instance_valid(parent_node):
         return null

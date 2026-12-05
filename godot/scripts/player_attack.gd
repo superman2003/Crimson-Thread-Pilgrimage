@@ -257,12 +257,12 @@ static func try_hazard_pogo(player: Node, attack_rect: Rect2) -> void:
 static func _hit_feedback_profile(player: Node) -> Dictionary:
     var is_downslash: bool = player.current_attack != &"hook_throw" and player.current_attack_direction.y > 0.5
     if player.current_attack == &"attack_2":
-        return {"stop_ms": 75.0, "kill_stop_ms": 120.0, "trauma": 0.30, "kill_trauma": 0.30}
+        return {"stop_ms": 75.0, "kill_stop_ms": 120.0, "trauma": 0.30}
     if is_downslash:
-        return {"stop_ms": 40.0, "kill_stop_ms": 50.0, "trauma": 0.12, "kill_trauma": 0.12}
+        return {"stop_ms": 40.0, "kill_stop_ms": 50.0, "trauma": 0.12}
     if player.current_attack == &"hook_throw":
-        return {"stop_ms": 50.0, "kill_stop_ms": 50.0, "trauma": 0.14, "kill_trauma": 0.14}
-    return {"stop_ms": 45.0, "kill_stop_ms": 90.0, "trauma": 0.16, "kill_trauma": 0.16}
+        return {"stop_ms": 50.0, "kill_stop_ms": 50.0, "trauma": 0.14}
+    return {"stop_ms": 45.0, "kill_stop_ms": 90.0, "trauma": 0.16}
 
 
 static func trigger_hit_feedback(player: Node, killed: bool) -> void:
@@ -273,11 +273,10 @@ static func trigger_hit_feedback(player: Node, killed: bool) -> void:
         player.attack_primary_feedback_paid = true
         player.attack_kill_feedback_paid = killed
         var stop_ms: float = float(profile.kill_stop_ms) if killed else float(profile.stop_ms)
-        var trauma: float = float(profile.kill_trauma) if killed else float(profile.trauma)
         player.feel.hitstop(stop_ms)
         if player.feel.has_method("melee_rumble"):
             player.feel.melee_rumble(player.current_attack, killed, player.current_attack_direction)
-        player._add_trauma(trauma)
+        player._add_trauma(float(profile.trauma))
         if killed:
             player._flash_screen(Color.WHITE, 0.08, 1)
         return
@@ -286,10 +285,10 @@ static func trigger_hit_feedback(player: Node, killed: bool) -> void:
     player.attack_kill_feedback_paid = true
     var stop_delta: float = maxf(0.0, float(profile.kill_stop_ms) - float(profile.stop_ms))
     if stop_delta > 0.0:
-        player.feel.hitstop(stop_delta)
-    var trauma_delta: float = maxf(0.0, float(profile.kill_trauma) - float(profile.trauma))
-    if trauma_delta > 0.0:
-        player._add_trauma(trauma_delta)
+        if player.feel.has_method("extend_hitstop"):
+            player.feel.extend_hitstop(stop_delta)
+        else:
+            player.feel.hitstop(float(profile.kill_stop_ms))
     player._flash_screen(Color.WHITE, 0.08, 1)
 
 
