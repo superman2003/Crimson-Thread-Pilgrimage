@@ -25,6 +25,7 @@ static func start_ambience(director: Node) -> void:
         director.oneshot_timer.one_shot = true
         director.oneshot_timer.timeout.connect(director._on_oneshot_timer)
         director.add_child(director.oneshot_timer)
+    director.oneshot_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
     director.oneshot_timer.start(randf_range(director.ONESHOT_INTERVAL_MIN_S, director.ONESHOT_INTERVAL_MAX_S))
     if director.chapter_short_id == "ch02":
         # ch02 远砧：雨铸运河的远处锻打声，独立稀疏调度。
@@ -34,6 +35,7 @@ static func start_ambience(director: Node) -> void:
             director.anvil_timer.one_shot = true
             director.anvil_timer.timeout.connect(director._on_anvil_timer)
             director.add_child(director.anvil_timer)
+        director.anvil_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
         director.anvil_timer.start(randf_range(director.ANVIL_INTERVAL_MIN_S, director.ANVIL_INTERVAL_MAX_S))
 
 

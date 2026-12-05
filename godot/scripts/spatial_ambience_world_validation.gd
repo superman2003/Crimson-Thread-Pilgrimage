@@ -66,6 +66,18 @@ func run() -> void:
     check(next_director.ambient_soundscape.host_node()==scene and next_director.runtime_player==scene.player,"async arrival executes the same production audio binding")
     voice=play_at_source(scene,"anvil")
     check(voice!=null and voice.playing and voice.get_meta("ambient_source","")=="furnace_floor","actual arrived region plays the furnace from its own authored room")
+    next_director._start_ambience()
+    check(is_instance_valid(next_director.oneshot_timer) and next_director.oneshot_timer.process_mode==Node.PROCESS_MODE_PAUSABLE,"regional ambience oneshot timer pauses with SceneTree")
+    check(is_instance_valid(next_director.anvil_timer) and next_director.anvil_timer.process_mode==Node.PROCESS_MODE_PAUSABLE,"ch02 anvil oneshot timer pauses with SceneTree")
+    next_director.ambient_soundscape.stop()
+    next_director.ambient_soundscape.source_times.clear()
+    paused=true
+    check(not next_director.ambient_soundscape.allowed(next_director,scene.player),"paused SceneTree blocks spatial ambience admission")
+    check(play_at_source(scene,"anvil")==null,"paused SceneTree prevents anvil oneshot leakage even if director runs ALWAYS")
+    paused=false
+    next_director.ambient_soundscape.source_times.clear()
+    voice=play_at_source(scene,"anvil")
+    check(voice!=null and voice.playing,"unpausing restores ambient oneshot admission")
     next_director.begin_chapter_transition()
     check(voice==null or (not voice.playing and voice.stream==null),"departure immediately retires destination playback")
     next_director.cancel_chapter_transition()

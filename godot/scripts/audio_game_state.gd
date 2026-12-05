@@ -11,6 +11,8 @@ static func engage_shrine(director: Node, anchor: Vector2) -> void:
 
 static func process(director: Node, delta: float) -> void:
     if director.is_inside_tree() and director.get_tree().paused:
+        if not director.ambient_soundscape.voices.is_empty():
+            director.ambient_soundscape.stop()
         return
     if director._npc_speaker != null:
         var speaker: Node = director._npc_speaker.get_ref()
@@ -257,6 +259,7 @@ static func set_low_hp(director: Node, active: bool) -> void:
             return
         if director.is_inside_tree():
             director.low_hp_tween = director.create_tween()
+            director.low_hp_tween.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
             director.low_hp_tween.tween_property(lowpass, "cutoff_hz", director.LOW_HP_SWEEP_TARGET_HZ, director.LOW_HP_SWEEP_SECONDS)
         else:
             lowpass.cutoff_hz = director.LOW_HP_SWEEP_TARGET_HZ
@@ -266,6 +269,12 @@ static func set_low_hp(director: Node, active: bool) -> void:
 
 static func on_player_death(director: Node) -> void:
     director.ambient_soundscape.stop()
+    director._stop_npc_landmarks()
+    if director.combat_active:
+        director.combat_calm_time = 0.0
+        director.exit_combat()
+    if director.boss_active:
+        director.stop_boss_music()
     director.duck(-10.0, 1.2)
     var master_index := AudioServer.get_bus_index("Master")
     if master_index == -1:
@@ -278,6 +287,7 @@ static func on_player_death(director: Node) -> void:
         director.death_tween.kill()
     if director.is_inside_tree():
         director.death_tween = director.create_tween()
+        director.death_tween.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
         director.death_tween.tween_interval(1.6)
         director.death_tween.tween_callback(director._clear_death_lowpass)
     else:

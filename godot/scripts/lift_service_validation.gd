@@ -7,6 +7,9 @@ class Host extends Node2D:
     var player: CharacterBody2D
     var active_overlay:=""
     var world_loading:=false
+    var sfx_played: Array[String]=[]
+    func _play_sfx(key: String, _db: float = -7.0) -> void:
+        sfx_played.append(key)
 class Rider extends CharacterBody2D:
     var hp:=5
 func _initialize() -> void:call_deferred("run")
@@ -33,6 +36,7 @@ func run() -> void:
     check(not lift.request(Vector2.ZERO) and not lift.moving,"remote caller cannot activate physical facility")
     check(not lift.request(Vector2(NAN,500)) and not lift.request(Vector2(INF,500)),"non-finite caller coordinates rejected")
     check(lift.request(rider.position) and lift.moving and is_equal_approx(lift.travel_seconds(),2),"rider requests upper landing with actual distance divided by speed")
+    check(host.sfx_played.has("lever"),"starting lift plays mechanical start SFX")
     var target:=lift.target_y
     check(lift.request(Vector2(300,100)) and lift.target_y==target and lift.last_request_text.contains("不会"),"repeated nearby call reports progress without reversing occupied basket")
     var start:=rider.position
@@ -49,26 +53,38 @@ func run() -> void:
     rider.velocity.y=-100;var jump_y:=rider.position.y;lift._physics_process(0.1)
     check(rider.position.y==jump_y and lift.basket.position.y==460,"jumping rider freely leaves moving basket")
     # Reset only this isolated mechanical fixture for a real collision sweep.
-    lift.moving=false;lift.basket.position.y=500;rider.position=Vector2(300,500);rider.velocity=Vector2.ZERO
+    lift.moving=false;lift.recall_trip=false;lift.basket.position.y=500;rider.position=Vector2(300,500);rider.velocity=Vector2.ZERO
     var ceiling:=StaticBody2D.new();ceiling.position=Vector2(300,340)
     var obstacle:=CollisionShape2D.new();var block:=RectangleShape2D.new();block.size=Vector2(200,20);obstacle.shape=block;ceiling.add_child(obstacle);host.add_child(ceiling)
     await physics_frame;await physics_frame
+    host.sfx_played.clear()
     lift.request(rider.position)
     for unused in 20:lift._physics_process(0.05)
     check(lift.obstructed and not lift.moving and rider.position.y>=430 and lift.basket.position.y>=430,"actual rider-body sweep prevents carrying through a low ceiling")
+    check(host.sfx_played.has("ui_menu_cancel"),"obstructed lift plays cancellation SFX")
     check(not rider.get_collision_exceptions().has(lift.basket) and lift.prompt.text.contains("受阻"),"obstruction restores physical basket collision and explains retry")
+    # Edge-riding rider (within 82px of center on 132px basket) still gets ceiling sweep.
+    lift.moving=false;lift.obstructed=false;lift.basket.position.y=500;rider.position=Vector2(380,500);rider.velocity=Vector2.ZERO
+    lift.request(rider.position)
+    for unused in 20:lift._physics_process(0.05)
+    check(lift.obstructed and not lift.moving and rider.position.y>=430,"edge rider on outer basket margin still triggers ceiling obstruction sweep")
     ceiling.free();await physics_frame;await physics_frame
+    host.sfx_played.clear()
     check(lift.request(rider.position) and lift.target_y==100,"clearing obstruction resumes original requested destination")
     for unused in 50:lift._physics_process(0.05)
-    check(not lift.moving and not lift.obstructed and rider.position.y==100 and lift.basket.position.y==100,"unblocked rider reaches exact physical upper landing")
-    check(lift.request(Vector2(300,500)) and lift.target_y==500,"lower landing can call basket back while rider remains on board")
+    check(not lift.moving and not lift.obstructed and rider.position.y==100 and lift.basket.position.y==100,"unblocked edge rider reaches exact physical upper landing")
+    check(host.sfx_played.has("lever_latch"),"arriving lift plays landing latch SFX")
+    check(lift.request(Vector2(300,500)) and lift.target_y==500 and not lift.recall_trip,"lower landing can call basket back while edge rider remains on board at normal speed")
     for unused in 50:lift._physics_process(0.05)
-    check(rider.position.y==500 and not lift.moving,"physical descent retains rider and exact destination")
+    check(rider.position.y==500 and not lift.moving,"physical descent retains edge rider without floor-loss jitter")
     rider.position=Vector2(450,100)
-    check(lift.request(rider.position) and lift.target_y==100,"unoccupied basket can be called from authored landing radius")
+    check(lift.request(rider.position) and lift.target_y==100 and lift.recall_trip and is_equal_approx(lift.travel_seconds(),1.25),"unoccupied basket recalls faster from landing without changing boarded ETA")
     var unboarded:=rider.position
-    for unused in 50:lift._physics_process(0.05)
-    check(rider.position==unboarded and lift.basket.position.y==100,"calling from landing never teleports waiting player")
+    for unused in 26:lift._physics_process(0.05)
+    check(rider.position==unboarded and lift.basket.position.y==100 and not lift.moving,"faster empty recall arrives promptly without teleporting waiting player")
+    var prompt_state_before: Array = lift._last_prompt_state.duplicate()
+    for unused in 10:lift._physics_process(0.016)
+    check(lift._last_prompt_state == prompt_state_before,"idle lift prompt state remains dirty-checked without redundant rewrites")
     host.free();await process_frame
     InputMap.action_erase_events("interact")
     for event in bindings:InputMap.action_add_event("interact",event)

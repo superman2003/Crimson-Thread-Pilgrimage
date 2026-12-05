@@ -120,11 +120,16 @@ func region_stems() -> void:
             check(stem.bus == &"MusicCombat", chapter + " original combat bus")
             var playback := stem.get_stream_playback()
             audio.exit_combat()
-            await create_timer(.08).timeout
+            await create_timer(.18).timeout
             var exit_phrase := stem.get_playback_position()
+            var faded_db := stem.volume_db
+            check(faded_db < DIRECTOR.COMBAT_LAYER_DB - 0.5, chapter + " combat fade attenuates smoothly before reengage")
             audio.enter_combat()
             check(stem.get_stream_playback() == playback, chapter + " reengage keeps native playback")
             check(stem.get_playback_position() >= exit_phrase, chapter + " reengage cancels fade without seeking")
+            check(stem.volume_db < DIRECTOR.COMBAT_LAYER_DB - 0.5 and audio.combat_tween != null and audio.combat_tween.is_valid(), chapter + " reengage ramps volume smoothly instead of snapping")
+            await create_timer(.42).timeout
+            check(absf(stem.volume_db - DIRECTOR.COMBAT_LAYER_DB) < 0.25, chapter + " reengage completes ramp to combat target")
             playback = null
         audio.exit_combat()
         check(not source.stream_paused, chapter + " calm resumes saved exploration phrase")
@@ -182,12 +187,38 @@ func bosses() -> void:
         await create_timer(.4).timeout
         check(not audio.combat_player.playing, boss_id + " original short combat fade finishes")
         if boss_id == DIRECTOR.FINAL_BOSS_ID:
+            audio.process_mode = Node.PROCESS_MODE_ALWAYS
+            paused = true
+            await create_timer(.08).timeout
+            check(audio.boss_player.stream == DIRECTOR.load_cached(DIRECTOR.CROWN_ENTRANCE, true), "paused SceneTree freezes crown entrance timer even when director runs ALWAYS")
+            paused = false
+            audio.process_mode = Node.PROCESS_MODE_INHERIT
             for movement in [2, 3]:
                 audio.set_boss_phase(movement)
                 check(audio.boss_player.stream == DIRECTOR.load_cached(DIRECTOR.FINAL_BOSS_MOVEMENTS[movement - 1], true), "final boss movement %d" % movement)
+                check(audio.boss_player.volume_db < DIRECTOR.BOSS_DB - 1.0 and audio.boss_tween != null and audio.boss_tween.is_valid(), "final boss movement %d crossfades in without hard cut" % movement)
                 var position: float = audio.boss_player.get_playback_position()
                 audio.set_boss_phase(movement)
                 check(audio.boss_player.get_playback_position() >= position, "same movement does not restart")
+            await create_timer(.52).timeout
+            check(absf(audio.boss_player.volume_db - DIRECTOR.BOSS_DB) < 0.25, "final boss crossfade finishes at full boss level")
+            check(audio.get_node_or_null("MusicBossFadeOut") == null, "outgoing crossfade voice retires after fade")
+            # Restarting a trial from phase 3 must reset cleanly back to phase 1 entrance.
+            audio.start_boss_music(DIRECTOR.FINAL_BOSS_ID)
+            check(audio.boss_phase == 1 and audio.boss_player.stream == DIRECTOR.load_cached(DIRECTOR.CROWN_ENTRANCE, true), "boss trial restart resets phase 3 back to phase 1 entrance")
+            audio.set_boss_phase(2)
+            audio.on_player_death()
+            check(not audio.boss_active and audio.boss_phase == 0, "player death resets active boss music state")
+            audio.process_mode = Node.PROCESS_MODE_ALWAYS
+            paused = true
+            await create_timer(.08).timeout
+            var master_index := AudioServer.get_bus_index("Master")
+            check(audio._find_bus_effect(master_index, "AudioEffectLowPassFilter") != -1 and audio.death_tween != null and audio.death_tween.is_valid(), "death lowpass timer stops during pause")
+            paused = false
+            audio.process_mode = Node.PROCESS_MODE_INHERIT
+            audio._clear_death_lowpass()
+            if audio.death_tween != null and audio.death_tween.is_valid():
+                audio.death_tween.kill()
         audio.stop_boss_music()
         audio.enter_combat()
         check(audio.combat_active and audio.combat_player.playing, boss_id + " next ordinary encounter recovers")

@@ -113,6 +113,35 @@ func run(world: Node, callback: Callable) -> void:
     world.chapter_transitioning = false
     _check(world.interaction_target() == z, "target is available again after temporary locks clear")
 
+    # Lift priority & mutual F-prompt exclusion when a lift landing sits beside an interactable.
+    var lift_script := preload("res://scripts/cave_lift.gd")
+    var lift: Node2D = lift_script.new()
+    world.add_child(lift)
+    lift.configure({"id": "targeting_lift_fixture", "x": origin.x, "top_y": origin.y - 300.0, "bottom_y": origin.y, "speed": 200.0}, world)
+    lift.set_physics_process(false)
+    world.cave_lifts.append(lift)
+    z.set_meta("kind", "lever")
+    z.global_position = origin + Vector2(130, 0)
+    player.global_position = origin
+    player.velocity = Vector2.ZERO
+    z_marker._process(0.0)
+    _check(world.interaction_target() == null and not z_marker.nearby, "riding on a lift overrides a nearby lever and hides its conflicting F prompt")
+    world._try_interact()
+    _check(lift.moving, "pressing interact while riding activates the lift instead of the nearby lever")
+    lift.moving = false
+    lift.recall_trip = false
+    lift.basket.position.y = origin.y
+    player.global_position = origin + Vector2(40, -10)
+    z_marker._process(0.0)
+    _check(world.interaction_target() == null and not z_marker.nearby, "standing closer to the lift call point prioritizes the lift over a nearby lever")
+    player.global_position = origin + Vector2(105, -10)
+    z_marker._process(0.0)
+    lift._refresh_prompts()
+    _check(world.interaction_target() == z and z_marker.nearby and not lift.landing_prompts[1].visible, "standing closer to the lever selects the lever and suppresses the lift landing F prompt")
+    world.cave_lifts.erase(lift)
+    lift.queue_free()
+    player.global_position = origin
+
     a.queue_free()
     z.queue_free()
     await world.get_tree().process_frame

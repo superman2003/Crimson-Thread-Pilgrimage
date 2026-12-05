@@ -4,6 +4,24 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const CARTOGRAPHY_UI := preload("res://scripts/cartography_runtime.gd")
+const INTERACTABLE_KINDS := {
+    "lever": true, "boss_gate": true, "npc": true, "save_point": true,
+    "chapter_exit": true, "ending_exit": true, "ending_gate": true,
+    "world_portal": true, "item": true, "death_cache": true,
+    "history": true, "challenge_shrine": true, "hunt_track": true,
+}
+const AUTO_PICKUP_KINDS := {"item": true, "currency": true, "bell_key": true}
+const EXIT_KINDS := {"chapter_exit": true, "ending_exit": true}
+
+static var _cache_frame := -1
+static var _cache_level_id := 0
+static var _cache_radius := -1.0
+static var _cache_player_pos := Vector2.ZERO
+static var _cache_child_count := -1
+static var _cache_state: Array = []
+static var _cache_result: WeakRef = null
+static var _cache_result_pos := Vector2.ZERO
+static var _cache_has_result := false
 
 static func on_interactable_entered(level: Node, body: Node, area: Area2D) -> void:
     if level.world_loading:
@@ -56,7 +74,13 @@ static func try_interact(level: Node) -> void:
     if level.active_overlay != "dialogue":
         level.nearby_interactable = level.interaction_target()
     if level.nearby_interactable == null or not is_instance_valid(level.nearby_interactable):
+        var priority_lift := preferred_lift(level, null)
+        if priority_lift != null and priority_lift.request(level.player.global_position):
+            level._toast(priority_lift.last_request_text)
+            return
         for lift in level.cave_lifts:
+            if lift == priority_lift or not is_instance_valid(lift):
+                continue
             if lift.request(level.player.global_position):
                 level._toast(lift.last_request_text)
                 return
@@ -95,6 +119,43 @@ static func try_interact(level: Node) -> void:
         level._activate_hunt_track(level.nearby_interactable)
 
 
+static func preferred_lift(level: Node, candidate_area: Area2D) -> Node2D:
+    if level.cave_lifts.is_empty() or level.player == null or not is_instance_valid(level.player) or not level.player.global_position.is_finite():
+        return null
+    var pos: Vector2 = level.player.global_position
+    var best_lift: Node2D = null
+    var best_dist_sq := INF
+    for lift in level.cave_lifts:
+        if not is_instance_valid(lift):
+            continue
+        if lift.has_method("is_player_riding") and lift.is_player_riding(level.player):
+            return lift
+        if not lift.has_method("interaction_distance_sq"):
+            continue
+        var dist_sq: float = lift.interaction_distance_sq(pos)
+        if dist_sq < best_dist_sq:
+            best_dist_sq = dist_sq
+            best_lift = lift
+    if best_lift == null:
+        return null
+    if candidate_area == null or not is_instance_valid(candidate_area):
+        return best_lift
+    var kind := String(candidate_area.get_meta("kind", ""))
+    if EXIT_KINDS.has(kind) and level._chapter_exit_can_open(candidate_area):
+        return null
+    var area_dist_sq := pos.distance_squared_to(candidate_area.global_position)
+    return best_lift if best_dist_sq < area_dist_sq else null
+
+
+static func cached_interaction_target(level: Node) -> Area2D:
+    if not level._can_interact_with_world():
+        return null
+    var target: Area2D = nearest_interactable(level, level.INTERACTION_REACH, true)
+    if preferred_lift(level, target) != null:
+        return null
+    return target
+
+
 static func interaction_target(level: Node, prompt_candidate: Area2D = null) -> Area2D:
     # Both the prompt and the actual interaction use this availability/range.
     if not level._can_interact_with_world():
@@ -106,48 +167,74 @@ static func interaction_target(level: Node, prompt_candidate: Area2D = null) -> 
             return null
         if level.player.global_position.distance_squared_to(prompt_candidate.global_position) > level.INTERACTION_REACH * level.INTERACTION_REACH:
             return null
-    return level._nearest_interactable(level.INTERACTION_REACH)
+    var target: Area2D = nearest_interactable(level, level.INTERACTION_REACH, prompt_candidate != null)
+    if preferred_lift(level, target) != null:
+        return null
+    return target
 
 
 static func sealed_fight(level: Node) -> bool:
     return level.boss_spawned and not level.demo_complete and is_instance_valid(level.boss_arena_lock_body)
 
 
-static func nearest_interactable(level: Node, radius: float) -> Area2D:
+static func nearest_interactable(level: Node, radius: float, use_cache: bool = false) -> Area2D:
     if level.player == null or not is_instance_valid(level.player) or not level.player.global_position.is_finite() or not is_finite(radius) or radius < 0.0:
         return null
+    var frame := Engine.get_process_frames()
+    var level_id := level.get_instance_id()
+    var player_pos: Vector2 = level.player.global_position
+    var children := LEVEL_HOST.children(level)
+    var state := [level.demo_complete, sealed_fight(level), level.locked_gate_bodies.size()]
+    if use_cache and frame == _cache_frame and level_id == _cache_level_id and radius == _cache_radius \
+            and player_pos == _cache_player_pos and children.size() == _cache_child_count and state == _cache_state:
+        if not _cache_has_result:
+            return null
+        var cached: Area2D = _cache_result.get_ref() as Area2D if _cache_result != null else null
+        if is_instance_valid(cached) and not cached.is_queued_for_deletion() and cached.is_visible_in_tree() \
+                and cached.global_position == _cache_result_pos:
+            return cached
     var best: Area2D = null
     var best_distance := radius * radius
     var preferred_best: Area2D = null
     var preferred_distance := best_distance
-    for child in LEVEL_HOST.children(level):
+    for child in children:
         var area := child as Area2D
         if area == null or not is_instance_valid(area) or area.is_queued_for_deletion() or not area.is_visible_in_tree():
             continue
         var kind := String(area.get_meta("kind", ""))
         var manual_pickup:=bool(area.get_meta("manual_pickup",false))
-        if not ["lever", "boss_gate", "npc", "save_point", "chapter_exit", "ending_exit", "ending_gate", "world_portal", "item", "death_cache", "history", "challenge_shrine", "hunt_track"].has(kind) and not manual_pickup:
+        if not INTERACTABLE_KINDS.has(kind) and not manual_pickup:
             continue
-        if kind in ["item","currency","bell_key"] and not manual_pickup:
+        if AUTO_PICKUP_KINDS.has(kind) and not manual_pickup:
             continue
         # The closed combat gate is scenery until this encounter has ended.
         # Actual dispatch and the world-space prompt share this decision.
         if kind == "boss_gate" and sealed_fight(level):
             continue
-        var distance: float = level.player.global_position.distance_squared_to(area.global_position)
+        var distance: float = player_pos.distance_squared_to(area.global_position)
         if not is_finite(distance) or distance > radius * radius:
             continue
         if kind=="history" and not area.accessible_from(level.player):
             continue
         if kind=="world_portal" and behind_locked_gate(level, area):
             continue
-        if kind in ["chapter_exit", "ending_exit"] and level._chapter_exit_can_open(area) and better_interaction_target(level, area, distance, preferred_best, preferred_distance):
+        if EXIT_KINDS.has(kind) and level._chapter_exit_can_open(area) and better_interaction_target(level, area, distance, preferred_best, preferred_distance):
             preferred_best = area
             preferred_distance = distance
         if better_interaction_target(level, area, distance, best, best_distance):
             best = area
             best_distance = distance
-    return preferred_best if preferred_best != null else best
+    var chosen := preferred_best if preferred_best != null else best
+    _cache_frame = frame
+    _cache_level_id = level_id
+    _cache_radius = radius
+    _cache_player_pos = player_pos
+    _cache_child_count = children.size()
+    _cache_state = state
+    _cache_has_result = chosen != null
+    _cache_result = weakref(chosen) if chosen != null else null
+    _cache_result_pos = chosen.global_position if chosen != null else Vector2.ZERO
+    return chosen
 
 
 static func behind_locked_gate(level: Node, portal: Area2D) -> bool:

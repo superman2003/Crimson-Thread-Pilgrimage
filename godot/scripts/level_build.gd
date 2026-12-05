@@ -273,6 +273,8 @@ static func perform_build_action(level: Node, action: String, id: String = "", e
                 level.build_system.state.tool_counts[selected_tool_id] = practice_count
     if result.get("ok", false):
         result = finish_build_transaction(level, result, build_before, wallet_before, materials_before)
+        if result.get("ok", false):
+            _play_build_action_sfx(level, action)
         if result.get("ok", false) and action == "use_tool" and not level.player.cast_tool(result):
             # Stock is durable before effects exist. If the effect cannot start,
             # persist a refund; if that write fails, retain the spent state so
@@ -291,10 +293,20 @@ static func perform_build_action(level: Node, action: String, id: String = "", e
     return result
 
 
+static func _play_build_action_sfx(level: Node, action: String) -> void:
+    if action in ["cycle_skill", "cycle_tool"]:
+        level._play_sfx_random(["ui_menu_move_1", "ui_menu_move_2"], -5.0)
+    elif action == "delete_loadout":
+        level._play_sfx("ui_menu_cancel", -5.0)
+    elif action != "use_tool":
+        level._play_sfx("ui_menu_confirm", -4.0)
+
+
 static func toggle_build(level: Node) -> void:
     if level.ui_shell == null or not is_instance_valid(level.ui_shell.get("build_panel")):
         return
     if level.active_overlay == "build":
+        level._play_sfx("ui_inventory_close", -3.0)
         level._close_overlays()
         return
     level._close_overlays()
@@ -302,6 +314,7 @@ static func toggle_build(level: Node) -> void:
     level.ui_shell.build_panel.visible = true
     level.ui_shell.refresh_build()
     level._sync_ui_input_lock()
+    level._play_sfx("ui_inventory_open", -3.0)
 
 
 static func on_gate_struck(level: Node, gate: Node, _point: Vector2) -> void:
@@ -315,7 +328,13 @@ static func on_gate_struck(level: Node, gate: Node, _point: Vector2) -> void:
         if not child.has_meta("shudder_base"):
             child.set_meta("shudder_base", child.position)
         var base: Vector2 = child.get_meta("shudder_base")
+        if child.has_meta("shudder_tween"):
+            var prior: Variant = child.get_meta("shudder_tween")
+            if prior is Tween and (prior as Tween).is_valid():
+                (prior as Tween).kill()
+        child.position = base
         var tween := child.create_tween()
+        child.set_meta("shudder_tween", tween)
         tween.tween_property(child, "position", base + Vector2(3, 1), 0.04)
         tween.tween_property(child, "position", base + Vector2(-2, 0), 0.04)
         tween.tween_property(child, "position", base, 0.05)
@@ -324,14 +343,19 @@ static func on_gate_struck(level: Node, gate: Node, _point: Vector2) -> void:
 static func on_ability_action(level: Node, ability_id: String, origin: Vector2, direction: Vector2) -> void:
     if level._walking_world_passage():
         return
-    if not level.world_mode or int(level.inventory_counts.get(ability_id, 0)) <= 0 or level.player == null or level.player.hp <= 0:
+    if not level.world_mode or not origin.is_finite() or int(level.inventory_counts.get(ability_id, 0)) <= 0 or level.player == null or level.player.hp <= 0:
         return
     var changed := false
     for gate in level.config.get("locked_gates", []):
+        if not (gate is Dictionary):
+            continue
         if String(gate.get("requires_action", "")) != ability_id:
             continue
         var id := String(gate.get("id", ""))
         if not level.locked_gate_bodies.has(id):
+            continue
+        var gate_body: Variant = level.locked_gate_bodies.get(id)
+        if not is_instance_valid(gate_body) or not (gate_body as Node).is_inside_tree():
             continue
         var rect: Rect2 = level._rect2(gate.get("rect", []))
         var closest := Vector2(clampf(origin.x, rect.position.x, rect.end.x), clampf(origin.y - 42.0, rect.position.y, rect.end.y))
