@@ -1,6 +1,7 @@
 extends RefCounted
 const SHRINE_PRESENTATION := preload("res://scripts/shrine_presentation.gd")
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
+const POGO_BELL := preload("res://scripts/pogo_bell.gd")
 ## Builders for placed world props: collectibles, levers, boss doors, chapter exits, save points and NPCs.
 ## Moved out of main_level.gd unchanged in behaviour; the level keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
@@ -328,6 +329,7 @@ static func make_save_point(level: Node, data: Dictionary) -> Area2D:
 
 
 static func save_point(level: Node, data: Dictionary) -> void:
+    POGO_BELL.ensure_region_pogo_bells(level)
     if level.world_mode and level.world_gameplay_residency != null and level.world_gameplay_residency.should_defer("save_point", data, level):
         return
     var area: Area2D = level._take_gameplay_prefab("save_point", data)

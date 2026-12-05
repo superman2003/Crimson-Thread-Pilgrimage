@@ -4046,7 +4046,7 @@
       "rect": [
         980,
         3566,
-        150,
+        138,
         24
       ],
       "color": "2b3a45",
@@ -4066,9 +4066,9 @@
     {
       "id": "sp02",
       "rect": [
-        1200,
+        1205,
         3472,
-        150,
+        145,
         24
       ],
       "color": "2b3a45",
@@ -4088,14 +4088,14 @@
     {
       "id": "sp03",
       "rect": [
-        980,
+        975,
         3378,
-        150,
-        24
+        132,
+        22
       ],
       "color": "2b3a45",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 8,
@@ -4110,13 +4110,13 @@
     {
       "id": "sp04",
       "rect": [
-        1200,
+        1175,
         3284,
-        150,
-        24
+        215,
+        72
       ],
-      "color": "2b3a45",
-      "material": "sluice_bridge",
+      "color": "17262b",
+      "material": "wet_metal",
       "collision_role": "floor",
       "route_role": "branch",
       "art": {
@@ -4132,14 +4132,14 @@
     {
       "id": "sp05",
       "rect": [
-        980,
+        972,
         3190,
-        150,
-        24
+        140,
+        22
       ],
       "color": "2b3a45",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 6,
@@ -4154,14 +4154,14 @@
     {
       "id": "sp06",
       "rect": [
-        1200,
+        1210,
         3096,
-        150,
-        24
+        126,
+        22
       ],
       "color": "2b3a45",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 7,
@@ -4176,14 +4176,14 @@
     {
       "id": "sp07",
       "rect": [
-        980,
+        985,
         3002,
-        150,
-        24
+        122,
+        22
       ],
       "color": "2b3a45",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 8,
@@ -4198,13 +4198,13 @@
     {
       "id": "sp08",
       "rect": [
-        1200,
+        1170,
         2908,
-        150,
-        24
+        220,
+        76
       ],
-      "color": "2b3a45",
-      "material": "sluice_bridge",
+      "color": "17262b",
+      "material": "wet_metal",
       "collision_role": "floor",
       "route_role": "branch",
       "art": {
@@ -4220,14 +4220,14 @@
     {
       "id": "sp09",
       "rect": [
-        980,
+        975,
         2814,
-        150,
-        24
+        136,
+        22
       ],
       "color": "2b3a45",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 6,
@@ -4242,14 +4242,14 @@
     {
       "id": "sp10",
       "rect": [
-        1200,
+        1215,
         2720,
-        150,
-        24
+        128,
+        22
       ],
       "color": "2b3a45",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 7,
@@ -4264,14 +4264,14 @@
     {
       "id": "sp11",
       "rect": [
-        980,
+        982,
         2626,
-        150,
-        24
+        118,
+        22
       ],
       "color": "2b3a45",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 8,
@@ -4286,13 +4286,13 @@
     {
       "id": "sp12",
       "rect": [
-        1200,
+        1175,
         2532,
-        150,
-        24
+        215,
+        68
       ],
-      "color": "2b3a45",
-      "material": "sluice_bridge",
+      "color": "17262b",
+      "material": "wet_metal",
       "collision_role": "floor",
       "route_role": "branch",
       "art": {
@@ -4308,14 +4308,14 @@
     {
       "id": "sp13",
       "rect": [
-        980,
+        974,
         2438,
-        150,
-        24
+        142,
+        22
       ],
       "color": "2b3a45",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 6,
@@ -4330,14 +4330,14 @@
     {
       "id": "sp14",
       "rect": [
-        1200,
+        1208,
         2344,
-        150,
-        24
+        132,
+        22
       ],
       "color": "2b3a45",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 7,
@@ -4352,14 +4352,14 @@
     {
       "id": "sp15",
       "rect": [
-        980,
+        986,
         2250,
-        150,
-        24
+        120,
+        22
       ],
       "color": "2b3a45",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 8,
@@ -4374,13 +4374,13 @@
     {
       "id": "sp16",
       "rect": [
-        1200,
+        1170,
         2156,
-        150,
-        24
+        220,
+        78
       ],
-      "color": "2b3a45",
-      "material": "sluice_bridge",
+      "color": "17262b",
+      "material": "wet_metal",
       "collision_role": "floor",
       "route_role": "branch",
       "art": {
@@ -4396,14 +4396,14 @@
     {
       "id": "sp17",
       "rect": [
-        980,
+        976,
         2062,
-        150,
-        24
+        138,
+        22
       ],
       "color": "2b3a45",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 6,
@@ -4418,14 +4418,14 @@
     {
       "id": "sp18",
       "rect": [
-        1200,
+        1212,
         1968,
-        150,
-        24
+        126,
+        22
       ],
       "color": "2b3a45",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 7,
@@ -4442,12 +4442,12 @@
       "rect": [
         980,
         1874,
-        150,
-        24
+        134,
+        22
       ],
       "color": "2b3a45",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 8,
@@ -4462,13 +4462,13 @@
     {
       "id": "sp20",
       "rect": [
-        1200,
+        1175,
         1780,
-        150,
-        24
+        210,
+        66
       ],
-      "color": "2b3a45",
-      "material": "sluice_bridge",
+      "color": "17262b",
+      "material": "wet_metal",
       "collision_role": "floor",
       "route_role": "branch",
       "art": {
@@ -4821,12 +4821,12 @@
       "rect": [
         1420,
         4650,
-        150,
-        24
+        144,
+        22
       ],
-      "color": "1b2833",
+      "color": "17262b",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 6,
@@ -4841,14 +4841,14 @@
     {
       "id": "rc02",
       "rect": [
-        1180,
+        1192,
         4540,
-        150,
-        24
+        132,
+        22
       ],
       "color": "1b2833",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 7,
@@ -4863,14 +4863,14 @@
     {
       "id": "rc03",
       "rect": [
-        1420,
+        1435,
         4430,
-        150,
-        24
+        126,
+        22
       ],
       "color": "1b2833",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 8,
@@ -4885,13 +4885,13 @@
     {
       "id": "rc04",
       "rect": [
-        1180,
+        1155,
         4320,
-        150,
-        24
+        200,
+        72
       ],
-      "color": "1b2833",
-      "material": "sluice_bridge",
+      "color": "17262b",
+      "material": "wet_metal",
       "collision_role": "floor",
       "route_role": "branch",
       "art": {
@@ -4907,14 +4907,14 @@
     {
       "id": "rc05",
       "rect": [
-        1420,
+        1440,
         4210,
-        150,
-        24
+        134,
+        22
       ],
       "color": "1b2833",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 10,
@@ -4929,14 +4929,14 @@
     {
       "id": "rc06",
       "rect": [
-        1180,
+        1185,
         4100,
-        150,
-        24
+        124,
+        22
       ],
       "color": "1b2833",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 7,
@@ -4951,14 +4951,14 @@
     {
       "id": "rc07",
       "rect": [
-        1420,
+        1415,
         3990,
-        150,
-        24
+        142,
+        22
       ],
       "color": "1b2833",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 8,
@@ -4973,13 +4973,13 @@
     {
       "id": "rc08",
       "rect": [
-        1180,
+        1155,
         3880,
-        150,
-        24
+        215,
+        68
       ],
-      "color": "1b2833",
-      "material": "sluice_bridge",
+      "color": "17262b",
+      "material": "wet_metal",
       "collision_role": "floor",
       "route_role": "branch",
       "art": {
@@ -4995,14 +4995,14 @@
     {
       "id": "rc09",
       "rect": [
-        1420,
+        1425,
         3770,
-        150,
-        24
+        155,
+        22
       ],
       "color": "1b2833",
       "material": "sluice_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 10,
@@ -6242,6 +6242,58 @@
           7
         ]
       }
+    },
+    {
+      "id": "rd_overhead_beam",
+      "rect": [
+        2190,
+        936,
+        165,
+        22
+      ],
+      "color": "2b3a45",
+      "material": "sluice_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "sl_overhead_beam",
+      "rect": [
+        2510,
+        986,
+        170,
+        22
+      ],
+      "color": "2b3a45",
+      "material": "sluice_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "gg_pipe_catwalk_c",
+      "rect": [
+        3440,
+        2080,
+        185,
+        22
+      ],
+      "color": "2b3a45",
+      "material": "sluice_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "gg_pipe_catwalk_e",
+      "rect": [
+        3770,
+        2142,
+        180,
+        22
+      ],
+      "color": "2b3a45",
+      "material": "sluice_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
     }
   ],
   "locked_gates": [
@@ -14408,6 +14460,72 @@
       "spawn_contact_grace_seconds": 0.2,
       "knockback_return_seconds": 0.55,
       "knockback_drift_return": true
+    }
+  ],
+  "pogo_bells": [
+    {
+      "id": "bell_rd_valve",
+      "position": [
+        2105,
+        892
+      ],
+      "kind": "valve_lantern"
+    },
+    {
+      "id": "bell_sl_clapper",
+      "position": [
+        2432,
+        968
+      ],
+      "kind": "valve_lantern"
+    },
+    {
+      "id": "bell_gg_valve",
+      "position": [
+        3335,
+        2088
+      ],
+      "kind": "valve_lantern"
+    },
+    {
+      "id": "bell_gg_east",
+      "position": [
+        3695,
+        2106
+      ],
+      "kind": "valve_lantern"
+    },
+    {
+      "id": "bell_sp_lower",
+      "position": [
+        1142,
+        3045
+      ],
+      "kind": "valve_lantern"
+    },
+    {
+      "id": "bell_sp_upper",
+      "position": [
+        1142,
+        2295
+      ],
+      "kind": "valve_lantern"
+    },
+    {
+      "id": "bell_rc_lower",
+      "position": [
+        1405,
+        4365
+      ],
+      "kind": "valve_lantern"
+    },
+    {
+      "id": "bell_rc_upper",
+      "position": [
+        1400,
+        4040
+      ],
+      "kind": "valve_lantern"
     }
   ]
 }
