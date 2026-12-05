@@ -4,16 +4,21 @@ extends RefCounted
 ## container. Code that treated `get_parent()` as the level, compared a node's
 ## parent with the level, or looked region nodes up by name on the level goes
 ## through these helpers, which accept both layouts.
-## A container marks itself with META pointing at its level host. Fixtures that
-## parent actors to a plain stub node keep getting that stub, as before.
+## A container marks itself with META pointing at its level host; both direct
+## children and deeper descendants resolve to that host. Fixtures that parent
+## actors to a plain stub node without META keep getting that stub, as before.
 const META := &"level_host"
 
 
 static func of(node: Node) -> Node:
-	var parent := node.get_parent()
-	if parent != null and parent.has_meta(META):
-		return parent.get_meta(META)
-	return parent
+	if node == null:
+		return null
+	var cur := node.get_parent()
+	while cur != null:
+		if cur.has_meta(META):
+			return cur.get_meta(META)
+		cur = cur.get_parent()
+	return node.get_parent()
 
 
 static func owns(level: Node, node: Node) -> bool:

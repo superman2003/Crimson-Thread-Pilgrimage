@@ -1,4 +1,5 @@
 extends SceneTree
+const LEVEL_HOST:=preload("res://scripts/level_host.gd")
 const MOTION:=preload("res://scripts/decorative_motion.gd")
 const SETTINGS:=preload("res://scripts/decorative_motion_settings.gd")
 const ENDING:=preload("res://scripts/ending_aftermath_scene.gd")
@@ -7,6 +8,8 @@ var checks:=0
 var failures:=0
 class Player extends Node2D:
     var hp:=4
+    var grounded:=false
+    func is_on_floor() -> bool:return grounded
 class Host extends Node2D:
     var world_loading:=false
     var chapter_transitioning:=false
@@ -58,9 +61,68 @@ func run() -> void:
     time=clock.elapsed;clock.step(actor,100.0)
     check(is_equal_approx(clock.elapsed-time,0.1),"long frame has bounded cosmetic advance")
     var plain:=Node2D.new();root.add_child(plain);host.remove_child(actor);plain.add_child(actor)
+    check(LEVEL_HOST.of(actor)==plain and LEVEL_HOST.of(null)==null,"plain stub parent fallback and null guard preserved")
     check(clock.step(actor,0.04),"reparenting safely invalidates host property cache")
     plain.remove_child(actor);host.add_child(actor)
     check(clock.step(actor,0.04),"returning to world host resumes")
+    # ISS-01: deeply nested region children must resolve the level host through region_root META.
+    var region_root:=Node2D.new();region_root.name="Region";region_root.set_meta(LEVEL_HOST.META,host);host.add_child(region_root)
+    var nested_layer:=Node2D.new();nested_layer.name="NestedLayer";region_root.add_child(nested_layer)
+    var nested_actor:=Node2D.new();nested_layer.add_child(nested_actor);nested_actor.position=Vector2(140,180)
+    var nested_clock:=MOTION.new()
+    check(LEVEL_HOST.of(nested_actor)==host,"LEVEL_HOST.of walks ancestor chain to region_root host")
+    check(nested_clock.step(nested_actor,0.04) and nested_clock.elapsed>0.0,"nested region decoration advances normally")
+    var nested_time:=nested_clock.elapsed
+    host.active_overlay="map"
+    check(not nested_clock.step(nested_actor,0.08) and is_equal_approx(nested_clock.elapsed,nested_time),"map overlay freezes deeply nested region decoration")
+    host.active_overlay="";host.world_loading=true
+    check(not nested_clock.step(nested_actor,0.08) and is_equal_approx(nested_clock.elapsed,nested_time),"world load freezes deeply nested region decoration")
+    host.world_loading=false;host.chapter_transitioning=true
+    check(not nested_clock.step(nested_actor,0.08) and is_equal_approx(nested_clock.elapsed,nested_time),"chapter transition freezes deeply nested region decoration")
+    host.chapter_transitioning=false;host.player.hp=0
+    check(not nested_clock.step(nested_actor,0.08) and is_equal_approx(nested_clock.elapsed,nested_time),"player death freezes deeply nested region decoration")
+    host.player.hp=4
+    check(nested_clock.step(nested_actor,0.04) and nested_clock.elapsed>nested_time,"nested region decoration resumes once clear")
+    # In the full project (outside the 8-file isolated contract), verify all three nested production decorations directly.
+    if ResourceLoader.exists("res://scripts/greenhouse_rootrun_art.gd") and ResourceLoader.exists("res://scripts/ending_gates.gd") and ResourceLoader.exists("res://scripts/rain_foundry_service_art.gd"):
+        var greenhouse_script=load("res://scripts/greenhouse_rootrun_art.gd")
+        var ending_gates_script=load("res://scripts/ending_gates.gd")
+        var foundry_script=load("res://scripts/rain_foundry_service_art.gd")
+        var terrain_stub:=Node2D.new();terrain_stub.name="ChapterTerrain";region_root.add_child(terrain_stub)
+        var branch_flex: Node2D=greenhouse_script.TreeCrownBranchFlex.new()
+        branch_flex.set_process(false)
+        branch_flex.configure(&"crown_up_a",Rect2(100,180,184,22))
+        terrain_stub.add_child(branch_flex)
+        var gate_area:=Area2D.new();gate_area.position=Vector2(260,180);region_root.add_child(gate_area)
+        var gate_glow:=Line2D.new();gate_area.add_child(gate_glow)
+        var gate_craft: Node2D=ending_gates_script.EndingGateCraft.new()
+        gate_craft.set_process(false)
+        gate_craft.configure("ending_a",Color(1.0,0.84,0.38,0.92),gate_glow)
+        gate_area.add_child(gate_craft)
+        var flat_stub:=Node2D.new();flat_stub.name="FlatMapArt";region_root.add_child(flat_stub)
+        var wheel_ref: Node2D=foundry_script.WheelAxleReference.new()
+        wheel_ref.name="FoundryWheelAxleRef";wheel_ref.position=Vector2(380,180);wheel_ref.set_process(false)
+        flat_stub.add_child(wheel_ref)
+        check(LEVEL_HOST.of(branch_flex)==host and LEVEL_HOST.of(gate_craft)==host and LEVEL_HOST.of(wheel_ref)==host,"all three nested production decorations resolve host through region_root")
+        host.player.global_position=Vector2(192,180);host.player.grounded=true
+        branch_flex._process(0.05);gate_craft._process(0.05);wheel_ref._process(0.05)
+        check(float(branch_flex.get("elapsed"))>0.0 and float(branch_flex.get("flex"))>0.0,"nested TreeCrownBranchFlex advances and bends under grounded player")
+        check(float(gate_craft.get("elapsed"))>0.0 and float(wheel_ref.get("elapsed"))>0.0,"nested EndingGateCraft and FoundryWheelAxleRef advance normally")
+        var b_el:=float(branch_flex.get("elapsed"));var b_fx:=float(branch_flex.get("flex"))
+        var g_el:=float(gate_craft.get("elapsed"));var w_el:=float(wheel_ref.get("elapsed"))
+        host.active_overlay="map"
+        branch_flex._process(0.08);gate_craft._process(0.08);wheel_ref._process(0.08)
+        check(is_equal_approx(float(branch_flex.get("elapsed")),b_el) and is_equal_approx(float(branch_flex.get("flex")),b_fx),"map overlay freezes nested TreeCrownBranchFlex")
+        check(is_equal_approx(float(gate_craft.get("elapsed")),g_el),"map overlay freezes nested EndingGateCraft")
+        check(is_equal_approx(float(wheel_ref.get("elapsed")),w_el),"map overlay freezes nested FoundryWheelAxleRef")
+        host.active_overlay="";host.world_loading=true
+        branch_flex._process(0.08);gate_craft._process(0.08);wheel_ref._process(0.08)
+        check(is_equal_approx(float(branch_flex.get("elapsed")),b_el) and is_equal_approx(float(gate_craft.get("elapsed")),g_el) and is_equal_approx(float(wheel_ref.get("elapsed")),w_el),"world_loading freezes all three nested decorations")
+        host.world_loading=false;host.player.hp=0
+        branch_flex._process(0.08);gate_craft._process(0.08);wheel_ref._process(0.08)
+        check(is_equal_approx(float(branch_flex.get("elapsed")),b_el) and is_equal_approx(float(gate_craft.get("elapsed")),g_el) and is_equal_approx(float(wheel_ref.get("elapsed")),w_el),"player death freezes all three nested decorations")
+        host.player.hp=4;host.player.grounded=false
+    region_root.free()
     var ending:=ENDING.new();host.add_child(ending);ending.set_process(false);ending.position=Vector2(100,180)
     var prop:=PROP.new();prop.entry={"look":"pump_manifold","role":"artifact","title":"泵渠旧物"}
     host.add_child(prop);prop.set_process(false);prop.position=Vector2(200,180)

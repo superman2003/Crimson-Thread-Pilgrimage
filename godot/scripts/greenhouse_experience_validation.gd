@@ -203,6 +203,7 @@ func room_views() -> void:
     await vine_exit_jumps(world)
     await root_vault_steps(world)
     await crown_return_jumps(world)
+    await crown_branch_flex_live(world)
     var next_path := "res://data/demo_ch05_obsidian_pilgrim_road.json"
     var next_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(next_path))
     world._travel_world(next_path, Vector2(next_data.player_start[0], next_data.player_start[1]))
@@ -211,6 +212,7 @@ func room_views() -> void:
     world._travel_world(PATH, Vector2(330, 1740))
     pause_world(world)
     check(preload("res://scripts/world_ready_validation_helper.gd").original_camera_zones(world) == 16 and world.player.room_camera.current.id == "west_gate", "Returning rebuilds greenhouse framing without stale locks")
+    await foundry_wheel_overlay_freeze(world)
     world.queue_free()
     await frames(6)
     for suffix in ["", ".bak", ".tmp"]:
@@ -352,4 +354,104 @@ func crown_return_jumps(world: Node) -> void:
             pause_world(world)
             return
     check(player.hp==hp,"Ordinary crown return reaches the canopy without damage with actors paused")
+    pause_world(world)
+
+## ISS-01 regression: per-ledge TreeCrownBranchFlex responds to real Player physics
+## standing on crown_up_a (and crown_up_f 546px above it) and freezes under map overlay.
+func crown_branch_flex_live(world: Node) -> void:
+    pause_world(world)
+    check(world.chapter_terrain.get_node_or_null("TreeCrownBranchFlex") == null,
+        "Legacy single-anchor TreeCrownBranchFlex spanning 546px is removed")
+    var flex_nodes: Dictionary = {}
+    var platform_rects: Dictionary = {}
+    for platform in world.config.platforms:
+        var pid := String(platform.get("id", ""))
+        if pid.begins_with("crown_up_"):
+            var r: Array = platform.rect
+            platform_rects[pid] = Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
+    for suffix in ["a", "b", "c", "d", "e", "f"]:
+        var pid := "crown_up_" + String(suffix)
+        var node: Node2D = world.chapter_terrain.get_node_or_null("TreeCrownBranchFlex_" + pid)
+        var expected_rect: Rect2 = platform_rects.get(pid, Rect2())
+        check(node != null and node.z_index < 0 and node.get_child_count() == 0
+            and LEVEL_HOST.of(node) == world and node.position.is_equal_approx(expected_rect.get_center()),
+            pid + " mounts an independent local-space TreeCrownBranchFlex resolving the real level host")
+        if node != null:
+            flex_nodes[pid] = node
+    var flex_a: Node2D = flex_nodes.get("crown_up_a")
+    var flex_f: Node2D = flex_nodes.get("crown_up_f")
+    if flex_a == null or flex_f == null:
+        return
+    var rect_a: Rect2 = platform_rects["crown_up_a"]
+    var rect_f: Rect2 = platform_rects["crown_up_f"]
+    var player: CharacterBody2D = world.player
+    for enemy in get_nodes_in_group("enemy"):
+        if enemy is Area2D:
+            enemy.set_deferred("monitoring", false)
+    flex_a.set("flex", 0.0)
+    flex_f.set("flex", 0.0)
+    player.global_position = Vector2(rect_a.get_center().x, rect_a.position.y - 4.0)
+    player.velocity = Vector2.ZERO
+    player.reset_camera_after_arrival()
+    world._warm_arrival_cave()
+    world._warm_arrival_terrain()
+    world._warm_arrival_platforms()
+    pause_world(world)
+    player.set_physics_process(true)
+    await frames(18)
+    check(player.is_on_floor() and absf(player.global_position.y - rect_a.position.y) < 4.0,
+        "Real Player physically stands on crown_up_a")
+    check(float(flex_a.get("flex")) > 0.0,
+        "Standing on crown_up_a triggers non-zero TreeCrownBranchFlex load bend")
+    check(is_equal_approx(float(flex_f.get("flex")), 0.0),
+        "Standing on crown_up_a leaves distant top branch crown_up_f unbent")
+    # Pin mid-bend so both elapsed and flex would advance if map overlay failed to freeze.
+    flex_a.set("flex", 0.25)
+    var elapsed_before := float(flex_a.get("elapsed"))
+    var flex_before := float(flex_a.get("flex"))
+    world.active_overlay = "map"
+    await frames(10)
+    check(is_equal_approx(float(flex_a.get("elapsed")), elapsed_before)
+        and is_equal_approx(float(flex_a.get("flex")), flex_before),
+        "Map overlay freezes TreeCrownBranchFlex phase and bend")
+    world.active_overlay = ""
+    await frames(10)
+    check(float(flex_a.get("elapsed")) > elapsed_before and float(flex_a.get("flex")) > flex_before,
+        "Closing map overlay resumes TreeCrownBranchFlex")
+    # Also verify top branch crown_up_f (546px above crown_up_a) bends without false viewport culling.
+    player.global_position = Vector2(rect_f.get_center().x, rect_f.position.y - 4.0)
+    player.velocity = Vector2.ZERO
+    player.reset_camera_after_arrival()
+    world._warm_arrival_platforms()
+    await frames(18)
+    check(player.is_on_floor() and absf(player.global_position.y - rect_f.position.y) < 4.0,
+        "Real Player physically stands on top ledge crown_up_f")
+    check(float(flex_f.get("flex")) > 0.0,
+        "Top ledge crown_up_f bends independently 546px above crown_up_a without false offscreen culling")
+    pause_world(world)
+
+## ISS-01 regression: FoundryWheelAxleRef nested under FlatMapArt freezes on map overlay.
+func foundry_wheel_overlay_freeze(world: Node) -> void:
+    var foundry_path := "res://data/demo_ch02_rain_foundry_canal.json"
+    world._travel_world(foundry_path, Vector2(5060, 4345))
+    pause_world(world)
+    world.player.reset_camera_after_arrival()
+    await frames(4)
+    var wheel_ref: Node2D = world.flat_map_art.get_node_or_null("FoundryWheelAxleRef")
+    check(wheel_ref != null and LEVEL_HOST.of(wheel_ref) == world,
+        "FoundryWheelAxleRef resolves real World host through FlatMapArt -> Region ancestor chain")
+    if wheel_ref == null:
+        return
+    world.active_overlay = ""
+    await frames(10)
+    var wheel_elapsed := float(wheel_ref.get("elapsed"))
+    check(wheel_elapsed > 0.0, "FoundryWheelAxleRef advances phase while visible in wheel_shaft")
+    world.active_overlay = "map"
+    await frames(10)
+    check(is_equal_approx(float(wheel_ref.get("elapsed")), wheel_elapsed),
+        "Map overlay freezes FoundryWheelAxleRef phase")
+    world.active_overlay = ""
+    await frames(10)
+    check(float(wheel_ref.get("elapsed")) > wheel_elapsed,
+        "Closing map overlay resumes FoundryWheelAxleRef phase")
     pause_world(world)
