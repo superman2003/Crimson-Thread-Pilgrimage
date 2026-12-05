@@ -25,6 +25,7 @@ func _ready() -> void:
 	z_as_relative = false
 	z_index = mini(CUE_Z_INDEX, VISUAL_POLICY.SECONDARY_MAX_Z)
 	visible = false
+	set_process(false)
 
 
 func setup(actor: Node) -> void:
@@ -38,7 +39,12 @@ func reset() -> void:
 	_salt_extend_flash = 0.0
 	_last_active = false
 	visible = false
+	set_process(false)
 	queue_redraw()
+
+
+func wake() -> void:
+	_sync_visibility()
 
 
 func notify_salt_extended() -> void:
@@ -89,6 +95,7 @@ func _sync_visibility() -> void:
 	var active := has_active_cues()
 	visible = active
 	_last_active = active
+	set_process(active)
 	if active:
 		queue_redraw()
 
@@ -100,6 +107,7 @@ func _process(delta: float) -> void:
 			visible = false
 			_last_active = false
 			queue_redraw()
+		set_process(false)
 		return
 	if actor.get("combat_visuals_paused") == true:
 		return
@@ -114,6 +122,7 @@ func _process(delta: float) -> void:
 			visible = false
 			_last_active = false
 			queue_redraw()
+		set_process(false)
 		return
 	visible = true
 	_last_active = true

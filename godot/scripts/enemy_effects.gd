@@ -476,7 +476,7 @@ static func spawn_death_burst(actor: Node, hit_direction: int = 1) -> Node2D:
     var raw_material: Variant = actor.get("death_sfx_key")
     var material_key := String(raw_material) if raw_material is String else ""
     burst.palette = DEATH_BURST_PALETTES.get(material_key, DEATH_BURST_PALETTES["death_moss"])
-    burst.lifetime = 0.92 if burst.is_boss else 0.46
+    burst.lifetime = 0.96 if burst.is_boss else 0.46
     var raw_spawn: Variant = actor.get("spawn_id")
     var raw_kind: Variant = actor.get("kind")
     var seed_val := hash((String(raw_spawn) if raw_spawn is String else "") + ":" + (String(raw_kind) if raw_kind is String else "") + ":" + str(Engine.get_physics_frames()))
@@ -626,6 +626,12 @@ static func cancel_attack_effects(actor: Node) -> void:
         if is_instance_valid(effect) and not effect.is_queued_for_deletion():
             effect.cancel()
     actor.owned_attack_effects.clear()
+    if actor.get("dying") == true:
+        VISUAL_POLICY.clear_secondary(actor)
+        if actor.is_inside_tree() and actor.has_method("_set_combat_visuals_paused"):
+            var player_node := actor.get_tree().get_first_node_in_group("player")
+            if player_node != null and (player_node.get("ui_input_locked") == true):
+                actor._set_combat_visuals_paused(true)
 
 
 static func cancel_unarmed_attack_effects(actor: Node) -> void:

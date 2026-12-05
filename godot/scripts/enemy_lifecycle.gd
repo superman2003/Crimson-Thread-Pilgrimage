@@ -5,7 +5,9 @@ extends RefCounted
 const BOSS_STYLE := preload("res://scripts/boss_combat_style.gd")
 const CONTACT_ART := preload("res://scripts/player_contact_art.gd")
 const ENEMY_EFFECTS := preload("res://scripts/enemy_effects.gd")
+const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const ORIGINAL_ART := preload("res://scripts/hand_drawn_assets.gd")
+const SWEEP := preload("res://scripts/enemy_motion_sweep.gd")
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
 
 static func configure(actor: Node, data: Dictionary, sprite_path: String, boss_flag: bool = false, profile: Dictionary = {}) -> void:
@@ -170,6 +172,8 @@ static func react_to_hit(actor: Node, hit_direction: int) -> void:
         actor.poise_timer = 1.8
         actor.poise_cooldown = 4.5
         actor.attack_desire = maxf(actor.attack_desire, actor._attack_desire_threshold())
+        if actor.status_cues != null and is_instance_valid(actor.status_cues):
+            actor.status_cues.wake()
     # Close-range ground fighters hop clear of a combo instead of eating it.
     var close_fighter = actor.locomotion == "ground" and float(actor.ai_profile.get("preferred_range", 54.0)) < 120.0
     if close_fighter and actor.recent_hit_times.size() >= 2 and actor.backstep_cooldown <= 0.0:
@@ -192,6 +196,17 @@ static func begin_death_dissolve(actor: Node) -> void:
     actor.set_deferred("monitoring", false)
     actor.set_deferred("monitorable", false)
     actor.remove_from_group("enemy")
+    actor.add_to_group("enemy_dying")
+    var host: Node = LEVEL_HOST.of(actor) if actor.is_inside_tree() else null
+    actor.dying_was_host_boss = host != null and host.get("boss_actor") == actor
+    actor.dying_respawn_was_pending = host != null and host.get("pending_enemy_respawn") == true
+    actor.dying_active_challenge_id = ""
+    if actor.is_inside_tree():
+        var death_player := actor.get_tree().get_first_node_in_group("player")
+        if death_player != null and death_player.has_signal("player_respawned"):
+            var retire_cb := Callable(actor, "_retire_dying_actor")
+            if not death_player.player_respawned.is_connected(retire_cb):
+                death_player.player_respawned.connect(retire_cb, CONNECT_ONE_SHOT)
     var burst_dir: int = actor.last_hit_direction if int(actor.last_hit_direction) != 0 else (-1 if actor.knockback_velocity < 0.0 else 1)
     if actor.locomotion == "stationary":
         actor.knockback_velocity = 0.0
@@ -211,15 +226,23 @@ static func begin_death_dissolve(actor: Node) -> void:
     actor.died.emit(actor.spawn_id, actor.is_boss, actor.kind)
     if actor.is_queued_for_deletion():
         return
+    if host != null and is_instance_valid(host) and actor.has_meta("optional_challenge_id"):
+        var cid := String(actor.get_meta("optional_challenge_id", ""))
+        if not cid.is_empty() and String(host.get("active_challenge_id")) == cid:
+            actor.dying_active_challenge_id = cid
     if actor.sprite == null or not is_instance_valid(actor.sprite):
         actor.queue_free()
         return
-    var duration := 0.9 if actor.is_boss else 0.45
+    actor.set_process(true)
+    if actor.is_inside_tree():
+        var lock_player := actor.get_tree().get_first_node_in_group("player")
+        actor._set_combat_visuals_paused(lock_player != null and (lock_player.get("ui_input_locked") == true))
+    var duration := 0.98 if actor.is_boss else 0.45
     var hold_before_fade := 0.075
     var fade_duration := maxf(0.10, duration - 0.025)
     actor._fit_animation_duration(duration)
     actor._set_presentation_alpha(1.0)
-    var tween = actor.create_tween()
+    var tween: Tween = actor._combat_tween()
     tween.tween_interval(0.05)
     tween.tween_callback(Callable(actor, "_set_flash_amount").bind(0.0))
     tween.tween_interval(hold_before_fade - 0.05)
@@ -227,7 +250,7 @@ static func begin_death_dissolve(actor: Node) -> void:
     tween.parallel().tween_property(actor.sprite, "position:y", actor.sprite.position.y + 14.0, fade_duration)
     tween.finished.connect(Callable(actor, "queue_free"))
     if actor.is_boss:
-        var pulse_tween = actor.create_tween()
+        var pulse_tween: Tween = actor._combat_tween()
         pulse_tween.tween_interval(0.30)
         pulse_tween.tween_callback(Callable(actor, "_trigger_feel_feedback").bind(0.0, 0.16))
         pulse_tween.tween_interval(0.32)
@@ -242,9 +265,32 @@ static func tick_death_slide(actor: Node, delta: float) -> void:
     var tau: float = actor.KNOCKBACK_TAU * (1.15 if actor.is_boss else 1.35)
     var decay := exp(-maxf(0.0, delta) / tau)
     var start: Vector2 = actor.global_position
-    var finish: Vector2 = start + Vector2(actor.knockback_velocity * tau * (1.0 - decay), 0.0)
-    actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor, start, finish, false, true) if actor.is_inside_tree() else finish
-    actor.knockback_velocity = 0.0 if absf(actor.global_position.x - finish.x) > 0.01 else actor.knockback_velocity * decay
+    var step_x: float = actor.knockback_velocity * tau * (1.0 - decay)
+    var finish: Vector2 = start + Vector2(step_x, 0.0)
+    var host: Node = LEVEL_HOST.of(actor) if actor.is_inside_tree() else null
+    var terrain: Node = host.get("chapter_terrain") if host != null else null
+    var clearance := float(actor.ground_clearance)
+    var follow_slope: bool = actor.locomotion != "flight" and terrain != null and terrain.has_method("floor_height")
+    if follow_slope:
+        var sampled_floor: float = terrain.floor_height(finish.x, start.y + clearance, 36.0)
+        if is_finite(sampled_floor):
+            var target_y := sampled_floor - clearance
+            if absf(target_y - start.y) <= 24.0:
+                finish.y = move_toward(start.y, target_y, maxf(absf(step_x) * 1.15, 240.0 * delta))
+    actor.global_position = SWEEP.constrain(actor, start, finish, false, true) if actor.is_inside_tree() else finish
+    var blocked_x := absf(actor.global_position.x - finish.x) > 0.01
+    if follow_slope and blocked_x and finish.y < start.y and actor.is_inside_tree():
+        var lifted_pos: Vector2 = SWEEP.constrain(actor, Vector2(start.x, finish.y), finish, false, true)
+        if absf(lifted_pos.x - finish.x) <= 0.01:
+            actor.global_position = lifted_pos
+            blocked_x = false
+    if follow_slope and not blocked_x:
+        var post_floor: float = terrain.floor_height(actor.global_position.x, actor.global_position.y + clearance, 36.0)
+        if is_finite(post_floor):
+            var post_target_y := post_floor - clearance
+            if absf(post_target_y - actor.global_position.y) <= 24.0:
+                actor.global_position.y = move_toward(actor.global_position.y, post_target_y, maxf(absf(step_x) * 1.15, 240.0 * delta))
+    actor.knockback_velocity = 0.0 if blocked_x else actor.knockback_velocity * decay
     if absf(actor.knockback_velocity) < 8.0:
         actor.knockback_velocity = 0.0
     actor._clamp_movement_bounds()
@@ -358,12 +404,15 @@ static func tick_timers(actor: Node, delta: float) -> void:
     actor.poise_cooldown = maxf(0.0, actor.poise_cooldown - delta)
     actor.backstep_cooldown = maxf(0.0, actor.backstep_cooldown - delta)
     actor.patrol_pause_timer = maxf(0.0, actor.patrol_pause_timer - delta)
+    if actor.salt_mark_timer > 0.0 or actor.snare_timer > 0.0 or actor.trip_timer > 0.0 or actor.interference_timer > 0.0 or actor.lure_timer > 0.0 or actor.poise_timer > 0.0:
+        if actor.status_cues != null and is_instance_valid(actor.status_cues) and not actor.status_cues.is_processing():
+            actor.status_cues.wake()
     tick_hit_flash(actor, delta)
     if absf(actor.knockback_velocity) > 0.0:
         var decay = exp(-maxf(0.0,delta)/actor.KNOCKBACK_TAU)
         var start = actor.global_position
         var finish = start+Vector2(actor.knockback_velocity*actor.KNOCKBACK_TAU*(1.0-decay),0)
-        actor.global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(actor,start,finish,false,true) if actor.is_inside_tree() else finish
+        actor.global_position = SWEEP.constrain(actor,start,finish,false,true) if actor.is_inside_tree() else finish
         actor.knockback_velocity = 0.0 if absf(actor.global_position.x-finish.x)>.01 else actor.knockback_velocity*decay
         if absf(actor.knockback_velocity) < 8.0:
             actor.knockback_velocity = 0.0
@@ -519,6 +568,8 @@ static func reset_for_respawn(actor: Node) -> void:
     actor.last_player_command = "none"
     actor.last_ai_decision = "patrol"
     actor.last_attack_id = ""
+    actor.attack_repeat_count = 0
+    actor.waiting_for_turn = false
     actor.boss_tactic = "observe"
     actor.boss_tactic_timer = 0.0
     actor.boss_press_timer = 0.0

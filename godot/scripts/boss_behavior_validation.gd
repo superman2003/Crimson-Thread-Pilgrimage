@@ -1103,8 +1103,8 @@ func check_phase_two_tempo_and_cues(stage: Stage, target: Target) -> void:
         check(cue2 == null or cue2.is_queued_for_deletion(),
             "Boss death immediately clears UnblockablePresentation")
         var boss_burst: Node = crown.get_node_or_null("BossDeathBurst")
-        check(boss_burst != null and bool(boss_burst.get("is_boss")) and boss_burst.is_in_group(POLICY.SECONDARY_GROUP) and not boss_burst.is_in_group(POLICY.CONTACT_GROUP),
-            "Boss death spawns BossDeathBurst in SECONDARY_GROUP outside CONTACT_GROUP")
+        check(boss_burst != null and bool(boss_burst.get("is_boss")) and is_equal_approx(float(boss_burst.get("lifetime")), 0.96) and boss_burst.is_in_group(POLICY.SECONDARY_GROUP) and not boss_burst.is_in_group(POLICY.CONTACT_GROUP),
+            "Boss death spawns 0.96s BossDeathBurst in SECONDARY_GROUP outside CONTACT_GROUP")
     RETIRE.retire_tree(crown)
     crown.queue_free()
 

@@ -36,8 +36,13 @@ static func _actor_visible_for_ranged(actor: Node) -> bool:
     return view_world.intersects(actor_rect)
 
 static func try_start_attack(actor: Node, target: CharacterBody2D) -> bool:
-    if actor.ai_commands.is_empty() or not actor._has_line_of_sight(target):
+    if target == null or actor.ai_commands.is_empty() or not actor._has_line_of_sight(target):
+        actor.waiting_for_turn = false
         return false
+    # Refresh crowd-circle turn-waiting up front so a freed attacker slot clears
+    # waiting_for_turn even when a short-range actor is outside attack reach.
+    var over_cap: bool = not actor.is_boss and not actor.is_elite and actor._count_other_attackers(target) >= actor.MAX_SIMULTANEOUS_ATTACKERS
+    actor.waiting_for_turn = over_cap
     var desire_threshold: float = actor._attack_desire_threshold()
     if actor._boss_tactical_enabled():
         actor._prepare_boss_tactic(target)
@@ -63,14 +68,17 @@ static func try_start_attack(actor: Node, target: CharacterBody2D) -> bool:
     if candidates.is_empty():
         if offscreen_blocked:
             actor.last_ai_decision = "offscreen_hold"
+        elif over_cap:
+            actor.last_ai_decision = "wait_turn"
         return false
     # Take turns: a crowd circles while two of them press; elites cut ahead of
-    # ordinary crowds, while recent wind-ups stagger ordinary/duo-elite starts.
-    var over_cap: bool = not actor.is_boss and not actor.is_elite and actor._count_other_attackers(target) >= actor.MAX_SIMULTANEOUS_ATTACKERS
-    var staggered: bool = not actor.is_boss and ENEMY_ATTACK_CHOICE.ally_recently_started_windup(actor, target)
-    actor.waiting_for_turn = over_cap or staggered
-    if actor.waiting_for_turn:
+    # ordinary crowds, while recent wind-ups stagger ordinary/duo-elite starts
+    # without pushing short-range attackers out to the 150px waiting ring.
+    if over_cap:
         actor.last_ai_decision = "wait_turn"
+        return false
+    if not actor.is_boss and ENEMY_ATTACK_CHOICE.ally_recently_started_windup(actor, target):
+        actor.last_ai_decision = "stagger_hold"
         return false
     var chosen: Dictionary = actor._choose_attack(candidates, target)
     actor.attack_repeat_count = actor.attack_repeat_count + 1 if String(chosen.get("id", "")) == actor.last_attack_id else 0
@@ -82,6 +90,7 @@ static func try_start_attack(actor: Node, target: CharacterBody2D) -> bool:
 static func begin_attack(actor: Node, command: Dictionary) -> void:
     if actor.dying or actor.is_queued_for_deletion() or not actor.world_residency_active():
         return
+    actor.waiting_for_turn = false
     if not actor.is_boss and String(command.get("type",""))=="combo" and not command.has("combo_beats") and actor._attack_animation_base(command) in actor.authored_combat_sequences and MINOR_SKILL_ART.ready_for(actor,command):
         command=command.duplicate(true)
         var beats:=clampi(ceili(float(command.get("active",.6))/.2),2,4)

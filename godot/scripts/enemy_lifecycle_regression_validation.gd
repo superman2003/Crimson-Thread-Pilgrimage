@@ -14,10 +14,34 @@ var deaths := 0
 
 class PitchProbeEnemy extends "res://scripts/enemy_actor.gd":
     var sfx_calls: Array = []
+    var trauma_calls: Array[float] = []
     func _play_sfx(audio_key: String, volume_db: float = -6.0, pitch_scale: float = 1.0, voice_priority: int = 1) -> void:
         sfx_calls.append({"key": audio_key, "volume": volume_db, "pitch": pitch_scale, "priority": voice_priority})
+    func _trigger_feel_feedback(hitstop_ms: float, trauma: float) -> void:
+        if not is_queued_for_deletion() and not combat_visuals_paused:
+            var player_node := get_tree().get_first_node_in_group("player") if is_inside_tree() else null
+            if player_node == null or (player_node.get("ui_input_locked") != true):
+                trauma_calls.append(trauma)
+        super._trigger_feel_feedback(hitstop_ms, trauma)
+
+class SlopeTerrain extends Node:
+    var base_y := 340.0
+    var slope := 0.16
+    var cliff_x := INF
+    func floor_height(x: float, _ref_y: float = 0.0, _tol: float = 180.0) -> float:
+        if x >= cliff_x:
+            return base_y + 80.0
+        return base_y + (x - 300.0) * slope
+
+class EncounterHostStage extends Node2D:
+    var chapter_terrain: Node = null
+    var boss_actor: Node = null
+    var pending_enemy_respawn := false
+    var active_challenge_id := ""
+    var story_flags := {}
 
 class Target extends CharacterBody2D:
+    signal player_respawned
     var ui_input_locked := false
     var hits := 0
     var snares := 0
@@ -361,18 +385,18 @@ func _check_dissolve_slide_cues_stagger_and_plant(stage: Node2D) -> void:
     _check(is_zero_approx(turret.knockback_velocity), "stationary enemy fatal hit does not slide off its perch")
     turret.queue_free()
 
-    # 3. EnemyStatusCues: zero-pixel hidden when idle, visible per status, pauses on UI lock, clears on death/respawn.
+    # 3. EnemyStatusCues: asleep when idle, wakes per status, pauses on UI lock, sleeps on expiry/death/respawn.
     var cued = ENEMY.new()
     cued.configure({"id": "r3_status_cues", "kind": "moss_larva", "hp": 10}, "")
     cued.position = Vector2(260, 300)
     stage.add_child(cued)
     cued.set_physics_process(false)
     var cues: Node2D = cued.status_cues
-    _check(cues != null and cues.z_index == 74 and cues.z_index < POLICY.CONTACT_Z and not cues.has_active_cues() and not cues.visible,
-        "EnemyStatusCues starts hidden with zero active cues below CONTACT_Z")
+    _check(cues != null and cues.z_index == 74 and cues.z_index < POLICY.CONTACT_Z and not cues.has_active_cues() and not cues.visible and not cues.is_processing(),
+        "EnemyStatusCues starts hidden and asleep (set_process(false)) below CONTACT_Z")
     cued.apply_salt_mark(3.0)
+    _check(cues.is_processing() and cues.has_active_cues() and cues.visible, "EnemyStatusCues wakes immediately for apply_salt_mark")
     cues._process(0.05)
-    _check(cues.has_active_cues() and cues.visible, "EnemyStatusCues activates for salt_mark_timer")
     cued.extend_salt_mark_once(1.5)
     cued.apply_snare(2.0)
     cued.apply_target_interference(2.0)
@@ -385,15 +409,20 @@ func _check_dissolve_slide_cues_stagger_and_plant(stage: Node2D) -> void:
     _check(is_equal_approx(cues._clock, clock_before), "EnemyStatusCues freezes clock when combat_visuals_paused")
     cued._set_combat_visuals_paused(false)
     cued.reset_for_respawn()
-    _check(not cues.has_active_cues() and not cues.visible, "reset_for_respawn clears and hides EnemyStatusCues")
+    _check(not cues.has_active_cues() and not cues.visible and not cues.is_processing(), "reset_for_respawn clears, hides, and sleeps EnemyStatusCues")
+    cued.apply_snare(0.04)
+    _check(cues.is_processing(), "apply_snare wakes EnemyStatusCues")
+    cued._tick_timers(0.06)
+    cues._process(0.02)
+    _check(not cues.visible and not cues.is_processing(), "EnemyStatusCues returns to sleep once status timers expire")
     cued.apply_salt_mark(3.0)
     cued.consume_salt_mark()
-    _check(cues.has_active_cues() and cues.visible, "consume_salt_mark triggers brief salt burst cue")
+    _check(cues.has_active_cues() and cues.visible and cues.is_processing(), "consume_salt_mark wakes brief salt burst cue")
     cued.take_hit(999, 1)
-    _check(not cues.has_active_cues() and not cues.visible, "death immediately clears and hides EnemyStatusCues")
+    _check(not cues.has_active_cues() and not cues.visible and not cues.is_processing(), "death immediately clears, hides, and sleeps EnemyStatusCues")
     cued.queue_free()
 
-    # 4. Multi-enemy 0.28s stagger gate, duo-elite stagger, single-elite cut-in, flight spacing, and off-screen ranged gate.
+    # 4. Multi-enemy 0.28s stagger gate (decoupled from waiting_for_turn), real duo ash_banner_imp pursuit, 3-imp slot release, flight spacing, and off-screen ranged gate.
     for old_player in get_nodes_in_group("player"):
         old_player.remove_from_group("player")
     var probe_player := Target.new()
@@ -414,8 +443,8 @@ func _check_dissolve_slide_cues_stagger_and_plant(stage: Node2D) -> void:
     g2.attack_desire = 5.0
     _check(g1._try_start_attack(probe_player) and g1.state == "windup" and is_zero_approx(g1.windup_elapsed),
         "first ordinary attacker starts windup with windup_elapsed = 0")
-    _check(not g2._try_start_attack(probe_player) and g2.waiting_for_turn and g2.last_ai_decision == "wait_turn",
-        "second ordinary attacker defers during 0.28s stagger window")
+    _check(not g2._try_start_attack(probe_player) and not g2.waiting_for_turn and g2.last_ai_decision == "stagger_hold",
+        "second ordinary attacker defers during 0.28s stagger without setting waiting_for_turn")
     g1._update_windup(0.30)
     _check(g2._try_start_attack(probe_player) and g2.state == "windup",
         "second ordinary attacker starts cleanly once 0.28s stagger window elapses")
@@ -433,12 +462,102 @@ func _check_dissolve_slide_cues_stagger_and_plant(stage: Node2D) -> void:
     stage.add_child(e2)
     e2.set_physics_process(false)
     e2.attack_desire = 5.0
-    _check(not e2._try_start_attack(probe_player) and e2.waiting_for_turn,
-        "second elite in duo defers during 0.28s stagger after first elite windup")
+    _check(not e2._try_start_attack(probe_player) and not e2.waiting_for_turn and e2.last_ai_decision == "stagger_hold",
+        "second elite in duo defers during 0.28s stagger without triggering 150px retreat")
     e1._update_windup(0.30)
     _check(e2._try_start_attack(probe_player) and e2.state == "windup",
         "second elite in duo starts cleanly after 0.28s stagger elapses")
     for n in [g1, g2, e1, e2]:
+        n.remove_from_group("enemy")
+        n.queue_free()
+
+    # 4b. Real duo ash_banner_imp (160px max range, elite duo like ch05_war_graves_trial CH05_N1 + CH05_N2) never deadlocks at 164px.
+    var imp1 = ENEMY.new()
+    imp1.configure({"id": "ch05_n1_probe", "kind": "ash_banner_imp", "hp": 12, "elite": true}, "")
+    imp1.leash_radius = 0.0
+    imp1.position = Vector2(490, 300)
+    stage.add_child(imp1)
+    imp1.set_physics_process(false)
+    if imp1.ground_body != null:
+        imp1.ground_body.queue_free()
+        imp1.ground_body = null
+    var imp2 = ENEMY.new()
+    imp2.configure({"id": "ch05_n2_probe", "kind": "ash_banner_imp", "hp": 12, "elite": true}, "")
+    imp2.leash_radius = 0.0
+    imp2.position = Vector2(564, 300)
+    stage.add_child(imp2)
+    imp2.set_physics_process(false)
+    if imp2.ground_body != null:
+        imp2.ground_body.queue_free()
+        imp2.ground_body = null
+    imp1.attack_desire = 5.0
+    imp2.attack_desire = 5.0
+    var imp2_ever_waited_for_turn := false
+    var imp2_attacked := false
+    for _tick in range(90):
+        imp1._step_enemy(1.0 / 60.0)
+        imp2._step_enemy(1.0 / 60.0)
+        if imp2.waiting_for_turn:
+            imp2_ever_waited_for_turn = true
+        if imp2.attack_execution_serial >= 1:
+            imp2_attacked = true
+            break
+    _check(not imp2_ever_waited_for_turn and imp2_attacked and absf(imp2.global_position.x - probe_player.global_position.x) <= 160.0,
+        "duo elite ash_banner_imp (160px range) chases past 164px and attacks cleanly after 0.28s stagger")
+
+    # 4c. Crowd over_cap release for short-range ash_banner_imp outside 160px reach + reset_for_respawn clears waiting_for_turn.
+    imp1.reset_for_respawn()
+    imp2.reset_for_respawn()
+    var o1 = ENEMY.new()
+    o1.configure({"id": "r3_crowd_imp_1", "kind": "ash_banner_imp", "hp": 8}, "")
+    o1.leash_radius = 0.0
+    o1.position = Vector2(320, 300)
+    stage.add_child(o1)
+    o1.set_physics_process(false)
+    var o2 = ENEMY.new()
+    o2.configure({"id": "r3_crowd_imp_2", "kind": "ash_banner_imp", "hp": 8}, "")
+    o2.leash_radius = 0.0
+    o2.position = Vector2(480, 300)
+    stage.add_child(o2)
+    o2.set_physics_process(false)
+    var o3 = ENEMY.new()
+    o3.configure({"id": "r3_crowd_imp_3", "kind": "ash_banner_imp", "hp": 8}, "")
+    o3.leash_radius = 0.0
+    o3.position = Vector2(568, 300)
+    stage.add_child(o3)
+    o3.set_physics_process(false)
+    if o3.ground_body != null:
+        o3.ground_body.queue_free()
+        o3.ground_body = null
+    imp1.remove_from_group("enemy")
+    imp2.remove_from_group("enemy")
+    imp1.queue_free()
+    imp2.queue_free()
+    o1.state = "windup"
+    o1.windup_elapsed = 0.40
+    o1.state_timer = 1.0
+    o2.state = "active"
+    o2.state_timer = 1.0
+    o3.attack_desire = 5.0
+    _check(not o3._try_start_attack(probe_player) and o3.waiting_for_turn and o3.last_ai_decision == "wait_turn",
+        "third ordinary ash_banner_imp at 168px marks waiting_for_turn while two allies attack")
+    o3.reset_for_respawn()
+    _check(not o3.waiting_for_turn and o3.attack_repeat_count == 0,
+        "reset_for_respawn explicitly clears waiting_for_turn and attack_repeat_count")
+    o3.global_position = Vector2(568, 300)
+    o3.attack_desire = 5.0
+    _check(not o3._try_start_attack(probe_player) and o3.waiting_for_turn,
+        "third ordinary ash_banner_imp re-enters waiting_for_turn under active cap")
+    o2.state = "recover"
+    var o3_slot_freed_attacked := false
+    for _tick in range(90):
+        o3._step_enemy(1.0 / 60.0)
+        if o3.attack_execution_serial >= 1:
+            o3_slot_freed_attacked = true
+            break
+    _check(not o3.waiting_for_turn and o3_slot_freed_attacked,
+        "freed attacker slot clears waiting_for_turn before empty-candidate return so 168px ash_banner_imp closes in and attacks")
+    for n in [o1, o2, o3]:
         n.remove_from_group("enemy")
         n.queue_free()
 
@@ -561,4 +680,112 @@ func _check_dissolve_slide_cues_stagger_and_plant(stage: Node2D) -> void:
     _check(not pitch_probe.sfx_calls.is_empty() and pitch_probe.sfx_calls[0].key == "hit_kill" and is_equal_approx(float(pitch_probe.sfx_calls[0].pitch), 0.95),
         "lethal hit_kill SFX uses weighty 0.95 pitch")
     pitch_probe.queue_free()
+
+    # 6. Dissolve & Boss pulse tweens use _combat_tween() (freeze on UI lock / Sparring finish, clean up on respawn/reset) + slope-conforming death slide.
+    var host_stage := EncounterHostStage.new()
+    var slope_terrain := SlopeTerrain.new()
+    host_stage.chapter_terrain = slope_terrain
+    host_stage.add_child(slope_terrain)
+    stage.add_child(host_stage)
+    var slope_body := StaticBody2D.new()
+    slope_body.collision_layer = 1
+    var slope_poly := CollisionPolygon2D.new()
+    slope_poly.polygon = PackedVector2Array([
+        Vector2(180, 340.0 + (180.0 - 300.0) * 0.16),
+        Vector2(420, 340.0 + (420.0 - 300.0) * 0.16),
+        Vector2(420, 460.0),
+        Vector2(180, 460.0),
+    ])
+    slope_body.add_child(slope_poly)
+    host_stage.add_child(slope_body)
+    await physics_frame
+    await physics_frame
+
+    var uphill_slider = ENEMY.new()
+    uphill_slider.configure({"id": "r3_slope_up", "kind": "moss_larva", "hp": 2}, "")
+    uphill_slider.leash_radius = 0.0
+    var up_start_x := 340.0
+    var up_start_y: float = slope_terrain.floor_height(up_start_x) - float(uphill_slider.ground_clearance)
+    uphill_slider.position = Vector2(up_start_x, up_start_y)
+    host_stage.add_child(uphill_slider)
+    uphill_slider.set_physics_process(false)
+    await physics_frame
+    uphill_slider.take_hit(999, -1)
+    for _step in range(20):
+        uphill_slider._step_enemy(1.0 / 60.0)
+    var expected_up_y: float = slope_terrain.floor_height(uphill_slider.global_position.x) - float(uphill_slider.ground_clearance)
+    _check(uphill_slider.global_position.x < up_start_x - 20.0 and uphill_slider.global_position.y < up_start_y - 2.0 and absf(uphill_slider.global_position.y - expected_up_y) <= 2.0,
+        "uphill fatal knockback glides up gentle slope without instant sweep stop")
+    uphill_slider.queue_free()
+
+    var downhill_slider = ENEMY.new()
+    downhill_slider.configure({"id": "r3_slope_down", "kind": "moss_larva", "hp": 2}, "")
+    downhill_slider.leash_radius = 0.0
+    var down_start_x := 260.0
+    var down_start_y: float = slope_terrain.floor_height(down_start_x) - float(downhill_slider.ground_clearance)
+    downhill_slider.position = Vector2(down_start_x, down_start_y)
+    host_stage.add_child(downhill_slider)
+    downhill_slider.set_physics_process(false)
+    await physics_frame
+    downhill_slider.take_hit(999, 1)
+    for _step in range(20):
+        downhill_slider._step_enemy(1.0 / 60.0)
+    var expected_down_y: float = slope_terrain.floor_height(downhill_slider.global_position.x) - float(downhill_slider.ground_clearance)
+    _check(downhill_slider.global_position.x > down_start_x + 20.0 and downhill_slider.global_position.y > down_start_y + 2.0 and absf(downhill_slider.global_position.y - expected_down_y) <= 2.0,
+        "downhill fatal knockback hugs gentle slope instead of floating horizontally")
+    downhill_slider.queue_free()
+    slope_body.queue_free()
+
+    slope_terrain.cliff_x = 310.0
+    var cliff_slider = ENEMY.new()
+    cliff_slider.configure({"id": "r3_slope_cliff", "kind": "moss_larva", "hp": 2}, "")
+    cliff_slider.leash_radius = 0.0
+    var cliff_start_y: float = slope_terrain.floor_height(300.0) - float(cliff_slider.ground_clearance)
+    cliff_slider.position = Vector2(300.0, cliff_start_y)
+    host_stage.add_child(cliff_slider)
+    cliff_slider.set_physics_process(false)
+    cliff_slider.take_hit(999, 1)
+    for _step in range(12):
+        cliff_slider._step_enemy(1.0 / 60.0)
+    _check(absf(cliff_slider.global_position.y - cliff_start_y) <= 2.0,
+        "death slide ignores >24px cliff dropoffs without snapping downward")
+    cliff_slider.queue_free()
+
+    # Boss death dissolve + pulse_tween freeze under UI lock & Sparring finish, plus enemy_dying cleanup on respawn/reset.
+    var dying_boss := PitchProbeEnemy.new()
+    dying_boss.configure({"id": "r3_boss_dissolve_pause", "kind": "rust_crown_guardian", "hp": 20}, "", true)
+    dying_boss.position = Vector2(400, 300)
+    host_stage.add_child(dying_boss)
+    dying_boss.set_physics_process(false)
+    dying_boss.take_hit(999, 1)
+    var boss_burst_node: Node = dying_boss.get_node_or_null("BossDeathBurst")
+    _check(dying_boss.is_in_group("enemy_dying") and dying_boss.combat_tweens.size() == 2 and boss_burst_node != null and is_equal_approx(float(boss_burst_node.get("lifetime")), 0.96),
+        "Boss death joins enemy_dying, registers both dissolve and pulse tweens in combat_tweens, and sets BossDeathBurst lifetime to 0.96s")
+    var initial_traumas := dying_boss.trauma_calls.size()
+    probe_player.ui_input_locked = true
+    # Simulate SparringArena._clear_combat_effects() disabling physics_process while cancelling effects at finish().
+    dying_boss._cancel_attack_effects()
+    await process_frame
+    _check(dying_boss.combat_visuals_paused and (boss_burst_node == null or boss_burst_node.is_queued_for_deletion()),
+        "Sparring-style finish cleanup pauses dying Boss combat_tweens and clears secondary BossDeathBurst")
+    await create_timer(0.42).timeout
+    _check(is_instance_valid(dying_boss) and not dying_boss.is_queued_for_deletion() and dying_boss.trauma_calls.size() == initial_traumas,
+        "paused dying Boss fires zero 0.30s pulse shakes and does not stealth-free while UI is locked")
+    probe_player.ui_input_locked = false
+    probe_player.player_respawned.emit()
+    _check(dying_boss.is_queued_for_deletion() and dying_boss.combat_tweens.is_empty(),
+        "player_respawned immediately retires dying Boss and kills pending pulse tweens")
+    await process_frame
+
+    var reset_boss := PitchProbeEnemy.new()
+    reset_boss.configure({"id": "r3_boss_host_reset", "kind": "silent_crown_core", "hp": 20}, "", true)
+    reset_boss.position = Vector2(400, 300)
+    host_stage.boss_actor = reset_boss
+    host_stage.add_child(reset_boss)
+    reset_boss.take_hit(999, 1)
+    host_stage.boss_actor = null
+    await process_frame
+    _check(not is_instance_valid(reset_boss) or reset_boss.is_queued_for_deletion(),
+        "clearing host.boss_actor on encounter reset retires already-dying Boss outside enemy group")
+    host_stage.queue_free()
     probe_player.queue_free()

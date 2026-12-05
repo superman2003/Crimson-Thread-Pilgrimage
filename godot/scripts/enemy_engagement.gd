@@ -63,6 +63,8 @@ static func has_line_of_sight(actor: Node, target: CollisionObject2D) -> bool:
 static func apply_snare(actor: Node, seconds: float) -> void:
     if is_finite(seconds) and seconds > 0.0 and not actor.dying:
         actor.snare_timer = maxf(actor.snare_timer, minf(seconds, 12.0) * float(actor.combat_resistance.get("snare_mult", 0.35 if actor.is_boss else 1.0)))
+        if actor.snare_timer > 0.0 and actor.status_cues != null and is_instance_valid(actor.status_cues):
+            actor.status_cues.wake()
 
 
 static func movement_speed(actor: Node) -> float:
@@ -100,6 +102,7 @@ static func update_patrol_or_aggro(actor: Node, delta: float, target: CharacterB
     # While answering a call, only leaving the territory sends an ally home; the
     # player's own position (outside this leash) must not cancel the search.
     if actor._should_return_to_spawn(null if actor.alarm_search else target, aggro_range):
+        actor.waiting_for_turn = false
         if post_guard_enabled(actor):
             return_to_post(actor, delta, "hold_post")
         else:
