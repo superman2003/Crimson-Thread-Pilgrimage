@@ -43,6 +43,14 @@ func take() -> Dictionary:
     _remove_pending()
     return last_result.duplicate()
 
+func drain() -> Dictionary:
+    if _thread != null:
+        var value: Variant = _thread.wait_to_finish()
+        _thread = null
+        last_result = value if value is Dictionary else {"ok":false,"reason":"worker failed"}
+    _remove_pending()
+    return last_result.duplicate()
+
 func shutdown() -> void:
     closed = true
     if _thread != null:
@@ -113,4 +121,26 @@ func _prepare_backup_locked(source: String, pending_path: String, expected: Stri
     return result
 
 func _rename_backup(pending_path: String, backup_path: String) -> Error:
+    var dir := DirAccess.open(backup_path.get_base_dir())
+    var had_previous := FileAccess.file_exists(backup_path) or (dir != null and dir.is_link(backup_path))
+    var displaced := ""
+    if had_previous:
+        displaced = STATE._unique_copy_path(backup_path, "prev")
+        var park_status := DirAccess.rename_absolute(backup_path, displaced)
+        if park_status != OK:
+            return park_status
+    var status := _move_backup_candidate(pending_path, backup_path)
+    if status != OK:
+        if had_previous and not displaced.is_empty():
+            var backup_missing := not FileAccess.file_exists(backup_path) and (dir == null or not dir.is_link(backup_path))
+            var displaced_exists := FileAccess.file_exists(displaced) or (dir != null and dir.is_link(displaced))
+            if backup_missing and displaced_exists:
+                DirAccess.rename_absolute(displaced, backup_path)
+        return status
+    if had_previous and not displaced.is_empty():
+        if FileAccess.file_exists(displaced) or (dir != null and dir.is_link(displaced)):
+            DirAccess.remove_absolute(displaced)
+    return OK
+
+func _move_backup_candidate(pending_path: String, backup_path: String) -> Error:
     return DirAccess.rename_absolute(pending_path,backup_path)

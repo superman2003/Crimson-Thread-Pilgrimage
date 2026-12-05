@@ -23,30 +23,83 @@ static func build_new_journey_dialog(level: Node) -> void:
             level.new_journey_dialog.get_cancel_button().call_deferred("grab_focus"))
 
 
+static func _slot_auxiliary_paths(save_path: String) -> Array[String]:
+    var found: Array[String] = []
+    if save_path.is_empty():
+        return found
+    var save_hash := save_path.sha256_text()
+    var desk_dir_path := ProjectSettings.globalize_path("user://journey_desks")
+    if DirAccess.dir_exists_absolute(desk_dir_path):
+        var json_suffix := "_%s.json" % save_hash
+        var backup_suffix := "%s.preference-backup" % json_suffix
+        var names := DirAccess.get_files_at(desk_dir_path)
+        names.sort()
+        for file_name in names:
+            var entry := String(file_name)
+            if entry.ends_with(json_suffix) or entry.ends_with(backup_suffix):
+                found.append("user://journey_desks/" + entry)
+    for marks_path in [
+        "user://journal_marks_%s.cfg" % save_hash,
+        "user://journal_marks_%s.cfg.preference-backup" % save_hash,
+    ]:
+        if FileAccess.file_exists(marks_path):
+            found.append(marks_path)
+    return found
+
+
 static func preserve_previous_journey(level: Node) -> bool:
-    var absolute := ProjectSettings.globalize_path(level.world_save_path)
+    # Wait for any background save-backup thread before locking the write mutex
+    # so it cannot write back a stale `.bak` after the new journey clears this slot.
+    var loader: Variant = level.get("world_loader")
+    if loader != null and loader is Object:
+        var backup_job: Variant = loader.get("save_backup_job")
+        if backup_job != null and backup_job is Object:
+            if backup_job.has_method("drain"):
+                backup_job.call("drain")
+            elif backup_job.has_method("shutdown"):
+                backup_job.call("shutdown")
+    WORLD_STATE_SCRIPT._file_write_mutex.lock()
+    var ok := _preserve_previous_journey_locked(level)
+    WORLD_STATE_SCRIPT._file_write_mutex.unlock()
+    return ok
+
+
+static func _preserve_previous_journey_locked(level: Node) -> bool:
+    var save_path := String(level.world_save_path)
+    var absolute := ProjectSettings.globalize_path(save_path)
     var source := absolute
     if not FileAccess.file_exists(source):
         source = absolute + ".bak"
         if not FileAccess.file_exists(source):
-            return true
-    if DirAccess.dir_exists_absolute(absolute + ".previous"):
-        return false
-    # T02: `.previous` holds the latest abandoned journey; an earlier one moves
-    # to its own name first instead of being overwritten.
-    if FileAccess.file_exists(level.world_save_path + ".previous") and WORLD_STATE_SCRIPT.preserve_copy(level.world_save_path + ".previous", "earlier").is_empty():
-        return false
+            source = ""
+    var slot_records := _slot_auxiliary_paths(save_path)
+    if source.is_empty() and slot_records.is_empty():
+        return true
     var backup := absolute + ".bak"
-    if FileAccess.file_exists(backup):
-        var archived_backup := WORLD_STATE_SCRIPT.preserve_copy(backup, "previous_backup")
-        if archived_backup.is_empty() or not WORLD_STATE_SCRIPT._files_identical(backup, archived_backup):
+    if not source.is_empty():
+        if DirAccess.dir_exists_absolute(absolute + ".previous"):
             return false
-    if DirAccess.copy_absolute(source, absolute + ".previous") != OK or not WORLD_STATE_SCRIPT._files_identical(source, absolute + ".previous"):
-        return false
+        # T02: `.previous` holds the latest abandoned journey; an earlier one moves
+        # to its own name first instead of being overwritten.
+        if FileAccess.file_exists(save_path + ".previous") and WORLD_STATE_SCRIPT.preserve_copy(save_path + ".previous", "earlier").is_empty():
+            return false
+        if FileAccess.file_exists(backup):
+            var archived_backup := WORLD_STATE_SCRIPT.preserve_copy(backup, "previous_backup")
+            if archived_backup.is_empty() or not WORLD_STATE_SCRIPT._files_identical(backup, archived_backup):
+                return false
+        if DirAccess.copy_absolute(source, absolute + ".previous") != OK or not WORLD_STATE_SCRIPT._files_identical(source, absolute + ".previous"):
+            return false
+    for record_path in slot_records:
+        var archived_record := WORLD_STATE_SCRIPT.preserve_copy(record_path, "previous_journey")
+        if archived_record.is_empty() or not WORLD_STATE_SCRIPT._files_identical(record_path, archived_record):
+            return false
     if source == absolute and DirAccess.remove_absolute(absolute) != OK:
         return false
-    if FileAccess.file_exists(backup) and DirAccess.remove_absolute(backup) != OK:
+    if not source.is_empty() and FileAccess.file_exists(backup) and DirAccess.remove_absolute(backup) != OK:
         return false
+    for record_path in slot_records:
+        if FileAccess.file_exists(record_path) and DirAccess.remove_absolute(ProjectSettings.globalize_path(record_path)) != OK:
+            return false
     return true
 
 

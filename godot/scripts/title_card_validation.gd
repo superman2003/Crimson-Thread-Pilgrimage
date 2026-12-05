@@ -5,6 +5,7 @@ var failures:=0
 class World extends Node:
     var audio_director:=Node.new()
     var ui_shell:=Control.new()
+    var settings_panel:=Control.new()
     var new_journey_dialog:=ConfirmationDialog.new()
     var win_label: Label = null
     var active_overlay:=""
@@ -15,11 +16,50 @@ class World extends Node:
     var chapter_transitioning:=false
     var save_ok:=true
     var save_calls:=0
-    func _ready() -> void:add_child(audio_director);add_child(new_journey_dialog);add_child(ui_shell)
+    func _ready() -> void:
+        settings_panel.visible=false
+        ui_shell.add_child(settings_panel)
+        add_child(audio_director);add_child(new_journey_dialog);add_child(ui_shell)
     func _sync_ui_input_lock() -> void:locks+=1
+    func _toggle_audio_settings() -> void:
+        if active_overlay=="settings":
+            _close_overlays()
+            return
+        active_overlay="settings"
+        settings_panel.visible=true
+        _sync_ui_input_lock()
+    func _close_overlays() -> void:
+        active_overlay=""
+        settings_panel.visible=false
+        _sync_ui_input_lock()
     func _save_world() -> bool:
         save_calls+=1
         return save_ok
+class MockCreditsReader extends Node:
+    var window: AcceptDialog
+    func _ready() -> void:
+        name="CreditsReader"
+        window=AcceptDialog.new()
+        add_child(window)
+    func open() -> void:
+        window.popup_centered()
+class MockPhotoWorld extends Node2D:
+    var initial_region_ready:=true
+    var active_overlay:="settings"
+    var world_loading:=false
+    var chapter_transitioning:=false
+    var player: CharacterBody2D
+    var ui_shell: Control
+    func _ready() -> void:
+        player=CharacterBody2D.new()
+        add_child(player)
+        var cam:=Camera2D.new()
+        cam.name="Camera2D"
+        player.add_child(cam)
+        cam.make_current()
+        ui_shell=Control.new()
+        ui_shell.theme=Theme.new()
+        add_child(ui_shell)
 func _initialize() -> void:call_deferred("run")
 func check(ok: bool,label: String) -> void:
     checks+=1
@@ -105,9 +145,88 @@ func run() -> void:
     # Title card slot summary uses play_seconds and compact 2-line layout.
     var probe_card: Node=CARD.new()
     var slot_text: String=probe_card._slot_summary({"slot":2,"exists":true,"valid":true,"region_id":"demo_ch02_rain_foundry_canal","completion":45,"play_seconds":3720},false)
-    check(slot_text.count("\n")==1 and slot_text.contains("45%") and slot_text.contains("1:02"),"slot summary renders compact 2-line region, completion, and real playtime")
+    var expected_region := "铸雨渠" if ResourceLoader.exists("res://scripts/save_inspector.gd") else "旧旅途区域"
+    check(slot_text.count("\n")==1 and slot_text.contains(expected_region) and slot_text.contains("45%") and slot_text.contains("1:02"),"slot summary renders compact 2-line region, completion, and real playtime")
     check(probe_card._language_button_label().contains("EN"),"title card language button exposes EN cue for non-Chinese players")
     probe_card.free()
+    # Static PCK (.gdc) compatibility guard: title_card.gd must never probe res://scripts/*.gd with FileAccess.file_exists.
+    var card_source := FileAccess.get_file_as_string("res://scripts/title_card.gd")
+    var forbidden_script_probe := false
+    for line in card_source.split("\n"):
+        if line.contains("FileAccess.file_exists") and (line.contains("res://scripts/") or line.contains(".gd")):
+            forbidden_script_probe = true
+    check(not forbidden_script_probe,"title_card.gd never uses FileAccess.file_exists for res://scripts/*.gd")
+    check(card_source.contains('ResourceLoader.exists("res://scripts/save_inspector.gd")')
+        and card_source.contains('ResourceLoader.exists("res://scripts/display_dialog.gd")')
+        and card_source.contains('ResourceLoader.exists("res://scripts/ui_language.gd")')
+        and card_source.contains('ResourceLoader.exists("res://scripts/settings_dialog_layout.gd")'),
+        "title_card.gd gates dynamic script loads through ResourceLoader.exists for exported PCK compatibility")
+    # Returning from Settings / Credits to TitleCard or PauseMenu instead of dropping into unpaused world.
+    var credits_desk := MockCreditsReader.new()
+    level.ui_shell.add_child(credits_desk)
+    var locks_before_settings := level.locks
+    card=CARD.open(level,true);card.launch_card=true;await process_frame
+    card._choose_utility("settings");await process_frame
+    check(not is_instance_valid(card) and not paused and level.settings_panel.visible and level.active_overlay=="settings","opening settings from title card releases title and shows settings")
+    level._close_overlays();await process_frame;await process_frame
+    var returned_title: Node = level.get_node_or_null("TitleCard")
+    check(returned_title!=null and paused and returned_title.launch_card and not level.ui_shell.visible,"closing settings opened from title card smoothly returns to title card and re-pauses")
+    if returned_title!=null:
+        returned_title._choose_utility("credits");await process_frame;await process_frame
+        check(credits_desk.window.visible and level.settings_panel.visible,"opening credits from title card opens credits reader")
+        credits_desk.window.hide();await process_frame;await process_frame;await process_frame
+        var after_credits: Node = level.get_node_or_null("TitleCard")
+        check(after_credits!=null and paused and not level.settings_panel.visible,"closing credits opened from title card returns cleanly to title card")
+        if after_credits!=null:
+            after_credits._choose_utility("settings");await process_frame
+            # Switching directly to another overlay cancels the return-to-title watcher.
+            level.active_overlay="backpack";level.settings_panel.visible=false;await process_frame;await process_frame
+            check(level.get_node_or_null("TitleCard")==null and not paused,"switching from settings to another overlay does not falsely reopen title card")
+            level._close_overlays();await process_frame
+    if ResourceLoader.exists("res://scripts/pause_menu.gd"):
+        var pause_script: Variant=load("res://scripts/pause_menu.gd")
+        var pm: Node=pause_script.open(level);await process_frame
+        pm.choose("settings");await process_frame
+        check(not pause_script.is_open(level) and not paused and level.settings_panel.visible and level.active_overlay=="settings","opening settings from pause menu opens settings cleanly")
+        level._close_overlays();await process_frame;await process_frame
+        check(pause_script.is_open(level) and paused,"closing settings opened from pause menu smoothly returns to pause menu")
+        var returned_pause: Node = level.get_node_or_null("PauseMenu")
+        if returned_pause!=null:
+            returned_pause.choose("resume");await process_frame
+    check(level.locks > locks_before_settings,"settings return checks exercised real overlay lock synchronization")
+    # Non-Chinese OS first-launch visual language cue without writing any saved preference.
+    var lang_store := preload("res://scripts/journey_desk_store.gd").new()
+    lang_store.configure("language","installation")
+    var had_lang_file := FileAccess.file_exists(lang_store.path)
+    var saved_lang_bytes := FileAccess.get_file_as_bytes(lang_store.path) if had_lang_file else PackedByteArray()
+    if had_lang_file:
+        DirAccess.remove_absolute(ProjectSettings.globalize_path(lang_store.path))
+    var en_card: Node = CARD.new()
+    en_card.locale_override = "en_US"
+    en_card.setup(level,false);level.add_child(en_card);await process_frame
+    check(en_card._needs_language_cue() and en_card.utility_buttons["language"].text == "English (EN)" and en_card.language_cue_label.visible and en_card.utility_buttons["language"].has_theme_stylebox_override("normal"),
+        "non-Chinese OS first launch highlights the English switch cue on title card")
+    check(not FileAccess.file_exists(lang_store.path),"first-launch visual language cue does not alter or persist saved language")
+    en_card.queue_free();await process_frame
+    var zh_card: Node = CARD.new()
+    zh_card.locale_override = "zh_CN"
+    zh_card.setup(level,false);level.add_child(zh_card);await process_frame
+    check(not zh_card._needs_language_cue() and zh_card.utility_buttons["language"].text == "语言：中文 / EN" and not zh_card.language_cue_label.visible,
+        "Chinese OS launch keeps default bilingual button without extra cue")
+    zh_card.queue_free();await process_frame
+    if had_lang_file:
+        var restore_lang := FileAccess.open(lang_store.path,FileAccess.WRITE)
+        if restore_lang!=null:
+            restore_lang.store_buffer(saved_lang_bytes);restore_lang.close()
+    # Photo session native Window mounts the game's UI theme from ui_shell.
+    if ResourceLoader.exists("res://journey/photo/session.gd"):
+        var photo_world := MockPhotoWorld.new();root.add_child(photo_world);await process_frame
+        var photo_session: Node = load("res://journey/photo/session.gd").new();root.add_child(photo_session)
+        var photo_outcome: Dictionary = photo_session.begin(photo_world,{})
+        check(bool(photo_outcome.get("ok",false)) and photo_session.controls!=null and photo_session.controls.theme==photo_world.ui_shell.theme,
+            "photo mode control Window mounts the game UI theme")
+        photo_session.end();photo_session.queue_free();photo_world.queue_free();await process_frame
+    CARD.shown=false
     # Unchanged duplicate save preserves independent valid .bak predecessor.
     var ws_script: Variant=load("res://scripts/world_state.gd")
     var test_save:="user://title_card_dup_bak_test.json"

@@ -3,6 +3,8 @@ extends RefCounted
 ## before the next read/write. Lock ownership is explicit; uncertain locks fail closed.
 const BACKUP_SUFFIX := ".preference-backup"
 const LOCK_SUFFIX := ".preference-lock"
+const STALE_LOCK_SECONDS := 60
+var stale_lock_seconds := STALE_LOCK_SECONDS
 
 func _tag() -> String:
     return "%d_%s" % [OS.get_process_id(),Crypto.new().generate_random_bytes(16).hex_encode()]
@@ -12,16 +14,33 @@ func _move(source: String, target: String) -> int:
     if FileAccess.file_exists(target) or DirAccess.dir_exists_absolute(target):return ERR_ALREADY_EXISTS
     return DirAccess.rename_absolute(source,target)
 
+func _os_name() -> String:
+    return OS.get_name()
+
+func _is_process_running(pid: int) -> bool:
+    return OS.is_process_running(pid)
+
+func _now_unix() -> int:
+    return int(Time.get_unix_time_from_system())
+
+func _owner_modified_time(owner_path: String) -> int:
+    return int(FileAccess.get_modified_time(owner_path))
+
+func _owner_expired(owner_path: String) -> bool:
+    if stale_lock_seconds <= 0:return false
+    var modified := _owner_modified_time(owner_path)
+    if modified <= 0:return false
+    return _now_unix() - modified >= stale_lock_seconds
+
 func _owner_running(pid: int) -> bool:
+    if pid <= 0:return false
     if pid == OS.get_process_id():return true
-    # Unix is_process_running uses waitpid: it can only query this process's
-    # children. A lock can belong to another game instance, or to ourselves.
-    if OS.get_name() == "Linux":
-        # Fail closed if procfs is unavailable; never steal an uncertain lock.
+    # Linux waitpid only queries children; inspect procfs for arbitrary PIDs.
+    if _os_name() == "Linux":
+        # Fail closed if procfs is unavailable; stale-lock expiry remains fallback.
         if not DirAccess.dir_exists_absolute("/proc/self"):return true
         return DirAccess.dir_exists_absolute("/proc/%d" % pid)
-    if OS.get_name() == "Windows":return OS.is_process_running(pid)
-    return true
+    return _is_process_running(pid)
 
 func _lock(path: String) -> Dictionary:
     var target := path + LOCK_SUFFIX
@@ -44,13 +63,17 @@ func _lock(path: String) -> Dictionary:
         if directory == null:continue
         var files := directory.get_files()
         if files.size() == 1 and files[0].begins_with("owner_"):
+            var owner_path := target.path_join(files[0])
+            var expired := _owner_expired(owner_path)
             var parts := String(files[0]).split("_")
-            if parts.size() != 3 or not parts[1].is_valid_int():return {}
-            var pid := int(parts[1])
-            if pid <= 0 or _owner_running(pid):return {}
-            # Remove only the observed dead owner's unique file. A competing
+            if parts.size() != 3 or not parts[1].is_valid_int():
+                if not expired:return {}
+            else:
+                var pid := int(parts[1])
+                if (pid <= 0 or _owner_running(pid)) and not expired:return {}
+            # Remove only the observed dead/expired owner's unique file. A competing
             # recovery cannot remove a different, newly acquired owner's file.
-            if DirAccess.remove_absolute(target.path_join(files[0])) != OK:return {}
+            if DirAccess.remove_absolute(owner_path) != OK:return {}
         elif not files.is_empty():return {}
         DirAccess.remove_absolute(target) # succeeds only for an empty directory
     return {}

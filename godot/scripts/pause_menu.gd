@@ -179,10 +179,61 @@ func _input(event: InputEvent) -> void:
         get_viewport().set_input_as_handled()
         choose("resume")
 
+static func _is_player_dying(target_level: Node) -> bool:
+    if not is_instance_valid(target_level):
+        return false
+    var player: Variant = target_level.get("player")
+    if player == null or not (player is Object) or not is_instance_valid(player):
+        return false
+    var hp_val: Variant = player.get("hp")
+    var timer_val: Variant = player.get("death_timer")
+    return (hp_val != null and int(hp_val) <= 0) or (timer_val != null and float(timer_val) > 0.0)
+
+static func _flush_dying_respawn_snapshot(target_level: Node) -> bool:
+    if not is_instance_valid(target_level):
+        return true
+    if not target_level.has_method("_persist_world_change"):
+        return true
+    var player: Variant = target_level.get("player")
+    if player == null or not (player is Object) or not is_instance_valid(player):
+        return true
+    var active_spawn: Vector2 = target_level.get("active_spawn") if target_level.get("active_spawn") is Vector2 else Vector2.ZERO
+    var max_hp := maxi(1, int(player.get("max_hp")) if player.get("max_hp") != null else 5)
+    var patch: Dictionary = {"hp": max_hp, "energy": 0, "entry": active_spawn}
+    var charging_death := not bool(target_level.get("death_recorded"))
+    if charging_death:
+        var currency := int(target_level.get("currency_count"))
+        var lost := int(currency / 2)
+        var safe_ground: Vector2 = target_level.get("last_safe_ground") if target_level.get("last_safe_ground") is Vector2 else Vector2.ZERO
+        var recovery: Vector2 = safe_ground if safe_ground != Vector2.ZERO else active_spawn
+        if bool(target_level.get("boss_spawned")):
+            recovery = active_spawn
+        var config: Variant = target_level.get("config")
+        var region_id := String(config.get("id", "")) if config is Dictionary else ""
+        patch["currency"] = currency - lost
+        if not region_id.is_empty():
+            patch["death_cache"] = {"region_id": region_id, "position": [recovery.x, recovery.y], "currency": lost}
+    var result: Dictionary = target_level.call("_persist_world_change", patch)
+    if not bool(result.get("ok", false)):
+        return false
+    if result.has("candidate") and target_level.get("world_state") != null:
+        target_level.world_state.data = result.candidate
+    if charging_death and result.has("candidate"):
+        target_level.set("currency_count", int(result.candidate.currency))
+        target_level.set("death_recorded", true)
+        if target_level.has_method("_spawn_death_cache"):
+            target_level.call("_spawn_death_cache")
+    var clock: Variant = target_level.get("journey_clock")
+    if clock != null and clock.has_method("flush"):
+        clock.call("flush")
+    return true
+
 func _save_if_ready() -> bool:
     if not is_instance_valid(level):
         return true
     if level.has_method("_save_world") and level.get("world_mode") == true and level.get("initial_region_ready") == true and level.get("world_loading") != true and level.get("chapter_transitioning") != true:
+        if _is_player_dying(level):
+            return _flush_dying_respawn_snapshot(level)
         return level._save_world() == true
     return true
 
@@ -240,16 +291,18 @@ func choose(action: String) -> void:
             return
         _leave_world(action, false)
         return
+    var target_level := level
     _mark_closed()
     release()
-    if action == "settings" and is_instance_valid(level) and level.has_method("_toggle_audio_settings"):
-        level._toggle_audio_settings()
-    elif action == "new_journey" and is_instance_valid(level):
-        var dialog: Variant = level.get("new_journey_dialog")
+    if action == "settings" and is_instance_valid(target_level) and target_level.has_method("_toggle_audio_settings"):
+        target_level._toggle_audio_settings()
+        TITLE_CARD.arm_settings_return(target_level, "pause", false, false, "settings")
+    elif action == "new_journey" and is_instance_valid(target_level):
+        var dialog: Variant = target_level.get("new_journey_dialog")
         if dialog is ConfirmationDialog and is_instance_valid(dialog):
             dialog.popup_centered()
-            level.set("active_overlay", "new_journey")
-            if level.has_method("_sync_ui_input_lock"):
-                level.call("_sync_ui_input_lock")
+            target_level.set("active_overlay", "new_journey")
+            if target_level.has_method("_sync_ui_input_lock"):
+                target_level.call("_sync_ui_input_lock")
     closed.emit(action)
     queue_free()

@@ -81,6 +81,13 @@ func _toolbar() -> void:
     controls.size = Vector2i(480, 600)
     controls.transient = true
     controls.exclusive = false
+    var owner: Node = owner_ref.get_ref() if owner_ref != null else null
+    if is_instance_valid(owner):
+        var shell: Variant = owner.get("ui_shell")
+        if shell is Control and is_instance_valid(shell) and shell.theme != null:
+            controls.theme = shell.theme
+        elif owner.get("theme") is Theme:
+            controls.theme = owner.get("theme") as Theme
     add_child(controls)
     controls.close_requested.connect(end)
     controls.window_input.connect(_controls_input)

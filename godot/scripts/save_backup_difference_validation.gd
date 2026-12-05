@@ -70,5 +70,22 @@ func run() -> void:
     check(level.calls==0 and dialog.visible and dialog.description.text.contains("重新核对"),"changed backup identity requires another explicit confirmation")
     dialog.confirmed.emit()
     check(level.calls==1 and not dialog.visible,"unchanged reviewed snapshot reaches the existing restore action once")
+    # Restoring a backup preserves integral scalar types matching read().
+    var bak_seed := data(42, true)
+    bak_seed.regions[A].bell_count = 2
+    put(PRIMARY + ".bak", bak_seed)
+    var restored_state := STATE.new()
+    check(restored_state.restore_backup(PRIMARY), "save backup difference fixture restores backup cleanly")
+    check(typeof(restored_state.data.version) == TYPE_INT and typeof(restored_state.data.currency) == TYPE_INT
+        and typeof(restored_state.data.inventory_counts["moss_chitin"]) == TYPE_INT
+        and typeof(restored_state.data.regions[A].bell_count) == TYPE_INT,
+        "restored backup normalizes JSON number counters to TYPE_INT")
+    var desc := INSPECT.describe(INSPECT.inspect(PRIMARY))
+    check(not desc.contains("生命0"), "healthy restored save description never displays zero HP")
+    for suffix in ["", ".bak"]:
+        if FileAccess.file_exists(PRIMARY + suffix): DirAccess.remove_absolute(ProjectSettings.globalize_path(PRIMARY + suffix))
+    for file_name in DirAccess.get_files_at("user://"):
+        if String(file_name).begins_with(PRIMARY.get_file() + ".before_restore_"):
+            DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + String(file_name)))
     ui.free();level.free()
     print("SAVE_BACKUP_DIFFERENCE checks=%d failures=%d" % [checks,failures]);quit(0 if failures==0 else 1)

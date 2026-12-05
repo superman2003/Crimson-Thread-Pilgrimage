@@ -21,6 +21,31 @@ class WrongContent extends "res://scripts/settings_persistence.gd":
         different.set_value("accessibility","subtitle_size",20)
         return different.save(path)
 
+class MacOSDeadLockTx extends "res://scripts/preference_file_transaction.gd":
+    var queried_pids: Array[int] = []
+    func _os_name() -> String: return "macOS"
+    func _is_process_running(pid: int) -> bool:
+        queried_pids.append(pid)
+        return false
+
+class ExpiredLockTx extends "res://scripts/preference_file_transaction.gd":
+    var fake_now := 2000
+    var fake_mtime := 1000
+    func _owner_running(_pid: int) -> bool: return true
+    func _now_unix() -> int: return fake_now
+    func _owner_modified_time(_owner_path: String) -> int: return fake_mtime
+
+class BadStageDeskStore extends "res://scripts/journey_desk_store.gd":
+    func _stage(temporary: String, _serialized: String) -> int:
+        var file := FileAccess.open(temporary, FileAccess.WRITE)
+        if file == null: return FileAccess.get_open_error()
+        file.store_string('{"version":1,"payload":{"corrupted":true}}')
+        file.close()
+        return OK
+
+class FailedPlaceTx extends "res://scripts/preference_file_transaction.gd":
+    func _place(_source: String, _target: String) -> int: return ERR_CANT_CREATE
+
 func _initialize() -> void: call_deferred("run")
 func check(ok: bool, label: String) -> void:
     checks += 1
@@ -95,6 +120,61 @@ func filesystem_checks() -> void:
     pending.save(config(17),PATH)
     pending.reconcile(config(17),PATH)
     check(pending.pending, "different on-disk preferences cannot clear the warning")
+    # macOS dead-process lock recovery and stale-lock expiration fallback.
+    var abs_path := ProjectSettings.globalize_path(PATH)
+    var lock_dir := abs_path + store.transaction.LOCK_SUFFIX
+    var dead_owner := "owner_999999_macosdeadfixture"
+    check(DirAccess.make_dir_absolute(lock_dir) == OK, "seed stale macOS lock directory")
+    var lock_file := FileAccess.open(lock_dir.path_join(dead_owner), FileAccess.WRITE)
+    lock_file.store_string("stale macOS lock")
+    lock_file.close()
+    var mac_store := STORE.new()
+    var mac_tx := MacOSDeadLockTx.new()
+    mac_store.transaction = mac_tx
+    check(mac_store.save(config(23), PATH) == OK and mac_tx.queried_pids == [999999] and not DirAccess.dir_exists_absolute(lock_dir),
+        "macOS transaction queries OS.is_process_running and reclaims crashed owner lock")
+    # Fresh live lock stays fail-closed; expired lock beyond STALE_LOCK_SECONDS is reclaimed.
+    var live_owner := "owner_%d_livefixture" % OS.get_process_id()
+    check(DirAccess.make_dir_absolute(lock_dir) == OK, "seed active lock directory for expiration boundary")
+    lock_file = FileAccess.open(lock_dir.path_join(live_owner), FileAccess.WRITE)
+    lock_file.store_string("active lock")
+    lock_file.close()
+    var before_lock := FileAccess.get_file_as_bytes(PATH)
+    var fresh_store := STORE.new()
+    var fresh_tx := ExpiredLockTx.new()
+    fresh_tx.fake_mtime = 1000
+    fresh_tx.fake_now = 1000 + fresh_tx.STALE_LOCK_SECONDS - 5
+    fresh_store.transaction = fresh_tx
+    check(fresh_store.save(config(24), PATH) == ERR_BUSY and FileAccess.get_file_as_bytes(PATH) == before_lock,
+        "unexpired lock held by running owner remains protected")
+    fresh_tx.fake_now = 1000 + fresh_tx.STALE_LOCK_SECONDS
+    check(fresh_store.save(config(24), PATH) == OK and not DirAccess.dir_exists_absolute(lock_dir),
+        "expired stale lock is reclaimed even when PID probe stays positive")
+    # journey_desk_store atomic transaction: readback check, rollback on install failure, crash backup recovery.
+    var desk_store := preload("res://scripts/journey_desk_store.gd").new()
+    desk_store.configure("settings_resilience_fixture", str(OS.get_process_id()))
+    var desk_abs := ProjectSettings.globalize_path(desk_store.path)
+    for extra in ["", ".preference-backup", ".tmp"]:
+        if FileAccess.file_exists(desk_abs + extra): DirAccess.remove_absolute(desk_abs + extra)
+    check(desk_store.write({"step": 1}) and desk_store.read().get("step", 0) == 1,
+        "journey_desk_store commits atomically with clean readback")
+    var desk_baseline := FileAccess.get_file_as_bytes(desk_store.path)
+    var bad_stage := BadStageDeskStore.new()
+    bad_stage.path = desk_store.path
+    check(not bad_stage.write({"step": 2}) and FileAccess.get_file_as_bytes(desk_store.path) == desk_baseline,
+        "journey_desk_store readback mismatch aborts install and preserves original bytes")
+    var fail_install := preload("res://scripts/journey_desk_store.gd").new()
+    fail_install.path = desk_store.path
+    fail_install.transaction = FailedPlaceTx.new()
+    check(not fail_install.write({"step": 3}) and FileAccess.get_file_as_bytes(desk_store.path) == desk_baseline and not FileAccess.file_exists(desk_store.path + ".preference-backup"),
+        "journey_desk_store rolls back original bytes when placement fails")
+    check(DirAccess.rename_absolute(desk_abs, desk_abs + ".preference-backup") == OK,
+        "simulate interrupted desk replacement with surviving preference backup")
+    var recovering_desk := preload("res://scripts/journey_desk_store.gd").new()
+    recovering_desk.path = desk_store.path
+    check(recovering_desk.read().get("step", 0) == 1 and FileAccess.get_file_as_bytes(desk_store.path) == desk_baseline and not FileAccess.file_exists(desk_store.path + ".preference-backup"),
+        "journey_desk_store read recovers interrupted backup before reading")
+    if FileAccess.file_exists(desk_abs): DirAccess.remove_absolute(desk_abs)
 
 func make_runtime() -> Node:
     var runtime:=FIXTURE.MockRuntime.new()
