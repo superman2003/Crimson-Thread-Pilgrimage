@@ -10,6 +10,9 @@ const ORIGINAL_ART := preload("res://scripts/hand_drawn_assets.gd")
 const PLATFORM_BODY := preload("res://scripts/world_platform_body.gd")
 const TERRAIN_SCRIPT := preload("res://scripts/chapter_terrain.gd")
 const FOUNDRY_SERVICE_ART := preload("res://scripts/rain_foundry_service_art.gd")
+const FOREGROUND_FRAME_SCRIPT := preload("res://scripts/world_foreground_frame.gd")
+const LIGHTING_ATMOSPHERE_SCRIPT := preload("res://scripts/world_lighting_atmosphere.gd")
+const CONTACT_SHADOWS_SCRIPT := preload("res://scripts/world_contact_shadows.gd")
 
 static func background(level: Node) -> void:
     for job in level._background_jobs():
@@ -93,6 +96,17 @@ static func background_shade(level: Node) -> void:
     LEVEL_HOST.region_parent(level).add_child(shade)
     if level.world_mode and is_instance_valid(level.chapter_terrain) and is_instance_valid(level.flat_map_art):
         preload("res://scripts/obsidian_switchback_art.gd").attach(level.chapter_terrain, level.flat_map_art, level.config)
+    var region_host := LEVEL_HOST.region_parent(level)
+    var theme_id: String = level._art_theme_id()
+    var contact_shadows := CONTACT_SHADOWS_SCRIPT.new()
+    contact_shadows.configure(theme_id, level.config)
+    region_host.add_child(contact_shadows)
+    var lighting_atmos := LIGHTING_ATMOSPHERE_SCRIPT.new()
+    lighting_atmos.configure(theme_id, level.config)
+    region_host.add_child(lighting_atmos)
+    var foreground_frame := FOREGROUND_FRAME_SCRIPT.new()
+    foreground_frame.configure(theme_id, level.config)
+    region_host.add_child(foreground_frame)
 
 
 static func theme_background_color(level: Node) -> Color:

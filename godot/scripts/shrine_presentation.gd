@@ -56,6 +56,14 @@ const SHRINE_PALETTES := {
 }
 
 static var _warm_light: GradientTexture2D
+static var _warm_light_material: CanvasItemMaterial
+
+
+static func warm_light_material() -> CanvasItemMaterial:
+    if _warm_light_material == null:
+        _warm_light_material = CanvasItemMaterial.new()
+        _warm_light_material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+    return _warm_light_material
 
 
 static func shrine_palette(theme_id: String) -> Dictionary:
@@ -90,6 +98,7 @@ static func configure_shrine(area: Area2D, theme_id: String = "moss_cavern", reg
         light.position = Vector2(0, -38)
         area.add_child(light)
     light.name = expected_name
+    light.material = warm_light_material()
     light.z_index = SHRINE_WARMTH_Z
     light.scale = Vector2(1.85, 1.42) if hidden else Vector2(2.1, 1.6)
     var resolved_theme := theme_id if SHRINE_PALETTES.has(theme_id) else "moss_cavern"
