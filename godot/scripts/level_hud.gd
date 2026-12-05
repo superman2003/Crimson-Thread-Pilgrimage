@@ -128,17 +128,32 @@ static func tick_lore_banner(level: Node, delta: float) -> void:
 static func tick_win_label(level: Node, delta: float) -> void:
     if level.win_label == null or not is_instance_valid(level.win_label):
         return
+    var backing: Control = level.win_label.get_meta("win_backing") as Control if level.win_label.has_meta("win_backing") else null
     if not level.win_label.visible:
         if level.win_label.has_meta("win_display_age"):
             level.win_label.remove_meta("win_display_age")
             level.win_label.remove_meta("win_display_text")
         level.win_label.modulate.a = 1.0
+        if is_instance_valid(backing):
+            backing.visible = false
+            backing.modulate.a = 1.0
         return
+    var active_overlay := String(level.get("active_overlay")) if "active_overlay" in level else ""
     var text := String(level.win_label.text)
     if String(level.win_label.get_meta("win_display_text", "")) != text:
         level.win_label.set_meta("win_display_text", text)
         level.win_label.set_meta("win_display_age", 0.0)
         level.win_label.modulate.a = 1.0
+        if is_instance_valid(backing):
+            backing.visible = active_overlay.is_empty()
+            backing.size.y = maxf(92.0, level.win_label.get_combined_minimum_size().y + 32.0)
+            backing.modulate.a = 1.0
+        return
+    if not active_overlay.is_empty():
+        # Freeze display ageing while a modal overlay (e.g. EndingStoryDesk) is open,
+        # so players see the complete victory/ending inscription after returning to the world.
+        if is_instance_valid(backing):
+            backing.visible = false
         return
     var age := float(level.win_label.get_meta("win_display_age", 0.0)) + maxf(delta, 0.0)
     level.win_label.set_meta("win_display_age", age)
@@ -147,10 +162,22 @@ static func tick_win_label(level: Node, delta: float) -> void:
         level.win_label.modulate.a = 1.0
         level.win_label.remove_meta("win_display_age")
         level.win_label.remove_meta("win_display_text")
+        if is_instance_valid(backing):
+            backing.visible = false
+            backing.modulate.a = 1.0
     elif age > 5.0:
-        level.win_label.modulate.a = clampf(1.0 - (age - 5.0) / 1.5, 0.0, 1.0)
+        var alpha := clampf(1.0 - (age - 5.0) / 1.5, 0.0, 1.0)
+        level.win_label.modulate.a = alpha
+        if is_instance_valid(backing):
+            backing.visible = true
+            backing.size.y = maxf(92.0, level.win_label.get_combined_minimum_size().y + 32.0)
+            backing.modulate.a = alpha
     else:
         level.win_label.modulate.a = 1.0
+        if is_instance_valid(backing):
+            backing.visible = true
+            backing.size.y = maxf(92.0, level.win_label.get_combined_minimum_size().y + 32.0)
+            backing.modulate.a = 1.0
 
 
 static func spawn_pickup_effect(level: Node, world_position: Vector2) -> void:

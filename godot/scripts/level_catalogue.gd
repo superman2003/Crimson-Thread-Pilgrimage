@@ -4,6 +4,14 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const WORLD_STATE_SCRIPT := preload("res://scripts/world_state.gd")
+const REGION_BANNER_SUBTITLES := {
+    "demo_ch01_moss_bell_court": "第一巡礼域  ·  静默钟庭",
+    "demo_ch02_rain_foundry_canal": "第二巡礼域  ·  沉雨铜渠",
+    "demo_ch03_saltwhite_archive": "第三巡礼域  ·  盐晶书塔",
+    "demo_ch04_broken_string_greenhouse": "第四巡礼域  ·  断弦花穹",
+    "demo_ch05_obsidian_pilgrim_road": "第五巡礼域  ·  黑曜古道",
+    "demo_ch06_silent_crown_core": "终末巡礼域  ·  无声王座",
+}
 
 static func art_theme_id(level: Node) -> String:
     var theme_id := String(level.config.get("art_theme", ""))
@@ -292,7 +300,19 @@ static func next_campaign_chapter_name(level: Node) -> String:
     return "二周目挑战"
 
 
+static func region_banner_copy(level: Node) -> Dictionary:
+    var region_id := String(level.config.get("id", ""))
+    var title := String(level.current_campaign_chapter.get("name", ""))
+    if title.is_empty():
+        title = String(level.config.get("chapter_name", level.config.get("name", "绯线巡礼")))
+    var subtitle := String(REGION_BANNER_SUBTITLES.get(region_id, "绯线巡礼  ·  失声旧域"))
+    return {"title": title, "subtitle": subtitle}
+
+
 static func show_chapter_entry_message(level: Node) -> void:
+    var banner := region_banner_copy(level)
+    if is_instance_valid(level.ui_shell) and level.ui_shell.has_method("show_area_banner"):
+        level.ui_shell.show_area_banner(String(banner.title), String(banner.subtitle))
     var message = level.transition_entry_message
     if message.is_empty() and not level.entered_from_config_id.is_empty():
         message = "进入" + String(level.config.get("name", "下一章"))

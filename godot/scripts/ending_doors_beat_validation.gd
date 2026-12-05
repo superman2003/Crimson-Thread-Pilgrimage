@@ -93,7 +93,153 @@ func _ending_banner(level: Node) -> void:
             and bounds.end.x <= hud.size.x - 32,
             "%s conclusion remains centered inside the logical HUD" % ending)
         _check(label.text == String(copy[ending].message), "%s keeps the authored conclusion unchanged" % ending)
+    # R3: win_label keeps a soft dark copper backing without altering its rect,
+    # and freezes win_display_age while a modal overlay (e.g. EndingStoryDesk) is open.
+    const HUD := preload("res://scripts/level_hud.gd")
+    var backing: Control = label.get_meta("win_backing") as Control if label.has_meta("win_backing") else null
+    _check(backing != null and backing.name == "WinLabelBacking" and backing.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+        "win_label pairs with a non-blocking engraved copper dark backing")
+    label.text = String(copy["ending_b"].message)
+    label.show()
+    level.active_overlay = "ending_story"
+    HUD.tick_win_label(level, 0.0)
+    HUD.tick_win_label(level, 10.0)
+    _check(label.visible and is_equal_approx(float(label.get_meta("win_display_age", -1.0)), 0.0) and is_equal_approx(label.modulate.a, 1.0),
+        "win_label freezes win_display_age while ending_story overlay is open")
+    _check(backing != null and not backing.visible,
+        "win_label backing stays hidden while a modal overlay covers the HUD")
+    level.active_overlay = ""
+    HUD.tick_win_label(level, 0.2)
+    _check(label.visible and backing != null and backing.visible and is_equal_approx(label.modulate.a, 1.0),
+        "closing the overlay reveals win_label with its full reading window intact")
+    HUD.tick_win_label(level, 5.55)
+    _check(label.visible and label.modulate.a < 0.75 and label.modulate.a > 0.25,
+        "win_label fades smoothly after returning to the world")
+    HUD.tick_win_label(level, 1.0)
+    _check(not label.visible and (backing == null or not backing.visible),
+        "win_label and its backing hide cleanly once fade completes")
     label.hide()
+
+
+func _ending_theater_and_revisit() -> void:
+    const DESK := preload("res://scripts/ending_story_desk.gd")
+    const ENDING_GATES := preload("res://scripts/ending_gates.gd")
+    const HUD := preload("res://scripts/level_hud.gd")
+    const READY := preload("res://scripts/world_ready_validation_helper.gd")
+    const SAVE := "user://ending_doors_theater_val.json"
+    for suffix in ["", ".bak", ".tmp", ".previous"]:
+        DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE + suffix))
+    var world := (load("res://scenes/World.tscn") as PackedScene).instantiate()
+    world.world_resume = false
+    world.world_save_path = SAVE
+    root.add_child(world)
+    await READY.wait_for(world)
+    await process_frame
+    world.set_process(false)
+    world.player.set_physics_process(false)
+    for enemy in get_nodes_in_group("enemy"):
+        enemy.set_physics_process(false)
+    var crown_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CROWN))
+    world._travel_world(CROWN, Vector2(crown_data.player_start[0], crown_data.player_start[1]))
+    world.set_process(false)
+    world.player.set_physics_process(false)
+    await process_frame
+    world.story_flags["boss_down_ch06"] = true
+    world._spawn_ending_gates()
+    await process_frame
+    var gates := {}
+    for gate in _gates(world):
+        gates[String(gate.get_meta("ending", ""))] = gate
+    var gate_a: Area2D = gates.get("ending_a") as Area2D
+    var gate_b: Area2D = gates.get("ending_b") as Area2D
+    var gate_c: Area2D = gates.get("ending_c") as Area2D
+    _check(gate_a != null and gate_b != null and gate_c != null, "theater fixture spawns all three crown gates in World mode")
+    if gate_a != null and gate_b != null and gate_c != null:
+        # Commit ending_b through the full-screen EndingStoryDesk theater.
+        world.player.global_position = gate_b.global_position
+        DESK.open(world, gate_b)
+        await process_frame
+        var desk = LEVEL_HOST.find(world, DESK.NAME)
+        _check(is_instance_valid(desk) and desk.visible and desk.backdrop_layer != null and desk.backdrop_layer.visible,
+            "EndingStoryDesk raises its full-screen theater backdrop layer")
+        desk._confirm()
+        await process_frame
+        _check(String(world.story_flags.get("ending_chosen", "")) == "ending_b" and desk.phase == "epilogue",
+            "confirming inside EndingStoryDesk commits ending_b and enters the epilogue theater")
+        # win_label must not expire while player reads epilogue + credits inside the theater.
+        HUD.tick_win_label(world, 0.0)
+        HUD.tick_win_label(world, 12.0)
+        _check(world.win_label.visible and is_equal_approx(float(world.win_label.get_meta("win_display_age", -1.0)), 0.0),
+            "win_label stays frozen while EndingStoryDesk epilogue is open")
+        while desk.page + 1 < desk.pages.size():
+            desk._confirm()
+        await process_frame
+        _check(desk.summary_panel.visible and not desk.reader.text.contains("──────────") and desk.credits_button.visible,
+            "final epilogue page displays structured summary panel without ASCII divider and offers credits roll")
+        # Launch in-theater rolling credits without leaving ending_story or opening Settings.
+        desk._custom_action(&"credits")
+        await process_frame
+        await process_frame
+        _check(desk.phase == "credits_roll" and desk.visible and world.active_overlay == "ending_story" and not world.ui_shell.settings.visible,
+            "credits roll stays inside the ending theater without kicking to Settings")
+        _check(desk.credits_scroll.visible and desk.credits_content.get_child_count() >= 10,
+            "in-theater credits roll populates structured acknowledgements and bundled sources")
+        var prev_motion := MOTION.enabled
+        MOTION.enabled = true
+        desk._process(0.6)
+        _check(desk.credits_scroll.scroll_vertical > 0,
+            "in-theater credits roll auto-scrolls smoothly when DecorativeMotion is enabled")
+        MOTION.enabled = prev_motion
+        desk._custom_action(&"back_epilogue")
+        await process_frame
+        _check(desk.phase == "epilogue" and desk.visible and desk.summary_panel.visible,
+            "returning from credits roll restores the final epilogue page cleanly")
+        desk.hide()
+        await process_frame
+        _check(world.active_overlay == "" and world.win_label.visible and is_equal_approx(world.win_label.modulate.a, 1.0),
+            "closing the ending theater returns to the world with the ending inscription still fully visible")
+        # Same-save alternate ending revisit: unlocked gate_a opens revisit theater without changing canon ending_b.
+        var saved_flags: Dictionary = world.story_flags.duplicate(true)
+        world.player.global_position = gate_a.global_position
+        DESK.open(world, gate_a)
+        await process_frame
+        _check(desk.visible and desk.revisit_mode and desk.phase == "preview",
+            "same-save unlocked alternate crown gate opens in non-destructive revisit preview")
+        desk._confirm()
+        await process_frame
+        _check(desk.phase == "epilogue" and desk.ending == "ending_a" and desk.pages.size() >= 2,
+            "confirming revisit enters the alternate ending epilogue theater")
+        _check(world.story_flags == saved_flags and String(world.story_flags.get("ending_chosen", "")) == "ending_b",
+            "revisiting an alternate ending never mutates canon ending_chosen or story flags")
+        desk.hide()
+        await process_frame
+        # Locked ending_c without all 6 testimonies stays ineligible for revisit until unlocked.
+        _check(not bool(ENDING_GATES.can_revisit_alternate_ending(world, "ending_c").get("eligible", false)),
+            "ending_c remains locked for revisit until all 6 testimonies are collected")
+        world.player.global_position = gate_c.global_position
+        DESK.open(world, gate_c)
+        await process_frame
+        _check(not desk.visible and String(world.story_flags.get("ending_chosen", "")) == "ending_b",
+            "ineligible ending_c gate refuses revisit while keeping canon record intact")
+        for idx in range(1, 7):
+            world.inventory_counts["testimony_%02d" % idx] = 1
+        _check(bool(ENDING_GATES.can_revisit_alternate_ending(world, "ending_c").get("eligible", false)),
+            "collecting all 6 testimonies unlocks ending_c for same-save revisit")
+        DESK.open(world, gate_c)
+        await process_frame
+        _check(desk.visible and desk.revisit_mode and desk.ending == "ending_c",
+            "newly unlocked ending_c opens in revisit theater on the same save")
+        desk._confirm()
+        await process_frame
+        _check(desk.phase == "epilogue" and String(world.story_flags.get("ending_chosen", "")) == "ending_b",
+            "experiencing ending_c epilogue preserves canon ending_b intact")
+        desk.hide()
+    preload("res://scripts/audio_retirement.gd").retire_tree(world)
+    world.queue_free()
+    await process_frame
+    await process_frame
+    for suffix in ["", ".bak", ".tmp", ".previous"]:
+        DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE + suffix))
 
 
 func _effective_z(node: CanvasItem) -> int:
@@ -304,6 +450,7 @@ func _run() -> void:
     revisit.queue_free()
     await process_frame
     await process_frame
+    await _ending_theater_and_revisit()
     _check(await preload("res://scripts/audio_retirement.gd").drain(self, 3000), "level audio is released before exit")
     if failures.is_empty():
         print("ENDING_DOORS_BEAT_PASS checks=%d" % checks)

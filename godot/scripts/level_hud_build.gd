@@ -4,6 +4,8 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const PILGRIMAGE_UI_SCRIPT := preload("res://scripts/pilgrimage_interface.gd")
+const CHROME := preload("res://scripts/pilgrimage_chrome.gd")
+const TYPE := preload("res://scripts/ui_type_scale.gd")
 
 static func build_hud(level: Node) -> void:
     for job in level._hud_build_jobs():
@@ -63,6 +65,13 @@ static func build_hud_labels(level: Node) -> void:
     level.lore_banner_label.add_theme_color_override("font_color",PILGRIMAGE_UI_SCRIPT.IVORY)
     level.lore_banner_label.visible=false
     level.ui_shell.add_child(level.lore_banner_label)
+    var win_backing := CHROME.new()
+    win_backing.name="WinLabelBacking"
+    win_backing.kind="win_banner"
+    win_backing.position=Vector2(140,118)
+    win_backing.size=Vector2(1000,96)
+    win_backing.visible=false
+    level.ui_shell.add_child(win_backing)
     level.win_label=Label.new()
     # Keep long localized ending lines inside the logical 1280-wide HUD.
     level.win_label.position=Vector2(190,132)
@@ -70,8 +79,26 @@ static func build_hud_labels(level: Node) -> void:
     level.win_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     level.win_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
     level.win_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-    level.win_label.add_theme_font_size_override("font_size",30)
+    level.win_label.add_theme_font_size_override("font_size",TYPE.BANNER)
+    level.win_label.add_theme_color_override("font_color",PILGRIMAGE_UI_SCRIPT.IVORY)
+    level.win_label.add_theme_color_override("font_shadow_color",Color(0.0,0.0,0.0,0.78))
+    level.win_label.add_theme_constant_override("shadow_offset_y",2)
     level.win_label.visible=false
+    level.win_label.set_meta("win_backing",win_backing)
+    var win_ref: WeakRef = weakref(level.win_label)
+    var backing_ref: WeakRef = weakref(win_backing)
+    var level_ref: WeakRef = weakref(level)
+    level.win_label.visibility_changed.connect(func():
+        var lbl := win_ref.get_ref() as Label
+        var bg := backing_ref.get_ref() as Control
+        var host := level_ref.get_ref() as Node
+        if not is_instance_valid(lbl) or not is_instance_valid(bg):
+            return
+        var overlay := String(host.get("active_overlay")) if is_instance_valid(host) and "active_overlay" in host else ""
+        bg.visible = lbl.visible and overlay.is_empty()
+        if bg.visible:
+            bg.size.y = maxf(92.0, lbl.get_combined_minimum_size().y + 32.0)
+            bg.modulate.a = lbl.modulate.a)
     level.ui_shell.add_child(level.win_label)
 
 

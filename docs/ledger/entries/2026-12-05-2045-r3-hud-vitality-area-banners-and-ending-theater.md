@@ -1,0 +1,18 @@
+## 2026-12-05：活态骨针/绯线轴微动效、无遮挡大区雕刻横幅、首领三乐章血条与全屏手札结局剧场（WP-6 / G-06）
+
+- **活态骨针血格与绯线轴微动效 + HUD 图标缓存**：
+  - `godot/scripts/pilgrimage_chrome.gd` & `godot/scripts/pilgrimage_interface.gd`：为骨针血格与绯线轴接入 `DecorativeMotion` 与 30Hz 节流重绘（非动画期与减动效模式下零额外重绘）；失血 `0.28s` 对刚失去骨针绘制受击微颤与绯丝裂纹，回血 `0.35s` 对新亮骨针绘制 `BONE -> GOLD` 涟漪，`HP == 1` 时最后一枚骨针 `1.3Hz` 柔和脉动；绯线跨过 `heal_lit` / `skill_lit` 阈值触发 `0.40s` 金红星芒闪耀，满治疗阈值或满轴末端呈现克制呼吸微光；碎钱增减带 `0.22s` 滚字过渡与亮闪并定格原格式文本。
+  - `godot/scripts/interface_hud.gd`：新增 `_seal_icon_cache` 与 `seal_icon_texture()` 缓存契印、技能、战具 SVG 图标，消除战中切换同步 `load()`。
+- **无遮挡大区雕刻横幅（Area Title Banner）**：
+  - `godot/scripts/interface_hud.gd`、`godot/scripts/pilgrimage_interface.gd`、`godot/scripts/level_catalogue.gd`：顶部居中（`y = 112`、`MOUSE_FILTER_IGNORE`）新增无遮挡 `AreaBanner`（`TYPE.BANNER = 30` 主区名 + `TYPE.CAPTION = 12` 六区副题 + 铜线双菱饰纹），在 `TitleCard` 打开或世界加载期间暂缓不抢跑，关标题或跨区到达后以 `0.45s 淡入 -> 2.4s 停留 -> 0.8s 淡出` 呈现（减动效模式下纯淡入淡出无位移）；不占用 `win_label`，保留既有到达 `toast_label.text` 契约并自动避让通用 `toast`，960×600 与英文零裁切。
+- **首领登场名牌、雕刻血条延迟尾迹与终 Boss 三乐章对齐**：
+  - `godot/scripts/pilgrimage_chrome.gd`、`godot/scripts/interface_hud.gd`、`godot/scripts/pilgrimage_interface.gd`、`godot/data/ui_en_game.json`：Boss 进战触发 `2.2s` 非阻塞雕刻名牌亮相；为 `boss_bar` 套上铜线刻框、`350ms` 平滑滞后追赶的 `GOLD` 扣血尾迹条与相变刻痕（常规 `55%`，`silent_crown_core` 为 `66% / 33%`）；修复终 Boss `silent_crown_core` 乐章文案按 `2/3`、`1/3` 血量准确切换 `"第一乐章"` / `"第二乐章"` / `"第三乐章"`，同步补齐 `ui_en_game.json` 英译。
+- **全屏手札结局剧场、剧场内滚屏演职员表、同档多结局瞻仰与 `win_label` 防过期（闭环 G-06）**：
+  - `godot/scripts/ending_story_desk.gd`：保持 `EndingStoryDesk` 节点名与全部既有对外接口（`open()`、`phase`、`pages`、`get_ok_button()`、`get_cancel_button()`、`reader`、`credits_button`）及 `dialog_reading_adapter` 960×600 自适应契约；新增全屏暗幕手札剧场背衬层（`EndingTheaterBackdrop` + 三结局冠冕徽章色调与轮廓）、结构化通关完成度/用时/守门者面板（替代 ASCII `──────────`）及剧场内平滑自动滚屏演职员卷轴（含随包 `CreditsCatalog` 来源、可跳过/返回尾声/按需查看完整许可原文，不再踢回设置页打断终曲）。
+  - `godot/scripts/ending_gates.gd`：新增 `can_revisit_alternate_ending()` 与 `eligible_alternate_endings()`，支持同档留于/重返无声王座时体验其余已满足解锁条件的结局门尾声剧场，严格保留首次通关正典 `ending_chosen` 与既有世界后果不变。
+  - `godot/scripts/level_hud_build.gd` & `godot/scripts/level_hud.gd`：为 `win_label` 新增柔和暗衬条与上下细铜线（不改变 `win_label.get_rect()` 与原文），并在 `tick_win_label` 于 `not active_overlay.is_empty()` 期间冻结 `win_display_age` 计时，确保关闭结局剧场后完整呈现并优雅淡出。
+- **本地验证（Godot 4.6.1 隔离工作树，全部 `failures=0`、0 引擎报错）**：
+  - 扩充 `godot/scripts/ui_world_integration_validation.gd` 与 `godot/scripts/ending_doors_beat_validation.gd`，新增骨针/绯线微动效与零空闲重绘、图标缓存、大区雕刻横幅（含 `TitleCard` 门控与 960×600 英文适配）、Boss 登场名牌/滞后尾迹/`silent_crown_core` 三乐章、全屏手札结局剧场与滚屏演职员表、同档多结局无损瞻仰及 `win_label` 遮挡计时冻结回归。
+  - 必跑 13 项 Godot 套件全绿：`ending_doors_beat`（`checks=111`）、`ui_world_integration`（`failures=0`）、`all_chapters_demo`（`chapters=6 complete=true`）、`credits_world`（`checks=26`）、`dialog_viewport_fit`（`checks=248 dialogs=42`）、`dialog_dpad_focus`（`checks=152 dialogs=21`）、`ui_redesign`（`checks=98`）、`page_type_scale`（`checks=35`）、`ui_text_order`（`checks=18`）、`settings_profiles`（`checks=162`）、`title_card`（隔离 `checks=68` + 全工程 `checks=70`）、`greenhouse_experience`（`checks=202`）、`silent_crown_experience`（`checks=429`）。
+  - 额外回归套件全绿：`narrative_closure`（`checks=51378 orders=720`）、`ending_aftermath`（`checks=39`）、`narrative_return_runtime`（`checks=268` 等 8 套件全绿）、`decorative_motion`（`checks=51`）、`salt_archive_experience`。
+  - 全部 Python/Node 静态与卫生门禁全绿：`test_ui_text_colors.py`（`literal=0`）、`test_ui_type_scale.py`（`off_scale=0`）、`test_ui_spacing_scale.py`（`off_scale=0`）、`audit_ui_translations.py`（`entries=12311 problems=0`）、`audit_export_contents.py`（`presets=3 reachable=523 errors=0`）、`build_ledger.py --validate`（`LEDGER_FILES_OK`）、`test_build_ledger.py`、`contracts.py lint`（`contracts=180 workflows=13 errors=0`）、`test_contracts.py`、`npm run test:campaign`。
