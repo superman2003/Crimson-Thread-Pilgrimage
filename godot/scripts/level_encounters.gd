@@ -4,6 +4,63 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
+const BOSS_DEFEAT_BREATH_SECONDS := 1.8
+const BOSS_DEFEAT_BREATH_TWEEN_META := &"_boss_defeat_breath_tween"
+
+
+static func cancel_boss_defeat_breath(level: Node) -> void:
+    if not is_instance_valid(level) or not level.has_meta(BOSS_DEFEAT_BREATH_TWEEN_META):
+        return
+    var ref: Variant = level.get_meta(BOSS_DEFEAT_BREATH_TWEEN_META)
+    level.remove_meta(BOSS_DEFEAT_BREATH_TWEEN_META)
+    var tween: Tween = ref.get_ref() as Tween if ref is WeakRef else ref as Tween
+    if tween != null and tween.is_valid():
+        tween.kill()
+
+
+static func stop_boss_music_on_defeat(level: Node) -> void:
+    cancel_boss_defeat_breath(level)
+    var director: Node = level.audio_director
+    if not is_instance_valid(director):
+        return
+    var had_boss_music := bool(director.boss_active) or not String(director.active_boss_id).is_empty() or int(director.boss_phase) != 0
+    if not had_boss_music or level.boss_trial_mode or not level.is_inside_tree() or not director.is_inside_tree() or not bool(director.autoplay_enabled):
+        director.stop_boss_music()
+        return
+    # 先停止 Boss 战曲并暂缓恢复探索曲，留出 1.8s 屏息钟鸣余韵后再平滑恢复区域探索曲。
+    director.autoplay_enabled = false
+    director.stop_boss_music()
+    director.autoplay_enabled = true
+    if is_instance_valid(director.explore_player) and not bool(director.lullaby_active):
+        if director.explore_tween != null and director.explore_tween.is_valid():
+            director.explore_tween.kill()
+        director.explore_player.stream_paused = true
+    var breath_tween: Tween = level._region_tween() if level.has_method("_region_tween") else director.create_tween()
+    breath_tween.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+    level.set_meta(BOSS_DEFEAT_BREATH_TWEEN_META, weakref(breath_tween))
+    var level_ref: WeakRef = weakref(level)
+    var director_ref: WeakRef = weakref(director)
+    breath_tween.tween_interval(BOSS_DEFEAT_BREATH_SECONDS)
+    breath_tween.tween_callback(func() -> void:
+        var host := level_ref.get_ref() as Node
+        if is_instance_valid(host):
+            host.remove_meta(BOSS_DEFEAT_BREATH_TWEEN_META)
+        if not is_instance_valid(host) or not host.is_inside_tree() or host.is_queued_for_deletion():
+            return
+        var audio := director_ref.get_ref() as Node
+        if not is_instance_valid(audio) or not audio.is_inside_tree() or audio.is_queued_for_deletion():
+            return
+        if bool(audio.region_audio_released) or not bool(audio.autoplay_enabled):
+            return
+        if audio.instance != null and audio.instance != audio:
+            return
+        if bool(audio.boss_active) or bool(audio.combat_active) or bool(audio.lullaby_active):
+            return
+        if bool(audio.in_transit_room):
+            audio._update_transit_loop(true)
+        else:
+            audio._fade_explore_resume(audio.BOSS_EXIT_EXPLORE_FADE_S)
+    )
 
 static func on_enemy_died(level: Node, spawn_id: String, is_boss: bool, kind: String) -> void:
     # Defeat is a production encounter, unlike offscreen residency/prewarming.
@@ -20,9 +77,8 @@ static func on_enemy_died(level: Node, spawn_id: String, is_boss: bool, kind: St
         level.demo_complete = true
         level._set_story_flag("boss_down_%s" % level._chapter_story_id())
         level._set_boss_arena_locked(false)
-        # Boss 战收尾：停 Boss 曲、恢复本章探索循环。
-        if level.audio_director != null:
-            level.audio_director.stop_boss_music()
+        # Boss 战收尾：非 boss_trial 模式下先停 Boss 曲，留 1.8s 屏息余韵再平滑恢复探索曲。
+        stop_boss_music_on_defeat(level)
         level.win_label.text = String(level.config.get("completion_message", boss_name + "已被击败"))
         level.win_label.visible = true
         level._add_currency(30)
@@ -109,6 +165,7 @@ static func reset_encounters_after_player_death(level: Node) -> void:
     if level.demo_complete and not level.world_mode:
         level._refresh_hud()
         return
+    cancel_boss_defeat_breath(level)
     level._set_boss_arena_locked(false)
     level._clear_active_challenge(false)
     if level.world_gameplay_residency != null:
