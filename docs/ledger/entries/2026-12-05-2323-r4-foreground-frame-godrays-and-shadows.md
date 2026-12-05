@@ -1,0 +1,10 @@
+## 2026-12-05：前景视差纯黑剪影画框、解析丝绒暗角、六章斜射体积光柱、加色通透光晕与动态脚底接触投影（WP-R4-4 光影与构图纵深升级）
+
+- **前景纯黑视差剪影画框与丝绒舞台暗角（`godot/scripts/world_foreground_frame.gd`、`godot/shaders/stage_vignette.gdshader`）**：在 `level_scenery.gd::background_shade()` 中为 `region_parent` 挂载非 `CanvasLayer`、非 `Parallax2D` 的普通 `Node2D` 前景构图节点 `WorldForegroundFrame`（保持 `FlatNearEdges` 与隐藏分帧构建契约零回归）：
+  - 在 `z_index = 18`（绝对 Z，低于 `z=20` 交互提示与 `z=100/110` 危险预警）按相机世界视口批绘六章主题纯黑视差剪影（顶边 `1.28x`、底边 `1.34x` 水平视差），采用 `#05070a`（`a=0.90`）深墨内核与 `#080c12`（`a->0.0`）外沿双层羽化消除生硬剪纸边；当角色距屏幕顶/底边缘小于 `135px` 时，该侧剪影透明度平滑退让至 `0.20`，保障低位落脚点与顶边跳跃视野清晰；
+  - 在子层 `StageVignette`（`z_index = 24`）使用无 `hint_screen_texture` 的纯解析着色器绘制四角丝绒舞台暗角，保持屏幕中心 `62%` 区域完全透明（`a=0.0`），四角柔和过渡至各章极暗丝绒色偏（`0.37~0.44`），并在降闪模式与无相机单测下安全自适应。
+- **六章斜射体积光柱、双层柔焦浮尘与受击瞬态环境光池（`godot/scripts/world_lighting_atmosphere.gd`、`godot/shaders/volumetric_god_ray.gdshader`）**：
+  - 按 `map_rooms[*].layout_rect` 确定性生成每房 `1~3` 道视口裁剪斜射体积光柱（`render_mode blend_add, unshaded`）：中景主光柱位于 `z_index = -6`（穿行于背景前、平台与角色后），前景穿光轻吻雾带位于 `z_index = 14`（`22%` 强度包裹穿过光束的角色），配置苔庭翡翠暖金（`+18°`）、铸雨冷青雨雾对撞炉火橙（`-14°`）、盐白高窗象牙书尘（`+22°`）、温室翠金透叶光（`+15°`）、黑曜风切赤烬裂隙（`-24°`）与王冠冷月银白顶光（`+6°`）六套色温；
+  - 集成双层 `32x32` 径向柔焦加色微尘光斑（远景 `z=-81`、近景 `z=14`）、环境点光池（钟龛与黑曜火盆暖晕）及 8 槽预分配零 GC 战斗受击瞬态光池（只读观察 `combat_contact_decoration` 命中点绽放 `90ms`、`96px` 半径加色柔闪，不占用二级/接触预算组）；全量动态相位统一受 `DecorativeMotion` 暂停/Overlay/读盘/死亡/低动效零漂移冻结管控，并在 `CaveSight` 暗房开启时自动将天光束衰减为 `0`。
+- **存量光源升级通透加色混合（`godot/scripts/shrine_presentation.gd`、`godot/scripts/first_court_presentation.gd`）**：为全六章 20 座钟龛的 `ShrineWarmth` / `FirstBellWarmth` 与开局路线 4 盏 `PathLamp` 的唯一 `Sprite2D` 子节点挂载共享静态 `CanvasItemMaterial`（`BLEND_MODE_ADD`），在严格保持节点名、`z_index`、子节点数（`PathLamp.get_child_count() == 1`）与落座前后亮度递进契约的同时，消除暗石底上的 Alpha 脏灰混色。
+- **零侵入动态脚底接触投影与门禁扩展（`godot/scripts/world_contact_shadows.gd`、`godot/scripts/level_scenery.gd`、`godot/scripts/parallax_layout_validation.gd`）**：不在 `Player.tscn` 或 `EnemyActor` 内挂子节点（保护 `160x160` 静立像素锁与独立受击舞台），统一在世界层 `z_index = -1` 批绘 `64x32` 柔边深墨接触椭圆影；主角着地贴合 `get_floor_normal()` 坡度，腾空通过 `220px` 向下射线定位下方落台并随高度平滑缩小淡出，同时对视口内敌怪/首领/NPC 按体型与悬空高度安全绘制地面接触投影；在 `parallax_layout_validation.gd` 增补六章前景画框视差比、贴边退让、体积光冻结与接触影高度衰减回归断言。
