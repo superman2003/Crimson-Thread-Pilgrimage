@@ -6,6 +6,18 @@ const NEUTRAL_HEIGHT := 55.0
 const FLOOR_REBASE_DISTANCE := 12.0
 const OFFSET_RESPONSE := 5.0
 const FOLLOW_RESPONSE := 6.0
+const LOOK_X_HOLD_TIME := 0.14
+const LOOK_X_DEADZONE := 32.0
+const LOOK_X_WALK_MAX := 15.5
+const LOOK_X_DASH_MAX := 34.0
+const LOOK_X_SPEED_THRESHOLD := 40.0
+const LOOK_X_DASH_SPEED := 480.0
+const LOOK_X_RESPONSE := 4.5
+const LOOK_X_DASH_RESPONSE := 8.0
+const LOOK_X_RETURN_RESPONSE := 6.0
+const DUAL_FOCUS_MAX_X := 96.0
+const DUAL_FOCUS_MAX_Y := 36.0
+const DUAL_FOCUS_RESPONSE := 4.5
 # World-space center, separate from the Camera2D's inherited player transform.
 # A jump inside the safe band must not move this target at all.
 var follow_ready := false
@@ -13,6 +25,12 @@ var follow_center_y := 0.0
 var follow_smoothed_y := 0.0
 var follow_floor_y := 0.0
 var follow_observation := 0.0
+var follow_look_x := 0.0
+var follow_look_x_dir := 0
+var follow_look_x_hold := 0.0
+var follow_look_x_travel := 0.0
+var follow_look_x_origin_x := 0.0
+var follow_dual_focus := Vector2.ZERO
 var follow_was_airborne := false
 var follow_vertical_travel := false
 var follow_vertical_direction := 0
@@ -28,12 +46,21 @@ func clear_look() -> void:
     look_timer = 0.0
     look_offset = 0.0
 
+func reset_horizontal_look(origin_x: float = 0.0) -> void:
+    follow_look_x = 0.0
+    follow_look_x_dir = 0
+    follow_look_x_hold = 0.0
+    follow_look_x_travel = 0.0
+    follow_look_x_origin_x = origin_x
+    follow_dual_focus = Vector2.ZERO
+
 func configure(camera: Camera2D, bounds: Rect2) -> bool:
     if not is_instance_valid(camera) or not _valid_bounds(bounds):
         return false
     locks.clear()
     active_lock = ""
     clear_look()
+    reset_horizontal_look(0.0)
     follow_ready = false
     region_bounds = bounds
     camera.drag_horizontal_enabled = false
@@ -138,9 +165,10 @@ func reset_follow(point: Vector2) -> void:
     follow_was_airborne = false
     follow_vertical_travel = false
     follow_vertical_direction = 0
+    reset_horizontal_look(point.x)
 
 
-func follow_position(camera: Camera2D, point: Vector2, motion: Vector2, grounded: bool, delta: float, strength: float, observation: float) -> Vector2:
+func follow_position(camera: Camera2D, point: Vector2, motion: Vector2, grounded: bool, delta: float, strength: float, observation: float, dual_focus: Vector2 = Vector2.ZERO) -> Vector2:
     if not is_instance_valid(camera):return Vector2(0, -NEUTRAL_HEIGHT)
     if not point.is_finite() or not camera.is_inside_tree():
         return camera.position if camera.position.is_finite() else Vector2(0, -NEUTRAL_HEIGHT)
@@ -149,11 +177,52 @@ func follow_position(camera: Camera2D, point: Vector2, motion: Vector2, grounded
     delta = maxf(delta, 0.0) if is_finite(delta) else 0.0
     strength = clampf(strength, 0.0, 1.0) if is_finite(strength) else 0.0
     observation = clampf(observation, -LOOK_DISTANCE, LOOK_DISTANCE) if is_finite(observation) else 0.0
+    if not dual_focus.is_finite() or strength <= 0.0:
+        dual_focus = Vector2.ZERO
+    else:
+        dual_focus = Vector2(
+            clampf(dual_focus.x, -DUAL_FOCUS_MAX_X * strength, DUAL_FOCUS_MAX_X * strength),
+            clampf(dual_focus.y, -DUAL_FOCUS_MAX_Y * strength, DUAL_FOCUS_MAX_Y * strength)
+        )
     if not follow_ready:
         reset_follow(point)
     var weight := 1.0 - exp(-maxf(delta, 0.0) * OFFSET_RESPONSE)
+    if strength <= 0.0:
+        reset_horizontal_look(point.x)
+    else:
+        var speed_x := absf(motion.x)
+        var move_dir := 0 if speed_x < LOOK_X_SPEED_THRESHOLD else (-1 if motion.x < 0.0 else 1)
+        var dashing := speed_x >= LOOK_X_DASH_SPEED
+        var target_look_x := 0.0
+        if move_dir == 0:
+            follow_look_x_dir = 0
+            follow_look_x_hold = 0.0
+            follow_look_x_travel = 0.0
+            follow_look_x_origin_x = point.x
+        elif move_dir != follow_look_x_dir:
+            follow_look_x_dir = move_dir
+            follow_look_x_hold = delta
+            follow_look_x_origin_x = point.x
+            follow_look_x_travel = speed_x * delta
+            if follow_look_x_hold >= LOOK_X_HOLD_TIME or follow_look_x_travel >= LOOK_X_DEADZONE:
+                var lead := LOOK_X_DASH_MAX if dashing else LOOK_X_WALK_MAX * clampf(speed_x / 285.0, 0.0, 1.0)
+                target_look_x = float(move_dir) * lead * strength
+        else:
+            follow_look_x_hold += delta
+            follow_look_x_travel = maxf(follow_look_x_travel + speed_x * delta, absf(point.x - follow_look_x_origin_x))
+            if follow_look_x_hold >= LOOK_X_HOLD_TIME or follow_look_x_travel >= LOOK_X_DEADZONE:
+                var lead := LOOK_X_DASH_MAX if dashing else LOOK_X_WALK_MAX * clampf(speed_x / 285.0, 0.0, 1.0)
+                target_look_x = float(move_dir) * lead * strength
+        var look_rate := LOOK_X_DASH_RESPONSE if dashing else (LOOK_X_RESPONSE if absf(target_look_x) > absf(follow_look_x) else LOOK_X_RETURN_RESPONSE)
+        follow_look_x = lerpf(follow_look_x, target_look_x, 1.0 - exp(-delta * look_rate))
+        follow_look_x = clampf(follow_look_x, -LOOK_X_DASH_MAX * strength, LOOK_X_DASH_MAX * strength)
+        if is_zero_approx(target_look_x) and absf(follow_look_x) < 0.01:
+            follow_look_x = 0.0
+        follow_dual_focus = follow_dual_focus.lerp(dual_focus, 1.0 - exp(-delta * DUAL_FOCUS_RESPONSE))
+        if dual_focus == Vector2.ZERO and follow_dual_focus.length_squared() < 0.0001:
+            follow_dual_focus = Vector2.ZERO
     var lag_x := maxf(0.0, 1.0 / maxf(camera.position_smoothing_speed, 0.01) - delta) if camera.position_smoothing_enabled else 0.0
-    var horizontal := motion.x * lag_x
+    var horizontal := motion.x * lag_x + follow_look_x + follow_dual_focus.x
     follow_observation = lerpf(follow_observation, observation, weight)
     if grounded:
         # Reframe a new platform layer, but ignore tiny floor-contact corrections.
@@ -193,12 +262,12 @@ func follow_position(camera: Camera2D, point: Vector2, motion: Vector2, grounded
     # Compensate inherited Y immediately; lerping this local offset would feed
     # the jump back into the camera. Observation retains its eased response.
     # Authored room/Boss bounds and FeelKit offsets remain Camera2D-owned.
-    var target_y := follow_center_y + follow_observation
+    var target_y := follow_center_y + follow_observation + follow_dual_focus.y
     if not camera.position_smoothing_enabled:
         # The production camera and body share render interpolation. Smooth Y
         # once here; native Camera2D smoothing can update on transform changes.
         follow_smoothed_y = lerpf(follow_smoothed_y, follow_center_y, 1.0 - exp(-delta * FOLLOW_RESPONSE))
         var half_height := camera.get_viewport_rect().size.y / maxf(absf(camera.zoom.y), 0.01) * 0.5
         follow_smoothed_y = clampf(follow_smoothed_y, point.y - maxf(24.0, half_height - 80.0), point.y + maxf(0.0, half_height - 116.0))
-        target_y = clampf(follow_smoothed_y + follow_observation, point.y - maxf(24.0, half_height - 80.0), point.y + maxf(0.0, half_height - 116.0))
+        target_y = clampf(follow_smoothed_y + follow_observation + follow_dual_focus.y, point.y - maxf(24.0, half_height - 80.0), point.y + maxf(0.0, half_height - 116.0))
     return Vector2(horizontal, target_y - point.y)

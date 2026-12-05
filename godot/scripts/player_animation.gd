@@ -3,13 +3,16 @@ extends RefCounted
 ## Moved out of player_controller.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 
-static func update_ground_motion(player: Node, delta: float, platform_motion: Vector2 = Vector2.ZERO) -> void:
+const RUN_BODY_MAX_LEAN_DEG := 4.0
+
+static func update_ground_motion(player: Node, delta: float, platform_motion: Vector2 = Vector2.ZERO, input_axis: float = 0.0) -> void:
     player.ground_turn_time = maxf(0.0, player.ground_turn_time - delta)
     player.ground_motion_x = 0.0
     player.ground_motion_speed = 0.0
     if not player.is_on_floor() or delta <= 0.0:
         player.ground_turn_time = 0.0
         player.last_ground_direction = 0
+        player.run_body_lean = 0.0
         return
     # get_position_delta excludes teleports/room handoffs before move_and_slide.
     # Subtract carrier travel so standing on a lift does not make the legs run.
@@ -18,12 +21,32 @@ static func update_ground_motion(player: Node, delta: float, platform_motion: Ve
     if player.ground_motion_speed <= player.GROUND_MOTION_EPSILON:
         player.ground_motion_x = 0.0
         player.ground_motion_speed = 0.0
+        player.run_body_lean = 0.0
         return
     var travel_direction: int = player.signi(player.ground_motion_x)
+    var reversing_braking: bool = absf(input_axis) > 0.1 and int(player.signi(input_axis)) != travel_direction and float(player.ground_motion_speed) > float(player.speed) * 0.65
+    if reversing_braking and player._can_start_action() and player.skid_dust_cooldown <= 0.0:
+        player.skid_dust_cooldown = 0.18
+        player.MOVEMENT_ART.skid_dust(player, travel_direction)
     if player.last_ground_direction != 0 and travel_direction != player.last_ground_direction and player.ground_motion_speed < player.speed * .6 and player._can_start_action() and player._has_pose(&"turn"):
         player.ground_turn_from = player.last_ground_direction
         player.ground_turn_time = player.GROUND_TURN_DURATION
+        if player.skid_dust_cooldown <= 0.0:
+            player.skid_dust_cooldown = 0.18
+            player.MOVEMENT_ART.skid_dust(player, player.last_ground_direction)
     player.last_ground_direction = travel_direction
+    var target_lean_deg := 0.0
+    if player._can_start_action() and player.ground_turn_time <= 0.0:
+        var speed_ratio := clampf(player.ground_motion_speed / maxf(player.speed, 1.0), 0.0, 1.0)
+        if absf(input_axis) > 0.1:
+            if player.signi(input_axis) == travel_direction:
+                target_lean_deg = RUN_BODY_MAX_LEAN_DEG if speed_ratio < 0.92 else 2.4
+            else:
+                target_lean_deg = -RUN_BODY_MAX_LEAN_DEG
+        elif player.ground_motion_speed > 20.0:
+            target_lean_deg = -2.4 * speed_ratio
+    var max_lean_rad := deg_to_rad(RUN_BODY_MAX_LEAN_DEG)
+    player.run_body_lean = clampf(lerpf(player.run_body_lean, deg_to_rad(target_lean_deg), 1.0 - exp(-delta * 16.0)), -max_lean_rad, max_lean_rad)
     # The run pose is driven by this phase; its two foot contacts are poses 0
     # (left) and the half cycle (right). Count crossings for the footstep sound.
     var half_cycles = player.run_cycle_phase * 2.0 + absf(player.ground_motion_x) / player.RUN_CYCLE_DISTANCE * 2.0
@@ -44,6 +67,47 @@ static func pose_ground_run(player: Node) -> void:
     player._sync_sprite_pose_anchor()
 
 
+static func _current_land_squash(player: Node) -> Vector2:
+    if player.land_squash_timer <= 0.0 or player.land_squash_duration <= 0.0:
+        return Vector2.ONE
+    var u := clampf(1.0 - player.land_squash_timer / player.land_squash_duration, 0.0, 1.0)
+    if player.land_squash_rebound:
+        if u < 0.65:
+            return player.land_squash_peak.lerp(Vector2(0.97, 1.03), smoothstep(0.0, 0.65, u))
+        return Vector2(0.97, 1.03).lerp(Vector2.ONE, smoothstep(0.65, 1.0, u))
+    var ease_out := 1.0 - pow(1.0 - u, 2.0)
+    return player.land_squash_peak.lerp(Vector2.ONE, ease_out)
+
+
+static func _grounded_floor_normal(player: Node) -> Vector2:
+    if not player.is_on_floor():
+        return Vector2.UP
+    var fallback: Vector2 = player.get_floor_normal()
+    if not player.is_inside_tree() or not (player is CharacterBody2D):
+        return fallback
+    var body := player as CharacterBody2D
+    var world := body.get_world_2d()
+    if world == null or world.direct_space_state == null:
+        return fallback
+    var up := body.up_direction
+    var depth := maxf(body.floor_snap_length, 8.0) + 4.0
+    var query := PhysicsRayQueryParameters2D.create(
+        body.global_position + up * 4.0,
+        body.global_position - up * depth,
+        body.collision_mask,
+        [body.get_rid()]
+    )
+    query.collide_with_areas = false
+    query.collide_with_bodies = true
+    var hit := world.direct_space_state.intersect_ray(query)
+    if hit.is_empty():
+        return fallback
+    var normal := Vector2(hit.get("normal", Vector2.ZERO))
+    if normal.dot(up) >= cos(body.floor_max_angle):
+        return normal
+    return fallback
+
+
 static func sync_sprite_pose_anchor(player: Node) -> void:
     player.sprite.offset = Vector2.ZERO
     # Differentiate the otherwise similar neutral air cels at small scale.
@@ -54,6 +118,15 @@ static func sync_sprite_pose_anchor(player: Node) -> void:
         var vy: float = player.velocity.y
         pitch = signf(vy) * smoothstep(0.0, 190.0, absf(vy)) * deg_to_rad(9.0)
     player.sprite.rotation = pitch * (-1.0 if player.sprite.flip_h else 1.0)
+    var pogo_active: bool = is_instance_valid(player.pogo_squash_tween) and player.pogo_squash_tween.is_running()
+    var land_squash := _current_land_squash(player)
+    if not pogo_active:
+        if player.sprite.animation == &"land" and land_squash != Vector2.ONE:
+            player.sprite.scale = Vector2(player.sprite_base_scale.x * land_squash.x, player.sprite_base_scale.y * land_squash.y)
+            player.sprite.position = Vector2(player.sprite_base_position.x, player.sprite_base_position.y * land_squash.y)
+        else:
+            player.sprite.scale = player.sprite_base_scale
+            player.sprite.position = player.sprite_base_position
     if player.sprite.animation == &"idle" and player.sprite.frame < player.idle_foot_centers.size():
         var correction: float = float(player.idle_foot_centers[0]) - float(player.idle_foot_centers[player.sprite.frame])
         player.sprite.offset.x = correction * (-1.0 if player.sprite.flip_h else 1.0)
@@ -65,13 +138,26 @@ static func sync_sprite_pose_anchor(player: Node) -> void:
     if is_instance_valid(player.layered_idle):
         player.layered_idle.sync_pose()
     if is_instance_valid(player.grounded_run):
-        var floor_normal = player.get_floor_normal() if player.is_on_floor() else Vector2.UP
+        var floor_normal := _grounded_floor_normal(player)
         # At production doll scale the fixed leg lengths can follow authored
         # ramps up to rise/run .65 (Moss Court has .625). Preserve the old
         # reach limit at smaller art scales and bound steep corner normals.
         var limit := 0.65 if absf(player.sprite.scale.x) >= 0.64 else float(player.RUN_RIG_MAX_SLOPE)
         var slope := clampf(-floor_normal.x / minf(floor_normal.y, -0.01), -limit, limit)
         player.grounded_run.sync(player.run_cycle_phase, slope * (-1.0 if player.sprite.flip_h else 1.0))
+        if is_instance_valid(player.grounded_run.body):
+            var run_body: Sprite2D = player.grounded_run.body
+            if player.grounded_run.active:
+                var pivot: Vector2 = player.RUN_GAIT.HIP
+                var base_pos := run_body.position
+                run_body.offset = -pivot
+                run_body.position = base_pos + pivot
+                run_body.rotation = player.run_body_lean
+                run_body.scale = land_squash
+            else:
+                run_body.offset = Vector2.ZERO
+                run_body.rotation = 0.0
+                run_body.scale = Vector2.ONE
 
 
 static func update_animation(player: Node, _input_axis: float) -> void:
@@ -112,7 +198,7 @@ static func update_animation(player: Node, _input_axis: float) -> void:
     elif player.ground_motion_speed > player.GROUND_MOTION_EPSILON:
         pose_ground_run(player)
     elif player.land_timer > 0.0:
-        player._pose_progress(&"land", 1.0 - player.land_timer / 0.14)
+        player._pose_progress(&"land", 1.0 - player.land_timer / maxf(player.land_duration, 0.14))
     else:
         player._play(&"idle")
     player._sync_sprite_pose_anchor()

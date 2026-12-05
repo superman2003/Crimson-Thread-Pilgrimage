@@ -300,8 +300,13 @@ const THREAD_T3_GLOW := Color(0.902, 0.224, 0.314, 0.35)
 @export var speed: float = 285.0
 @export var jump_velocity: float = -710.0
 @export var gravity: float = GROUND_MOTION.GRAVITY
+@export var apex_velocity_threshold: float = 120.0
+@export var apex_gravity_mult: float = 0.55
+@export var fall_gravity_mult: float = 1.25
+@export var apex_air_accel_mult: float = 1.12
 @export var dash_speed: float = 780.0
 @export var coyote_time: float = 0.12
+@export var wall_coyote_time: float = 0.09
 @export var jump_buffer_time: float = 0.12
 ## One pending combat command; seconds of simulation time, independent of FPS.
 @export_range(0.0, 0.25, 0.01) var action_buffer_time: float = 0.10
@@ -397,16 +402,30 @@ var feel: Node = null
 var flash_material: ShaderMaterial = null
 var self_flash_timer: float = 0.0
 var sprite_base_scale: Vector2 = Vector2.ONE
+var sprite_base_position: Vector2 = Vector2.ZERO
 var pogo_squash_tween: Tween = null
+var land_squash_timer: float = 0.0
+var land_squash_duration: float = 0.0
+var land_squash_peak: Vector2 = Vector2.ONE
+var land_squash_rebound: bool = false
+var land_squash_tier: int = 0
+var land_duration: float = 0.14
+var run_body_lean: float = 0.0
+var skid_dust_cooldown: float = 0.0
+var jump_apex_eligible: bool = false
+var wall_coyote_timer: float = 0.0
+var wall_coyote_dir: int = 0
 var pogo_chain: int = 0
 var dash_ghost_tick: int = 0
 var dash_start_position: Vector2 = Vector2.ZERO
 var was_dashing: bool = false
+var dash_started_grounded: bool = false
 var wall_sliding: bool = false
 var was_wall_sliding: bool = false
 var air_jump_available: bool = true
 var grapple_anchor: Node2D = null
 var grapple_timer: float = 0.0
+var grapple_pull_dir: Vector2 = Vector2.ZERO
 var grapple_recovery_timer := 0.0
 const GRAPPLE_RECOVERY_TIME := 0.10
 var grapple_line: Line2D = null
@@ -454,13 +473,14 @@ func _ready() -> void:
     spawn_position = global_position
     _ensure_input_actions()
     PLAYER_SPRITES.load_sprite_frames(self)
+    sprite_base_scale = sprite.scale
+    sprite_base_position = sprite.position
     sprite.frame_changed.connect(_sync_sprite_pose_anchor)
     sprite.animation_changed.connect(_sync_sprite_pose_anchor)
     _sync_sprite_pose_anchor()
     attack_shape.disabled = true
     _sync_attack_hitbox()
     feel = get_node_or_null("/root/FeelKit")
-    sprite_base_scale = sprite.scale
     flash_material = ShaderMaterial.new()
     flash_material.shader = HIT_FLASH_SHADER
     sprite.material = flash_material
@@ -582,6 +602,14 @@ func _just_resumed_from_pause() -> bool:
     return false
 
 
+func _is_in_jump_apex() -> bool:
+    if is_on_floor() or grapple_timer > 0.0 or dash_timer > 0.0 or heal_timer > 0.0 or hurt_timer > 0.0 or wall_sliding or traversal_downstrike_active:
+        return false
+    if absf(velocity.y) >= apex_velocity_threshold:
+        return false
+    return jump_apex_eligible or Input.is_action_pressed("jump")
+
+
 func _tick_movement_timers_and_gravity(delta: float) -> void:
     if hurt_timer > 0.0:
         hurt_timer = maxf(0.0, hurt_timer - delta)
@@ -601,12 +629,44 @@ func _tick_movement_timers_and_gravity(delta: float) -> void:
     if is_on_floor():
         air_jump_available = true
         coyote_timer = coyote_time
+        jump_apex_eligible = false
+        wall_coyote_timer = 0.0
+        wall_coyote_dir = 0
     else:
         coyote_timer = maxf(0.0, coyote_timer - delta)
+        if velocity.y >= apex_velocity_threshold or wall_sliding or traversal_downstrike_active or dash_timer > 0.0 or grapple_timer > 0.0 or heal_timer > 0.0 or hurt_timer > 0.0:
+            jump_apex_eligible = false
+        if wall_grip_unlocked and dash_timer <= 0.0 and grapple_timer <= 0.0 and hurt_timer <= 0.0:
+            if is_on_wall():
+                if PLAYER_TRAVERSAL.can_grip_current_wall(self):
+                    wall_coyote_timer = wall_coyote_time
+                    wall_coyote_dir = signi(-get_wall_normal().x)
+                else:
+                    wall_coyote_timer = 0.0
+                    wall_coyote_dir = 0
+            else:
+                wall_coyote_timer = maxf(0.0, wall_coyote_timer - delta)
+                if wall_coyote_timer <= 0.0:
+                    wall_coyote_dir = 0
+        else:
+            wall_coyote_timer = 0.0
+            wall_coyote_dir = 0
         if grapple_timer <= 0.0:
-            velocity.y += gravity * delta
+            if heal_timer > 0.0:
+                velocity.y = minf(velocity.y + gravity * 0.05 * delta, 40.0)
+            elif _is_in_jump_apex():
+                velocity.y += gravity * apex_gravity_mult * delta
+            elif velocity.y > 0.0 and not wall_sliding and not traversal_downstrike_active:
+                velocity.y += gravity * fall_gravity_mult * delta
+            else:
+                velocity.y += gravity * delta
     dash_cooldown = maxf(0.0, dash_cooldown - delta)
     land_timer = maxf(0.0, land_timer - delta)
+    if land_squash_timer > 0.0:
+        land_squash_timer = maxf(0.0, land_squash_timer - delta)
+        if not is_on_floor() or hurt_timer > 0.0 or death_timer > 0.0:
+            land_squash_timer = 0.0
+    skid_dust_cooldown = maxf(0.0, skid_dust_cooldown - delta)
     grapple_recovery_timer = maxf(0.0, grapple_recovery_timer - delta)
     skill_cooldown = maxf(0.0, skill_cooldown - delta)
     attack_cancel_lock = maxf(0.0, attack_cancel_lock - delta)
@@ -639,20 +699,28 @@ func _update_wall_slide_and_jumps(input_axis: float) -> void:
     var recovery_open := attack_timer <= 0.0 or _attack_recovery_cancelable()
     var jump_hurt_open := hurt_timer <= 0.0 or (guard_contact_grace and guard_grace_cancelable)
     var air_jump_requested := jump_buffer_timer > 0.0 or (not _just_resumed_from_pause() and Input.is_action_just_pressed("jump"))
+    var on_grippable_wall := is_on_wall() and PLAYER_TRAVERSAL.can_grip_current_wall(self)
+    var can_wall_coyote := not is_on_wall() and wall_coyote_timer > 0.0 and wall_coyote_dir != 0
     if jump_buffer_timer > 0.0 and coyote_timer > 0.0 and dash_timer <= 0.0 and heal_timer <= 0.0 and guard_timer <= 0.0 and recovery_open and jump_hurt_open:
         _release_guard_contact_grace()
         PLAYER_INPUT_BUFFER.cancel_attack_recovery(self)
         velocity.y = jump_velocity
         coyote_timer = 0.0
         jump_buffer_timer = 0.0
+        jump_apex_eligible = true
+        land_squash_timer = 0.0
         _play(&"jump_start")
         _play_sfx("jump", -6.0)
-    elif jump_buffer_timer > 0.0 and dash_timer <= 0.0 and wall_grip_unlocked and not is_on_floor() and is_on_wall() and PLAYER_TRAVERSAL.can_grip_current_wall(self) and heal_timer <= 0.0 and recovery_open and jump_hurt_open:
+    elif jump_buffer_timer > 0.0 and dash_timer <= 0.0 and wall_grip_unlocked and not is_on_floor() and (on_grippable_wall or can_wall_coyote) and heal_timer <= 0.0 and recovery_open and jump_hurt_open:
         # 蹬墙跳：离墙水平 420 / 垂直 -640，播 wall_slide 帧。
         _release_guard_contact_grace()
         PLAYER_INPUT_BUFFER.cancel_attack_recovery(self)
-        var jump_wall_dir := signi(-get_wall_normal().x)
+        var jump_wall_dir := signi(-get_wall_normal().x) if on_grippable_wall else wall_coyote_dir
         wall_jump_lock = 0.16
+        wall_coyote_timer = 0.0
+        wall_coyote_dir = 0
+        jump_apex_eligible = true
+        land_squash_timer = 0.0
         ability_action.emit("silk_wall_grip", global_position, Vector2(-jump_wall_dir, -1))
         velocity.x = -float(jump_wall_dir) * wall_jump_horizontal
         velocity.y = wall_jump_vertical
@@ -674,11 +742,15 @@ func _update_wall_slide_and_jumps(input_axis: float) -> void:
         jump_buffer_timer = 0.0
         coyote_timer = 0.0
         wall_sliding = false
+        jump_apex_eligible = true
+        land_squash_timer = 0.0
         _play(&"jump_start")
         _play_sfx("double_jump", -6.0)
         MOVEMENT_ART.double_jump(self)
 
     if Input.is_action_just_released("jump") and velocity.y < 0.0:
+        if velocity.y < -apex_velocity_threshold:
+            jump_apex_eligible = false
         velocity.y *= jump_cut_multiplier
 
 
@@ -698,11 +770,13 @@ func _step_combat_and_horizontal_motion(delta: float, input_axis: float) -> void
         _try_skill_burst()
 
     var motion_hurt_clear := hurt_timer <= 0.0 or (guard_contact_grace and guard_grace_cancelable)
+    was_dashing = false
     if heal_timer > 0.0 or (guard_timer > 0.0 and wall_jump_lock <= 0.0):
         velocity.x = move_toward(velocity.x, 0.0, speed * 12.0 * delta)
     elif grapple_timer > 0.0:
         _update_grapple(delta)
     elif dash_timer > 0.0:
+        was_dashing = true
         dash_timer -= delta
         velocity.x = dash_speed * facing
         velocity.y = 0.0
@@ -711,26 +785,77 @@ func _step_combat_and_horizontal_motion(delta: float, input_axis: float) -> void
         dash_ghost_tick += 1
         if dash_timer <= 0.0:
             _spawn_dash_trail()
-    elif attack_timer <= 0.0 and wall_jump_lock <= 0.0 and motion_hurt_clear:
+    elif attack_timer <= 0.0 and motion_hurt_clear:
         var movement_speed := speed * (1.12 if heal_speed_timer > 0.0 and is_on_floor() else 1.0) * (0.58 if snare_timer > 0.0 else 1.0)
-        velocity.x = GROUND_MOTION.approach_speed(velocity.x, input_axis * movement_speed, speed, delta)
-    elif wall_jump_lock <= 0.0 and motion_hurt_clear:
+        if wall_jump_lock <= 0.0:
+            velocity.x = GROUND_MOTION.approach_player_speed(velocity.x, input_axis * movement_speed, speed, delta, is_on_floor(), _is_in_jump_apex(), apex_air_accel_mult)
+        elif wall_jump_lock <= 0.10 and absf(input_axis) > 0.1:
+            var steer_weight := clampf((0.10 - wall_jump_lock) / 0.10, 0.0, 1.0)
+            velocity.x = GROUND_MOTION.approach_player_speed(velocity.x, input_axis * movement_speed, speed, delta * steer_weight, is_on_floor(), _is_in_jump_apex(), apex_air_accel_mult)
+    elif motion_hurt_clear:
         var movement_speed := speed * (1.12 if heal_speed_timer > 0.0 and is_on_floor() else 1.0) * (0.58 if snare_timer > 0.0 else 1.0)
-        velocity.x = move_toward(velocity.x, input_axis * movement_speed * 0.45, speed * 5.0 * delta)
+        if wall_jump_lock <= 0.0:
+            velocity.x = move_toward(velocity.x, input_axis * movement_speed * 0.45, speed * 5.0 * delta)
+        elif wall_jump_lock <= 0.10 and absf(input_axis) > 0.1:
+            var steer_weight := clampf((0.10 - wall_jump_lock) / 0.10, 0.0, 1.0)
+            velocity.x = move_toward(velocity.x, input_axis * movement_speed * 0.45, speed * 5.0 * delta * steer_weight)
+
+
+func _start_landing_weight(fall_speed: float, was_downstrike: bool) -> void:
+    if fall_speed >= 1050.0 or was_downstrike:
+        land_squash_tier = 3
+        land_squash_peak = Vector2(1.20, 0.80)
+        land_squash_duration = 0.16
+        land_squash_rebound = true
+        land_squash_timer = land_squash_duration
+        if feel != null:
+            _add_trauma(0.16)
+            if feel.has_method("melee_rumble"):
+                feel.melee_rumble(&"land", false, Vector2.DOWN)
+    elif fall_speed >= 620.0:
+        land_squash_tier = 2
+        land_squash_peak = Vector2(1.12, 0.88)
+        land_squash_duration = 0.12
+        land_squash_rebound = false
+        land_squash_timer = land_squash_duration
+    else:
+        land_squash_tier = 1
+        land_squash_peak = Vector2(1.06, 0.94)
+        land_squash_duration = 0.09
+        land_squash_rebound = false
+        land_squash_timer = land_squash_duration
 
 
 func _finish_physics_frame(delta: float, input_axis: float, was_on_floor: bool) -> void:
     _update_attack(delta)
     var fall_speed := velocity.y
+    var was_downstrike := traversal_downstrike_active and attack_timer > 0.0
     var platform_motion := get_platform_velocity() * delta if was_on_floor else Vector2.ZERO
+    PLAYER_TRAVERSAL.apply_corner_correction(self, delta)
     move_and_slide()
-    PLAYER_ANIMATION.update_ground_motion(self, delta, platform_motion)
+    if was_dashing and dash_timer <= 0.0:
+        was_dashing = false
+        if hurt_timer <= 0.0 and death_timer <= 0.0:
+            var holding_same := absf(input_axis) > 0.1 and signi(input_axis) == facing
+            var exit_speed := speed * (1.25 if holding_same else 0.55)
+            if absf(velocity.x) > exit_speed and signf(velocity.x) == float(facing):
+                velocity.x = float(facing) * exit_speed
+            if dash_started_grounded and not is_on_floor():
+                coyote_timer = maxf(coyote_timer, 0.06)
+        dash_started_grounded = false
+    PLAYER_ANIMATION.update_ground_motion(self, delta, platform_motion, input_axis)
     if not was_on_floor and is_on_floor():
-        land_timer = 0.14
+        var tier3 := fall_speed >= 1050.0 or was_downstrike
+        land_duration = 0.16 if tier3 else 0.14
+        land_timer = land_duration
         pogo_chain = 0
         air_jump_available = true
+        jump_apex_eligible = false
+        wall_coyote_timer = 0.0
+        wall_coyote_dir = 0
+        _start_landing_weight(fall_speed, was_downstrike)
         _play_land_sfx(fall_speed)
-        MOVEMENT_ART.land(self, fall_speed)
+        MOVEMENT_ART.land(self, fall_speed, was_downstrike)
         ABILITY_ART.downstrike(self)
     _update_wall_slide_audio()
     MOVEMENT_ART.wall_state(self)
@@ -793,6 +918,11 @@ func _attack_recovery_cancelable() -> bool:
 
 
 func _start_dash() -> void:
+    dash_started_grounded = is_on_floor()
+    wall_coyote_timer = 0.0
+    wall_coyote_dir = 0
+    jump_apex_eligible = false
+    land_squash_timer = 0.0
     PLAYER_INPUT_BUFFER.start_dash(self)
 
 

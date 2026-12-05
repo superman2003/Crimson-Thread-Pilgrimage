@@ -22,7 +22,7 @@ func _frames(count: int = 3) -> void:
         await process_frame
 
 func _release() -> void:
-    for action in ["aim_up", "aim_down", "move_right", "jump", "attack"]:
+    for action in ["aim_up", "aim_down", "move_left", "move_right", "jump", "dash", "attack"]:
         Input.action_release(action)
 
 func _run() -> void:
@@ -149,12 +149,126 @@ func _run() -> void:
     _check(focus.locks.is_empty() and focus.active_lock.is_empty(), "New region clears event locks")
     stage.queue_free()
     await _frames()
+    await _r3_lookahead_and_boss_focus()
     await _world_integration()
     _release()
     await _frames()
     for failure in failures: push_error(failure)
     print("CAMERA_FOCUS checks=%d failures=%d" % [checks, failures.size()])
     call_deferred("quit", 0 if failures.is_empty() else 1)
+
+
+class _BossStage extends Node2D:
+    var boss_actor: Node2D = null
+
+
+class _DummyBoss extends Node2D:
+    var hp: int = 20
+    var dead: bool = false
+
+
+func _r3_lookahead_and_boss_focus() -> void:
+    var stage := _BossStage.new()
+    root.add_child(stage)
+    var floor_body := StaticBody2D.new()
+    var shape := CollisionShape2D.new()
+    var rectangle := RectangleShape2D.new()
+    rectangle.size = Vector2(4000, 20)
+    shape.shape = rectangle
+    floor_body.position = Vector2(2000, 1510)
+    floor_body.add_child(shape)
+    stage.add_child(floor_body)
+    var player = load("res://scenes/Player.tscn").instantiate()
+    stage.add_child(player)
+    player.feel = null
+    player.dash_unlocked = true
+    player.configure_camera_focus(Rect2(0, 0, 4000, 2400))
+    player.respawn_at(Vector2(1200, 1500))
+    await _frames(15)
+    var camera: Camera2D = player.get_node("Camera2D")
+    _check(not camera.position_smoothing_enabled, "Production Player camera runs without native smoothing")
+
+    # Micro-tap stays inside the horizontal hysteresis deadzone (0.14s / 32px).
+    Input.action_press("move_right")
+    await _frames(3)
+    Input.action_release("move_right")
+    _check(is_zero_approx(player.camera_focus.follow_look_x) and is_zero_approx(camera.position.x), "Micro horizontal tap stays inside lookahead hysteresis deadzone")
+    await _frames(10)
+
+    # Sustained walk right activates bounded smooth horizontal lookahead (<= 18px).
+    Input.action_press("move_right")
+    await _frames(45)
+    _check(player.camera_focus.follow_look_x > 8.0 and player.camera_focus.follow_look_x <= 18.0 and absf(camera.position.x - player.camera_focus.follow_look_x) < 0.05, "Sustained walk smoothly activates bounded horizontal lookahead")
+
+    # Reversal smoothly flips horizontal lookahead within walk cap.
+    Input.action_release("move_right")
+    Input.action_press("move_left")
+    await _frames(55)
+    _check(player.camera_focus.follow_look_x < -8.0 and player.camera_focus.follow_look_x >= -18.0, "Reversing walk smoothly flips horizontal lookahead within walk cap")
+
+    # Dash surges horizontal lookahead above walk cap while staying <= 34px.
+    Input.action_press("dash")
+    var dash_peak := 0.0
+    for tick in range(16):
+        await _frames(1)
+        dash_peak = maxf(dash_peak, absf(player.camera_focus.follow_look_x))
+    Input.action_release("dash")
+    Input.action_release("move_left")
+    _check(dash_peak > 16.0 and dash_peak <= 34.0, "Dash lookahead exceeds walk cap while remaining <= 34px")
+    await _frames(25)
+
+    # Disabling camera_lookahead zeroes horizontal lookahead exactly.
+    player.set_meta("accessibility", {"camera_lookahead": 0.0})
+    Input.action_press("move_right")
+    await _frames(35)
+    _check(player.camera_focus.follow_look_x == 0.0 and camera.position.x == 0.0, "Zero camera_lookahead disables horizontal lookahead exactly")
+    Input.action_release("move_right")
+    player.set_meta("accessibility", {})
+    await _frames(10)
+
+    # Relocation resets horizontal lookahead immediately.
+    Input.action_press("move_right")
+    await _frames(40)
+    Input.action_release("move_right")
+    _check(player.camera_focus.follow_look_x > 8.0, "Lookahead is active before relocation reset check")
+    player.respawn_at(Vector2(1200, 1500))
+    _check(player.camera_focus.follow_look_x == 0.0 and camera.position == Vector2(0, -55), "Respawn immediately resets horizontal lookahead")
+    await _frames(10)
+
+    # Boss dual-focus framing inside boss_arena lock without altering camera.zoom.
+    var boss := _DummyBoss.new()
+    boss.position = Vector2(1500, 1400)
+    stage.add_child(boss)
+    stage.boss_actor = boss
+    await _frames(15)
+    _check(player.camera_focus.follow_dual_focus == Vector2.ZERO, "Boss dual-focus stays inactive outside boss_arena lock")
+
+    var zoom_before := camera.zoom
+    player.push_camera_lock("boss_arena", Rect2(800, 950, 1800, 620), 100, true, true)
+    await _frames(45)
+    _check(player.camera_focus.follow_dual_focus.x > 45.0 and player.camera_focus.follow_dual_focus.x <= 96.0, "Active boss inside boss_arena blends horizontal dual-focus")
+    _check(player.camera_focus.follow_dual_focus.y < -12.0 and player.camera_focus.follow_dual_focus.y >= -36.0, "Active boss inside boss_arena blends vertical dual-focus")
+    _check(camera.zoom == zoom_before, "Boss dual-focus preserves camera zoom")
+
+    boss.position = Vector2(2400, 1000)
+    await _frames(50)
+    _check(player.camera_focus.follow_dual_focus.x > 85.0 and player.camera_focus.follow_dual_focus.x <= 96.01, "Boss dual-focus horizontal offset clamps to 96px")
+    _check(player.camera_focus.follow_dual_focus.y < -30.0 and player.camera_focus.follow_dual_focus.y >= -36.01, "Boss dual-focus vertical offset clamps to 36px")
+
+    player.set_meta("accessibility", {"camera_lookahead": 0.0})
+    await _frames(3)
+    _check(player.camera_focus.follow_dual_focus == Vector2.ZERO and camera.position.x == 0.0, "Zero camera_lookahead scales boss dual-focus to zero")
+
+    player.set_meta("accessibility", {})
+    await _frames(30)
+    _check(player.camera_focus.follow_dual_focus.x > 40.0, "Restoring camera_lookahead re-enables boss dual-focus")
+    boss.hp = 0
+    await _frames(55)
+    _check(player.camera_focus.follow_dual_focus.length() < 3.0, "Defeated boss smoothly releases dual-focus")
+    player.remove_camera_lock("boss_arena")
+    _release()
+    stage.queue_free()
+    await _frames(3)
 
 func _world_integration() -> void:
     for suffix in ["", ".bak", ".tmp"]:

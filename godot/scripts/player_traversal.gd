@@ -11,6 +11,74 @@ const MOVEMENT_ART := preload("res://scripts/player_movement_art.gd")
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
 const ABILITY_ART := preload("res://scripts/player_ability_art.gd")
 const HOOK_ART := preload("res://scripts/player_hook_art.gd")
+const LEVEL_HOST := preload("res://scripts/level_host.gd")
+const HEAD_CORNER_MAX := 8.0
+const HEAD_CORNER_STEP := 2.0
+const DASH_LEDGE_MAX := 4.0
+const DASH_LEDGE_STEP := 2.0
+const BOSS_DUAL_FOCUS_WEIGHT := 0.22
+const BOSS_DUAL_FOCUS_MAX_X := 96.0
+const BOSS_DUAL_FOCUS_MAX_Y := 36.0
+
+
+static func _is_phase_gate_collider(collider: Object) -> bool:
+    return collider is Node and (collider as Node).is_in_group("phase_gate")
+
+
+static func apply_corner_correction(player: CharacterBody2D, delta: float) -> void:
+    if not is_finite(delta) or delta <= 0.0 or not player.is_inside_tree():
+        return
+    if player.death_timer > 0.0 or player.hurt_timer > 0.0:
+        return
+    if player.velocity.y < 0.0 and not player.is_on_floor() and player.dash_timer <= 0.0 and player.grapple_timer <= 0.0:
+        var rise_motion := Vector2(0.0, player.velocity.y * delta)
+        var head_hit := KinematicCollision2D.new()
+        var blocked := player.test_move(player.global_transform, rise_motion, head_hit)
+        if not blocked and not is_zero_approx(player.velocity.x):
+            rise_motion = Vector2(player.velocity.x * delta, player.velocity.y * delta)
+            blocked = player.test_move(player.global_transform, rise_motion, head_hit)
+        if blocked and head_hit.get_normal().y > 0.7 and not _is_phase_gate_collider(head_hit.get_collider()):
+            var left_shift := 0.0
+            var right_shift := 0.0
+            var step := HEAD_CORNER_STEP
+            while step <= HEAD_CORNER_MAX + 0.01:
+                if left_shift <= 0.0:
+                    var shift_l := Vector2(-step, 0.0)
+                    if not player.test_move(player.global_transform, shift_l) and not player.test_move(player.global_transform.translated(shift_l), rise_motion):
+                        left_shift = step
+                if right_shift <= 0.0:
+                    var shift_r := Vector2(step, 0.0)
+                    if not player.test_move(player.global_transform, shift_r) and not player.test_move(player.global_transform.translated(shift_r), rise_motion):
+                        right_shift = step
+                step += HEAD_CORNER_STEP
+            if (left_shift > 0.0) != (right_shift > 0.0):
+                var nudge_dir := -1 if left_shift > 0.0 else 1
+                var nudge_amount := left_shift if left_shift > 0.0 else right_shift
+                var input_axis: float = player._move_axis()
+                if absf(input_axis) <= 0.1 or signf(input_axis) == float(nudge_dir):
+                    player.global_position.x += float(nudge_dir) * nudge_amount
+        return
+    if player.dash_timer > 0.0 and player.velocity.y >= 0.0 and not is_zero_approx(player.velocity.x):
+        var horiz_step := Vector2(player.velocity.x * delta, 0.0)
+        var side_hit := KinematicCollision2D.new()
+        if not player.test_move(player.global_transform, horiz_step, side_hit):
+            return
+        if absf(side_hit.get_normal().x) <= 0.7 or _is_phase_gate_collider(side_hit.get_collider()):
+            return
+        var floor_dot := cos(player.floor_max_angle)
+        var lift := DASH_LEDGE_STEP
+        while lift <= DASH_LEDGE_MAX + 0.01:
+            if player.test_move(player.global_transform, Vector2(0.0, -lift)):
+                return
+            var lifted := player.global_transform.translated(Vector2(0.0, -lift))
+            if not player.test_move(lifted, horiz_step):
+                var floor_hit := KinematicCollision2D.new()
+                if player.test_move(lifted.translated(horiz_step), Vector2(0.0, lift + 4.0), floor_hit) \
+                        and floor_hit.get_normal().dot(player.up_direction) >= floor_dot \
+                        and not _is_phase_gate_collider(floor_hit.get_collider()):
+                    player.global_position.y -= lift
+                    return
+            lift += DASH_LEDGE_STEP
 
 static func can_grip_current_wall(player: Node) -> bool:
     for index in range(player.get_slide_collision_count()):
@@ -54,8 +122,12 @@ static func try_start_grapple(player: Node) -> bool:
     player.ability_action.emit("echo_hook", player.global_position, (best.global_position - origin).normalized())
     player.grapple_anchor = best
     player.grapple_timer = player.grapple_timeout
+    player.grapple_pull_dir = (best.global_position - origin).normalized()
     player.grapple_recovery_timer = 0.0
     player.coyote_timer = 0.0
+    player.wall_coyote_timer = 0.0
+    player.wall_coyote_dir = 0
+    player.jump_apex_eligible = false
     player.jump_buffer_timer = 0.0
     player.wall_sliding = false
     player.grapple_line = Line2D.new()
@@ -76,11 +148,29 @@ static func update_grapple(player: Node, delta: float) -> void:
     if not preload("res://scripts/grapple_path.gd").available(player.grapple_anchor):
         player._stop_grapple()
         return
-    var offset = player.grapple_anchor.global_position - (player.global_position + Vector2(0.0, -42.0))
+    var anchor_pos: Vector2 = player.grapple_anchor.global_position
+    var offset: Vector2 = anchor_pos - (player.global_position + Vector2(0.0, -42.0))
+    if offset.length() > 4.0:
+        player.grapple_pull_dir = offset.normalized()
     player.grapple_timer = maxf(0.0, player.grapple_timer - delta)
-    if offset.length() <= 36.0 or player.grapple_timer <= 0.0:
+    var reached := offset.length() <= 36.0
+    if reached or player.grapple_timer <= 0.0:
+        var pull_dir: Vector2 = player.grapple_pull_dir
+        if pull_dir.length_squared() < 0.01:
+            pull_dir = offset.normalized() if offset.length() > 0.01 else Vector2(float(player.facing), 0.0)
         player._stop_grapple(true)
-        player.velocity *= 0.35
+        if reached:
+            var max_carry: float = player.speed * 1.2
+            player.velocity.x = clampf(pull_dir.x * 340.0, -max_carry, max_carry)
+            if anchor_pos.y <= player.global_position.y and pull_dir.y <= 0.2:
+                player.velocity.y = minf(player.velocity.y, -260.0)
+            else:
+                player.velocity.y *= 0.35
+            player.air_jump_available = true
+            player.dash_cooldown = minf(player.dash_cooldown, 0.12)
+            player.jump_apex_eligible = true
+        else:
+            player.velocity *= 0.35
         return
     # Sweep each physics tick instead of teleporting through solid terrain.
     if offset.length() > player.grapple_range * 1.15 or not preload("res://scripts/grapple_path.gd").clear(player, player.grapple_anchor):
@@ -105,6 +195,7 @@ static func stop_grapple(player: Node, recover: bool = false) -> void:
     player.grapple_timer = 0.0
     player.grapple_recovery_timer = player.GRAPPLE_RECOVERY_TIME if recover else 0.0
     player.grapple_anchor = null
+    player.grapple_pull_dir = Vector2.ZERO
     if is_instance_valid(player.grapple_line):
         player.grapple_line.queue_free()
     player.grapple_line = null
@@ -126,11 +217,25 @@ static func reset_traversal_state(player: Node) -> void:
     if is_instance_valid(player.pogo_squash_tween):
         player.pogo_squash_tween.kill()
         player.pogo_squash_tween = null
-        if player.sprite != null:
-            player.sprite.scale = player.sprite_base_scale
+    player.land_squash_timer = 0.0
+    player.land_squash_duration = 0.0
+    player.land_squash_peak = Vector2.ONE
+    player.land_squash_rebound = false
+    player.land_squash_tier = 0
+    player.land_duration = 0.14
+    player.run_body_lean = 0.0
+    player.skid_dust_cooldown = 0.0
+    if player.sprite != null:
+        player.sprite.scale = player.sprite_base_scale
+        player.sprite.position = player.sprite_base_position
+    if is_instance_valid(player.grounded_run) and is_instance_valid(player.grounded_run.body):
+        player.grounded_run.body.rotation = 0.0
+        player.grounded_run.body.scale = Vector2.ONE
+        player.grounded_run.body.offset = Vector2.ZERO
     player.respawn_reveal_timer = 0.0
     player._set_death_visibility(1.0)
     player.camera_focus.clear_look()
+    player.camera_focus.reset_horizontal_look(player.global_position.x)
     player._clear_action_buffer()
     player._stop_grapple()
     player._interrupt_heal()
@@ -144,10 +249,15 @@ static func reset_traversal_state(player: Node) -> void:
     player.active_skill.clear()
     player.traversal_downstrike_active = false
     player.wall_jump_lock = 0.0
+    player.wall_coyote_timer = 0.0
+    player.wall_coyote_dir = 0
+    player.jump_apex_eligible = false
     player.air_jump_available = true
     player.coyote_timer = 0.0
     player.jump_buffer_timer = 0.0
     player.dash_timer = 0.0
+    player.was_dashing = false
+    player.dash_started_grounded = false
     player.dash_cooldown = 0.0
     player.attack_timer = 0.0
     player.attack_cancel_lock = 0.0
@@ -277,6 +387,33 @@ static func stop_phase(player: Node) -> void:
     player.phase_energy_fraction = 0.0
 
 
+static func _boss_dual_focus_offset(player: Node, strength: float) -> Vector2:
+    if strength <= 0.0 or player.camera_focus.active_lock != "boss_arena":
+        return Vector2.ZERO
+    var host := LEVEL_HOST.of(player)
+    if not is_instance_valid(host):
+        return Vector2.ZERO
+    var boss_variant: Variant = host.get("boss_actor")
+    if not (boss_variant is Node2D):
+        return Vector2.ZERO
+    var boss := boss_variant as Node2D
+    if not is_instance_valid(boss) or boss.is_queued_for_deletion() or not boss.is_inside_tree() or not boss.is_visible_in_tree():
+        return Vector2.ZERO
+    var boss_hp: Variant = boss.get("hp")
+    if (boss_hp is int or boss_hp is float) and float(boss_hp) <= 0.0:
+        return Vector2.ZERO
+    var boss_dead: Variant = boss.get("dead")
+    if boss_dead is bool and boss_dead:
+        return Vector2.ZERO
+    if not boss.global_position.is_finite() or not player.global_position.is_finite():
+        return Vector2.ZERO
+    var relative: Vector2 = boss.global_position - (player as Node2D).global_position
+    return Vector2(
+        clampf(relative.x * BOSS_DUAL_FOCUS_WEIGHT, -BOSS_DUAL_FOCUS_MAX_X, BOSS_DUAL_FOCUS_MAX_X) * strength,
+        clampf(relative.y * BOSS_DUAL_FOCUS_WEIGHT, -BOSS_DUAL_FOCUS_MAX_Y, BOSS_DUAL_FOCUS_MAX_Y) * strength
+    )
+
+
 static func update_camera(player: Node, delta: float) -> void:
     var camera = player.get_node_or_null("Camera2D") as Camera2D
     if camera == null:
@@ -291,7 +428,8 @@ static func update_camera(player: Node, delta: float) -> void:
     var observation_strength: float = preload("res://scripts/camera_observation_preferences.gd").strength(player._accessibility(),strength)
     var observation_delay: float = preload("res://scripts/camera_observation_preferences.gd").normalize(player._accessibility()).observation_delay
     var observation: float = player.camera_focus.update(camera, delta, direction, eligible, observation_strength, observation_delay)
-    camera.position = player.camera_focus.follow_position(camera, player.global_position, player.velocity, player.is_on_floor(), delta, strength, observation)
+    var dual_focus := _boss_dual_focus_offset(player, strength)
+    camera.position = player.camera_focus.follow_position(camera, player.global_position, player.velocity, player.is_on_floor(), delta, strength, observation, dual_focus)
 
 
 static func configure_camera_focus(player: Node, bounds: Rect2) -> void:
