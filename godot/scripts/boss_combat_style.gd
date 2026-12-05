@@ -102,21 +102,46 @@ static func spawn(actor: Node2D, command: Dictionary, warning: bool) -> bool:
                 if knot!=null:knot.shared_wound_receipt=wound_receipt
             return true
         "garden_staggered_roots":
-            var order:=[0,3,1,2]
-            for step in mini(count,order.size()):
-                var lane: int=order[step]
-                var x: float=actor.attack_target.x+(lane-1.5)*float(command.get("spacing",120))
-                actor._effect("eruption",floor_point(actor,x,actor.attack_target.y+42),Vector2.ZERO,command,windup+float(command.get("warning",.65))+step*.2,life)
+            var wound_receipt: Array[bool] = [false]
+            var radius := float(command.get("radius", 25.0))
+            var spacing := float(command.get("spacing", 120.0))
+            var order := [0, 3, 1, 2]
+            var lane_count := mini(count, order.size())
+            var lane_xs: Array[float] = []
+            for lane in range(order.size()):
+                lane_xs.append(actor.attack_target.x + (float(lane) - 1.5) * spacing)
+            lane_xs = _fit_ordered_span(lane_xs, _arena_hazard_bounds(actor, radius), maxf(radius * 2.0, 50.0))
+            for step in lane_count:
+                var lane: int = order[step]
+                var root: Node2D = actor._effect("eruption", floor_point(actor, lane_xs[lane], actor.attack_target.y + 42.0), Vector2.ZERO, command, windup + float(command.get("warning", .65)) + step * .2, life)
+                if root != null:
+                    root.shared_wound_receipt = wound_receipt
             return true
         "garden_side_cage":
-            for offset: float in [-240.0,-125.0,125.0,240.0]:
-                actor._effect("pool",floor_point(actor,actor.attack_target.x+offset,actor.attack_target.y+42),Vector2.ZERO,command,windup+float(command.get("warning",.85)),life)
+            var wound_receipt: Array[bool] = [false]
+            var radius := float(command.get("radius", 32.0))
+            var cage_xs := _fit_side_cage(actor.attack_target.x, [-240.0, -125.0, 125.0, 240.0], _arena_hazard_bounds(actor, radius), maxf(radius * 2.0, 64.0))
+            for x: float in cage_xs:
+                var pool: Node2D = actor._effect("pool", floor_point(actor, x, actor.attack_target.y + 42.0), Vector2.ZERO, command, windup + float(command.get("warning", .85)), life)
+                if pool != null:
+                    pool.shared_wound_receipt = wound_receipt
             return true
         "mirror_position_echo":
-            var history: Array=actor.boss_attack_history
+            var wound_receipt: Array[bool] = [false]
+            var radius := float(command.get("radius", 31.0))
+            var history: Array = actor.boss_attack_history
+            var raw_xs: Array[float] = []
+            var raw_ys: Array[float] = []
             for i in count:
-                var position: Vector2=history[maxi(0,history.size()-1-i*2)] if not history.is_empty() else actor.attack_target+Vector2((i-1)*float(command.get("spacing",135)),0)
-                actor._effect("pool",floor_point(actor,position.x,position.y+42),Vector2.ZERO,command,windup+float(command.get("warning",.85))+i*.22,life)
+                var position: Vector2 = history[maxi(0, history.size() - 1 - i * 2)] if not history.is_empty() else actor.attack_target + Vector2((i - 1) * float(command.get("spacing", 135)), 0)
+                raw_xs.append(position.x)
+                raw_ys.append(position.y)
+            var prefer_dir := -1.0 if actor.attack_direction >= 0 else 1.0
+            var resolved_xs := _separate_points(raw_xs, _arena_hazard_bounds(actor, radius), maxf(radius * 2.0, 62.0), prefer_dir)
+            for i in count:
+                var echo_pool: Node2D = actor._effect("pool", floor_point(actor, resolved_xs[i], raw_ys[i] + 42.0), Vector2.ZERO, command, windup + float(command.get("warning", .85)) + i * .22, life)
+                if echo_pool != null:
+                    echo_pool.shared_wound_receipt = wound_receipt
             return true
         "mirror_committed_shift":
             preload("res://scripts/boss_skill_art.gd").spawn_departure(actor,command)
@@ -133,5 +158,150 @@ static func spawn(actor: Node2D, command: Dictionary, warning: bool) -> bool:
                 var x:=clampf(actor.attack_target.x+offset,actor.arena_min_x+22,actor.arena_max_x-22)
                 var floor:=floor_point(actor,x,actor.global_position.y+40)
                 actor._effect("beam",floor-Vector2(0,float(command.get("beam_length",210))),Vector2.DOWN,remote,windup,life)
+            return true
+    return false
+
+static func _arena_hazard_bounds(actor: Node2D, radius: float) -> Vector2:
+    var arena_min := float(actor.arena_min_x)
+    var arena_max := float(actor.arena_max_x)
+    if not (is_finite(arena_min) and is_finite(arena_max)) or arena_min >= arena_max:
+        return Vector2(-INF, INF)
+    var low := minf(arena_min, arena_max) + radius
+    var high := maxf(arena_min, arena_max) - radius
+    if low > high:
+        var mid := (arena_min + arena_max) * 0.5
+        return Vector2(mid, mid)
+    return Vector2(low, high)
+
+static func _fit_ordered_span(xs: Array[float], bounds: Vector2, min_gap: float) -> Array[float]:
+    var result: Array[float] = xs.duplicate()
+    var count := result.size()
+    if count == 0:
+        return result
+    var bounded := is_finite(bounds.x) and is_finite(bounds.y)
+    if not bounded:
+        return result
+    var low := bounds.x
+    var high := bounds.y
+    if count == 1:
+        result[0] = clampf(result[0], low, high)
+        return result
+    var span := result[count - 1] - result[0]
+    var usable := maxf(0.0, high - low)
+    if span > usable or span < minf(usable, float(count - 1) * min_gap):
+        var step := usable / float(count - 1)
+        for i in count:
+            result[i] = low + step * float(i)
+        return result
+    var shift := 0.0
+    if result[0] < low:
+        shift = low - result[0]
+    elif result[count - 1] > high:
+        shift = high - result[count - 1]
+    for i in count:
+        result[i] = clampf(result[i] + shift, low, high)
+    return result
+
+static func _fit_side_cage(center_x: float, offsets: Array[float], bounds: Vector2, min_gap: float) -> Array[float]:
+    var raw: Array[float] = []
+    for offset: float in offsets:
+        raw.append(center_x + offset)
+    var bounded := is_finite(bounds.x) and is_finite(bounds.y)
+    if not bounded:
+        return raw
+    var low := bounds.x
+    var high := bounds.y
+    var target_count := raw.size()
+    var kept: Array[float] = []
+    for x: float in raw:
+        if x >= low - 0.01 and x <= high + 0.01:
+            kept.append(clampf(x, low, high))
+    if kept.size() == target_count:
+        return kept
+    var safe_half := 125.0
+    var step := 115.0
+    # Keep the central safe exit around center_x whenever arena width allows it.
+    var placed: Array[float] = kept.duplicate()
+    for spacing_step: float in [step, min_gap]:
+        var candidates: Array[float] = []
+        var right_x := center_x + safe_half
+        while right_x <= high + 0.01 and candidates.size() < 16:
+            candidates.append(clampf(right_x, low, high))
+            right_x += spacing_step
+        var left_x := center_x - safe_half
+        while left_x >= low - 0.01 and candidates.size() < 32:
+            candidates.append(clampf(left_x, low, high))
+            left_x -= spacing_step
+        candidates.sort_custom(func(a: float, b: float) -> bool: return absf(a - center_x) < absf(b - center_x))
+        for candidate: float in candidates:
+            if placed.size() >= target_count:
+                break
+            if not _has_gap_conflict(candidate, placed, min_gap):
+                placed.append(candidate)
+        if placed.size() >= target_count:
+            break
+    if placed.size() < target_count:
+        return _separate_points(raw, bounds, min_gap, 1.0)
+    placed.sort()
+    return placed
+
+static func _separate_points(raw_xs: Array[float], bounds: Vector2, min_gap: float, prefer_dir: float) -> Array[float]:
+    var count := raw_xs.size()
+    if count == 0:
+        return []
+    var bounded := is_finite(bounds.x) and is_finite(bounds.y)
+    var low := bounds.x if bounded else -INF
+    var high := bounds.y if bounded else INF
+    var gap := min_gap
+    if bounded and count > 1:
+        gap = minf(min_gap, maxf(0.0, high - low) / float(count - 1))
+    var placed: Array[float] = []
+    for i in count:
+        var desired := clampf(raw_xs[i], low, high) if bounded else raw_xs[i]
+        if not _has_gap_conflict(desired, placed, gap):
+            placed.append(desired)
+            continue
+        var options: Array[float] = []
+        for p: float in placed:
+            for mult: int in [1, 2, 3]:
+                var left_opt := p - gap * float(mult)
+                var right_opt := p + gap * float(mult)
+                if not bounded or (left_opt >= low - 0.01 and left_opt <= high + 0.01):
+                    options.append(clampf(left_opt, low, high) if bounded else left_opt)
+                if not bounded or (right_opt >= low - 0.01 and right_opt <= high + 0.01):
+                    options.append(clampf(right_opt, low, high) if bounded else right_opt)
+        if bounded:
+            options.append(low)
+            options.append(high)
+        var best := desired
+        var found := false
+        var best_score := INF
+        for opt: float in options:
+            if _has_gap_conflict(opt, placed, gap):
+                continue
+            var dist := absf(opt - desired)
+            var tie := 0.0 if signf(opt - desired) == prefer_dir else 0.001
+            var score := dist + tie
+            if not found or score < best_score:
+                found = true
+                best_score = score
+                best = opt
+        if not found and bounded:
+            # Maximise clearance inside a tightly constrained arena.
+            var best_clearance := -1.0
+            for k in range(count * 2 + 1):
+                var probe := lerpf(low, high, float(k) / float(count * 2))
+                var clearance := INF
+                for p: float in placed:
+                    clearance = minf(clearance, absf(probe - p))
+                if clearance > best_clearance:
+                    best_clearance = clearance
+                    best = probe
+        placed.append(best)
+    return placed
+
+static func _has_gap_conflict(x: float, placed: Array[float], gap: float) -> bool:
+    for p: float in placed:
+        if absf(x - p) < gap - 0.01:
             return true
     return false

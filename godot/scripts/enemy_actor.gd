@@ -60,7 +60,16 @@ var lure_position := Vector2.ZERO
 var trip_timer := 0.0
 var combat_resistance: Dictionary = {}
 
+const BOSS_STAGGER_THRESHOLD := 1.0
+const BOSS_STAGGER_DURATION := 0.52
+const BOSS_STAGGER_COOLDOWN := 6.0
+const BOSS_STAGGER_DECAY_RATE := 0.12
+var boss_stagger_meter := 0.0
+var boss_stagger_cooldown := 0.0
+
 func world_residency_active() -> bool:
+    if not is_inside_tree() or not is_visible_in_tree():
+        return false
     return not has_meta("world_residency_active") or bool(get_meta("world_residency_active", true))
 
 func apply_salt_mark(seconds: float) -> void:
@@ -82,8 +91,48 @@ func clear_salt_mark() -> void:
     salt_mark_extended = false
 
 func apply_stagger(seconds: float) -> void:
-    if not is_boss and not dying:
+    if dying or is_queued_for_deletion() or not world_residency_active() or not is_finite(seconds) or seconds <= 0.0:
+        return
+    if not is_boss:
         trip_timer = maxf(trip_timer, minf(0.6, seconds))
+        return
+    if phase_pause > 0.0 or boss_stagger_cooldown > 0.0:
+        return
+    boss_stagger_meter += minf(1.0, seconds)
+    if boss_stagger_meter < BOSS_STAGGER_THRESHOLD:
+        return
+    boss_stagger_meter = 0.0
+    boss_stagger_cooldown = BOSS_STAGGER_COOLDOWN
+    trip_timer = maxf(trip_timer, BOSS_STAGGER_DURATION)
+    var interrupted_vault: bool = state == "active" and String(active_attack.get("type", "")) == "vault"
+    if boss_brain != null:
+        boss_brain.reset_plan(false)
+    _cancel_unarmed_attack_effects()
+    _clear_telegraph()
+    if interrupted_vault:
+        if is_inside_tree():
+            global_position = preload("res://scripts/enemy_motion_sweep.gd").constrain(self, global_position, Vector2(global_position.x, attack_start_position.y), false, true)
+        else:
+            global_position.y = attack_start_position.y
+        reset_physics_interpolation()
+    vault_needs_ground_landing = false
+    vault_rise_blocked = false
+    attack_recovery = false
+    recovery_velocity_x = 0.0
+    active_attack = {}
+    pose_loop_animation = ""
+    state = "recover"
+    state_timer = maxf(state_timer, BOSS_STAGGER_DURATION)
+    if original_visual and _has_enemy_animation("ready_settle"):
+        _set_enemy_animation("ready_settle", true)
+        _fit_animation_duration(BOSS_STAGGER_DURATION)
+    elif not original_visual:
+        _set_enemy_animation("hurt")
+        _pose_sprite("hurt")
+    _set_flash_amount(1.0)
+    flash_timer = FLASH_TOTAL_TIME
+    flash_started_process_frame = Engine.get_process_frames()
+    _play_sfx("hit_armor", -4.0, 0.78, 0)
 
 func apply_trip(seconds: float) -> void:
     ENEMY_COMMANDS.apply_trip(self, seconds)
@@ -480,10 +529,26 @@ func _check_boss_phase_transition() -> void:
     active_attack = {}
     attack_recovery = false
     recovery_velocity_x = 0.0
+    vault_needs_ground_landing = false
+    vault_rise_blocked = false
+    knockback_velocity = 0.0
+    snare_timer = 0.0
+    trip_timer = 0.0
+    boss_stagger_meter = 0.0
     pose_loop_animation = ""
     _set_enemy_animation("phase", true)
     _fit_animation_duration(phase_pause)
     BOSS_SKILL_ART.spawn_phase(self)
+    var feel := get_node_or_null("/root/FeelKit")
+    if feel != null and feel.has_method("add_trauma"):
+        var shake_scale := 1.0
+        var player_node := get_tree().get_first_node_in_group("player") if is_inside_tree() else null
+        if player_node != null:
+            var raw_scale: Variant = player_node.get_meta("accessibility", {}).get("camera_shake", 1.0)
+            if raw_scale is float or raw_scale is int:
+                shake_scale = clampf(float(raw_scale), 0.0, 1.0)
+        if shake_scale > 0.0:
+            feel.add_trauma(0.32 * shake_scale)
     if LEVEL_HOST.of(self).has_method("_toast"):
         LEVEL_HOST.of(self)._toast(String(ai_profile.get("phase_name", "第二阶段")))
 
@@ -578,9 +643,16 @@ func take_hit(amount: int, hit_direction: int) -> void:
     var contact_call := CONTACT_ART.begin_receiver_call(self)
     if dying or is_queued_for_deletion() or not world_residency_active() or amount <= 0:
         return
+    if is_boss and phase_pause > 0.0:
+        _play_sfx("hit_armor", -10.0, 1.18)
+        return
     if bool(ai_profile.get("front_guard",false)) and String(active_attack.get("type",""))=="guard" and state in ["windup","active"] and hit_direction==-direction:
         attack_desire+=.6
+        _play_sfx("hit_armor", -4.0, 1.32, 0)
         _play_attack_sfx("windup")
+        _spawn_guard_deflect_spark()
+        if state == "windup":
+            state_timer = minf(state_timer, 0.08)
         return
     # 受击分档（音频规格 §4.3）：致命一击独立，其余按敌人材质族走 soft/shell/armor 三档。
     if hp - amount <= 0:
@@ -890,7 +962,7 @@ func _on_body_entered(body: Node) -> void:
     var training_contact_exception := String(ai_profile.get("passive_contact_suppressed_for", ""))
     if not training_contact_exception.is_empty() and training_contact_exception == spawn_id:
         return
-    if dying or is_queued_for_deletion() or not world_residency_active() or contact_timer > 0.0:
+    if dying or is_queued_for_deletion() or not world_residency_active() or contact_timer > 0.0 or phase_pause > 0.0:
         return
     if not is_instance_valid(body) or body.is_queued_for_deletion() or (body.get("ui_input_locked") == true):
         return
@@ -1103,6 +1175,32 @@ func _play_detached_sfx(audio_key: String, volume_db: float = -6.0) -> void:
 
 func _spawn_windup_vfx(command: Dictionary) -> void:
     ENEMY_EFFECTS.spawn_windup_vfx(self, command)
+
+
+func _spawn_guard_deflect_spark() -> void:
+    var reduced := false
+    if is_inside_tree():
+        var player_node := get_tree().get_first_node_in_group("player")
+        if player_node != null:
+            reduced = not bool(player_node.get_meta("accessibility", {}).get("flash_enabled", true))
+    var spark := Line2D.new()
+    spark.name = "GuardDeflectSpark"
+    var x := float(direction) * 44.0
+    spark.points = PackedVector2Array([
+        Vector2(x - float(direction) * 8.0, -56.0),
+        Vector2(x + float(direction) * 10.0, -34.0),
+        Vector2(x - float(direction) * 6.0, -12.0),
+    ])
+    spark.width = 2.5 if reduced else 3.5
+    spark.default_color = Color(0.95, 0.92, 0.78, 0.72 if reduced else 0.95)
+    VISUAL_POLICY.place_danger(spark, true)
+    add_child(spark)
+    var tween := _combat_tween()
+    tween.tween_property(spark, "scale", Vector2(1.18, 1.18), 0.14)
+    tween.parallel().tween_property(spark, "modulate:a", 0.0, 0.14)
+    tween.tween_callback(func() -> void:
+        if is_instance_valid(spark) and not spark.is_queued_for_deletion():
+            spark.queue_free())
 
 
 func _spawn_attack_burst_vfx(command: Dictionary) -> void:

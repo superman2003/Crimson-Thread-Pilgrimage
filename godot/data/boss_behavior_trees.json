@@ -566,6 +566,22 @@
       "reaction_seconds": 0.23,
       "branches": [
         {
+          "id": "crown_gate_opening",
+          "when": "always",
+          "phase": 2,
+          "first_attack_in_phase": true,
+          "opening": [
+            "boss_key_gate"
+          ],
+          "steps": [
+            {
+              "moves": [
+                "boss_key_gate"
+              ]
+            }
+          ]
+        },
+        {
           "id": "gate_then_ground",
           "when": "grounded",
           "opening": [
@@ -586,7 +602,7 @@
             },
             {
               "task": "settle",
-              "duration": 0.5
+              "duration": 0.3
             }
           ],
           "phase": 2
@@ -644,7 +660,7 @@
             },
             {
               "task": "settle",
-              "duration": 0.5
+              "duration": 0.3
             }
           ]
         }

@@ -63,6 +63,7 @@ static func _attach(actor: Node2D, command: Dictionary, mode: String, source: Di
     mark.local_cue = local_cue or String(source.topology) == "source"
     mark.texture = actor.boss_skill_texture
     mark.direction = actor.attack_direction
+    mark.combo_subbeat = mode == "warning" and actor.state == "active" and command.has("combo_beats")
     mark.paint = paint
     POLICY.place_danger(mark, mode == "warning" or mode == "phase")
     actor.add_child(mark)
@@ -118,6 +119,7 @@ class SkillVisual extends Node2D:
     var mode := "warning"
     var entry: Dictionary
     var local_cue := false
+    var combo_subbeat := false
     var direction := 1
     var texture: Texture2D
     var paint: Callable
@@ -125,7 +127,13 @@ class SkillVisual extends Node2D:
     func _valid(actor: Node) -> bool:
         if not is_instance_valid(actor) or actor.is_queued_for_deletion() or actor.dying or not actor.world_residency_active(): return false
         if mode == "phase": return actor.phase_pause > 0
-        return String(actor.active_attack.get("id", "")) == String(command.get("id", "")) and actor.state == ("windup" if mode == "warning" else "active")
+        if String(actor.active_attack.get("id", "")) != String(command.get("id", "")): return false
+        if mode == "warning" and combo_subbeat:
+            if actor.state != "active" or not command.has("combo_beats"): return false
+            var active_progress := clampf(actor.attack_elapsed / maxf(.001, float(command.get("active", .24))), 0.0, 1.0)
+            var beat := preload("res://scripts/boss_combat_style.gd").combo_stage(command, active_progress)
+            return String(beat.phase) == "windup" and not bool(beat.contact)
+        return actor.state == ("windup" if mode == "warning" else "active")
 
     func _process(_delta: float) -> void:
         var actor: Node = actor_ref.get_ref()
@@ -138,13 +146,29 @@ class SkillVisual extends Node2D:
     func _draw() -> void:
         var actor: Node = actor_ref.get_ref()
         if not _valid(actor): return
-        var progress: float = 1.0-actor.phase_pause/.9 if mode == "phase" else (1.0-actor.state_timer/maxf(.001,float(command.get("windup",.5))) if mode == "warning" else actor.attack_elapsed/maxf(.001,float(command.get("active",.24))))
-        var frame := clampi(int(clampf(progress,0,1)*6),0,5)
-        if mode=="execution" and command.has("combo_beats"):
-            var beat:=preload("res://scripts/boss_combat_style.gd").combo_stage(command,progress)
-            if not bool(beat.contact):return
-            frame=clampi(int(clampf((progress-float(beat.start))/maxf(.001,float(beat.end)-float(beat.start)),0,1)*6),0,5)
-            direction=int(actor.attack_direction)
+        var progress := 0.0
+        var frame := 0
+        if mode == "phase":
+            progress = 1.0 - actor.phase_pause / .9
+            frame = clampi(int(clampf(progress, 0, 1) * 6), 0, 5)
+        elif mode == "warning" and combo_subbeat and command.has("combo_beats"):
+            var active_progress := clampf(actor.attack_elapsed / maxf(.001, float(command.get("active", .24))), 0.0, 1.0)
+            var beat := preload("res://scripts/boss_combat_style.gd").combo_stage(command, active_progress)
+            if bool(beat.contact) or String(beat.phase) != "windup": return
+            var sub_progress := (active_progress - float(beat.start)) / maxf(.001, float(beat.end) - float(beat.start))
+            frame = clampi(int(clampf(sub_progress, 0, 1) * 6), 0, 5)
+            direction = int(actor.attack_direction)
+        elif mode == "warning":
+            progress = 1.0 - actor.state_timer / maxf(.001, float(command.get("windup", .5)))
+            frame = clampi(int(clampf(progress, 0, 1) * 6), 0, 5)
+        else:
+            progress = actor.attack_elapsed / maxf(.001, float(command.get("active", .24)))
+            frame = clampi(int(clampf(progress, 0, 1) * 6), 0, 5)
+            if command.has("combo_beats"):
+                var beat := preload("res://scripts/boss_combat_style.gd").combo_stage(command, progress)
+                if not bool(beat.contact): return
+                frame = clampi(int(clampf((progress - float(beat.start)) / maxf(.001, float(beat.end) - float(beat.start)), 0, 1) * 6), 0, 5)
+                direction = int(actor.attack_direction)
         var footprint := Vector2(float(command.get("hit_width",80)),float(command.get("hit_height",70)))
         var center := Vector2(direction*float(command.get("offset",44)),float(command.get("offset_y",-26)))
         if local_cue:

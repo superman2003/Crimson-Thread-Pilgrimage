@@ -6,6 +6,7 @@ const BOSS_STYLE := preload("res://scripts/boss_combat_style.gd")
 const COMBAT_AUDIO := preload("res://scripts/enemy_combat_audio.gd")
 const MINOR_SKILL_ART := preload("res://scripts/minor_enemy_skill_art.gd")
 const BOSS_SKILL_ART := preload("res://scripts/boss_skill_art.gd")
+const SEAL_PRESENTATION := preload("res://scripts/seal_presentation.gd")
 
 static func try_start_attack(actor: Node, target: CharacterBody2D) -> bool:
     if actor.ai_commands.is_empty() or not actor._has_line_of_sight(target):
@@ -87,14 +88,18 @@ static func begin_attack(actor: Node, command: Dictionary) -> void:
     actor._show_telegraph(command)
     actor._spawn_windup_vfx(command)
     if String(command.get("boss_pattern",""))=="mirror_committed_shift":BOSS_SKILL_ART.spawn_arrival(actor,command,actor.boss_blink_destination)
-    if not bool(command.get("blockable", true)) and ResourceLoader.exists("res://scripts/seal_presentation.gd"):
+    if not bool(command.get("blockable", true)):
         var presentation := Node2D.new()
-        presentation.set_script(load("res://scripts/seal_presentation.gd"))
+        presentation.name = "UnblockablePresentation"
+        presentation.set_meta("unblockable_presentation", true)
+        presentation.set_script(SEAL_PRESENTATION)
         actor.add_child(presentation)
         presentation.cue_unblockable(actor.global_position + Vector2(0,-65))
-        var cleanup = actor.create_tween()
+        var cleanup: Tween = actor._combat_tween()
         cleanup.tween_interval(1.0)
-        cleanup.tween_callback(presentation.queue_free)
+        cleanup.tween_callback(func() -> void:
+            if is_instance_valid(presentation) and not presentation.is_queued_for_deletion():
+                presentation.queue_free())
     if String(command.get("type","")) in ["beam","pool","rootline"]:
         actor._spawn_command_effects(command,true)
 
@@ -278,6 +283,12 @@ static func update_authored_combo(actor: Node, progress: float) -> bool:
                 actor.attack_has_hit=false
                 actor._play_attack_sfx("active")
                 actor._spawn_attack_burst_vfx(actor.active_attack)
+            elif actor.is_boss and int(beat.index) > 0 and String(beat.phase) == "windup":
+                if not BOSS_SKILL_ART.spawn(actor, actor.active_attack, "warning"):
+                    actor._spawn_windup_vfx(clip)
+                var material := COMBAT_AUDIO.release_family(actor.kind, actor.locomotion, actor.active_attack)
+                actor._play_combat_material(COMBAT_AUDIO.preparation_family(material), -13.5)
+                actor._play_sfx("boss_windup_light", -16.0, 1.18, 0)
             actor._pose_sprite(String(beat.phase),clip)
     return bool(beat.contact)
 

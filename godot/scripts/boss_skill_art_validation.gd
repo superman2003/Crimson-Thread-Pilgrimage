@@ -125,6 +125,52 @@ func run() -> void:
         await process_frame
     check(commands == 24 and executions == 12, "all 24 enabled commands covered, 12 dedicated execution sheets")
     check(ART.frame_for(0)==0 and ART.frame_for(.99)==5 and ART.frame_for(1)==5,"warning remains visible through its final frame")
+    # Multi-beat combo sub-beat 180-degree flip warning (boss_mantis_flurry prepare1/prepare2).
+    var judge := ENEMY.new()
+    judge.configure({"kind": "saltwhite_contract_judge", "hp": 22}, "", true, profiles["saltwhite_contract_judge"])
+    arena.add_child(judge)
+    judge.set_physics_process(false)
+    var flurry := {}
+    for cmd: Dictionary in judge.ai_commands:
+        if String(cmd.get("id", "")) == "boss_mantis_flurry":
+            flurry = cmd
+            break
+    check(not flurry.is_empty() and flurry.has("combo_beats"), "boss_mantis_flurry exposes combo_beats on production actor")
+    if not flurry.is_empty():
+        judge.direction = 1
+        judge.position = Vector2(400, 300)
+        judge._begin_attack(flurry)
+        check(live_marks(judge, "warning").size() == 1 and not bool(live_marks(judge, "warning")[0].combo_subbeat),
+            "boss_mantis_flurry initial windup uses standard warning art")
+        judge._update_windup(float(flurry.windup) + 0.001)
+        check(judge.state == "active" and live_marks(judge, "warning").is_empty(),
+            "boss_mantis_flurry clears initial windup warning on release")
+        var saw_prep1 := false
+        var saw_prep2 := false
+        var saw_strike1 := false
+        var saw_strike2 := false
+        var active_len := float(flurry.active)
+        for step in 120:
+            if judge.state != "active":
+                break
+            judge._update_active(minf(active_len / 108.0, maxf(0.0, judge.state_timer)))
+            var warns := live_marks(judge, "warning")
+            var execs := live_marks(judge, "execution")
+            if judge.combo_visual_stage == "prepare1":
+                saw_prep1 = saw_prep1 or (warns.size() == 1 and bool(warns[0].combo_subbeat) and warns[0].direction == -1 and execs.is_empty())
+            elif judge.combo_visual_stage == "strike1":
+                saw_strike1 = saw_strike1 or (warns.is_empty() and execs.size() == 1 and execs[0].direction == -1)
+            elif judge.combo_visual_stage == "prepare2":
+                saw_prep2 = saw_prep2 or (warns.size() == 1 and bool(warns[0].combo_subbeat) and warns[0].direction == 1 and execs.is_empty())
+            elif judge.combo_visual_stage == "strike2":
+                saw_strike2 = saw_strike2 or (warns.is_empty() and execs.size() == 1 and execs[0].direction == 1)
+        check(saw_prep1 and saw_strike1 and saw_prep2 and saw_strike2,
+            "boss_mantis_flurry spawns flipped 180-degree sub-beat warnings for prepare1/prepare2 and swaps cleanly into strike1/strike2")
+        check(live_marks(judge, "warning").is_empty() and live_marks(judge, "execution").is_empty(),
+            "boss_mantis_flurry retires all combo warning and execution visuals on recover")
+    RETIREMENT.retire_tree(judge)
+    judge.queue_free()
+    await process_frame
     RETIREMENT.retire_tree(arena)
     arena.queue_free()
     # This isolated fixture has no owning AudioDirector scene to close its cache.

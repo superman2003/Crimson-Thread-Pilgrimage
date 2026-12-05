@@ -47,11 +47,21 @@ func run() -> void:
     check(attack_seen,"production AI actually begins attacks against the cloned fighter")
     await process_frame;await RenderingServer.frame_post_draw
     root.get_texture().get_image().save_png("/tmp/f03-arena.png")
-    first.take_hit(999,1);await process_frame;await process_frame
-    check(arena.wave==2 and arena.alive.size()==2,"real death signal advances from single to double enemy wave")
+    arena.player.global_position = arena.ORIGIN + Vector2(240.0, 0.0)
+    first.take_hit(999,1);await process_frame
+    check(arena.wave==1 and arena.alive.is_empty() and arena.pending_wave_timer > 0.0,"clearing wave 1 enters 0.6s wave preview instead of instant face-spawn")
+    arena._process(0.65);await process_frame
+    check(arena.wave==2 and arena.alive.size()==2,"wave preview advances cleanly from single to double enemy wave")
+    for actor in arena.alive:
+        check(absf(actor.position.x - arena.player.position.x) >= 220.0,"wave 2 spawns at least 220px away from player x")
+    check(float(arena.player.arrival_guard_timer) > 0.0,"wave 2 grants brief arrival guard against contact damage")
+    check(arena.label.text.contains("线技") and arena.label.text.contains("战具") and arena.label.text.contains("契印"),
+        "sparring HUD displays active skill, tool charges and seal stacks")
+    var lingering_effect: Node2D = arena.alive[0]._effect("pool", arena.ORIGIN + Vector2(180.0, -5.0), Vector2.ZERO, {}, 1.0, 2.0)
     for actor in arena.alive.duplicate():actor.take_hit(999,1)
     await process_frame;await process_frame
     check(arena.finished and arena.record.complete,"last real death finishes the bout")
+    check(lingering_effect == null or lingering_effect.cancelled,"finish cancels active arena attack effects")
     check(FileAccess.get_file_as_bytes(main.world_save_path)==disk and main.story_flags==flags,"active practice writes no checkpoint or objective")
     arena.close();await process_frame
     check(main.process_mode!=Node.PROCESS_MODE_DISABLED and main.visible and live.is_in_group("player"),"return restores processing visibility and player membership")
@@ -64,7 +74,8 @@ func run() -> void:
     arena.close();await process_frame
     check(live.hp==hp and main.story_flags==flags and main.inventory_counts==counts,"failed practice preserves original resources and objectives")
     await _check_sparring_grounding(main,bouts)
-    check(live.hp==hp and main.story_flags==flags and main.inventory_counts==counts and FileAccess.get_file_as_bytes(main.world_save_path)==disk,"grounding practice checks preserve journey state and save")
+    await _check_all_twelve_bouts(main,bouts)
+    check(live.hp==hp and main.story_flags==flags and main.inventory_counts==counts and FileAccess.get_file_as_bytes(main.world_save_path)==disk,"grounding and 12-bout practice checks preserve journey state and save")
     main._close_overlays();var audio:=preload("res://scripts/audio_retirement.gd");audio.retire_tree(main);main.free();await process_frame
     check(await audio.drain(self),"all arena and journey audio retires")
     for failure in failures:push_error(failure)
@@ -191,6 +202,7 @@ func _check_sparring_grounding(main: Node, bouts: Array) -> void:
         await process_frame
         arena.alive[0].take_hit(999,1)
         await process_frame
+        arena._process(0.65)
         await process_frame
         var larva: Area2D = null
         for actor: Area2D in arena.alive:
@@ -209,5 +221,134 @@ func _check_sparring_grounding(main: Node, bouts: Array) -> void:
             for effect: Node2D in larva.owned_attack_effects:
                 grounded = grounded and absf(effect.global_position.y - (arena.ORIGIN.y - 5.0)) <= 1.0
             check(grounded,"field_06 echo_larva_mark spawns on sparring floor even when player is airborne")
+        arena.close()
+        await process_frame
+
+func _check_all_twelve_bouts(main: Node, bouts: Array) -> void:
+    var arena_script := preload("res://scripts/sparring_arena.gd")
+    var feel := root.get_node_or_null("FeelKit")
+    # 1. Verify difficulty, accessibility and footstep_material inheritance from level.player.
+    var saved_bonus: int = int(main.player.get("difficulty_damage_bonus"))
+    var saved_mercy: float = float(main.player.get("difficulty_mercy"))
+    var saved_mat: String = String(main.player.get("footstep_material"))
+    var had_acc: bool = main.player.has_meta("accessibility")
+    var saved_acc: Variant = main.player.get_meta("accessibility").duplicate(true) if had_acc else null
+    main.player.set("difficulty_damage_bonus", 1)
+    main.player.set("difficulty_mercy", 0.9)
+    main.player.set("footstep_material", "copper")
+    main.player.set_meta("accessibility", {"flash_enabled": false, "camera_shake": 0.25, "hitstop_duration": 0.5})
+    var inherit_arena: Node2D = arena_script.new()
+    root.add_child(inherit_arena)
+    inherit_arena.begin(main, _bout_by_id(bouts, "boss_01"), func(_r): pass)
+    await process_frame
+    check(int(inherit_arena.player.get("difficulty_damage_bonus")) == 1 and is_equal_approx(float(inherit_arena.player.get("difficulty_mercy")), 0.9),
+        "sparring arena inherits difficulty_damage_bonus and difficulty_mercy")
+    check(String(inherit_arena.player.get("footstep_material")) == "copper",
+        "sparring arena inherits footstep_material")
+    var copied_acc: Dictionary = inherit_arena.player.get_meta("accessibility", {})
+    check(copied_acc.get("flash_enabled", true) == false and is_equal_approx(float(copied_acc.get("camera_shake", 1.0)), 0.25),
+        "sparring arena inherits accessibility metadata as an isolated copy")
+    if feel != null and feel.has_method("hitstop"):
+        feel.hitstop(120.0)
+    inherit_arena.close()
+    await process_frame
+    if feel != null:
+        check(int(feel.get("_hitstop_deadline_usec")) == 0, "sparring arena close cancels active FeelKit hitstop")
+    main.player.set("difficulty_damage_bonus", saved_bonus)
+    main.player.set("difficulty_mercy", saved_mercy)
+    main.player.set("footstep_material", saved_mat)
+    if had_acc:
+        main.player.set_meta("accessibility", saved_acc)
+    else:
+        main.player.remove_meta("accessibility")
+
+    # 2. All 6 field bouts (field_01..field_06): 2-wave preview, safe >=220px spawn, elite stats & clean finish.
+    var expected_elites := {
+        "field_04": "root_cage_hunter",
+        "field_05": "pilgrim_chariot",
+        "field_06": "echo_waterwheel_knight",
+    }
+    for bout: Dictionary in bouts:
+        if bool(bout.get("boss", false)):
+            continue
+        var bid := String(bout.id)
+        var arena: Node2D = arena_script.new()
+        root.add_child(arena)
+        arena.begin(main, bout, func(_r): pass)
+        await process_frame
+        check(arena.wave == 1 and arena.alive.size() == 1 and arena.alive[0].ai_commands.size() > 0,
+            bid + " spawns configured wave 1 enemy")
+        var saw_elite := false
+        for actor in arena.alive:
+            if expected_elites.has(bid) and String(actor.kind) == String(expected_elites[bid]) and actor.is_elite:
+                saw_elite = true
+        arena.player.debug_invulnerable = true
+        arena.player.global_position = arena.ORIGIN + Vector2(260.0, 0.0)
+        arena.alive[0].take_hit(999, 1)
+        await process_frame
+        check(arena.pending_wave_timer > 0.0 and arena.wave == 1, bid + " enters 0.6s wave 2 preview")
+        arena._process(0.65)
+        await process_frame
+        check(arena.wave == 2 and arena.alive.size() == 2, bid + " spawns wave 2 pair after preview")
+        for actor in arena.alive:
+            check(absf(actor.position.x - arena.player.position.x) >= 220.0,
+                bid + " wave 2 avoids spawning on top of player")
+            if expected_elites.has(bid) and String(actor.kind) == String(expected_elites[bid]) and actor.is_elite:
+                saw_elite = true
+        if expected_elites.has(bid):
+            check(saw_elite, bid + " preserves authored elite attribute for " + String(expected_elites[bid]))
+        for actor in arena.alive.duplicate():
+            actor.take_hit(999, 1)
+        await process_frame
+        await process_frame
+        check(arena.finished and arena.record.complete, bid + " finishes cleanly after wave 2 clear")
+        arena.close()
+        await process_frame
+
+    # 3. All 6 boss bouts (boss_01..boss_06): HUD Boss HP/phase, Phase 2 toast + protection + signature opening.
+    var expected_openers := {
+        "boss_01": "boss_moss_roots",
+        "boss_02": "boss_shears_turn",
+        "boss_03": "boss_mantis_flurry",
+        "boss_04": "boss_bishop_cage",
+        "boss_05": "boss_bride_dash",
+        "boss_06": "boss_key_gate",
+    }
+    for bout: Dictionary in bouts:
+        if not bool(bout.get("boss", false)):
+            continue
+        var bid := String(bout.id)
+        var arena: Node2D = arena_script.new()
+        root.add_child(arena)
+        arena.begin(main, bout, func(_r): pass)
+        await process_frame
+        check(arena.alive.size() == 1 and arena.alive[0].is_boss, bid + " spawns its production Boss")
+        var boss: Area2D = arena.alive[0]
+        boss.set_physics_process(false)
+        arena.player.set_physics_process(false)
+        arena.player.debug_invulnerable = true
+        arena._refresh_hud()
+        check(arena.label.text.contains("HP %d/%d" % [boss.hp, boss.max_hp]) and arena.label.text.contains("阶段 1"),
+            bid + " HUD shows Boss HP and Phase 1")
+        arena.player.global_position = arena.ORIGIN + Vector2(-40.0, -90.0 if bid == "boss_06" else 0.0)
+        arena.player.velocity = Vector2(0.0, -180.0) if bid == "boss_06" else Vector2.ZERO
+        var phase_name := String(boss.ai_profile.get("phase_name", "第二阶段"))
+        boss.hp = int(floor(float(boss.max_hp) * 0.5))
+        boss._physics_process(1.0 / 60.0)
+        check(boss.battle_phase == 2 and boss.phase_pause > 0.0, bid + " enters Phase 2 with pause")
+        check(arena.toast_text == phase_name and arena.toast_panel.visible,
+            bid + " _toast announces Phase 2 name " + phase_name)
+        var hp_locked: int = boss.hp
+        boss.take_hit(2, 1)
+        check(boss.hp == hp_locked, bid + " Phase 2 transition pause shields Boss from free hits")
+        arena._refresh_hud()
+        check(arena.label.text.contains("阶段 2"), bid + " HUD updates to Phase 2")
+        var serial_before: int = boss.attack_execution_serial
+        for _step in 260:
+            boss._physics_process(1.0 / 60.0)
+            if boss.attack_execution_serial != serial_before:
+                break
+        check(boss.attack_execution_serial == serial_before + 1 and boss.last_attack_id == String(expected_openers[bid]),
+            bid + " commits signature Phase 2 opening " + String(expected_openers[bid]) + " (got " + String(boss.last_attack_id) + ")")
         arena.close()
         await process_frame

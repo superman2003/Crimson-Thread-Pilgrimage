@@ -43,6 +43,17 @@ func run() -> void:
 	check(arena.hits == 1, "taking damage increments sparring hit counter")
 	arena._on_player_hp_changed(5)
 	check(arena.hits == 1, "healing upward does not increment sparring hit counter")
+	arena.player.position = arena.ORIGIN + Vector2(320.0, 0.0)
+	var right_xs: Array[float] = arena._plan_wave_xs(2)
+	check(right_xs.size() == 2 and absf(right_xs[0] - arena.player.position.x) >= 220.0 and absf(right_xs[1] - arena.player.position.x) >= 220.0,
+		"sparring wave planner moves spawns >=220px away when player finishes on right half")
+	arena.player.position = arena.ORIGIN + Vector2(-320.0, 0.0)
+	var left_xs: Array[float] = arena._plan_wave_xs(2)
+	check(left_xs.size() == 2 and absf(left_xs[0] - arena.player.position.x) >= 220.0 and absf(left_xs[1] - arena.player.position.x) >= 220.0,
+		"sparring wave planner moves spawns >=220px away when player finishes on left half")
+	arena._toast("冠门审判")
+	check(arena.toast_text == "冠门审判" and arena.toast_timer > 0.0,
+		"sparring arena _toast records Boss phase announcement")
 	arena.build = null
 	arena.free()
 	await process_frame

@@ -307,9 +307,10 @@
         "boss_key_rings": {
           "animation": "attack",
           "boss_pattern": "crown_alternating_wheels",
+          "face_after_plant": 0.32,
           "windup": 1.02,
           "active": 0.3,
-          "recover": 1.4,
+          "recover": 1.2,
           "cooldown": 4.9,
           "shot_count": 4,
           "projectile_speed": 180,
