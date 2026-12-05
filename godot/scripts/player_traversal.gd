@@ -123,6 +123,11 @@ static func reset_traversal_state(player: Node) -> void:
     MOVEMENT_ART.clear(player)
     GUARD_ART.clear(player)
     VISUAL_POLICY.clear_secondary(player)
+    if is_instance_valid(player.pogo_squash_tween):
+        player.pogo_squash_tween.kill()
+        player.pogo_squash_tween = null
+        if player.sprite != null:
+            player.sprite.scale = player.sprite_base_scale
     player.respawn_reveal_timer = 0.0
     player._set_death_visibility(1.0)
     player.camera_focus.clear_look()
@@ -133,6 +138,9 @@ static func reset_traversal_state(player: Node) -> void:
     player._stop_phase()
     player.guard_timer = 0.0
     player.guard_cooldown = 0.0
+    player.guard_grace_cancelable = false
+    player.attack_bell_pressure_spent = 0
+    player.bell_pressure_hit_confirmed = false
     player.active_skill.clear()
     player.traversal_downstrike_active = false
     player.wall_jump_lock = 0.0
@@ -165,6 +173,7 @@ static func update_phase(player: Node, delta: float) -> void:
             player.phase_energy_fraction -= drain
             player.gain_energy(-drain)
         sync_phase_gates(player)
+        _emit_nearby_phase_gates(player)
         if phase_position_clear(player):
             player.phase_safe_position = player.global_position
     elif player.lantern_phase_unlocked and Input.is_action_pressed("lantern_phase") and player._can_start_action() and player.energy >= 8:
@@ -172,15 +181,69 @@ static func update_phase(player: Node, delta: float) -> void:
         player.phase_active = true
         player.phase_energy_fraction = 0.0
         player.phase_safe_position = player.global_position
+        player.phase_reported_gates.clear()
         sync_phase_gates(player)
         player.ability_action.emit("lantern_phase", player.global_position, Vector2(player.facing, 0))
+        _record_nearby_phase_gates(player)
         ABILITY_ART.phase_enter(player)
         player._play_sfx("phase_enter", -8.0)
 
 
+static func _phase_gate_rect(gate: Node2D) -> Rect2:
+    for child in gate.get_children():
+        if child is CollisionShape2D and child.shape is RectangleShape2D:
+            var size: Vector2 = (child.shape as RectangleShape2D).size
+            return Rect2(child.global_position - size * 0.5, size)
+    return Rect2(gate.global_position, Vector2.ZERO)
+
+
+static func _phase_gate_action_range(player: Node, gate: Node2D) -> float:
+    if gate.has_meta("action_range"):
+        return float(gate.get_meta("action_range", 150.0))
+    var host := player.get_parent()
+    if is_instance_valid(host) and host.get("config") is Dictionary:
+        var gate_id := String(gate.name)
+        for entry in host.config.get("locked_gates", []):
+            if entry is Dictionary and String(entry.get("id", "")) == gate_id:
+                return float(entry.get("action_range", 150.0))
+    return 150.0
+
+
+static func _gate_within_phase_range(player: Node, gate: Node2D) -> bool:
+    var rect := _phase_gate_rect(gate)
+    var probe: Vector2 = player.global_position - Vector2(0.0, 42.0)
+    var closest := Vector2(clampf(probe.x, rect.position.x, rect.end.x), clampf(probe.y, rect.position.y, rect.end.y))
+    return closest.distance_to(probe) <= _phase_gate_action_range(player, gate)
+
+
+static func _record_nearby_phase_gates(player: Node) -> void:
+    if not player.is_inside_tree():
+        return
+    for gate in player.get_tree().get_nodes_in_group("phase_gate"):
+        if is_instance_valid(gate) and gate is Node2D and gate.is_visible_in_tree() and _gate_within_phase_range(player, gate):
+            player.phase_reported_gates[gate.get_instance_id()] = true
+
+
+static func _emit_nearby_phase_gates(player: Node) -> void:
+    if not player.is_inside_tree():
+        return
+    var newly_entered := false
+    for gate in player.get_tree().get_nodes_in_group("phase_gate"):
+        if not is_instance_valid(gate) or not gate is Node2D or not gate.is_visible_in_tree():
+            continue
+        var gate_id := gate.get_instance_id()
+        if player.phase_reported_gates.has(gate_id):
+            continue
+        if _gate_within_phase_range(player, gate):
+            player.phase_reported_gates[gate_id] = true
+            newly_entered = true
+    if newly_entered:
+        player.ability_action.emit("lantern_phase", player.global_position, Vector2(player.facing, 0))
+
+
 static func sync_phase_gates(player: Node) -> void:
     for gate in player.get_tree().get_nodes_in_group("phase_gate"):
-        if gate is PhysicsBody2D and not player.phase_exceptions.has(gate):
+        if is_instance_valid(gate) and gate is PhysicsBody2D and gate.is_visible_in_tree() and not player.phase_exceptions.has(gate):
             player.add_collision_exception_with(gate)
             player.phase_exceptions.append(gate)
 
@@ -209,6 +272,7 @@ static func stop_phase(player: Node) -> void:
         if is_instance_valid(gate):
             player.remove_collision_exception_with(gate)
     player.phase_exceptions.clear()
+    player.phase_reported_gates.clear()
     player.phase_active = false
     player.phase_energy_fraction = 0.0
 

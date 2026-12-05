@@ -85,15 +85,18 @@ func _run() -> void:
 	guard.queue_free()
 	await _frames(2)
 
-	# Accepted downstrike hit on a real airborne enemy retains the bounce.
+	# Accepted downstrike hit on a real airborne enemy retains the bounce,
+	# clears traversal_downstrike_active, and refreshes air_jump_available.
 	player.global_position = Vector2(100, 95)
 	player.velocity = Vector2(0, 220)
 	player.pogo_chain = 0
+	player.air_jump_available = false
 	var air_target := _spawn_enemy(Vector2(145, 145), 4)
 	await _input_attack(player, player.global_position, 1, true)
 	_check(player.current_attack_direction.y > 0.5, "real aim-down input is captured for airborne pogo")
 	_check(air_target.hp < 4, "real downslash input and physics hit the airborne enemy")
 	_check(player.velocity.y < 0.0, "accepted airborne enemy hit produces downward pogo recovery")
+	_check(not player.traversal_downstrike_active and player.air_jump_available, "pogo bounce clears traversal_downstrike_active and refreshes air_jump_available")
 	_check(player.pogo_chain == 1, "one accepted target advances the pogo chain once")
 	air_target.queue_free()
 	await _frames(2)
@@ -125,6 +128,15 @@ func _run() -> void:
 		# before starting the next crest's independent reservation.
 		await _frames(20)
 
+	var retirement := preload("res://scripts/audio_retirement.gd")
+	var audio := preload("res://scripts/audio_director.gd")
+	retirement.retire_tree(root)
+	player.queue_free()
+	floor.queue_free()
+	await _frames(2)
+	audio._stream_cache.clear()
+	audio._npc_voice_cache.clear()
+	await retirement.drain(self)
 	if failures > 0:
 		quit(1)
 		return
@@ -262,6 +274,24 @@ func _recovery_cancel(player: CharacterBody2D) -> void:
 	await _tap("jump")
 	_check(player.attack_timer > 0.0 and player.recovery_cancel_count == 4, "a thread art still keeps its full recovery")
 	await _until(func() -> bool: return player.attack_timer <= 0.0 and player.is_on_floor(), 90)
+	# bell_guard cancels basic melee recovery with owed attack_cancel_lock (never active frames).
+	player._reset_traversal_state()
+	player.bell_guard_unlocked = true
+	player.energy = 100
+	player.guard_cooldown = 0.0
+	await _frames(2)
+	Input.action_press("attack")
+	await _until(func() -> bool: return player.attack_timer > 0.0, 4)
+	Input.action_release("attack")
+	await _until(in_active)
+	await _tap("bell_guard")
+	_check(player.guard_timer <= 0.0 and player.attack_timer > 0.0, "bell_guard during active frames does not cut the committed swing")
+	player._clear_action_buffer()
+	await _until(in_recovery)
+	await _tap("bell_guard")
+	_check(player.guard_timer > 0.0 and player.attack_timer == 0.0 and player.attack_cancel_lock > 0.0 and player.recovery_cancel_count == 5,
+		"bell_guard cancels melee recovery and retains owed strike lock")
+	await _until(func() -> bool: return player.guard_timer <= 0.0 and player.is_on_floor(), 60)
 	player._reset_traversal_state()
 	await _frames(2)
 

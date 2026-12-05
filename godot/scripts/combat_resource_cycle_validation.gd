@@ -159,6 +159,7 @@ func run() -> void:
         check(player.hp==hp_before-1,crest+": interrupted heal cannot complete later")
         print("COMBAT_RESOURCE_CYCLE crest=",crest," actual_hits=true actual_heal_input=true upgraded_followup=true")
     await verify_reservation()
+    await verify_ui_lock_freeze()
     await verify_loss_boundaries()
     await verify_signal_lifecycle()
     await verify_locked_mechanisms()
@@ -215,6 +216,57 @@ func verify_reservation() -> void:
     player.death_timer=0.2
     check(player.get_heal_readiness().reason=="dead" and not player._try_heal() and player.energy==100,"Dead Player cannot reserve healing and HUD exposes respawn state")
     player.death_timer=0.0
+func verify_ui_lock_freeze() -> void:
+    # BL-03: non-pause overlays (backpack/map/build/settings) freeze heal & phase
+    # instead of interrupting and forfeiting reserved thread.
+    player.apply_build_stats({"crest_id":"crimson","heal_interrupt_loss_ratio":1.0})
+    player.restore_at_save_point()
+    player.hp=player.max_hp-1
+    player.energy=100
+    player.lantern_phase_unlocked=true
+    var audio_director := preload("res://scripts/audio_director.gd")
+    audio_director._voice_last_ms.erase("player_bind_channel")
+    audio_director._voice_last_ms.erase("player_heal")
+    var hp_before: int=player.hp
+    check(player._try_heal() and player.heal_timer>0.0 and player.heal_reserved_cost==player.heal_energy_cost,"BL-03 fixture starts paid heal")
+    var timer_before: float=player.heal_timer
+    var energy_before: int=player.energy
+    var bind_was_playing: bool=is_instance_valid(player.bind_channel_audio) and player.bind_channel_audio.playing
+    player.ui_input_locked=true
+    await frames(10)
+    check(is_equal_approx(player.heal_timer,timer_before) and player.heal_reserved_cost==player.heal_energy_cost and player.energy==energy_before and player.hp==hp_before,"BL-03: ui_input_locked freezes heal timer and preserves reserved thread")
+    if bind_was_playing:
+        check(player.bind_channel_audio.stream_paused,"BL-03: ui_input_locked pauses bind channel audio")
+    player.ui_input_locked=false
+    if bind_was_playing:
+        check(not player.bind_channel_audio.stream_paused,"BL-03: closing overlay unpauses bind channel audio")
+    await frames(int(ceil(player.heal_duration*60.0))+4)
+    check(player.hp==hp_before+player.heal_amount and player.heal_timer==0.0 and player.heal_reserved_cost==0 and player.energy==energy_before,"BL-03: closing overlay resumes heal cleanly to completion")
+    # Switching build while overlay is open still interrupts and settles cleanly.
+    player.hp=player.max_hp-1
+    player.energy=100
+    player.heal_cooldown=0.0
+    check(player._try_heal(),"BL-03 build-swap fixture starts paid heal")
+    player.ui_input_locked=true
+    await frames(3)
+    player.apply_build_stats({"crest_id":"bell","heal_interrupt_loss_ratio":1.0})
+    check(player.heal_timer==0.0 and player.heal_reserved_cost==0,"BL-03: build switch inside overlay still settles and interrupts heal")
+    player.ui_input_locked=false
+    # Phase also freezes without stopping or draining while ui_input_locked.
+    player.restore_at_save_point()
+    player.lantern_phase_unlocked=true
+    player.energy=100
+    Input.action_press("lantern_phase")
+    await frames(2)
+    check(player.phase_active,"BL-03 phase fixture enters phase")
+    var phase_energy: int=player.energy
+    player.ui_input_locked=true
+    await frames(12)
+    check(player.phase_active and player.energy==phase_energy,"BL-03: ui_input_locked freezes phase state and energy drain")
+    player.ui_input_locked=false
+    Input.action_release("lantern_phase")
+    await frames(3)
+    check(not player.phase_active,"BL-03: releasing phase after closing overlay exits phase cleanly")
 func verify_loss_boundaries() -> void:
     for fixture in [{"ratio":0.25,"loss":16},{"ratio":-1.0,"loss":0},{"ratio":2.0,"loss":61}]:
         # Non-catalog ratios are boundary fixtures; shipped builds still lose 100%.

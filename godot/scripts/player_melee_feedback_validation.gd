@@ -360,6 +360,7 @@ func _run() -> void:
     _check_bell_contact(arena, player, feel)
     await _check_multi_target_dedup(arena, player, feel)
     _check_generalized_melee_contact(arena, player, feel)
+    await _check_parry_resonance_tool_feedback(arena, player, feel)
     feel.cancel_rumble()
     AUDIO_RETIREMENT.retire_tree(arena)
     arena.queue_free()
@@ -628,4 +629,81 @@ func _check_generalized_melee_contact(arena: Node2D, player: ProbePlayer, _feel:
     rear.free()
     player.active_skill.clear()
     player.attack_timer = 0.0
+    player.build_profile = {}
+
+
+func _check_parry_resonance_tool_feedback(arena: Node2D, player: ProbePlayer, feel: RecordingFeel) -> void:
+    # 1. Perfect bell_guard parry triggers 55ms hitstop, 0.18 trauma (scaled by accessibility), and rumble.
+    player._reset_traversal_state()
+    player.hurt_timer = 0.0
+    player.bell_guard_unlocked = true
+    player.energy = 100
+    player.facing = 1
+    player.set_meta("accessibility", {"camera_shake": 0.5, "flash_enabled": true})
+    feel.set_accessibility({"vibration_enabled": true, "vibration_strength": 1.0, "camera_shake": 0.5})
+    _joy_press(feel, 3)
+    feel.starts.clear()
+    feel.stop_requests.clear()
+    feel.trauma_requests.clear()
+    await _new_frame(feel)
+    _check(player._try_guard(), "Parry feedback fixture starts bell_guard")
+    player.take_damage(1, player.global_position + Vector2(60.0, 0.0), true)
+    _check(feel.stop_requests == [55.0] and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.09) and feel.starts.size() == 1,
+        "Perfect bell_guard parry triggers 55ms hitstop, accessibility-scaled 0.18 trauma and controller rumble")
+
+    # 2. crown_resonance emits combat_observed, hitstop, trauma, VFX and seal_presentation.play_hit.
+    player._reset_traversal_state()
+    player.hurt_timer = 0.0
+    player.resonance_cooldown = 0.0
+    player.crown_resonance_unlocked = true
+    player.energy = 100
+    player.build_profile = {"crest_id": "crimson"}
+    player.set_meta("accessibility", {"camera_shake": 1.0, "flash_enabled": true})
+    feel.set_accessibility({"vibration_enabled": true, "vibration_strength": 1.0, "camera_shake": 1.0})
+    var observed: Array[Dictionary] = []
+    var on_obs := func(ev: Dictionary): observed.append(ev)
+    player.combat_observed.connect(on_obs)
+    var foe := HitTarget.new()
+    arena.add_child(foe)
+    foe.add_to_group("enemy")
+    foe.hp = 10
+    foe.global_position = player.global_position + Vector2(70.0, -30.0)
+    feel.starts.clear()
+    feel.stop_requests.clear()
+    feel.trauma_requests.clear()
+    await _new_frame(feel)
+    _check(player._try_resonance(), "Resonance feedback fixture starts")
+    player._update_attack(player.attack_windup + 0.01)
+    _check(foe.hp == 9 and observed.size() == 1 and observed[0].kind == "strike" and observed[0].damage == 1,
+        "crown_resonance emits combat_observed on accepted hit")
+    _check(feel.stop_requests == [42.0] and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.16) and feel.starts.size() == 1,
+        "crown_resonance triggers graded hitstop, trauma and rumble")
+    _check(player.seal_presentation != null and player.seal_presentation.last_hit_id == "crimson",
+        "crown_resonance invokes seal_presentation.play_hit")
+
+    # 3. Tool projectile/blast hit triggers combat_observed, hitstop, trauma and seal_presentation.play_hit.
+    player._reset_traversal_state()
+    observed.clear()
+    feel.starts.clear()
+    feel.stop_requests.clear()
+    feel.trauma_requests.clear()
+    await _new_frame(feel)
+    var effect: Node2D = preload("res://scripts/player_tool_effect.gd").new()
+    effect.payload = {"id": "mine", "kind": "trap", "damage": 3, "duration": 2.0, "range": 100.0}
+    effect.owner_player = player
+    effect.direction = 1
+    effect.global_position = foe.global_position
+    arena.add_child(effect)
+    effect.set_physics_process(false)
+    effect._physics_process(0.01)
+    _check(foe.hp == 6 and observed.size() == 1 and observed[0].damage == 3,
+        "Tool hit emits combat_observed with exact damage")
+    _check(feel.stop_requests == [35.0] and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.14) and feel.starts.size() == 1,
+        "Tool hit triggers graded light hitstop, trauma and rumble")
+    _check(player.seal_presentation != null and player.seal_presentation.last_hit_id == "mine",
+        "Tool hit invokes seal_presentation.play_hit with tool id")
+    effect.free()
+    player.combat_observed.disconnect(on_obs)
+    foe.free()
+    player._reset_traversal_state()
     player.build_profile = {}

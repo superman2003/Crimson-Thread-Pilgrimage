@@ -138,12 +138,14 @@ func _physics_process(delta: float) -> void:
         queue_redraw();return
     if reflected:
         for actor in get_tree().get_nodes_in_group("enemy"):
-            if not is_instance_valid(actor) or actor.is_queued_for_deletion() or (actor.get("dying") == true): continue
+            if not is_instance_valid(actor) or not actor is Node2D or not actor.is_visible_in_tree() or actor.is_queued_for_deletion() or (actor.get("dying") == true): continue
             if actor.has_method("world_residency_active") and not actor.world_residency_active(): continue
-            if actor is Node2D and actor.has_method("take_hit") and actor.global_position.distance_to(global_position)<44:
-                _finish_impact(global_position)
-                actor.take_hit(1,1 if velocity.x>0 else -1)
-                return
+            if actor.has_method("take_hit"):
+                var hit_actor: bool = actor.get_hurtbox_rect().grow(maxf(radius, 8.0)).has_point(global_position) if actor.has_method("get_hurtbox_rect") else actor.global_position.distance_to(global_position) < 44.0
+                if hit_actor:
+                    _finish_impact(global_position)
+                    actor.take_hit(1, 1 if velocity.x >= 0.0 else -1)
+                    return
     elif target != null:
         var center := target.global_position-Vector2(0,42)
         if not reflected and not hit_player and _hits_player(center):
@@ -369,32 +371,72 @@ func _launch_blocked(from: Vector2, to: Vector2) -> Dictionary:
         return wall
     return {}
 
+func _reflected_hit_time(start: Vector2, finish: Vector2, actor: Node2D) -> float:
+    if actor.has_method("get_hurtbox_rect"):
+        var hurtbox: Rect2 = actor.get_hurtbox_rect()
+        return SWEEP.rect_time(start, finish, hurtbox.grow(maxf(radius, 8.0)))
+    return SWEEP.circle_time(start, finish, actor.global_position, 44.0)
+
+
+func _deflect_direction(target: Node2D) -> Vector2:
+    var facing := int(target.get("facing")) if target.get("facing") != null else 1
+    if facing == 0:
+        facing = 1
+    var raw_dir: Variant = target.get("current_attack_direction")
+    if raw_dir is Vector2 and not raw_dir.is_zero_approx():
+        return raw_dir.normalized()
+    return Vector2(float(facing), 0.0)
+
+
+func _in_deflect_sector(contact: Vector2, center: Vector2, attack_dir: Vector2) -> bool:
+    if absf(attack_dir.y) > 0.5:
+        return (contact.y - center.y) < 12.0 if attack_dir.y < 0.0 else (contact.y - center.y) > -12.0
+    return (contact.x - center.x) * signf(attack_dir.x) > 0.0
+
+
 func _resolve_swept_projectile(target: Node2D,start: Vector2,finish: Vector2,wall: Dictionary) -> bool:
     var limit:=SWEEP.fraction(start,finish,wall.position) if not wall.is_empty() else INF
     if reflected:
         var chosen: Node2D
         var time:=INF
         for actor in get_tree().get_nodes_in_group("enemy"):
-            if not is_instance_valid(actor) or not actor is Node2D or actor.is_queued_for_deletion() or actor.get("dying")==true or not actor.has_method("take_hit"):continue
+            if not is_instance_valid(actor) or not actor is Node2D or not actor.is_visible_in_tree() or actor.is_queued_for_deletion() or actor.get("dying")==true or not actor.has_method("take_hit"):continue
             if actor.has_method("world_residency_active") and not actor.world_residency_active():continue
-            var contact:=SWEEP.circle_time(start,finish,actor.global_position,44.0)
+            var contact:=_reflected_hit_time(start,finish,actor)
             if contact<time:chosen=actor;time=contact
         if chosen==null or time>=limit:return false
-        var direction:=1 if velocity.x>0 else -1
+        var direction:=1 if velocity.x>=0.0 else -1
         _finish_impact(start.lerp(finish,time))
         if is_instance_valid(chosen) and not chosen.is_queued_for_deletion():chosen.take_hit(1,direction)
         return true
     if not is_instance_valid(target) or hit_player:return false
     var center:=target.global_position-Vector2(0,42)
     if bool(get_meta("blockable",true)) and target.has_method("can_deflect_projectile") and target.can_deflect_projectile():
-        var time:=SWEEP.circle_time(start,finish,center,72.0)
+        var attack_dir := _deflect_direction(target)
+        var parry_center := center + (Vector2(0.0, attack_dir.y * 28.0) if absf(attack_dir.y) > 0.5 else Vector2.ZERO)
+        var time:=SWEEP.circle_time(start,finish,parry_center,72.0)
         if time<limit and time<=1:
             var contact:=start.lerp(finish,time)
-            var facing:=int(target.get("facing"))
-            if (contact.x-center.x)*facing>0:
+            if _in_deflect_sector(contact, center, attack_dir):
                 global_position=contact;reflected=true
-                velocity=Vector2(facing*maxf(250,velocity.length()),velocity.y*.35)
-                tint=Color(0.94,0.86,0.61);queue_redraw();return true
+                var speed := maxf(250.0, velocity.length())
+                if absf(attack_dir.y) > 0.5:
+                    velocity = Vector2(velocity.x * 0.35, signf(attack_dir.y) * speed)
+                else:
+                    velocity = Vector2(signf(attack_dir.x) * speed, velocity.y * 0.35)
+                gravity = 0.0
+                duration = maxf(duration, age + 1.2)
+                tint=Color(0.94,0.86,0.61)
+                if target.has_method("_play_sfx"):
+                    target._play_sfx("guard_perfect", -6.0, 1.18, "player_deflect", 0)
+                var target_feel: Node = target.get("feel") if target.get("feel") is Node else null
+                if target_feel != null and target_feel.has_method("hitstop"):
+                    target_feel.hitstop(35.0)
+                if target.has_method("_add_trauma"):
+                    target._add_trauma(0.10)
+                if target.has_method("_spawn_deflect_vfx"):
+                    target._spawn_deflect_vfx(contact, attack_dir)
+                queue_redraw();return true
     var time:=SWEEP.circle_time(start,finish,center,radius+23)
     if time>=limit or time>1:return false
     var hit_pos:=start.lerp(finish,time)

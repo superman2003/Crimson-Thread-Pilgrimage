@@ -35,7 +35,7 @@ func _frames(count: int) -> void:
         await process_frame
 
 func _reset() -> void:
-    for action in ["attack", "dash", "hook", "skill_1", "aim_up", "aim_down", "move_left", "move_right"]:
+    for action in ["attack", "dash", "hook", "skill_1", "bell_guard", "jump", "aim_up", "aim_down", "move_left", "move_right"]:
         Input.action_release(action)
     player.ui_input_locked = false
     player.restore_at_save_point()
@@ -450,8 +450,9 @@ func _run() -> void:
             player._sample_action_input(1.0 / rate)
         _check(player.buffered_action == &"", "Timeout uses seconds at %d Hz" % rate)
 
-    for action in ["attack", "dash", "aim_up", "aim_down", "move_left", "move_right"]:
+    for action in ["attack", "dash", "hook", "skill_1", "bell_guard", "jump", "aim_up", "aim_down", "move_left", "move_right"]:
         Input.action_release(action)
+    await _verify_r2_guard_airjump_tool()
     # Native skill tests can create real voices even when _play_sfx is stubbed.
     var retirement := preload("res://scripts/audio_retirement.gd")
     retirement.retire_tree(player)
@@ -463,3 +464,99 @@ func _run() -> void:
     for failure in failures: push_error(failure)
     print("PLAYER_ACTION_BUFFER checks=%d failures=%d" % [checks, failures.size()])
     quit(0 if failures.is_empty() else 1)
+
+
+func _verify_r2_guard_airjump_tool() -> void:
+    player.set_physics_process(true)
+    # 1. bell_guard input buffering during cooldown + pause-resume suppression.
+    await _reset()
+    player.bell_guard_unlocked = true
+    player.energy = 100
+    player.guard_cooldown = 0.05
+    Input.action_press("bell_guard")
+    await _frames(1)
+    _check(player.buffered_action == &"bell_guard" and player.guard_timer <= 0.0, "Guard cooldown retains a fresh bell_guard press")
+    Input.action_release("bell_guard")
+    await _frames(5)
+    _check(player.guard_timer > 0.0 and player.buffered_action == &"", "Buffered bell_guard executes once cooldown expires")
+
+    await _reset()
+    player.bell_guard_unlocked = true
+    player.energy = 100
+    root.set_meta("pause_resume_physics_frame", Engine.get_physics_frames() + 1)
+    Input.action_press("bell_guard")
+    await _frames(1)
+    Input.action_release("bell_guard")
+    root.remove_meta("pause_resume_physics_frame")
+    _check(player.guard_timer <= 0.0 and player.buffered_action == &"", "bell_guard ignores pause-resume physics frame edge")
+
+    # 2. bell_guard cancels basic melee recovery (and forbids ground/air jump during guard).
+    await _reset()
+    player.bell_guard_unlocked = true
+    player.energy = 100
+    player._start_attack(&"attack_1")
+    player.attack_timer = 0.08
+    var cancels_before := player.recovery_cancel_count
+    Input.action_press("bell_guard")
+    await _frames(1)
+    Input.action_release("bell_guard")
+    _check(player.guard_timer > 0.0 and player.attack_timer == 0.0 and player.recovery_cancel_count == cancels_before + 1 and player.attack_cancel_lock > 0.0,
+        "bell_guard cancels melee recovery and records owed attack_cancel_lock")
+    Input.action_press("jump")
+    await _frames(2)
+    Input.action_release("jump")
+    _check(player.is_on_floor() and player.velocity.y >= 0.0, "Active guard forbids ground jump to prevent locked midair drift")
+
+    # 3. bell_guard parry guard_contact_grace allows early release by active counter-attack/dash/jump.
+    for counter_action in ["attack", "dash", "jump"]:
+        await _reset()
+        player.bell_guard_unlocked = true
+        player.energy = 100
+        player.facing = 1
+        _check(player._try_guard(), counter_action + " parry fixture begins bell_guard")
+        player.take_damage(1, player.global_position + Vector2(80, 0), true)
+        _check(player.guard_contact_grace and player.guard_grace_cancelable and player.hurt_timer > 0.0,
+            counter_action + " bell_guard parry grants cancelable guard_contact_grace")
+        var before_strikes := player.strike_count
+        var before_dashes := player.dash_count
+        Input.action_press(counter_action)
+        await _frames(2)
+        Input.action_release(counter_action)
+        var acted := (player.strike_count > before_strikes) if counter_action == "attack" else ((player.dash_count > before_dashes) if counter_action == "dash" else (player.velocity.y < 0.0))
+        _check(acted and not player.guard_contact_grace and player.hurt_timer == 0.0,
+            "Active " + counter_action + " releases bell_guard contact grace immediately")
+
+    # 4. Midair double jump consumes jump_buffer_timer pressed during late air dash.
+    await _reset()
+    player.double_jump_unlocked = true
+    player.position = Vector2(300, 120)
+    player.velocity = Vector2.ZERO
+    player.move_and_slide()
+    player.air_jump_available = true
+    player.coyote_timer = 0.0
+    player.dash_timer = 0.04
+    Input.action_press("jump")
+    await _frames(1)
+    Input.action_release("jump")
+    _check(player.jump_buffer_timer > 0.0 and player.air_jump_available, "Air jump press during late dash is buffered")
+    await _frames(4)
+    _check(not player.air_jump_available and player.velocity.y < -300.0, "Buffered midair double jump executes as soon as air dash finishes")
+
+    # 5. Tool throw has short windup (0.10s) followed by jump/dash-cancelable recovery (0.18s).
+    await _reset()
+    player.energy = 100
+    _check(player.cast_tool({"id": "lure", "kind": "tool", "damage": 0, "range": 180.0, "duration": 0.5}), "Tool throw starts")
+    _check(is_equal_approx(player.attack_windup, 0.10) and is_equal_approx(player.attack_duration, 0.28), "Tool throw uses 0.10s windup and 0.18s recovery")
+    Input.action_press("jump")
+    await _frames(2)
+    Input.action_release("jump")
+    _check(player.attack_timer > 0.0 and player.is_on_floor(), "Jump cannot cancel tool during its 0.10s windup")
+    player.jump_buffer_timer = 0.0
+    await _frames(6)
+    _check(player._attack_recovery_cancelable(), "Tool enters cancelable recovery after 0.10s windup")
+    Input.action_press("dash")
+    await _frames(2)
+    Input.action_release("dash")
+    _check(player.dash_count == 1 and player.attack_timer == 0.0 and player.active_skill.is_empty(), "Dash cancels tool recovery and clears active_skill cleanly")
+    for action in ["attack", "dash", "hook", "skill_1", "bell_guard", "jump", "aim_up", "aim_down", "move_left", "move_right"]:
+        Input.action_release(action)

@@ -56,6 +56,7 @@ var phase_active := false
 var phase_energy_fraction := 0.0
 var phase_safe_position := Vector2.ZERO
 var phase_exceptions: Array[PhysicsBody2D] = []
+var phase_reported_gates: Dictionary = {}
 var attack_vfx_started := false
 var gate_strike_paid := false
 var attack_windup := 0.06
@@ -68,6 +69,8 @@ var wall_jump_lock := 0.0
 var line_stacks := 0
 var line_expiry := 0.0
 var bell_pressure := 0
+var attack_bell_pressure_spent := 0
+var bell_pressure_hit_confirmed := false
 var heal_speed_timer := 0.0
 var heal_stability_timer := 0.0
 var status_resist_timer := 0.0
@@ -87,6 +90,19 @@ var skill_displacement_done := 0.0
 
 func _seal_present(id: String, stage: String) -> void:
     PLAYER_SEALS.seal_present(self, id, stage)
+
+
+func _seal_hit(id: String, world_position: Vector2) -> void:
+    if id.is_empty():
+        return
+    if seal_presentation == null and ResourceLoader.exists("res://scripts/seal_presentation.gd"):
+        seal_presentation = Node2D.new()
+        seal_presentation.set_script(load("res://scripts/seal_presentation.gd"))
+        add_child(seal_presentation)
+    if seal_presentation != null:
+        seal_presentation.set("muted", float(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("SFX"))) <= -70.0 if AudioServer.get_bus_index("SFX") >= 0 else false)
+        seal_presentation.set("reduced_flash", not bool(_accessibility().get("flash_enabled", true)))
+        seal_presentation.play_hit(id, world_position)
 
 
 func _seal_mechanism_ready() -> bool:
@@ -342,6 +358,7 @@ var attack_cancel_lock := 0.0
 var recovery_cancel_count := 0
 var hurt_timer: float = 0.0
 var guard_contact_grace := false
+var guard_grace_cancelable := false
 var _damage_drift_direction := 0.0
 var _damage_drift_time := 0.0
 var _damage_drift_frame := -10
@@ -380,6 +397,7 @@ var feel: Node = null
 var flash_material: ShaderMaterial = null
 var self_flash_timer: float = 0.0
 var sprite_base_scale: Vector2 = Vector2.ONE
+var pogo_squash_tween: Tween = null
 var pogo_chain: int = 0
 var dash_ghost_tick: int = 0
 var dash_start_position: Vector2 = Vector2.ZERO
@@ -414,11 +432,17 @@ var hook_reel_played: bool = false
 ## 与 aim_up/down，不影响 Esc/UI 键与既有暂停逻辑。
 var ui_input_locked: bool = false:
     set(value):
+        var was_locked := ui_input_locked
         ui_input_locked = value
         if value:
             _clear_action_buffer()
             jump_buffer_timer = 0.0
             camera_focus.clear_look()
+            PLAYER_ABILITIES.set_heal_audio_paused(self, true)
+        elif was_locked:
+            PLAYER_ABILITIES.set_heal_audio_paused(self, false)
+            if phase_active:
+                ABILITY_ART.phase_enter(self)
 var snare_timer := 0.0
 
 func apply_snare(seconds: float) -> void:
@@ -512,8 +536,7 @@ func _tick_ui_locked_state() -> void:
     last_ground_direction = 0
     wall_sliding = false
     _update_wall_slide_audio()
-    _interrupt_heal()
-    _stop_phase()
+    PLAYER_ABILITIES.set_heal_audio_paused(self, true)
     if flash_material != null and not bool(_accessibility().get("flash_enabled", true)):
         flash_material.set_shader_parameter("flash_amount", 0.0)
 
@@ -564,6 +587,7 @@ func _tick_movement_timers_and_gravity(delta: float) -> void:
         hurt_timer = maxf(0.0, hurt_timer - delta)
     if hurt_timer <= 0.0:
         guard_contact_grace = false
+        guard_grace_cancelable = false
     if mercy_timer > 0.0:
         mercy_timer -= delta
     if self_flash_timer > 0.0:
@@ -613,15 +637,19 @@ func _update_wall_slide_and_jumps(input_axis: float) -> void:
     if Input.is_action_just_pressed("jump"):
         grapple_recovery_timer = 0.0
     var recovery_open := attack_timer <= 0.0 or _attack_recovery_cancelable()
-    if jump_buffer_timer > 0.0 and coyote_timer > 0.0 and dash_timer <= 0.0 and heal_timer <= 0.0 and recovery_open and hurt_timer <= 0.0:
+    var jump_hurt_open := hurt_timer <= 0.0 or (guard_contact_grace and guard_grace_cancelable)
+    var air_jump_requested := jump_buffer_timer > 0.0 or (not _just_resumed_from_pause() and Input.is_action_just_pressed("jump"))
+    if jump_buffer_timer > 0.0 and coyote_timer > 0.0 and dash_timer <= 0.0 and heal_timer <= 0.0 and guard_timer <= 0.0 and recovery_open and jump_hurt_open:
+        _release_guard_contact_grace()
         PLAYER_INPUT_BUFFER.cancel_attack_recovery(self)
         velocity.y = jump_velocity
         coyote_timer = 0.0
         jump_buffer_timer = 0.0
         _play(&"jump_start")
         _play_sfx("jump", -6.0)
-    elif jump_buffer_timer > 0.0 and dash_timer <= 0.0 and wall_grip_unlocked and not is_on_floor() and is_on_wall() and PLAYER_TRAVERSAL.can_grip_current_wall(self) and heal_timer <= 0.0 and recovery_open and hurt_timer <= 0.0:
+    elif jump_buffer_timer > 0.0 and dash_timer <= 0.0 and wall_grip_unlocked and not is_on_floor() and is_on_wall() and PLAYER_TRAVERSAL.can_grip_current_wall(self) and heal_timer <= 0.0 and recovery_open and jump_hurt_open:
         # 蹬墙跳：离墙水平 420 / 垂直 -640，播 wall_slide 帧。
+        _release_guard_contact_grace()
         PLAYER_INPUT_BUFFER.cancel_attack_recovery(self)
         var jump_wall_dir := signi(-get_wall_normal().x)
         wall_jump_lock = 0.16
@@ -637,7 +665,8 @@ func _update_wall_slide_and_jumps(input_axis: float) -> void:
         _play(&"wall_slide")
         _play_sfx("wall_jump", -6.0, 1.0, "player_jump")
         MOVEMENT_ART.wall_jump(self, jump_wall_dir)
-    elif Input.is_action_just_pressed("jump") and double_jump_unlocked and air_jump_available and not is_on_floor() and dash_timer <= 0.0 and heal_timer <= 0.0 and recovery_open and hurt_timer <= 0.0:
+    elif air_jump_requested and double_jump_unlocked and air_jump_available and not is_on_floor() and dash_timer <= 0.0 and heal_timer <= 0.0 and guard_timer <= 0.0 and recovery_open and jump_hurt_open:
+        _release_guard_contact_grace()
         PLAYER_INPUT_BUFFER.cancel_attack_recovery(self)
         ability_action.emit("double_thread_jump", global_position, Vector2.UP)
         air_jump_available = false
@@ -655,9 +684,8 @@ func _update_wall_slide_and_jumps(input_axis: float) -> void:
 
 func _step_combat_and_horizontal_motion(delta: float, input_axis: float) -> void:
     PLAYER_INPUT_BUFFER.consume_action_input(self, &"dash")
+    PLAYER_INPUT_BUFFER.consume_action_input(self, &"bell_guard")
 
-    if Input.is_action_just_pressed("bell_guard"):
-        _try_guard()
     if Input.is_action_just_pressed("crown_resonance"):
         _try_resonance()
     if Input.is_action_just_pressed("heal"):
@@ -666,10 +694,11 @@ func _step_combat_and_horizontal_motion(delta: float, input_axis: float) -> void
     if PLAYER_INPUT_BUFFER.consume_action_input(self, &"attack") or PLAYER_INPUT_BUFFER.consume_action_input(self, &"hook") \
         or PLAYER_INPUT_BUFFER.consume_action_input(self, &"skill_1"):
         pass
-    elif Input.is_action_just_pressed("skill_1") and _can_start_action() and attack_cancel_lock <= 0.0:
+    elif Input.is_action_just_pressed("skill_1") and _can_start_action(false, false, true) and attack_cancel_lock <= 0.0:
         _try_skill_burst()
 
-    if heal_timer > 0.0 or guard_timer > 0.0:
+    var motion_hurt_clear := hurt_timer <= 0.0 or (guard_contact_grace and guard_grace_cancelable)
+    if heal_timer > 0.0 or (guard_timer > 0.0 and wall_jump_lock <= 0.0):
         velocity.x = move_toward(velocity.x, 0.0, speed * 12.0 * delta)
     elif grapple_timer > 0.0:
         _update_grapple(delta)
@@ -682,10 +711,10 @@ func _step_combat_and_horizontal_motion(delta: float, input_axis: float) -> void
         dash_ghost_tick += 1
         if dash_timer <= 0.0:
             _spawn_dash_trail()
-    elif attack_timer <= 0.0 and wall_jump_lock <= 0.0 and hurt_timer <= 0.0:
+    elif attack_timer <= 0.0 and wall_jump_lock <= 0.0 and motion_hurt_clear:
         var movement_speed := speed * (1.12 if heal_speed_timer > 0.0 and is_on_floor() else 1.0) * (0.58 if snare_timer > 0.0 else 1.0)
         velocity.x = GROUND_MOTION.approach_speed(velocity.x, input_axis * movement_speed, speed, delta)
-    elif wall_jump_lock <= 0.0 and hurt_timer <= 0.0:
+    elif wall_jump_lock <= 0.0 and motion_hurt_clear:
         var movement_speed := speed * (1.12 if heal_speed_timer > 0.0 and is_on_floor() else 1.0) * (0.58 if snare_timer > 0.0 else 1.0)
         velocity.x = move_toward(velocity.x, input_axis * movement_speed * 0.45, speed * 5.0 * delta)
 
@@ -767,8 +796,15 @@ func _start_dash() -> void:
     PLAYER_INPUT_BUFFER.start_dash(self)
 
 
-func _can_start_action(allow_grapple: bool = false, allow_recovery_cancel: bool = false) -> bool:
-    return PLAYER_INPUT_BUFFER.can_start_action(self, allow_grapple, allow_recovery_cancel)
+func _can_start_action(allow_grapple: bool = false, allow_recovery_cancel: bool = false, allow_guard_grace_cancel: bool = false) -> bool:
+    return PLAYER_INPUT_BUFFER.can_start_action(self, allow_grapple, allow_recovery_cancel, allow_guard_grace_cancel)
+
+
+func _release_guard_contact_grace() -> void:
+    if guard_contact_grace and guard_grace_cancelable:
+        hurt_timer = 0.0
+        guard_contact_grace = false
+        guard_grace_cancelable = false
 
 ## Read-only HUD query; shares the real action gate, including traversal handoff.
 func get_cast_readiness(skill_id: String = "") -> Dictionary:
@@ -1102,6 +1138,10 @@ func _spawn_hit_confirm_vfx(world_position: Vector2, animation: StringName, rece
             strike_dir = Vector2(float(facing), 0.0)
         contact = MELEE_FEEDBACK.melee_contact_point(attack_rect, hurtbox, strike_dir, contact)
     MELEE_FEEDBACK.spawn_hit(get_parent() as Node2D, contact, current_attack_direction, animation, _accessibility(), receiver, contact_call, self)
+
+
+func _spawn_deflect_vfx(world_position: Vector2, strike_direction: Vector2) -> void:
+    MELEE_FEEDBACK.spawn_hit(get_parent() as Node2D, world_position, strike_direction, &"attack_2", _accessibility(), null, -1, self)
 
 
 func _spawn_land_vfx() -> void:

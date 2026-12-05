@@ -12,6 +12,8 @@ var reduced_flash := false
 var _effects: Array[Node2D] = []
 var _voices: Array[AudioStreamPlayer2D] = []
 var _streams: Dictionary = {}
+var last_hit_id := ""
+var hit_play_count := 0
 
 class ActionTrace extends Node2D:
     var action_id := "needle"
@@ -45,6 +47,8 @@ func play_action(action_id: String, stage: String, _direction: int = 1, _details
 func play_hit(action_id: String, world_position: Vector2) -> void:
     if not IDS.has(action_id):
         return
+    last_hit_id = action_id
+    hit_play_count += 1
     _sound(action_id + "_hit", world_position)
 
 func cue_unblockable(world_position: Vector2) -> void:
