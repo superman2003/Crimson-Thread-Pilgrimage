@@ -18,7 +18,7 @@ REGIONS = [
     'demo_ch05_obsidian_pilgrim_road', 'demo_ch06_silent_crown_core',
 ]
 ABILITIES = {
-    'thread_dash': ('绯线冲刺', 'Shift 冲刺拨开计时栅闩。'),
+    'thread_dash': ('绯线冲刺', '{key:dash} 冲刺拨开计时栅闩。'),
     'silk_wall_grip': ('丝壁攀附', '贴住门壁按跳跃，墙跳拨开检修闩。'),
     'echo_hook': ('回声钩索', '在门前按 K 钩住铜环，牵引检修闩。'),
     'double_thread_jump': ('双线跃', '在门前腾空，再按一次跳跃，接通双线锁。'),
