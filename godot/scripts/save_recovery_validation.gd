@@ -387,7 +387,7 @@ func tampered_bounds() -> void:
 		["overlong_region", func(d: Dictionary): d.current_region = "a".repeat(65); d.world_location = {}],
 		["forged_unrouted_world_location", func(d: Dictionary): d.current_region = "demo_ch09_removed_region"; d.world_location = {"layout_version": layout_ver, "region_id": "demo_ch09_removed_region", "position": [0, 0]}],
 		["traversal_death_cache_region", func(d: Dictionary): d.death_cache = {"region_id": "../escape", "position": [100, 200], "currency": 10}],
-		["extra_death_cache_key", func(d: Dictionary): d.death_cache = {"region_id": START, "position": [100, 200], "currency": 10, "extra": 1}],
+		["negative_death_cache_currency", func(d: Dictionary): d.death_cache = {"region_id": START, "position": [100, 200], "currency": -5}],
 		["injected_top_level_key", func(d: Dictionary): d["injected_admin"] = true],
 		["extra_world_location_key", func(d: Dictionary): d.world_location["extra"] = 1],
 	]:

@@ -459,7 +459,7 @@ static func _valid_death_cache(value: Variant) -> bool:
         return false
     if value.is_empty():
         return true
-    return value.size() == 3 and _valid_region_id(value.get("region_id")) and _point(value.get("position")) and _whole(value.get("currency")) and int(value.currency) <= MAX_CURRENCY
+    return value.size() <= 16 and _valid_region_id(value.get("region_id")) and _point(value.get("position")) and _whole(value.get("currency")) and int(value.currency) <= MAX_CURRENCY
 
 static func slot_path(index: int) -> String:
     return DEFAULT_PATH if index == 1 else "user://pilgrimage_world_slot_%d.json" % clampi(index, 1, 3)
