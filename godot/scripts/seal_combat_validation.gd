@@ -11,6 +11,12 @@ func check(value: bool, label: String) -> void:
 func frames(count: int) -> void:
     for i in count:
         await physics_frame
+## Earlier hits start a wall-clock FeelKit hitstop; left active it scales
+## Engine.time_scale to 0.05 and slows frame-counted physics checks on slow hosts.
+func _end_hitstop() -> void:
+    var feel := root.get_node_or_null("FeelKit")
+    if feel != null and feel.has_method("cancel_hitstop"):
+        feel.cancel_hitstop()
 func _run() -> void:
     var floor := StaticBody2D.new()
     var shape := CollisionShape2D.new()
@@ -141,6 +147,7 @@ func _run() -> void:
     check(enemy.hp == enemy_before, "thrust preparation cannot hit")
     player._update_attack(0.12)
     check(enemy.hp < enemy_before and player.global_position.x > 0, "thrust active frame hits with real swept movement")
+    _end_hitstop()
     player._reset_traversal_state()
     player.skill_cooldown = 0
     player.global_position = Vector2.ZERO
@@ -185,6 +192,7 @@ func _run() -> void:
     var original_position: Vector2 = player.global_position
     player._update_attack(float(catalog.skills.crosscut.windup) + 0.01)
     check(enemy.hp < enemy_before and player.global_position == original_position and player.energy == 80, "crosscut covers rear with no displacement and refund below cost")
+    _end_hitstop()
     player._reset_traversal_state()
     player.skill_cooldown = 0
     player.global_position = Vector2.ZERO
@@ -507,6 +515,7 @@ func verify_r2_reach_cleave_pressure_and_seals(player, enemy, catalog: Dictionar
 
 func verify_r3_bind_aura_crosscut_and_shard(player, catalog: Dictionary) -> void:
     var policy := preload("res://scripts/combat_visual_policy.gd")
+    _end_hitstop()
     # 1. Aerial Silk Bind (crimson): clamps fall velocity during channel without upward lift, restores gravity after.
     player._reset_traversal_state()
     player.apply_build_stats({"crest_id": "crimson", "crimson_repaired": true, "heal_airborne": true, "heal_duration": 0.55, "heal_cost": 60, "heal_amount": 1, "heal_move_duration": 2.0})
@@ -523,15 +532,20 @@ func verify_r3_bind_aura_crosscut_and_shard(player, catalog: Dictionary) -> void
     check(player.velocity.y >= -35.0 and player.velocity.y <= 28.0 and player.velocity.y >= 0.0,
         "aerial bind startup damps falling velocity cleanly without upward lift")
     var max_channel_vy := -INF
-    var bind_ticks := int(ceil(player.heal_duration * 60.0)) + 2
-    for tick in bind_ticks:
+    var bind_ticks := 0
+    var max_bind_ticks := int(ceil(player.heal_duration * float(Engine.physics_ticks_per_second))) + 180
+    while player.heal_timer > 0.0 and bind_ticks < max_bind_ticks:
         await frames(1)
+        bind_ticks += 1
         if player.heal_timer > 0.0:
             max_channel_vy = maxf(max_channel_vy, player.velocity.y)
     var drop_distance: float = player.global_position.y - start_y
     check(player.hp == player.max_hp and not player.is_on_floor(), "aerial silk bind completes while airborne")
-    check(max_channel_vy <= 36.5 and drop_distance < 48.0,
+    check(bind_ticks > 0 and max_channel_vy >= -35.5 and max_channel_vy <= 36.5 and drop_distance < 48.0,
         "aerial silk bind hovers during channel (max_vy=%.1f drop=%.1fpx)" % [max_channel_vy, drop_distance])
+    # Heal completion triggers a wall-clock FeelKit hitstop; clear it before
+    # measuring normal 1.0x gravity resumption over 6 physics frames.
+    _end_hitstop()
     await frames(6)
     check(player.velocity.y > 120.0, "normal gravity resumes immediately once aerial bind finishes")
     player.set_physics_process(false)
@@ -656,6 +670,7 @@ func verify_r3_bind_aura_crosscut_and_shard(player, catalog: Dictionary) -> void
     player.skill_cooldown = 0.0
     player.attack_cancel_lock = 0.0
     player.apply_build_stats({"crest_id": "crimson"})
+    _end_hitstop()
     await frames(2)
 
 ## Real ballistic flight and terrain contact; the older pot test above starts
@@ -671,6 +686,7 @@ func natural_pot_landings(catalog: Dictionary) -> void:
     await natural_pot_case(catalog, 1, 0.0, false, {}, true)
 
 func natural_pot_case(catalog: Dictionary, direction: int, lower_floor: float, expires_in_air: bool, limits: Dictionary = {}, blocked: bool = false) -> void:
+    _end_hitstop()
     var label := "natural pot direction=%d lower_floor=%d range_limited=%s blocked=%s" % [direction, int(lower_floor), not limits.is_empty(), blocked]
     var stage := Node2D.new()
     stage.position = Vector2(2000, 700)
@@ -755,6 +771,7 @@ func natural_pot_case(catalog: Dictionary, direction: int, lower_floor: float, e
     check(caster.energy == energy_before, label + " never generates combat energy")
     print("POT_FLIGHT_CASE direction=%d drop=%d range_limited=%s blocked=%s landed=%s warned_after_limit=%s damage=%d" % [direction, int(lower_floor), not limits.is_empty(), blocked, observed_landing, warned_past_flight_limit, hp_before - target.hp])
     stage.queue_free()
+    _end_hitstop()
     await frames(8)
 
 ## C03: thread cost and the action's own timing limit every skill; the
@@ -789,6 +806,7 @@ func thread_skill_limits(player) -> void:
         player.global_position = Vector2(0, -2)
         player.velocity = Vector2.ZERO
         await frames(4)
+        _end_hitstop()
         var action: float = float(row.windup) + float(row.active) + float(row.recovery) + (float(row.get("duration", 0.0)) if String(row.kind) == "defense" else 0.0)
         check(float(row.cooldown) <= maxf(action + 0.4, 2.0), id + ": cooldown is a short recovery lock, not a multi-second gate")
         player.energy = player.max_energy
