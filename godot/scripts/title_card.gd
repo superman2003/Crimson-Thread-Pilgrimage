@@ -5,6 +5,7 @@ extends CanvasLayer
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const PROGRESS := preload("res://scripts/journey_progress.gd")
 const CLOSE_OWNER_NAME := "PilgrimageApplicationClose"
+const WARNING_IVORY := Color("e8d7b8")
 static var shown := false
 signal chosen(action: String)
 var level: Node
@@ -20,6 +21,8 @@ var kept_hud_visible := true
 var has_journey_state := false
 var language_cue_label: Label
 var locale_override := ""
+var warning_panel: PanelContainer
+var warning_label: Label
 
 class SettingsReturnWatcher extends Node:
     var level_ref: WeakRef
@@ -97,7 +100,7 @@ class SettingsReturnWatcher extends Node:
         if target_level.get_node_or_null("PauseMenu") != null or target_level.get_node_or_null("TitleCard") != null:
             return
         if return_kind == "title":
-            if ResourceLoader.exists("res://scripts/title_card.gd"):
+            if ResourceLoader.exists("res://scripts/title_card.gd", "Script"):
                 var card_script: Variant = load("res://scripts/title_card.gd")
                 if card_script != null:
                     var card: Node = card_script.open(target_level, has_journey)
@@ -106,7 +109,7 @@ class SettingsReturnWatcher extends Node:
                         if not focus_action.is_empty() and card.utility_buttons.has(focus_action):
                             card.utility_buttons[focus_action].call_deferred("grab_focus")
         elif return_kind == "pause":
-            if ResourceLoader.exists("res://scripts/pause_menu.gd"):
+            if ResourceLoader.exists("res://scripts/pause_menu.gd", "Script"):
                 var pause_script: Variant = load("res://scripts/pause_menu.gd")
                 if pause_script != null:
                     var menu: Node = pause_script.open(target_level)
@@ -158,7 +161,7 @@ static func open(world: Node, has_journey: bool) -> Node:
 
 func setup(world: Node, has_journey: bool) -> void:
     level=world;has_journey_state=has_journey;name="TitleCard";layer=60;process_mode=Node.PROCESS_MODE_ALWAYS
-    var shade:=ColorRect.new();shade.name="Shade";shade.color=Color(0.03,0.02,0.03,0.9)
+    var shade:=ColorRect.new();shade.name="Shade";shade.color=Color(0.03,0.02,0.03,1.0)
     shade.set_anchors_preset(Control.PRESET_FULL_RECT);shade.mouse_filter=Control.MOUSE_FILTER_STOP;add_child(shade)
     var centre:=CenterContainer.new();centre.set_anchors_preset(Control.PRESET_FULL_RECT);add_child(centre)
     # Same frame and typeface as the in-game pages.
@@ -167,7 +170,33 @@ func setup(world: Node, has_journey: bool) -> void:
     var column:=VBoxContainer.new();column.add_theme_constant_override("separation",16);centre.add_child(column)
     var heading:=Label.new();heading.name="Heading";heading.text="绯线巡礼";heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
     heading.add_theme_font_size_override("font_size",TYPE.BANNER);column.add_child(heading)
-    var gap:=Control.new();gap.custom_minimum_size=Vector2(0,16);column.add_child(gap)
+    var initial_error_val: Variant=world.get("world_initial_error")
+    var initial_error:=String(initial_error_val).strip_edges() if initial_error_val!=null else ""
+    if not initial_error.is_empty():
+        column.add_theme_constant_override("separation",12)
+        warning_panel=PanelContainer.new();warning_panel.name="InitialErrorBanner"
+        warning_panel.custom_minimum_size=Vector2(560,0)
+        var warn_box:=StyleBoxFlat.new()
+        warn_box.bg_color=Color(0.22,0.06,0.06,0.96)
+        warn_box.border_color=Color(0.86,0.36,0.32,1.0)
+        warn_box.set_border_width_all(2)
+        warn_box.set_corner_radius_all(4)
+        warn_box.content_margin_left=16
+        warn_box.content_margin_right=16
+        warn_box.content_margin_top=10
+        warn_box.content_margin_bottom=10
+        warning_panel.add_theme_stylebox_override("panel",warn_box)
+        warning_label=Label.new();warning_label.name="InitialErrorLabel"
+        warning_label.text=initial_error
+        warning_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+        warning_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+        warning_label.custom_minimum_size=Vector2(520,0)
+        warning_label.add_theme_font_size_override("font_size",TYPE.CONTROL)
+        var warn_color: Variant = shell.get("IVORY") if shell is Control and is_instance_valid(shell) else null
+        warning_label.add_theme_color_override("font_color", warn_color if warn_color is Color else WARNING_IVORY)
+        warning_panel.add_child(warning_label)
+        column.add_child(warning_panel)
+    var gap:=Control.new();gap.custom_minimum_size=Vector2(0,8 if warning_panel!=null else 16);column.add_child(gap)
     for entry in [["continue","继续旅途" if has_journey else "开始旅途"],["new","新旅途"],["rush","首领连战"],["achievements","成就"],["quit","退出"]]:
         # A first launch has nothing to replace.
         if entry[0]=="new" and not has_journey:continue
@@ -227,7 +256,7 @@ func _slot_summary(row: Dictionary, is_current: bool) -> String:
         return prefix + "\n记录需恢复"
     var region_id:=String(row.get("region_id",row.get("current_region","")))
     var region:="旧旅途区域"
-    if ResourceLoader.exists("res://scripts/save_inspector.gd"):
+    if ResourceLoader.exists("res://scripts/save_inspector.gd", "Script"):
         var inspector_script: Variant=load("res://scripts/save_inspector.gd")
         if inspector_script!=null:
             region=String(inspector_script.REGION_NAMES.get(region_id,"旧旅途区域"))
@@ -251,7 +280,7 @@ func _system_locale() -> String:
 func _language_preferences() -> Variant:
     var startup := _game_language_settings()
     var prefs: Variant = startup.preferences if startup != null else null
-    if prefs == null and ResourceLoader.exists("res://scripts/display_dialog.gd"):
+    if prefs == null and ResourceLoader.exists("res://scripts/display_dialog.gd", "Script"):
         var display_script: Variant = load("res://scripts/display_dialog.gd")
         if display_script != null:
             prefs = display_script.language
@@ -263,7 +292,7 @@ func _has_saved_language_choice() -> bool:
         var store_path := String(prefs.store.get("path"))
         if not store_path.is_empty():
             return FileAccess.file_exists(store_path)
-    if ResourceLoader.exists("res://scripts/journey_desk_store.gd"):
+    if ResourceLoader.exists("res://scripts/journey_desk_store.gd", "Script"):
         var store_script: Variant = load("res://scripts/journey_desk_store.gd")
         if store_script != null:
             var store: RefCounted = store_script.new()
@@ -315,7 +344,7 @@ func _choose_utility(action: String) -> void:
     if is_queued_for_deletion():return
     if action=="language":
         var prefs: Variant = _language_preferences()
-        if prefs == null and ResourceLoader.exists("res://scripts/ui_language.gd"):
+        if prefs == null and ResourceLoader.exists("res://scripts/ui_language.gd", "Script"):
             var lang_script: Variant = load("res://scripts/ui_language.gd")
             if lang_script != null:
                 prefs = lang_script.new()
@@ -330,9 +359,11 @@ func _choose_utility(action: String) -> void:
         var target_level := level
         var had_journey := has_journey_state
         var was_launch := launch_card
-        release()
-        if is_instance_valid(target_level) and target_level.has_method("_toggle_audio_settings"):
+        var opens_settings := is_instance_valid(target_level) and target_level.has_method("_toggle_audio_settings")
+        release(opens_settings)
+        if opens_settings:
             target_level._toggle_audio_settings()
+            _sync_shell_overlay_state(target_level.get("ui_shell"))
             arm_settings_return(target_level, "title", had_journey, was_launch, "settings")
         chosen.emit("settings");queue_free()
         return
@@ -340,9 +371,11 @@ func _choose_utility(action: String) -> void:
         var target_level := level
         var had_journey := has_journey_state
         var was_launch := launch_card
-        release()
-        if is_instance_valid(target_level) and target_level.has_method("_toggle_audio_settings"):
+        var opens_settings := is_instance_valid(target_level) and target_level.has_method("_toggle_audio_settings")
+        release(opens_settings)
+        if opens_settings:
             target_level._toggle_audio_settings()
+            _sync_shell_overlay_state(target_level.get("ui_shell"))
             var watcher := arm_settings_return(target_level, "title", had_journey, was_launch, "credits")
             var shell: Variant = target_level.get("ui_shell")
             if shell is Control and is_instance_valid(shell):
@@ -370,7 +403,9 @@ func select_slot(slot_idx: int) -> void:
         if not switched:
             # Target slot damaged or blocked; open Settings so player sees recovery UI.
             if level.has_method("_toggle_audio_settings"):
+                _suppress_gameplay_hud(level.get("ui_shell"))
                 level._toggle_audio_settings()
+                _sync_shell_overlay_state(level.get("ui_shell"))
     chosen.emit("slot_%d" % slot_idx);queue_free()
 
 ## The world waits behind the card: enemies cannot reach a player who has not
@@ -395,10 +430,44 @@ func hold() -> void:
     if get_tree()!=null:
         get_tree().paused=true
 
-func release() -> void:
+func _suppress_gameplay_hud(shell: Variant) -> void:
+    if not (shell is Control and is_instance_valid(shell)):
+        return
+    var shell_ctrl := shell as Control
+    for prop in ["hud_card", "location_rule", "location", "currency", "currency_emblem", "mechanism_status", "tutorial_hint", "healing_status", "healing_bar", "boss_name", "boss_bar"]:
+        var item: Variant = shell_ctrl.get(prop)
+        if item is CanvasItem and is_instance_valid(item):
+            (item as CanvasItem).visible = false
+    for list_prop in ["tactical_cards", "quick_actions"]:
+        var items: Variant = shell_ctrl.get(list_prop)
+        if items is Array:
+            for entry in items:
+                if entry is CanvasItem and is_instance_valid(entry):
+                    (entry as CanvasItem).visible = false
+    var modal_shade: Variant = shell_ctrl.get("modal_shade")
+    if modal_shade is CanvasItem and is_instance_valid(modal_shade):
+        (modal_shade as CanvasItem).visible = true
+    for child_name in ["hud_card", "HudCard"]:
+        var child := shell_ctrl.get_node_or_null(child_name)
+        if child is CanvasItem and is_instance_valid(child):
+            (child as CanvasItem).visible = false
+
+func _sync_shell_overlay_state(shell: Variant) -> void:
+    if not (shell is Control and is_instance_valid(shell)):
+        return
+    if shell.has_method("_sync_overlay_visibility_and_focus") and shell.get("construction_complete") == true and is_instance_valid(shell.get("level")):
+        shell.call("_sync_overlay_visibility_and_focus", 0.0)
+    if is_instance_valid(level):
+        var overlay: Variant = level.get("active_overlay")
+        if overlay != null and not String(overlay).is_empty():
+            _suppress_gameplay_hud(shell)
+
+func release(suppress_gameplay_hud: bool = false) -> void:
     if not holding_pause:return
     holding_pause=false
     if is_instance_valid(held_hud):
+        if suppress_gameplay_hud:
+            _suppress_gameplay_hud(held_hud)
         held_hud.visible = kept_hud_visible
     held_hud = null
     if get_tree()!=null:
@@ -434,17 +503,24 @@ func choose(action: String) -> void:
         return
     if action=="achievements":
         show_achievements();return
+    if action=="new":
+        # Same confirmation and backup as F9; cancelling returns to the journey.
+        var dialog: Variant=level.get("new_journey_dialog") if is_instance_valid(level) else null
+        var opens_dialog := dialog is ConfirmationDialog and is_instance_valid(dialog)
+        if opens_dialog:
+            level.set("active_overlay","new_journey")
+        release(opens_dialog)
+        if opens_dialog:
+            dialog.popup_centered()
+            if level.has_method("_sync_ui_input_lock"):level.call("_sync_ui_input_lock")
+            _sync_shell_overlay_state(level.get("ui_shell"))
+        chosen.emit(action);queue_free()
+        return
     release()
     if action=="rush":
         chosen.emit(action);queue_free()
         preload("res://scripts/boss_rush.gd").new().begin(level)
         return
-    if action=="new":
-        # Same confirmation and backup as F9; cancelling returns to the journey.
-        var dialog: Variant=level.get("new_journey_dialog")
-        if dialog is ConfirmationDialog and is_instance_valid(dialog):
-            dialog.popup_centered();level.set("active_overlay","new_journey")
-            if level.has_method("_sync_ui_input_lock"):level.call("_sync_ui_input_lock")
     chosen.emit(action);queue_free()
 
 ## Earned and unearned alike; the world stays held behind the card.
@@ -459,7 +535,7 @@ func show_achievements() -> void:
         add_child(window)
         var column:=VBoxContainer.new();window.add_child(column)
         var list:=ItemList.new();list.name="List";list.custom_minimum_size=Vector2(420,340);column.add_child(list)
-        if ResourceLoader.exists("res://scripts/settings_dialog_layout.gd"):
+        if ResourceLoader.exists("res://scripts/settings_dialog_layout.gd", "Script"):
             var layout_script: Variant=load("res://scripts/settings_dialog_layout.gd")
             if layout_script!=null:
                 layout_script.install(window,column,Vector2i(460,420))

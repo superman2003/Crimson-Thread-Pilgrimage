@@ -2,13 +2,64 @@ extends SceneTree
 const CARD:=preload("res://scripts/title_card.gd")
 var checks:=0
 var failures:=0
+class UiShell extends Control:
+    const IVORY := Color("e8d7b8")
+    const GOLD := Color("bca07a")
+    var hud_card:=Control.new()
+    var location_rule:=Control.new()
+    var location:=Label.new()
+    var currency:=Label.new()
+    var currency_emblem:=Control.new()
+    var mechanism_status:=Label.new()
+    var tutorial_hint:=Label.new()
+    var modal_shade:=ColorRect.new()
+    var tactical_cards: Array[Control]=[]
+    var quick_actions: Array[Button]=[]
+    var settings:=Control.new()
+    var hud_visible_when_shown:=true
+    func _ready() -> void:
+        modal_shade.visible=false
+        settings.visible=false
+        add_child(modal_shade)
+        add_child(hud_card)
+        add_child(location_rule)
+        add_child(location)
+        add_child(currency)
+        add_child(currency_emblem)
+        add_child(mechanism_status)
+        add_child(tutorial_hint)
+        var tactical:=Control.new()
+        add_child(tactical)
+        tactical_cards.append(tactical)
+        var quick:=Button.new()
+        add_child(quick)
+        quick_actions.append(quick)
+        add_child(settings)
+        visibility_changed.connect(func():
+            if visible:
+                hud_visible_when_shown=hud_card.visible)
+    func restore_gameplay_hud() -> void:
+        modal_shade.visible=false
+        hud_card.visible=true
+        location_rule.visible=true
+        location.visible=true
+        currency.visible=true
+        currency_emblem.visible=true
+        mechanism_status.visible=true
+        tutorial_hint.visible=true
+        for item in tactical_cards:
+            item.visible=true
+        for item in quick_actions:
+            item.visible=true
+        settings.visible=false
 class World extends Node:
     var audio_director:=Node.new()
-    var ui_shell:=Control.new()
-    var settings_panel:=Control.new()
+    var ui_shell:=UiShell.new()
+    var settings_panel: Control = ui_shell.settings
     var new_journey_dialog:=ConfirmationDialog.new()
     var win_label: Label = null
     var active_overlay:=""
+    var world_initial_error:=""
     var locks:=0
     var world_mode:=true
     var initial_region_ready:=true
@@ -17,8 +68,6 @@ class World extends Node:
     var save_ok:=true
     var save_calls:=0
     func _ready() -> void:
-        settings_panel.visible=false
-        ui_shell.add_child(settings_panel)
         add_child(audio_director);add_child(new_journey_dialog);add_child(ui_shell)
     func _sync_ui_input_lock() -> void:locks+=1
     func _toggle_audio_settings() -> void:
@@ -78,6 +127,9 @@ func run() -> void:
     check(CARD.present(level,true)==null and not paused,"this headless run shows nothing and does not pause")
     # Returning journey: three choices, world held, music node kept alive.
     var card: Node=CARD.open(level,true);await process_frame
+    var shade:=card.get_node_or_null("Shade") as ColorRect
+    check(shade!=null and is_equal_approx(shade.color.a,1.0),"title shade is fully opaque so world signs cannot bleed through")
+    check(card.warning_panel==null and card.get_node_or_null("InitialErrorBanner")==null,"no initial error banner appears when world_initial_error is empty")
     check(paused and level.audio_director.process_mode==Node.PROCESS_MODE_ALWAYS,"world held, music keeps processing")
     check(not level.ui_shell.visible,"title hides gameplay HUD and toasts")
     check(card.process_mode==Node.PROCESS_MODE_ALWAYS and card.buttons.keys()==["continue","new","achievements","quit"],"card stays responsive with its choices")
@@ -88,29 +140,41 @@ func run() -> void:
     card.buttons["continue"].pressed.emit();await process_frame
     check(picked==["continue"] and not paused and not is_instance_valid(card),"continue releases the world and removes the card")
     check(level.audio_director.process_mode==Node.PROCESS_MODE_INHERIT and level.active_overlay=="","continue restores audio processing and opens nothing")
-    check(level.ui_shell.visible,"continue restores the visible gameplay HUD")
+    check(level.ui_shell.visible and level.ui_shell.hud_card.visible and level.ui_shell.hud_visible_when_shown,"continue restores the visible gameplay HUD")
     level.ui_shell.hide()
     card=CARD.open(level,true);await process_frame
     card.choose("continue");await process_frame
     check(not level.ui_shell.visible,"release preserves an already-hidden gameplay HUD")
     level.ui_shell.show()
-    # New journey goes through the existing confirmation.
+    level.ui_shell.restore_gameplay_hud()
+    # New journey goes through the existing confirmation with zero-frame gameplay HUD flash.
     card=CARD.open(level,true);await process_frame
     card.buttons["new"].pressed.emit()
+    check(level.ui_shell.visible and not level.ui_shell.hud_card.visible and not level.ui_shell.hud_visible_when_shown,
+        "new journey suppresses gameplay hud_card before restoring ui_shell (0-frame flash)")
+    check(not level.ui_shell.location.visible and not level.ui_shell.tactical_cards[0].visible and not level.ui_shell.quick_actions[0].visible and level.ui_shell.modal_shade.visible,
+        "new journey suppresses auxiliary HUD chrome and raises modal_shade on the same frame")
     card.choose("new")
     check(level.locks==1,"a card being removed ignores further presses")
     await process_frame
     check(not paused and level.new_journey_dialog.visible and level.active_overlay=="new_journey","new journey opens the existing confirmation with input locked")
     level.new_journey_dialog.hide()
-    # First launch: nothing to replace.
+    # Injecting world_initial_error surfaces a prominent warning banner directly on TitleCard.
     level.active_overlay=""
+    level.ui_shell.restore_gameplay_hud()
+    level.world_initial_error="归途记录损坏，原文件已保留，本次进度不会写入。找到可用备份（2 区 · 140 碎钱）：在设置里选“恢复当前槽备份”即可接着走。"
     card=CARD.open(level,false);await process_frame
+    check(card.warning_panel!=null and card.warning_panel.visible and card.warning_label!=null and card.warning_label.visible,
+        "title card shows an explicit initial-error warning banner when world_initial_error is non-empty")
+    check(card.warning_label!=null and card.warning_label.text==level.world_initial_error and card.find_child("InitialErrorLabel",true,false)==card.warning_label and card.warning_label.get_theme_color("font_color")==level.ui_shell.IVORY,
+        "title card warning banner displays the exact world_initial_error text using the theme palette")
     check(card.buttons.keys()==["continue","achievements","quit"] and card.buttons["continue"].text=="开始旅途","first launch has no journey to replace")
     card.buttons["continue"].pressed.emit();await process_frame
     check(not paused,"start releases the world")
+    level.world_initial_error=""
     CARD.shown=false
     # Pause menu holds the world without triggering ui_input_locked (preserving active heals) and restores audio mode.
-    if FileAccess.file_exists("res://scripts/pause_menu.gd"):
+    if ResourceLoader.exists("res://scripts/pause_menu.gd", "Script"):
         var pause_script: Variant=load("res://scripts/pause_menu.gd")
         var pause_menu: Node=pause_script.open(level);await process_frame
         check(paused and pause_script.is_open(level) and level.audio_director.process_mode==Node.PROCESS_MODE_ALWAYS,"pause menu holds world while keeping audio processing")
@@ -148,31 +212,84 @@ func run() -> void:
     var expected_region := "铸雨渠" if ResourceLoader.exists("res://scripts/save_inspector.gd") else "旧旅途区域"
     check(slot_text.count("\n")==1 and slot_text.contains(expected_region) and slot_text.contains("45%") and slot_text.contains("1:02"),"slot summary renders compact 2-line region, completion, and real playtime")
     check(probe_card._language_button_label().contains("EN"),"title card language button exposes EN cue for non-Chinese players")
+    # Verify PCK-safe ResourceLoader.exists(..., "Script") probing (both missing and .remap-only scripts).
+    var target_user:="user://title_card_script_target.gd"
+    var remap_user:="user://title_card_script.remap"
+    var pack_user:="user://title_card_script_probe.pck"
+    var target_res:="res://__title_script_probe/target.gd"
+    var remapped_res:="res://__title_script_probe/remapped.gd"
+    var target_file:=FileAccess.open(target_user,FileAccess.WRITE)
+    if target_file!=null:
+        target_file.store_string('extends RefCounted\nconst REGION_NAMES := {"demo_ch02_rain_foundry_canal": "铸雨渠"}\n')
+        target_file.close()
+    var remap_file:=FileAccess.open(remap_user,FileAccess.WRITE)
+    if remap_file!=null:
+        remap_file.store_string('[remap]\npath="%s"\n' % target_res)
+        remap_file.close()
+    var inspector_was_absent:=not FileAccess.file_exists("res://scripts/save_inspector.gd") and not ResourceLoader.exists("res://scripts/save_inspector.gd","Script")
+    var script_pack:=PCKPacker.new()
+    var pack_abs:=ProjectSettings.globalize_path(pack_user)
+    var script_packed:=script_pack.pck_start(pack_abs)==OK \
+        and script_pack.add_file(target_res,ProjectSettings.globalize_path(target_user))==OK \
+        and script_pack.add_file(remapped_res+".remap",ProjectSettings.globalize_path(remap_user))==OK
+    if script_packed and inspector_was_absent:
+        script_packed=script_pack.add_file("res://scripts/save_inspector.gd.remap",ProjectSettings.globalize_path(remap_user))==OK
+    script_packed=script_packed and script_pack.flush()==OK
+    script_pack=null
+    var script_mounted:=script_packed and ProjectSettings.load_resource_pack(pack_abs)
+    check(script_mounted,"mount remap-only script probe PCK")
+    if script_mounted:
+        check(not FileAccess.file_exists(remapped_res) and ResourceLoader.exists(remapped_res,"Script"),
+            "ResourceLoader.exists detects remap-only PCK script without raw .gd")
+        check(not ResourceLoader.exists("res://__title_script_probe/missing.gd","Script"),
+            "ResourceLoader.exists cleanly rejects absent optional script")
+        var remapped_script: Variant=load(remapped_res)
+        check(remapped_script is Script,"remap-only PCK script loads cleanly")
+        if inspector_was_absent:
+            check(not FileAccess.file_exists("res://scripts/save_inspector.gd") and ResourceLoader.exists("res://scripts/save_inspector.gd","Script"),
+                "remap-only save_inspector.gd is visible to ResourceLoader.exists in isolated contract")
+            var remapped_slot_text: String=probe_card._slot_summary({"slot":2,"exists":true,"valid":true,"region_id":"demo_ch02_rain_foundry_canal","completion":45,"play_seconds":3720},false)
+            check(remapped_slot_text.contains("铸雨渠"),"title_card._slot_summary resolves region name from remap-only save_inspector.gd")
+    for temp_path in [target_user,remap_user,pack_user]:
+        var abs_temp:=ProjectSettings.globalize_path(temp_path)
+        if FileAccess.file_exists(temp_path) or FileAccess.file_exists(abs_temp):
+            DirAccess.remove_absolute(abs_temp)
+        check(not FileAccess.file_exists(temp_path),"title script probe cleans up temp file: "+temp_path)
     probe_card.free()
     # Static PCK (.gdc) compatibility guard: title_card.gd must never probe res://scripts/*.gd with FileAccess.file_exists.
-    var card_source := FileAccess.get_file_as_string("res://scripts/title_card.gd")
-    var forbidden_script_probe := false
-    for line in card_source.split("\n"):
-        if line.contains("FileAccess.file_exists") and (line.contains("res://scripts/") or line.contains(".gd")):
-            forbidden_script_probe = true
-    check(not forbidden_script_probe,"title_card.gd never uses FileAccess.file_exists for res://scripts/*.gd")
-    check(card_source.contains('ResourceLoader.exists("res://scripts/save_inspector.gd")')
-        and card_source.contains('ResourceLoader.exists("res://scripts/display_dialog.gd")')
-        and card_source.contains('ResourceLoader.exists("res://scripts/ui_language.gd")')
-        and card_source.contains('ResourceLoader.exists("res://scripts/settings_dialog_layout.gd")'),
-        "title_card.gd gates dynamic script loads through ResourceLoader.exists for exported PCK compatibility")
-    # Returning from Settings / Credits to TitleCard or PauseMenu instead of dropping into unpaused world.
+    if FileAccess.file_exists("res://scripts/title_card.gd"):
+        var card_source := FileAccess.get_file_as_string("res://scripts/title_card.gd")
+        var forbidden_script_probe := false
+        for line in card_source.split("\n"):
+            if line.contains("FileAccess.file_exists") and (line.contains("res://scripts/") or line.contains(".gd")):
+                forbidden_script_probe = true
+        check(not forbidden_script_probe,"title_card.gd never uses FileAccess.file_exists for res://scripts/*.gd")
+        check(card_source.contains('ResourceLoader.exists("res://scripts/save_inspector.gd", "Script")')
+            and card_source.contains('ResourceLoader.exists("res://scripts/display_dialog.gd", "Script")')
+            and card_source.contains('ResourceLoader.exists("res://scripts/ui_language.gd", "Script")')
+            and card_source.contains('ResourceLoader.exists("res://scripts/settings_dialog_layout.gd", "Script")'),
+            "title_card.gd gates dynamic script loads through ResourceLoader.exists for exported PCK compatibility")
+    # Returning from Settings / Credits to TitleCard or PauseMenu instead of dropping into unpaused world,
+    # with zero-frame gameplay HUD suppression on transition.
     var credits_desk := MockCreditsReader.new()
     level.ui_shell.add_child(credits_desk)
     var locks_before_settings := level.locks
+    level.ui_shell.restore_gameplay_hud()
     card=CARD.open(level,true);card.launch_card=true;await process_frame
-    card._choose_utility("settings");await process_frame
+    card._choose_utility("settings")
+    check(level.ui_shell.visible and not level.ui_shell.hud_card.visible and not level.ui_shell.hud_visible_when_shown and level.settings_panel.visible and level.active_overlay=="settings",
+        "settings transition from title suppresses hud_card before restoring ui_shell (0-frame flash)")
+    await process_frame
     check(not is_instance_valid(card) and not paused and level.settings_panel.visible and level.active_overlay=="settings","opening settings from title card releases title and shows settings")
     level._close_overlays();await process_frame;await process_frame
     var returned_title: Node = level.get_node_or_null("TitleCard")
     check(returned_title!=null and paused and returned_title.launch_card and not level.ui_shell.visible,"closing settings opened from title card smoothly returns to title card and re-pauses")
     if returned_title!=null:
-        returned_title._choose_utility("credits");await process_frame;await process_frame
+        level.ui_shell.restore_gameplay_hud()
+        returned_title._choose_utility("credits")
+        check(level.ui_shell.visible and not level.ui_shell.hud_card.visible and not level.ui_shell.hud_visible_when_shown and level.settings_panel.visible and level.active_overlay=="settings",
+            "credits transition from title suppresses hud_card before restoring ui_shell (0-frame flash)")
+        await process_frame;await process_frame
         check(credits_desk.window.visible and level.settings_panel.visible,"opening credits from title card opens credits reader")
         credits_desk.window.hide();await process_frame;await process_frame;await process_frame
         var after_credits: Node = level.get_node_or_null("TitleCard")
@@ -241,7 +358,7 @@ func run() -> void:
     for suffix in ["",".bak",".tmp",".bak.pending"]:
         if FileAccess.file_exists(test_save+suffix):DirAccess.remove_absolute(ProjectSettings.globalize_path(test_save+suffix))
     # Win banner auto-fades after 6.5s.
-    if FileAccess.file_exists("res://scripts/level_hud.gd"):
+    if ResourceLoader.exists("res://scripts/level_hud.gd", "Script"):
         var hud_script: Variant=load("res://scripts/level_hud.gd")
         var win := Label.new()
         win.text = "守门者已败"

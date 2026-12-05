@@ -7,6 +7,7 @@ const IDS := ["crimson", "bell", "salt", "cleave", "needle", "snare", "ward", "s
 const MAX_EFFECTS := 8
 const MAX_VOICES := 4
 const AUDIO := preload("res://scripts/audio_director.gd")
+const STREAM_SOURCE := preload("res://scripts/audio_stream_source.gd")
 var muted := false
 var reduced_flash := false
 var _effects: Array[Node2D] = []
@@ -89,9 +90,10 @@ func _sound(cue: String, world_position: Vector2) -> void:
         return
     var path := "res://assets/audio/seals/" + cue + ".wav"
     if not _streams.has(cue):
-        if not ResourceLoader.exists(path):
+        var loaded := STREAM_SOURCE.load_stream(path)
+        if loaded == null:
             return
-        _streams[cue] = load(path)
+        _streams[cue] = loaded
     _voices = _voices.filter(func(voice): return is_instance_valid(voice) and not voice.is_queued_for_deletion())
     var priority := 0 if cue == "unblockable" else 2
     if _voices.size() >= MAX_VOICES:

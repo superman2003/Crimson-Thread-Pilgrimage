@@ -91,6 +91,12 @@ func _body(center: Vector2, size: Vector2) -> void:
     body.add_child(collision)
     fixture.add_child(body)
 
+func _cleanup_swing_fixture_files(paths: Array[String]) -> void:
+    for user_path in paths:
+        var abs_path := ProjectSettings.globalize_path(user_path)
+        if FileAccess.file_exists(user_path) or FileAccess.file_exists(abs_path):
+            DirAccess.remove_absolute(abs_path)
+
 func _swing_source_selection() -> void:
     var probe := SwingSelectionProbe.new()
     var raw: String = probe.SFX["attack_v1"]
@@ -100,10 +106,15 @@ func _swing_source_selection() -> void:
     var stream := AudioStreamOggVorbis.load_from_file(source)
     var saved := "user://swing_selection.tres"
     var remap := "user://swing_selection.remap"
-    var pack_path := ProjectSettings.globalize_path("user://swing_selection.pck")
+    var pack_user := "user://swing_selection.pck"
+    var pack_path := ProjectSettings.globalize_path(pack_user)
+    var temp_files: Array[String] = [saved, remap, pack_user]
     var remap_file := FileAccess.open(remap, FileAccess.WRITE)
     _check(stream != null and remap_file != null, "prepare swing source fixture")
     if stream == null or remap_file == null:
+        if remap_file != null:
+            remap_file.close()
+        _cleanup_swing_fixture_files(temp_files)
         probe.free()
         return
     remap_file.store_string('[remap]\npath="%s"\n' % stream_path)
@@ -115,6 +126,8 @@ func _swing_source_selection() -> void:
         and pack.add_file(stream_path, ProjectSettings.globalize_path(saved)) == OK \
         and pack.add_file(imported + ".remap", ProjectSettings.globalize_path(remap)) == OK \
         and pack.flush() == OK
+    pack = null
+    stream = null
     var mounted := packed and ProjectSettings.load_resource_pack(pack_path)
     _check(mounted, "mount raw and remapped swing sources")
     if mounted:
@@ -140,6 +153,9 @@ func _swing_source_selection() -> void:
         direct_raw_loop = null
         direct_imported = null
         direct_imported_loop = null
+    _cleanup_swing_fixture_files(temp_files)
+    for temp_path in temp_files:
+        _check(not FileAccess.file_exists(temp_path), "swing source fixture removes temp file: " + temp_path)
     probe.free()
 
 func _run() -> void:

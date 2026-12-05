@@ -1,0 +1,23 @@
+## 2026-12-05：修复标题菜单叠层闪现与坏档告警、PCK 二进制脚本探测及契印音效统一加载（ISS-07 / ISS-08）
+
+- **PCK 二进制脚本探测与契印音效统一加载（ISS-07）**：
+  - `godot/scripts/title_card.gd`：将 5 处裸 `FileAccess.file_exists("res://scripts/...")`（`save_inspector.gd`、`display_dialog.gd` ×2、`ui_language.gd`、`settings_dialog_layout.gd`）统一替换为 `ResourceLoader.exists("res://scripts/...", "Script")`，同时兼容 `script_export_mode=2` 导出 PCK 内的 `.gdc`/`.gd.remap` 二进制脚本及 `tools/run_title_card_contract.py` 最小隔离工程下的安全跳过。
+  - `godot/scripts/audio_stream_source.gd`：完善 `.wav` 统一加载链路——已导入/PCK 环境优先走 `ResourceLoader.load(path, "AudioStream")` 并 `.duplicate()` 隔离实例以防循环标记串扰；未导入源码环境直接解析标准 RIFF/WAVE PCM（8-bit 无符号转有符号与 16-bit 小端单/双声道）并在非 PCM WAV 上回退 `AudioStreamWAV.load_from_file(path)`、对损坏文件静默返回 `null`。
+  - `godot/scripts/seal_presentation.gd`：将 58 个契印提示音（19 契印 × `prepare`/`active`/`hit` + `unblockable.wav`）从裸 `ResourceLoader.exists` + `load` 旁路改为统一经 `AudioStreamSource.load_stream(path)` 加载，保持节点本地 `_streams` 生命周期与退休清理语义不变。
+  - `godot/scripts/player_action_sfx_sync_validation.gd`：在 `_swing_source_selection()` 结束及早退路径释放打包器句柄并清理 `user://swing_selection.tres` / `user://swing_selection.remap` / `user://swing_selection.pck` 临时文件，补断言确认零残留。
+- **标题菜单 0 帧 HUD 闪现、坏档告警直显与不透明遮罩（ISS-08）**：
+  - `godot/scripts/title_card.gd`：
+    - 新增 `_suppress_gameplay_hud()` 与 `_sync_shell_overlay_state()`，并为 `release(suppress_gameplay_hud)` 增加压隐开关；从标题页点击「新旅途」、「设置」、「来源与许可」或坏档槽位回退设置时，在恢复 `ui_shell.visible` 之前同步压隐 `hud_card` 及周边游玩 HUD 控件并抬起 `modal_shade`，消除等待下一帧 `_process` 造成的 1 帧血条/绯线闪现。
+    - 读取 `world.get("world_initial_error")`，非空时在标题面板主标题下方显式渲染高对比度告警横幅（`InitialErrorBanner` / `InitialErrorLabel`），文本色优先复用 `ui_shell.IVORY` 并以命名调色板常量 `WARNING_IVORY` 兜底（零字面文本色，通过 `test_ui_text_colors.py`），避免 `ui_shell.hide()` 吞掉启动坏档与暂停自动保存告警。
+    - 将标题背景 `Shade` 透明度由 `0.9` 调整为 `1.0`（完全不透明），阻断底层世界神龛交互浮牌透底。
+- **回归测试补强与本地 Godot 4.6.1 实测门禁**：
+  - `godot/scripts/title_card_validation.gd`：新增带 `hud_card` 及 `visibility_changed` 同步探针的真实风格 `UiShell` 夹具，断言「新旅途」/「设置」/「来源与许可」切换当帧 `hud_card.visible == false`（0 帧闪现）；注入 `world_initial_error` 断言标题页告警可见且文本一致；校验不透明 `Shade`；打包并挂载仅含 `.remap` 的迷你 PCK 端到端验证 `ResourceLoader.exists(..., "Script")` 探测及 `save_inspector.gd.remap` 区域名解析（测后清理临时文件）。
+  - `godot/scripts/seal_presentation_validation.gd`：新增全部 58 个契印 WAV（含 `unblockable.wav`）经 `AudioStreamSource` 加载、循环标记实例隔离、未导入原始 PCM WAV / 8-bit 转换 / 损坏文件优雅回退，以及仅含 `.remap` 的 PCK WAV 隔离加载断言（测后清理临时文件）。
+  - **本地实测全部通过（0 失败、0 引擎报错，已 rebase 至最新主线 `9f0e8c72d8`）**：
+    - `tools/test_ui_text_colors.py`：`UI_TEXT_COLORS PASS literal=0 exemptions=1 unused=0`；
+    - `tools/run_title_card_contract.py`（最小隔离工程）：`TITLE_CARD checks=68 failures=0`（完整工程 `title_card_validation.gd`：`TITLE_CARD checks=70 failures=0`）；
+    - `seal_presentation`：`SEAL_PRESENTATION_VALIDATION: 250 checks, 0 failures`；
+    - `seal_system`：`SEAL SYSTEM PASS: 16 checks`；
+    - `player_action_sfx_sync`：`PLAYER_ACTION_SFX_SYNC_PASS checks=51`；
+    - 额外交叉回归：`achievements`（`53 checks, 0 failures`）、`tools/run_boss_rush_contract.py`（`BOSS_RUSH checks=40 failures=0`）；
+    - 规则与元数据检查：`tools/build_ledger.py --validate`（`LEDGER_FILES_OK`）、`tools/test_build_ledger.py`（OK）、`tools/audit_ui_translations.py`（`entries=12258 problems=0`）、`tools/audit_export_contents.py`（`presets=3 reachable=522 errors=0`）、`tools/ci/contracts.py lint`（`contracts=180 workflows=13 errors=0`）、`tools/ci/test_contracts.py`（18 tests OK）。
