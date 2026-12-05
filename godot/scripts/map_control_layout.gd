@@ -3,8 +3,8 @@ extends RefCounted
 ## Keep the clipped map canvas separate from controls and readable explanations.
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const VIEW := Rect2(34,78,1108,462)
-const TOOLBAR := Rect2(34,550,678,34)
-const FILTER := Rect2(722,550,130,34)
+const TOOLBAR := Rect2(34,550,668,34)
+const FILTER := Rect2(674,18,126,34)
 const DIRECTORY := Rect2(1008,550,134,32)
 const EXPEDITION := Rect2(860,550,134,32)
 const STATUS := Rect2(150,586,849,17)

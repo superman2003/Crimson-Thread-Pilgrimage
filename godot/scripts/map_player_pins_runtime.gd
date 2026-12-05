@@ -13,7 +13,7 @@ static func setup(level: Node) -> void:
     var toolbar := Control.new()
     toolbar.name = "PlayerPinToolbar"
     toolbar.position = Vector2(350, 18)
-    toolbar.size = Vector2(678, 34)
+    toolbar.size = Vector2(668, 34)
     toolbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
     level.map_panel.add_child(toolbar)
     var host_ref: WeakRef = weakref(level)
@@ -21,13 +21,13 @@ static func setup(level: Node) -> void:
     var view_ref: WeakRef = weakref(view)
     var kinds := OptionButton.new()
     kinds.name = "PinKind"
-    kinds.size = Vector2(92, 34)
+    kinds.size = Vector2(88, 34)
     kinds.clip_text = true
     kinds.add_theme_font_size_override("font_size", TYPE.CONTROL)
     kinds.focus_mode = Control.FOCUS_ALL
     toolbar.add_child(kinds)
     for index in PINS.KINDS.size(): kinds.add_item(PINS.SYMBOLS[index] + " " + PINS.NAMES[index], index)
-    var add_button: Button = level.ui_shell._button(toolbar, "标记当前位置", Vector2(98, 0), Vector2(168, 34), func():
+    var add_button: Button = level.ui_shell._button(toolbar, "标记当前位置", Vector2(94, 0), Vector2(164, 34), func():
         _dispatch(host_ref, toolbar_ref, view_ref, "add"))
     add_button.name = "PinCurrent"
     add_button.clip_text = true
@@ -36,27 +36,27 @@ static func setup(level: Node) -> void:
     add_button.tooltip_text = "只在已购且已补绘的房间标记；鼠标也可在地图上右键放置。"
     var list := OptionButton.new()
     list.name = "PinList"
-    list.position = Vector2(272, 0)
-    list.size = Vector2(136, 34)
+    list.position = Vector2(264, 0)
+    list.size = Vector2(134, 34)
     list.clip_text = true
     list.add_theme_font_size_override("font_size", TYPE.CONTROL)
     list.focus_mode = Control.FOCUS_ALL
     toolbar.add_child(list)
-    var locate_button: Button = level.ui_shell._button(toolbar,"查看图钉",Vector2(414,0),Vector2(82,34),func():
+    var locate_button: Button = level.ui_shell._button(toolbar,"查看图钉",Vector2(404,0),Vector2(82,34),func():
         _dispatch(host_ref,toolbar_ref,view_ref,"locate"))
     locate_button.name="PinLocate"
     locate_button.clip_text = true
     locate_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
     locate_button.add_theme_font_size_override("font_size",TYPE.CONTROL)
     locate_button.tooltip_text="把已知图钉移到视野内；跨区图钉使用世界图，不移动角色。"
-    var delete_button: Button = level.ui_shell._button(toolbar, "删除图钉", Vector2(502, 0), Vector2(92, 34), func():
+    var delete_button: Button = level.ui_shell._button(toolbar, "删除图钉", Vector2(492, 0), Vector2(92, 34), func():
         _dispatch(host_ref, toolbar_ref, view_ref, "delete"))
     delete_button.name = "PinDelete"
     delete_button.clip_text = true
     delete_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
     delete_button.add_theme_font_size_override("font_size", TYPE.CONTROL)
     delete_button.tooltip_text = "删除列表中选中的自定义图钉。"
-    var edit_button: Button = level.ui_shell._button(toolbar, "编辑图钉", Vector2(600, 0), Vector2(78, 34), func():
+    var edit_button: Button = level.ui_shell._button(toolbar, "编辑图钉", Vector2(590, 0), Vector2(78, 34), func():
         _dispatch(host_ref, toolbar_ref, view_ref, "edit"))
     edit_button.name = "PinEdit"
     edit_button.clip_text = true
