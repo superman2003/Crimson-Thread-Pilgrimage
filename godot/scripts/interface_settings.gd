@@ -103,13 +103,14 @@ static func finish_settings(ui: Node) -> void:
     pause_btn.name="PauseMenuButton";pause_btn.add_theme_font_size_override("font_size",TYPE.CONTROL)
     for slot_index in 3:
         var slot:=slot_index+1
-        ui.save_slot_buttons[slot]=ui._button(ui.settings,"存档槽 %d" % slot,Vector2(34+slot_index*219,573),Vector2(206,30),func():ui._select_save_slot(slot))
+        ui.save_slot_buttons[slot]=ui._button(ui.settings,"存档槽 %d" % slot,Vector2(34+slot_index*166,573),Vector2(158,30),func():ui._select_save_slot(slot))
         ui.save_slot_buttons[slot].add_theme_font_size_override("font_size",TYPE.CONTROL)
+        ui.save_slot_buttons[slot].clip_text=true
         ui.save_slot_buttons[slot].text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-    var restore_btn: Button = ui._button(ui.settings,"恢复当前槽备份",Vector2(691,573),Vector2(137,30),ui._restore_save_backup)
+    var restore_btn: Button = ui._button(ui.settings,"恢复当前槽备份",Vector2(532,573),Vector2(138,30),ui._restore_save_backup)
     restore_btn.add_theme_font_size_override("font_size",TYPE.CONTROL)
     restore_btn.clip_text=true;restore_btn.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-    ui.journey_history_button=ui._button(ui.settings,"浏览旧旅途",Vector2(838,573),Vector2(134,30),ui._show_journey_history)
+    ui.journey_history_button=ui._button(ui.settings,"浏览旧旅途",Vector2(678,573),Vector2(124,30),ui._show_journey_history)
     ui.journey_history_button.add_theme_font_size_override("font_size",TYPE.CONTROL)
     ui.journey_history_button.clip_text=true;ui.journey_history_button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 
@@ -291,15 +292,32 @@ static func focus_overlay(ui: Node, overlay: String, restore: bool=true) -> void
     controls[0].grab_focus()
 
 
-static func on_joy_connection_changed(ui: Node, _device: int, connected: bool) -> void:
-    if not connected and not ui.remap_target.is_empty():
-        ui.remap_target=""
-        ui.remap_capture_frame=Engine.get_process_frames()
-        if is_instance_valid(ui.remap_status):ui.remap_status.text="手柄已断开，重映射已取消。"
+static func on_joy_connection_changed(ui: Node, device: int, connected: bool) -> void:
+    if not connected:
+        var was_active: bool = bool(PROMPT_BINDINGS.was_active_controller_disconnected(device))
+        if not ui.remap_target.is_empty():
+            ui.remap_target=""
+            ui.remap_capture_frame=Engine.get_process_frames()
+            if is_instance_valid(ui.remap_status):ui.remap_status.text="手柄已断开，重映射已取消。"
+        if was_active and ui.level!=null and is_instance_valid(ui.level) and String(ui.level.get("active_overlay"))=="" and not ui.has_modal_window():
+            var tree := ui.get_tree()
+            var rush_active := tree != null and tree.root.get_node_or_null("BossRush") != null
+            if tree != null and not tree.paused and not rush_active and bool(ui.level.get("initial_region_ready")) and not bool(ui.level.get("world_loading")) and not bool(ui.level.get("chapter_transitioning")) and ui.level.has_method("_open_pause_menu"):
+                ui.level._open_pause_menu()
     elif connected and ui.level!=null and is_instance_valid(ui.level):
         var overlay:=String(ui.level.active_overlay)
         if not overlay.is_empty() and not ui._is_navigable_focus(ui.get_viewport().gui_get_focus_owner()):
             ui.call_deferred("_focus_overlay",overlay,true)
+
+static func _is_joy_button_unbound(button_index: int) -> bool:
+    for action in InputMap.get_actions():
+        var name := String(action)
+        if name.begins_with("ui_"):
+            continue
+        for ev in InputMap.action_get_events(action):
+            if ev is InputEventJoypadButton and ev.button_index == button_index:
+                return false
+    return true
 
 
 static func accessibility_config(ui: Node) -> ConfigFile:
@@ -499,6 +517,37 @@ static func input(ui: Node, event: InputEvent) -> void:
             ui.get_viewport().set_input_as_handled()
             return
     if event is InputEventKey and ui.is_text_entry_focused():return
+    # Controller system chords (non-combat stick clicks + Start, in either order,
+    # plus unbound Share/Capture button): L3+Start opens PauseMenu without firing
+    # heal/hook/interact; R3+Start opens settings without leaking Start to inventory.
+    if event is InputEventJoypadButton and event.pressed and not ui.is_text_entry_focused():
+        var pause_chord := false
+        var audio_chord := false
+        if event.button_index in [JOY_BUTTON_START, JOY_BUTTON_LEFT_STICK, JOY_BUTTON_RIGHT_STICK]:
+            var start_held: bool = event.button_index == JOY_BUTTON_START or bool(PROMPT_BINDINGS.is_joy_button_held(event.device, JOY_BUTTON_START))
+            var l3_held: bool = event.button_index == JOY_BUTTON_LEFT_STICK or bool(PROMPT_BINDINGS.is_joy_button_held(event.device, JOY_BUTTON_LEFT_STICK))
+            var r3_held: bool = event.button_index == JOY_BUTTON_RIGHT_STICK or bool(PROMPT_BINDINGS.is_joy_button_held(event.device, JOY_BUTTON_RIGHT_STICK))
+            pause_chord = start_held and l3_held
+            audio_chord = start_held and r3_held and not pause_chord
+        elif event.button_index == JOY_BUTTON_MISC1 and String(ui.level.active_overlay).is_empty() and _is_joy_button_unbound(JOY_BUTTON_MISC1):
+            pause_chord = true
+        if pause_chord or audio_chord:
+            ui.level.set_meta("gamepad_chord_frame", Engine.get_process_frames())
+            if is_instance_valid(ui.build_shortcut):
+                ui.build_shortcut.clear()
+            for rel_action in ["inventory", "map", "build_menu"]:
+                if InputMap.has_action(rel_action):
+                    Input.action_release(rel_action)
+            if pause_chord:
+                var rush_active := ui.get_tree() != null and ui.get_tree().root.get_node_or_null("BossRush") != null
+                if not String(ui.level.active_overlay).is_empty():
+                    ui.level._close_overlays()
+                if not rush_active and not bool(ui.level.get("world_loading")) and not bool(ui.level.get("chapter_transitioning")) and ui.level.has_method("_open_pause_menu"):
+                    ui.level._open_pause_menu()
+            elif ui.level.has_method("_toggle_audio_settings"):
+                ui.level._toggle_audio_settings()
+            ui.get_viewport().set_input_as_handled()
+            return
     # Keep the pre-GUI input from also reaching ui_accept or ui_focus_next.
     # Main still sees the action state and owns the one atlas transition.
     if ui.level.world_mode and ui.level.active_overlay == "map" and event.is_action_pressed("inventory", true):
