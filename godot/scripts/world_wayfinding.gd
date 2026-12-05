@@ -88,12 +88,19 @@ func _process(_delta: float) -> void:
     # Off-route plaques remain discoverable across every region without
     # outshining the active prompt. Only the sign artwork is dimmed; the
     # caption has its own layer.
-    self_modulate.a = DISTANT_SIGN_ALPHA if physical_sign and not nearby else 1.0
-    visible = physical_sign or nearby
-    var state: Array=[symbol,nearby,gate_state,key_hint,interaction_caption,mount,physical_sign,scale]
-    if state!=_last_state:
-        _last_state=state
-        queue_redraw()
+    var next_alpha := DISTANT_SIGN_ALPHA if physical_sign and not nearby else 1.0
+    if self_modulate.a != next_alpha:
+        self_modulate.a = next_alpha
+    var next_visible := physical_sign or nearby
+    if visible != next_visible:
+        visible = next_visible
+    if _last_state.size() == 8 \
+            and _last_state[0] == symbol and _last_state[1] == nearby and _last_state[2] == gate_state \
+            and _last_state[3] == key_hint and _last_state[4] == interaction_caption \
+            and _last_state[5] == mount and _last_state[6] == physical_sign and _last_state[7] == scale:
+        return
+    _last_state = [symbol, nearby, gate_state, key_hint, interaction_caption, mount, physical_sign, scale]
+    queue_redraw()
 
 func _sign_center() -> Vector2:
     if physical_sign:

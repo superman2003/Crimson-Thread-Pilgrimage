@@ -96,6 +96,9 @@ static func set_boss_arena_locked(level: Node, locked: bool) -> void:
             if level.player.global_position.x < safe_x:
                 level.player.global_position = Vector2(safe_x, level.player.global_position.y)
                 level.player.set("velocity", Vector2.ZERO)
+        # Boss 战封门落闸：复用机械闸门与金属锁舌音（SFXWorld 总线）。
+        level._play_sfx("lever", -6.0)
+        level._play_sfx("lever_latch", -7.0)
         level._toast("钟门已合，战斗开始。")
         return
 

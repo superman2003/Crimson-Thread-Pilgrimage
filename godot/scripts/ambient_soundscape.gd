@@ -87,6 +87,8 @@ func allowed(director: Node, listener: Node2D) -> bool:
     var host := host_node()
     if host == null or not is_instance_valid(director) or not director.is_inside_tree() or director.is_queued_for_deletion():
         return false
+    if director.get_tree().paused:
+        return false
     if director.instance != director or not director.autoplay_enabled or transitioning:
         return false
     if not is_instance_valid(listener) or not listener.is_inside_tree() or listener.is_queued_for_deletion():

@@ -3,8 +3,48 @@ extends RefCounted
 ## Moved out of player_controller.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 
+const WALL_JUMP_MIX_RATE := 16000
+const WALL_JUMP_DURATION_S := 0.135
+## Pure PCM bytes (not an AudioStream Resource), so each one-shot wraps a fresh
+## AudioStreamWAV that retires immediately with its player node.
+static var _wall_jump_pcm: PackedByteArray = PackedByteArray()
+
 static func play_sfx(player: Node, audio_key: String, volume_db: float = -5.0, pitch_scale: float = 1.0, voice_key: String = "", voice_priority: int = 1) -> void:
     player._play_sfx_voice(audio_key, volume_db, pitch_scale, voice_key, voice_priority)
+
+
+static func _build_wall_jump_stream() -> AudioStreamWAV:
+    if _wall_jump_pcm.is_empty():
+        var count := int(round(WALL_JUMP_MIX_RATE * WALL_JUMP_DURATION_S))
+        var pcm := PackedByteArray()
+        pcm.resize(count * 2)
+        var noise_state := 0x51a7c3d9
+        var body_phase := 0.0
+        var click_phase := 0.0
+        for i in count:
+            var t := float(i) / float(WALL_JUMP_MIX_RATE)
+            var u := float(i) / float(maxi(count - 1, 1))
+            var attack := minf(1.0, t / 0.0025)
+            var tail := 1.0 if u < 0.92 else maxf(0.0, (1.0 - u) / 0.08)
+            var body_freq := lerpf(230.0, 520.0, 1.0 - exp(-t * 28.0))
+            body_phase += TAU * body_freq / float(WALL_JUMP_MIX_RATE)
+            var body := sin(body_phase) * exp(-t * 24.0) * 0.55
+            var click_freq := lerpf(1180.0, 1850.0, minf(1.0, t / 0.035))
+            click_phase += TAU * click_freq / float(WALL_JUMP_MIX_RATE)
+            var click := sin(click_phase) * exp(-t * 58.0) * 0.35
+            noise_state = int((noise_state * 1664525 + 1013904223) & 0x7fffffff)
+            var white := (float(noise_state) / 1073741824.0) - 1.0
+            var scrape := white * exp(-t * 68.0) * 0.28
+            var sample := clampf((body + click + scrape) * attack * tail * 0.82, -1.0, 1.0)
+            pcm.encode_s16(i * 2, int(round(sample * 32767.0)))
+        _wall_jump_pcm = pcm
+    var wav := AudioStreamWAV.new()
+    wav.format = AudioStreamWAV.FORMAT_16_BITS
+    wav.mix_rate = WALL_JUMP_MIX_RATE
+    wav.stereo = false
+    wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
+    wav.data = _wall_jump_pcm
+    return wav
 
 
 static func play_sfx_voice(player: Node, audio_key: String, volume_db: float = -5.0, pitch_scale: float = 1.0, voice_key: String = "", voice_priority: int = 1) -> Node:
@@ -15,11 +55,12 @@ static func play_sfx_voice(player: Node, audio_key: String, volume_db: float = -
     var voice_ticket = player._request_voice(resolved_voice_key, voice_priority)
     if voice_ticket == 0:
         return null
-    var stream: AudioStream = player._load_sfx_stream(audio_key)
+    var stream: AudioStream = _build_wall_jump_stream() if audio_key == "wall_jump" else player._load_sfx_stream(audio_key)
     if stream == null:
         # 声部回滚（AudioDirector 契约）：流缺失/解码失败时释放已占用的声部。
         player._release_voice(voice_ticket)
         return null
+    var resolved_pitch := pitch_scale * randf_range(0.96, 1.04) if audio_key == "wall_jump" and is_equal_approx(pitch_scale, 1.0) else pitch_scale
     var player_node := AudioStreamPlayer2D.new()
     player_node.name = "Sfx_" + audio_key
     player_node.set_meta("retire_after_playback",true)
@@ -27,7 +68,7 @@ static func play_sfx_voice(player: Node, audio_key: String, volume_db: float = -
     player_node.bus = player._sfx_bus_name()
     player_node.stream = stream
     player_node.volume_db = volume_db
-    player_node.pitch_scale = pitch_scale
+    player_node.pitch_scale = resolved_pitch
     player_node.max_distance = 900.0
     player.add_child(player_node)
     player_node.finished.connect(Callable(player_node, "queue_free"))
@@ -66,9 +107,9 @@ static func update_wall_slide_audio(player: Node) -> void:
         player._play_sfx("wall_grip_attach", -7.0)
         # ch2 beat `wall_grip`（manifest ch02_beat_01）：雨铸运河（copper 主题）贴墙时
         # 吸附音 0.15s 后叠一层水滴尾音。
-        if player.footstep_material == "copper":
-            player.get_tree().create_timer(0.15).timeout.connect(func() -> void:
-                if is_instance_valid(player):
+        if player.footstep_material == "copper" and player.is_inside_tree():
+            player.get_tree().create_timer(0.15, false).timeout.connect(func() -> void:
+                if is_instance_valid(player) and player.is_inside_tree() and not player.is_queued_for_deletion() and player.footstep_material == "copper":
                     player._play_sfx("ch02_beat_wall_grip_drip", -12.0))
         player._start_wall_slide_loop()
     elif not player.wall_sliding and player.was_wall_sliding:

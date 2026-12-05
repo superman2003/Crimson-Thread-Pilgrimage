@@ -2,6 +2,10 @@ extends RefCounted
 ## Music: the exploration track and its pause/resume, combat layer, boss music and phases, lullaby and stingers.
 ## Moved out of audio_director.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
+const RETIREMENT := preload("res://scripts/audio_retirement.gd")
+const BOSS_PHASE_CROSSFADE_S := 0.45
+const COMBAT_REENGAGE_FADE_S := 0.35
+const BOSS_FADEOUT_META := "_boss_fadeout_player"
 
 static func play_explore_track(director: Node, path: String) -> void:
     if director.region_audio_released:
@@ -139,14 +143,20 @@ static func enter_combat(director: Node) -> void:
     if director.combat_tween != null and director.combat_tween.is_valid():
         director.combat_tween.kill()
     if director.combat_player.playing and director.combat_player.stream == stream:
-        # 离战淡出中复进战：取消淡出直接回满（流走缓存无 IO，防抽泵）。
-        director.combat_player.volume_db = director.COMBAT_LAYER_DB
+        # 离战淡出中复进战：保留当前声部，从当前音量平滑淡回基准，避免瞬拉跳变。
+        if director.is_inside_tree() and not is_equal_approx(director.combat_player.volume_db, director.COMBAT_LAYER_DB):
+            director.combat_tween = director.create_tween()
+            director.combat_tween.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+            director.combat_tween.tween_property(director.combat_player, "volume_db", director.COMBAT_LAYER_DB, COMBAT_REENGAGE_FADE_S)
+        else:
+            director.combat_player.volume_db = director.COMBAT_LAYER_DB
         return
     director.combat_player.stream = stream
     director.combat_player.volume_db = director.SILENT_DB
     director.combat_player.play()
     if director.is_inside_tree():
         director.combat_tween = director.create_tween()
+        director.combat_tween.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
         director.combat_tween.tween_property(director.combat_player, "volume_db", director.COMBAT_LAYER_DB, 0.8)
     else:
         director.combat_player.volume_db = director.COMBAT_LAYER_DB
@@ -164,6 +174,7 @@ static func exit_combat(director: Node) -> void:
         director.combat_tween.kill()
     if director.is_inside_tree():
         director.combat_tween = director.create_tween()
+        director.combat_tween.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
         director.combat_tween.tween_property(director.combat_player, "volume_db", director.SILENT_DB, 2.5)
         director.combat_tween.tween_callback(director.combat_player.stop)
     else:
@@ -181,6 +192,7 @@ static func fade_out_combat_layer(director: Node) -> void:
         director.combat_player.stop()
         return
     director.combat_tween = director.create_tween()
+    director.combat_tween.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
     director.combat_tween.tween_property(director.combat_player, "volume_db", director.SILENT_DB, director.BOSS_ENTER_COMBAT_FADE_S)
     director.combat_tween.tween_callback(director.combat_player.stop)
 
@@ -203,7 +215,7 @@ static func music_candidate(director: Node, path: String) -> AudioStream:
 static func start_boss_music(director: Node, boss_id: String) -> void:
     director.ambient_soundscape.stop()
     director._stop_npc_landmarks()
-    if director.boss_active and director.active_boss_id == boss_id \
+    if director.boss_active and director.active_boss_id == boss_id and director.boss_phase <= 1 \
             and director.boss_player != null and is_instance_valid(director.boss_player) and director.boss_player.playing:
         return
     var stream: AudioStream
@@ -225,6 +237,7 @@ static func start_boss_music(director: Node, boss_id: String) -> void:
         for movement_path in director.FINAL_BOSS_MOVEMENTS:
             director.load_cached(String(movement_path), true)
     director._fade_explore_to_pause(director.BOSS_ENTER_EXPLORE_FADE_S)
+    _retire_boss_fadeout(director)
     if director.boss_player == null or not is_instance_valid(director.boss_player):
         director.boss_player = AudioStreamPlayer.new()
         director.boss_player.name = "MusicBossPlayer"
@@ -236,6 +249,7 @@ static func start_boss_music(director: Node, boss_id: String) -> void:
     director.boss_player.play()
     if boss_id == director.FINAL_BOSS_ID and director.is_inside_tree():
         director.boss_tween = director.create_tween()
+        director.boss_tween.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
         director.boss_tween.tween_interval(director.CROWN_ENTRANCE_SECONDS)
         director.boss_tween.tween_callback(director._finish_crown_entrance)
 
@@ -244,8 +258,7 @@ static func finish_crown_entrance(director: Node) -> void:
     if not director.boss_active or director.active_boss_id != director.FINAL_BOSS_ID or director.boss_phase != 1 or not is_instance_valid(director.boss_player):return
     var stream: AudioStream = director._music_candidate(director._boss_track_path(director.FINAL_BOSS_ID,1))
     if stream != null:
-        director.boss_player.stream = stream
-        director.boss_player.play()
+        _crossfade_boss_stream(director, stream, false)
 
 
 static func set_boss_phase(director: Node, p: int) -> void:
@@ -257,14 +270,74 @@ static func set_boss_phase(director: Node, p: int) -> void:
     if not is_instance_valid(director.boss_player):return
     var stream: AudioStream = director._music_candidate(director._boss_track_path(director.active_boss_id,next_phase))
     if stream==null:return
-    kill_boss_tween(director)
-    director.boss_player.stream=stream
-    director.boss_player.play()
+    _crossfade_boss_stream(director, stream, true)
     director.boss_phase=next_phase
 
 
+static func _crossfade_boss_stream(director: Node, stream: AudioStream, kill_existing_tween: bool) -> void:
+    _retire_boss_fadeout(director)
+    if kill_existing_tween:
+        kill_boss_tween(director)
+    if director.is_inside_tree() and is_instance_valid(director.boss_player) \
+            and director.boss_player.is_inside_tree() and director.boss_player.playing:
+        var outgoing: AudioStreamPlayer = director.boss_player
+        outgoing.name = "MusicBossFadeOut"
+        outgoing.set_meta("retire_after_playback", true)
+        var exit_ref: WeakRef = weakref(outgoing)
+        outgoing.tree_exiting.connect(func() -> void:
+            var node := exit_ref.get_ref() as AudioStreamPlayer
+            if is_instance_valid(node):
+                RETIREMENT.watch_player(node)
+                node.stop()
+                node.stream = null
+        , CONNECT_ONE_SHOT)
+        director.set_meta(BOSS_FADEOUT_META, weakref(outgoing))
+        var incoming := AudioStreamPlayer.new()
+        incoming.name = "MusicBossPlayer"
+        incoming.bus = director._bus_or("MusicCombat", "BGM")
+        incoming.volume_db = director.SILENT_DB
+        incoming.stream = stream
+        director.add_child(incoming)
+        director.boss_player = incoming
+        incoming.play()
+        var tween := director.create_tween()
+        tween.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+        tween.set_parallel(true)
+        tween.tween_property(outgoing, "volume_db", director.SILENT_DB, BOSS_PHASE_CROSSFADE_S)
+        tween.tween_property(incoming, "volume_db", director.BOSS_DB, BOSS_PHASE_CROSSFADE_S)
+        var out_ref: WeakRef = weakref(outgoing)
+        tween.chain().tween_callback(func() -> void:
+            _retire_boss_fadeout_node(out_ref.get_ref() as AudioStreamPlayer)
+        )
+        director.boss_tween = tween
+        return
+    director.boss_player.volume_db = director.BOSS_DB
+    director.boss_player.stream = stream
+    director.boss_player.play()
+
+
+static func _retire_boss_fadeout(director: Node) -> void:
+    if not is_instance_valid(director) or not director.has_meta(BOSS_FADEOUT_META):
+        return
+    var ref: Variant = director.get_meta(BOSS_FADEOUT_META)
+    director.remove_meta(BOSS_FADEOUT_META)
+    if ref is WeakRef:
+        _retire_boss_fadeout_node(ref.get_ref() as AudioStreamPlayer)
+
+
+static func _retire_boss_fadeout_node(node: AudioStreamPlayer) -> void:
+    if not is_instance_valid(node):
+        return
+    RETIREMENT.watch_player(node)
+    node.stop()
+    node.stream = null
+    if not node.is_queued_for_deletion():
+        node.queue_free()
+
+
 static func stop_boss_music(director: Node) -> void:
-    if not director.boss_active and director.active_boss_id.is_empty():
+    _retire_boss_fadeout(director)
+    if not director.boss_active and director.active_boss_id.is_empty() and director.boss_phase == 0:
         return
     director.boss_active = false
     director.active_boss_id = ""
@@ -274,6 +347,7 @@ static func stop_boss_music(director: Node) -> void:
         if director.is_inside_tree():
             # Boss 曲 0.8s 淡出（原为硬停）。
             director.boss_tween = director.create_tween()
+            director.boss_tween.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
             director.boss_tween.tween_property(director.boss_player, "volume_db", director.SILENT_DB, director.BOSS_EXIT_FADE_S)
             director.boss_tween.tween_callback(director._finish_boss_stop)
         else:

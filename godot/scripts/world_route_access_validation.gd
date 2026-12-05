@@ -80,6 +80,20 @@ func run() -> void:
                 asymmetric=true
                 check(not child.get_meta("forward_status").open and child.get_meta("reverse_status").open,"atlas retains both directions of far-side return")
     check(asymmetric,"atlas displays actual archive return pair")
+    var mock_gate := Node2D.new()
+    var mock_face := Node2D.new()
+    mock_face.position = Vector2(10, 20)
+    mock_gate.add_child(mock_face)
+    scene.add_child(mock_gate)
+    for unused in 5:
+        scene._on_gate_struck(mock_gate, Vector2.ZERO)
+    var shudder: Variant = mock_face.get_meta("shudder_tween") if mock_face.has_meta("shudder_tween") else null
+    check(int(mock_gate.get_meta("crack_count", 0)) == 5 and shudder is Tween and (shudder as Tween).is_valid(),
+        "repeated gate strikes replace prior shudder tween without stacking")
+    await create_timer(0.2).timeout
+    check(mock_face.position.is_equal_approx(Vector2(10, 20)),
+        "gate face settles back to exact base position after rapid strikes")
+    mock_gate.queue_free()
     scene.queue_free()
     await process_frame
     for suffix in ["", ".tmp", ".bak"]:

@@ -38,16 +38,22 @@ func _ready() -> void:
     add_child(collision)
 
 func _process(delta: float) -> void:
-    if String(entry.get("role",""))=="witness":
-        visible=String(LEVEL_HOST.of(self).get("current_room_id"))==String(entry.get("room_id",""))
     var host:=LEVEL_HOST.of(self)
+    if String(entry.get("role",""))=="witness":
+        var witness_visible := String(host.get("current_room_id"))==String(entry.get("room_id",""))
+        if visible != witness_visible:
+            visible = witness_visible
     var overlay: Variant=host.get("active_overlay")
     var focused: bool=visible and host.has_method("interaction_target") and (overlay==null or overlay=="") and host.interaction_target(self)==self
     if focused!=inspection_focused:
         inspection_focused=focused
         queue_redraw()
-    inspection_caption.visible=focused
-    inspection_caption.text=inspection_text()
+    if inspection_caption.visible != focused:
+        inspection_caption.visible=focused
+    if focused:
+        var next_text := inspection_text()
+        if inspection_caption.text != next_text:
+            inspection_caption.text = next_text
     if String(entry.get("look",""))=="pump_manifold" and motion.step(self,delta):
         elapsed=motion.elapsed
         queue_redraw()

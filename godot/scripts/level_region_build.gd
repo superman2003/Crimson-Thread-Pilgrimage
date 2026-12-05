@@ -103,6 +103,7 @@ static func region_gate(level: Node, data: Dictionary) -> void:
         sign.name = "AbilityGateSign"
         sign.ability = ability
         sign.ability_name = String(data.get("required_ability_name", ""))
+        sign.requires_action = String(data.get("requires_action", ""))
         var return_hint: Variant = data.get("return_hint", {})
         if return_hint is Dictionary:
             sign.return_room = String(return_hint.get("room", ""))
