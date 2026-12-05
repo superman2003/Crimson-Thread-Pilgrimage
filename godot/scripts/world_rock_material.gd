@@ -6,6 +6,8 @@ const INK_ROCK := "res://assets/sprites/flat_maps/shared_ink/rock_mass_ink_v1.we
 const TINTS := {"moss_cavern": Vector3(1,1,1), "rain_foundry": Vector3(0.78,0.95,1.12),
     "salt_archive": Vector3(1.13,0.98,1.15), "string_greenhouse": Vector3(0.90,1.13,0.82),
     "obsidian_pilgrim": Vector3(1.02,0.81,1.04), "silent_crown": Vector3(0.90,0.99,1.20)}
+const BIOME_MODES := {"moss_cavern": 0, "rain_foundry": 1, "salt_archive": 2,
+    "string_greenhouse": 3, "obsidian_pilgrim": 4, "silent_crown": 5}
 static var materials: Dictionary = {}
 
 static func clear_caches() -> void:
@@ -23,6 +25,7 @@ static func for_theme(theme: String) -> ShaderMaterial:
     # Preserve native density; broad inked planes replace photographic microdetail.
     result.set_shader_parameter("tile_size",Vector2(atlas.get_size()))
     result.set_shader_parameter("stone_tint",TINTS.get(theme,Vector3.ONE))
+    result.set_shader_parameter("biome_mode",int(BIOME_MODES.get(theme,0)))
     materials[theme] = result
     return result
 
@@ -50,6 +53,7 @@ static func authored_edge(parent: Node2D, left: Vector2, right: Vector2, theme: 
     material.set_shader_parameter("slope",(right.y-left.y)/(right.x-left.x))
     material.set_shader_parameter("anchor_v",float(metadata.get(kind,{}).get("anchor_v",0.7 if ceiling else 0.3)))
     material.set_shader_parameter("stone_tint",TINTS.get(theme,Vector3.ONE))
+    material.set_shader_parameter("biome_mode",int(BIOME_MODES.get(theme,0)))
     var face := Polygon2D.new()
     face.name = "AuthoredCeiling" if ceiling else "AuthoredFloor"
     face.polygon = PackedVector2Array([left+Vector2(0,-700 if ceiling else -160),right+Vector2(0,-700 if ceiling else -160),right+Vector2(0,160 if ceiling else 700),left+Vector2(0,160 if ceiling else 700)])
