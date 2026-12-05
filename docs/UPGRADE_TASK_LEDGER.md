@@ -53,6 +53,25 @@
 | T04 | 第二新档已从原J前钟龛字节正常返程取得王冠共鸣，实际付费R接通工房、取得奖励与独立恢复通过；正式零死，校准与反向失败保留（[11-06共鸣报告](report/20261106_t04_crown_resonance_return.md)）；原西环校准1次死亡仍保留；尚未完成六区全流程 | 最终Boss与结局；当前版本完整双顺序、不同构筑与陌生玩家记录 |
 | T05 | 已有 Windows/Linux 打包、ZIP 校验、独立启动和读档写回门禁保留；发布引擎／模板增加官方 SHA512 校验重试与完整安装回执，17 项 HTTP／TLS／归档测试及摘要反向验证通过；入口场景与许可文件由 `build_release` 校验，说明里的键位与游戏默认绑定一致（`test_player_guide_bindings`）；玩家启动时先显示标题卡（继续旅途／新旅途／1–3 槽切换／设置与语言快捷入口／退出），期间世界暂停且隐藏游玩 HUD（`title_card`，11-13／11-26 `G-06`／12-03）；macOS 候选包（通用架构，未公证；已补齐 `Contents/Resources/legal/` 许可、ad-hoc `codesign` 与导出／存档合同烟测，11-15／11-26 `G-03`）；三端导出包已排除 ~682 MiB 废弃图集与 MetSys 编辑器插件（`audit_export_contents.py`，11-26 `G-02`）；设置 `config/version="1.0.0"` 与文件日志默认开启（11-26 `G-16`）；修复发行包 PCK `.remap` 六章局部环境音与普攻三音轮换（12-03／12-04）；CI 官方 action 升至 Node 24（11-15） | 最终三平台候选包的人工实机验收与签名公证（三平台候选包由 CI 自动重建）；结局说明待三结局人工验收后补写 |
 
+## 2026-12-05：镜头防脱钩、六区门口/升降笼覆盖、9 场可选试炼全回归与动态按键/正典译文收口（WT-02 / BL-05 / UI-05 / UI-06 / BL-04）
+
+围绕二期探索镜头连续性、可选挑战原房回归与章节动态提示/译文收口完成以下改动（不触碰任何碰撞地形尺寸、敌人数值、构筑目录或主工作区）：
+
+1. **[P0 · `WT-02`] 镜头防脱钩与六区门口/升降笼 `visit_rects` 补全**：
+   - `godot/scripts/room_camera.gd`：① 连续移动（`delta > 0`）离开 `current` 超过 `EDGE_MARGIN` 且 `candidate` 为空（短走廊/门口/井道缝隙）时，保留最近一次有效 `display_bounds` 并维持 `exploration_room` 锁，避免瞬间脱钩释放到全区 `region_bounds` 及进下房硬切；② 瞬移/重生即时更新（`delta <= 0`）先清空 `current`/`display_bounds` 再按落点匹配房间，避免落在邻房 24px 边缘误沿用旧房锁。
+   - `godot/data/demo_ch01..06_*.json`：在不改动 `layout_rect` 与 `visit_rects[0]` 的前提下，为全部六区直连门口缝隙（含全六区 Boss 门前通道 `pre_boss_shrine↔rust_crown_hall`、`forge_shrine↔smith_arena`、`dome_approach↔fracture_dome`、`mirror_approach↔mirror_pool`、`throne_approach↔silent_throne` 等）与六区升降笼井道追加零重叠的桥接 `visit_rects`（共 43 段）。
+   - `godot/scripts/room_camera_doorway_validation.gd`：新增短缝锁保留、瞬移边缘落点重置与全六区直连门口/升降笼连续覆盖零脱钩断言；同步 `tools/godot_suite_success_markers.json` 与 `tools/test_regression_runner.py` 至 `checks=265`。
+2. **[P1 · `BL-05`] 9 场可选试炼宽限对齐与剩余 4 场原房端到端回归**：
+   - `godot/data/demo_ch01..06_*.json`：全部 9 场 `optional_challenges` 统一对齐 `spawn_contact_grace_seconds: 0.2` 与受击防误退参数（`knockback_return_seconds: 0.55`、`knockback_drift_return: true`）。
+   - `godot/scripts/optional_challenges_validation.gd`：为 `ch01_crown_nook_trial`、`ch02_counterweight_trial`、`ch05_war_graves_trial`、`ch05_ash_banner_hunt` 补齐原房实跑断言（真实余响钟敲响启动、原房 AI 怪/猎物出招、非致命受击不误退、首清发奖、重载存档不复刷），并补齐全部 9 场出生接触宽限实测、消除冗余同区重载以确保稳定低于 180s CI 预算；同步更新 `docs/report/20261130_enemy_combat_tempo_backlog.md`。
+3. **[P1 · `UI-05` / `UI-06` / `BL-04`] 动态冲刺按键、残余模板清理与正典称谓/故事译文收口**：
+   - `godot/scripts/authored_control_hints.gd` 补齐 `dash`（默认 `Shift`，兼容 `按 Shift` 与 `Shift 冲刺`）与 `thread_dash` 门控指令；`godot/scripts/level_dialogue.gd` 对全部对话统一走 `authored_control_hints.render()`。
+   - `godot/data/world_routes.json` 6 处 `"Shift 冲刺拨开计时栅闩。"` 改为 `"{key:dash} 冲刺拨开计时栅闩。"`；`godot/data/demo_ch05_obsidian_pilgrim_road.json` 清除 `npc_obsidian_guide` 残余升降笼模板、`collectibles[3].note` 改为 `{key:interact}` 并统一两处 `逃旗者` → `逃旗手`；`demo_ch01` / `demo_ch02` 6 处 `盐白档案馆` 统一为 `盐白书库` 并为 CH02 `wish_board_landing` 补齐旧愿板潮损说明。
+   - `godot/data/ui_en_story.json` 补齐全部新增/变更中文词条的精准英译（严格对齐 `{key:dash}` / `{key:interact}`），修正 2 处 `"book storage"` → `"Saltwhite Library"`、`"Shard change"` → `"Coins change"` 及 6 处 `钟龛` 残余 `niche` 译文，零跨文件重复键。
+   - 在 `godot/scripts/input_prompt_validation.gd` 与 `godot/scripts/story_guidance_validation.gd` 补充动态冲刺改键、旧格式对话渲染、CH05 导览清理与正典称谓回归断言。
+
+本地验证（Godot 4.6.1 Headless + Python + npm 工具链，全部 0 失败 / 0 引擎错误）：`room_camera_stability`（265/0，`--player`）、`camera_focus`（86/0）、`six_region_route_redesign`（6 区 1288/0）、`optional_challenges`（541/0）、`challenge_claim`（24/0）、`story_guidance`（PASS）、`input_prompt`（58/0）、`tests/verify_world_narrative`（29/0）、`tests/verify_narrative_ui`（0 失败）、`world_map`（738/0）、`survey_map_knowledge`（200/0）、`first_court_experience`（485/0）、`rain_foundry_experience`（366/0）、`salt_archive_experience`（185/0）、`greenhouse_experience`（184/0）、`obsidian_experience`（209/0）、`silent_crown_experience`（429/0）、`ch06_workshop_experience`（28/0）、`room_ambience_world`（104/0）；`audit_ui_translations.py`（12211/0）与 `--self-test`、`validate_world_narrative.py`、`test_regression_runner.py`（39 OK）、`build_ledger.py --validate`、`test_build_ledger.py`、`contracts.py lint`（180/0）、`test_contracts.py`（18 OK）、`npm test` 与 `npm run test:campaign` 全绿。
+
 ## 2026-12-05：主角战斗手感、铜铃格挡弹反、非暂停冻结、下劈弹跳与契印命中反馈升级（C01 / C02 / C03 / BL-03 / WT-01 / WT-04）
 
 - **铜铃格挡（`bell_guard`）输入缓冲、后摇取消、防悬空锁死与完美弹反手感**：在 `godot/scripts/player_input_buffer.gd`、`godot/scripts/player_controller.gd` 与 `godot/scripts/player_abilities.gd` 为 `bell_guard` 增设输入缓冲（含 `_just_resumed_from_pause()` 暂停恢复边沿过滤），允许取消普攻/钩索后摇并保留欠付 `attack_cancel_lock` 节拍，禁止格挡期内地面/空中起跳导致悬空水平锁死（保留 `player_guard_art_validation.gd:122` 贴墙蹬墙跳转向契约）；在 `godot/scripts/player_damage.gd` 为完美弹反补 55ms 顿帧、0.18 轻震屏（遵守无障碍系数）与手柄震动，并区分铜铃格挡（`guard_grace_cancelable = true`）与线技护盾 `ward`（`false`），允许铜铃弹反后的 `guard_contact_grace` 由主动反击/冲刺/跳跃提前解除保护锁（兼容 `player_action_buffer_validation.gd:329` 与 `player_state_cleanup_validation.gd:68-81` 契约）。
