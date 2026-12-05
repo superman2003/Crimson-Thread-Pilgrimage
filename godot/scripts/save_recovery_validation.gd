@@ -196,10 +196,10 @@ func unknown_build_entries() -> void:
 
 func removed_region() -> void:
 	var data := journey()
-	data.current_region = "rain"
+	data.current_region = "demo_ch09_removed_region"
 	data.entry = [5000, 4000]
 	data.world_location = {}
-	data.death_cache = {"region_id": "rain", "position": [5000, 4000], "currency": 30}
+	data.death_cache = {"region_id": "demo_ch09_removed_region", "position": [5000, 4000], "currency": 30}
 	write_raw(JSON.stringify(data))
 	var scene := await boot()
 	check(String(scene.config.get("id", "")) == START and String(scene.world_initial_error).contains("从巡礼起点继续"), "a save in a removed region resumes at the route start and says why")
@@ -370,11 +370,12 @@ func install_failure_rollback() -> void:
 
 func tampered_bounds() -> void:
 	const COORD := preload("res://scripts/world_coordinates.gd")
-	check(not COORD.valid_location({}, "fake_zone", Vector2.ZERO), "world_coordinates rejects forged region with empty world_location")
-	check(not COORD.valid_location({}, "demo_ch09_removed_region", Vector2.ZERO), "world_coordinates rejects unlisted chapter region with empty world_location")
+	var layout_ver := COORD.layout_version()
+	check(not COORD.valid_location({"layout_version": layout_ver, "region_id": "demo_ch09_removed_region", "position": [0, 0]}, "demo_ch09_removed_region", Vector2.ZERO), "world_coordinates rejects forged non-empty world_location for unrouted region")
+	check(COORD.valid_location({}, "demo_ch09_removed_region", Vector2.ZERO), "world_coordinates allows empty world_location for retired region so T02 fallback recovers")
 	check(COORD.valid_location({}, "", Vector2.ZERO), "world_coordinates still allows empty current_region on fresh saves")
 	var live := WORLD.new()
-	check(not live.capture_global({"current_region": "fake_zone"}), "capture_global rejects forged current_region")
+	check(not live.capture_global({"current_region": "../escape"}), "capture_global rejects path-traversal current_region")
 	for case_data in [
 		["extreme_hp", func(d: Dictionary): d.hp = 1e308],
 		["huge_hp", func(d: Dictionary): d.hp = 9999],
@@ -382,9 +383,11 @@ func tampered_bounds() -> void:
 		["huge_energy", func(d: Dictionary): d.energy = 50000],
 		["huge_currency", func(d: Dictionary): d.currency = 100000000],
 		["traversal_region", func(d: Dictionary): d.current_region = "../escape"; d.world_location = {}],
-		["forged_current_region", func(d: Dictionary): d.current_region = "fake_zone"; d.world_location = {}],
-		["unlisted_chapter_region", func(d: Dictionary): d.current_region = "demo_ch09_removed_region"; d.world_location = {}],
-		["forged_death_cache_region", func(d: Dictionary): d.death_cache = {"region_id": "fake_zone", "position": [100, 200], "currency": 10}],
+		["invalid_charset_region", func(d: Dictionary): d.current_region = "Bad/Region!"; d.world_location = {}],
+		["overlong_region", func(d: Dictionary): d.current_region = "a".repeat(65); d.world_location = {}],
+		["forged_unrouted_world_location", func(d: Dictionary): d.current_region = "demo_ch09_removed_region"; d.world_location = {"layout_version": layout_ver, "region_id": "demo_ch09_removed_region", "position": [0, 0]}],
+		["traversal_death_cache_region", func(d: Dictionary): d.death_cache = {"region_id": "../escape", "position": [100, 200], "currency": 10}],
+		["extra_death_cache_key", func(d: Dictionary): d.death_cache = {"region_id": START, "position": [100, 200], "currency": 10, "extra": 1}],
 		["injected_top_level_key", func(d: Dictionary): d["injected_admin"] = true],
 		["extra_world_location_key", func(d: Dictionary): d.world_location["extra"] = 1],
 	]:

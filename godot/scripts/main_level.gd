@@ -850,7 +850,7 @@ func _poll_overlay_and_action_shortcuts() -> void:
             MAP_OVERLAY.switch_world_view(self)
         else:
             _toggle_backpack()
-    elif Input.is_action_just_pressed("map"):
+    elif Input.is_action_just_pressed("map") and int(get_meta("gamepad_chord_frame", -1)) != Engine.get_process_frames():
         _toggle_map()
     elif Input.is_action_just_pressed("audio_settings"):
         _toggle_audio_settings()

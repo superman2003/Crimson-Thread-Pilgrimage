@@ -1372,6 +1372,8 @@ func check_gates_bells_and_exit_glow() -> void:
 			await tick(6)
 			check(glow.scale == Vector2.ONE and glow.scale == frozen_scale and is_equal_approx(glow.modulate.a, frozen_alpha),
 				"ChapterExitGlow holds steady soft glow without moving when decorative motion is disabled")
+			check(exit_vis != null and bool(exit_vis.get("_static_settled")),
+				"ChapterBossGateVisual queues one static redraw settle when decorative motion is disabled at runtime")
 			DECORATIVE_MOTION.enabled = prev_enabled
 	# Verify Echo Trial Bell visual on active chapter shrine (no lever sprite reuse).
 	var ch06_trial := challenge("ch06_bell_tongue_trial")

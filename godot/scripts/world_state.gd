@@ -412,8 +412,6 @@ static func _valid_data(value: Variant) -> bool:
     if not _valid_region_id(value.get("current_region"), true) or not _point(value.get("entry")):
         return false
     var current_region := String(value.current_region)
-    if not current_region.is_empty() and not COORDINATES.is_known_region(current_region):
-        return false
     if not COORDINATES.valid_location(value.get("world_location"), current_region, Vector2(value.entry[0], value.entry[1])):
         return false
     if not value.get("build_state") is Dictionary or not _valid_death_cache(value.get("death_cache")):
@@ -461,7 +459,7 @@ static func _valid_death_cache(value: Variant) -> bool:
         return false
     if value.is_empty():
         return true
-    return value.get("region_id") is String and COORDINATES.is_known_region(String(value.region_id)) and _point(value.get("position")) and _whole(value.get("currency"))
+    return value.size() == 3 and _valid_region_id(value.get("region_id")) and _point(value.get("position")) and _whole(value.get("currency")) and int(value.currency) <= MAX_CURRENCY
 
 static func slot_path(index: int) -> String:
     return DEFAULT_PATH if index == 1 else "user://pilgrimage_world_slot_%d.json" % clampi(index, 1, 3)

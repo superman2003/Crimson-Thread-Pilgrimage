@@ -389,12 +389,12 @@ class SkillVisual extends Node2D:
         var tree_id := tree.get_instance_id()
         var cached_player: Node = _cached_player_ref.get_ref() as Node if _cached_player_ref != null else null
         var player_valid := is_instance_valid(cached_player) and not cached_player.is_queued_for_deletion() and cached_player.is_inside_tree() and cached_player.get_tree() == tree and cached_player.is_in_group("player")
-        if frame == _reduced_flash_frame and tree_id == _reduced_flash_tree_id:
-            if player_valid:
-                return _reduced_flash_value
-            if cached_player == null and tree.get_node_count_in_group("player") == 0:
-                return _reduced_flash_value
-        var player := cached_player if player_valid else tree.get_first_node_in_group("player")
+        if player_valid:
+            _reduced_flash_value = not bool(cached_player.get_meta("accessibility", {}).get("flash_enabled", true))
+            return _reduced_flash_value
+        if frame == _reduced_flash_frame and tree_id == _reduced_flash_tree_id and cached_player == null and tree.get_node_count_in_group("player") == 0:
+            return false
+        var player := tree.get_first_node_in_group("player")
         _cached_player_ref = weakref(player) if player != null else null
         _reduced_flash_value = not bool(player.get_meta("accessibility", {}).get("flash_enabled", true)) if player != null else false
         _reduced_flash_frame = frame

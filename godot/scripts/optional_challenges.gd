@@ -12,6 +12,7 @@ class EchoTrialBellVisual extends Node2D:
     var motion := DECORATIVE_MOTION.new()
     var _strike_amp := 0.0
     var _sway_angle := 0.0
+    var _static_settled := false
 
     func configure(initial_state: String, kind_value: String = "arena") -> void:
         state = initial_state
@@ -32,11 +33,13 @@ class EchoTrialBellVisual extends Node2D:
 
     func _process(delta: float) -> void:
         if not DECORATIVE_MOTION.enabled:
-            if not is_zero_approx(_sway_angle) or not is_zero_approx(_strike_amp):
+            if not _static_settled or not is_zero_approx(_sway_angle) or not is_zero_approx(_strike_amp):
+                _static_settled = true
                 _sway_angle = 0.0
                 _strike_amp = 0.0
                 queue_redraw()
             return
+        _static_settled = false
         if not motion.step(self, delta):
             return
         var next_angle := 0.0
@@ -120,6 +123,7 @@ class EchoTrialBellVisual extends Node2D:
 class HuntEmberTrackVisual extends Node2D:
     var traced := false
     var motion := DECORATIVE_MOTION.new()
+    var _static_settled := false
 
     func configure(found_value: bool) -> void:
         traced = found_value
@@ -130,8 +134,14 @@ class HuntEmberTrackVisual extends Node2D:
         queue_redraw()
 
     func _process(delta: float) -> void:
-        if traced or not DECORATIVE_MOTION.enabled:
+        if traced:
             return
+        if not DECORATIVE_MOTION.enabled:
+            if not _static_settled:
+                _static_settled = true
+                queue_redraw()
+            return
+        _static_settled = false
         if motion.step(self, delta):
             queue_redraw()
 

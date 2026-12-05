@@ -112,9 +112,15 @@ class ChapterBossGateVisual extends Node2D:
                     "void": Color("#0d130f"),
                 }
 
+    var _static_settled := false
+
     func _process(delta: float) -> void:
         if not DECORATIVE_MOTION.enabled:
+            if not _static_settled:
+                _static_settled = true
+                queue_redraw()
             return
+        _static_settled = false
         if motion.step(self, delta):
             queue_redraw()
 
