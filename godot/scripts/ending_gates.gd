@@ -4,6 +4,12 @@ const MOTION := preload("res://scripts/decorative_motion.gd")
 ## Ending gates: placing them after the final gatekeeper, what each still needs, choosing one, and the aftermath.
 ## Each gate renders a bespoke crown-craftsmanship silhouette (sealed bell-crown,
 ## fractured split-crown arch, or woven loom-crown gateway) readable even in greyscale.
+## Visual layers stay strictly behind every Player limb (stationary z=0, running far
+## foot z=-10) and strictly in front of throne room backdrops (z=-82..-120).
+const GATE_SPRITE_Z := -14
+const GATE_CRAFT_Z := -13
+const GATE_GLOW_Z := -12
+const GATE_CREST_Z := -11
 
 
 ## Procedural bespoke architectural crown silhouette for each of the three ending doors.
@@ -17,7 +23,6 @@ class EndingGateCraft extends Node2D:
     var tint := Color(1.0, 0.84, 0.38, 0.92)
     var silhouette_polygon := PackedVector2Array()
     var crown_points := PackedVector2Array()
-    var emblem_segments := 0
     var glow_node: Line2D = null
     var elapsed := 0.0
     var clock := MOTION.new()
@@ -39,7 +44,6 @@ class EndingGateCraft extends Node2D:
                 Vector2(-36, -42), Vector2(-24, -64), Vector2(-12, -52), Vector2(0, -82),
                 Vector2(12, -52), Vector2(24, -64), Vector2(36, -42)
             ])
-            emblem_segments = 9
         elif ending == "ending_b":
             craft_kind = "severed_crown_arch"
             # Fractured, split-open twin-wing broken crown (no closed apex).
@@ -50,10 +54,9 @@ class EndingGateCraft extends Node2D:
                 Vector2(48, -22), Vector2(52, 24), Vector2(58, 68)
             ])
             crown_points = PackedVector2Array([
-                Vector2(-46, -48), Vector2(-44, -78), Vector2(-22, -56), Vector2(-14, -30),
-                Vector2(14, -34), Vector2(26, -54), Vector2(48, -72), Vector2(46, -42)
+                Vector2(-44, -78), Vector2(-34, -58), Vector2(-24, -56), Vector2(-14, -30),
+                Vector2(14, -34), Vector2(26, -54), Vector2(36, -54), Vector2(48, -72)
             ])
-            emblem_segments = 8
         else:
             craft_kind = "woven_loom_crown"
             # Tallest diamond-halo & outstretched shuttle-arm loom gateway.
@@ -66,7 +69,6 @@ class EndingGateCraft extends Node2D:
                 Vector2(0, -92), Vector2(22, -62), Vector2(58, -34), Vector2(24, -12),
                 Vector2(0, -6), Vector2(-24, -12), Vector2(-58, -34), Vector2(-22, -62)
             ])
-            emblem_segments = 12
         set_meta("craft_kind", craft_kind)
         queue_redraw()
 
@@ -94,8 +96,8 @@ class EndingGateCraft extends Node2D:
     func _draw_sealed_bell_crown(inner_stone: Color, accent: Color, highlight: Color) -> void:
         # Solid closed bell-cupola stonework & stepped plinth.
         draw_colored_polygon(silhouette_polygon, STONE_DARK)
-        draw_polyline(silhouette_polygon, accent, 2.8, true)
-        draw_line(silhouette_polygon[silhouette_polygon.size() - 1], silhouette_polygon[0], accent, 2.8, true)
+        draw_polyline(silhouette_polygon, accent, 2.6, true)
+        draw_line(silhouette_polygon[silhouette_polygon.size() - 1], silhouette_polygon[0], accent, 2.6, true)
         # Closed twin bronze-shutter door leaves inside the arch.
         var door_panel := PackedVector2Array([
             Vector2(-30, 58), Vector2(-30, -18), Vector2(-20, -40), Vector2(0, -50),
@@ -103,53 +105,50 @@ class EndingGateCraft extends Node2D:
         ])
         draw_colored_polygon(door_panel, inner_stone)
         draw_polyline(door_panel, Color(accent, 0.72), 2.0, true)
-        draw_line(Vector2(0, -48), Vector2(0, 58), STONE_DARK, 3.0, true)
-        for strap_y: float in [-6.0, 20.0, 44.0]:
+        # Draw shutter seams and straps only on exposed leaves around/below the bell niche.
+        draw_line(Vector2(0, -48), Vector2(0, -36), STONE_DARK, 3.0, true)
+        draw_line(Vector2(0, 10), Vector2(0, 58), STONE_DARK, 3.0, true)
+        draw_line(Vector2(-30, -6.0), Vector2(-18, -6.0), Color(accent, 0.68), 2.4, true)
+        draw_line(Vector2(18, -6.0), Vector2(30, -6.0), Color(accent, 0.68), 2.4, true)
+        for strap_y: float in [24.0, 44.0]:
             draw_line(Vector2(-30, strap_y), Vector2(30, strap_y), Color(accent, 0.68), 2.4, true)
         # Closed three-point crown diadem wrapping the cupola.
         draw_polyline(crown_points, highlight, 2.6, true)
         draw_circle(Vector2(0, -86), 5.0, highlight, true, -1.0, true)
-        # Central suspended bronze bell & locked clapper.
+        # Shaded bronze bell body (EndingGateCrest provides the bright rim and clapper above it).
         var bell := PackedVector2Array([
             Vector2(-7, -36), Vector2(-16, -6), Vector2(-21, 8), Vector2(21, 8),
             Vector2(16, -6), Vector2(7, -36)
         ])
         draw_colored_polygon(bell, Color(accent.darkened(0.18), 0.90))
-        draw_polyline(bell, highlight, 1.8, true)
-        draw_line(Vector2(0, -34), Vector2(0, 18), highlight, 2.4, true)
-        draw_circle(Vector2(0, 19), 4.0, highlight, true, -1.0, true)
+        draw_circle(Vector2(0, 22), 3.8, highlight, true, -1.0, true)
         # Quiet concentric resonance arcs engraved in the closed tympanum.
         draw_arc(Vector2(0, -18), 38.0, PI * 1.15, PI * 1.85, 20, Color(accent, 0.44), 1.6, true)
         draw_arc(Vector2(0, -18), 46.0, PI * 1.22, PI * 1.78, 18, Color(accent, 0.30), 1.4, true)
 
     func _draw_severed_crown_arch(inner_stone: Color, accent: Color, highlight: Color) -> void:
-        # Left and right split pillars & jagged fractured crown wings (open central rift).
-        var left_wing := PackedVector2Array([
-            Vector2(-58, 68), Vector2(-52, 22), Vector2(-48, -28), Vector2(-54, -52),
-            Vector2(-44, -78), Vector2(-22, -56), Vector2(-14, -30), Vector2(-26, -12),
-            Vector2(-32, 58)
-        ])
-        var right_wing := PackedVector2Array([
-            Vector2(58, 68), Vector2(52, 24), Vector2(48, -22), Vector2(54, -44),
-            Vector2(48, -72), Vector2(26, -54), Vector2(14, -34), Vector2(26, -10),
-            Vector2(32, 58)
-        ])
+        # Left and right split pillars & jagged fractured crown wings derived from silhouette_polygon.
+        var left_wing := silhouette_polygon.slice(0, 7)
+        left_wing.append(Vector2(-26, -12))
+        left_wing.append(Vector2(-32, 58))
+        var right_wing := silhouette_polygon.slice(8, 15)
+        right_wing.append(Vector2(32, 58))
+        right_wing.append(Vector2(26, -10))
         # Wide dark open breach between the severed wings.
         draw_colored_polygon(PackedVector2Array([
-            Vector2(-34, 62), Vector2(-28, -14), Vector2(-14, -30), Vector2(14, -34),
-            Vector2(28, -12), Vector2(34, 62)
-        ]), Color(0.03, 0.03, 0.06, 0.86))
+            Vector2(-34, 62), Vector2(-28, -14), silhouette_polygon[6], silhouette_polygon[7],
+            silhouette_polygon[8], Vector2(28, -12), Vector2(34, 62)
+        ]), Color(0.03, 0.03, 0.06, 0.84))
         draw_colored_polygon(left_wing, STONE_DARK)
         draw_colored_polygon(right_wing, STONE_DARK)
-        draw_polyline(left_wing, accent, 2.6, true)
-        draw_polyline(right_wing, accent, 2.6, true)
-        # Exposed stepped shear-crack facets along the broken inner edges.
-        draw_polyline(PackedVector2Array([
-            Vector2(-44, -78), Vector2(-34, -58), Vector2(-22, -56), Vector2(-14, -30)
-        ]), highlight, 2.8, true)
-        draw_polyline(PackedVector2Array([
-            Vector2(48, -72), Vector2(36, -54), Vector2(26, -54), Vector2(14, -34)
-        ]), highlight, 2.8, true)
+        # Stroke only outer pillar flanks and inner breach jambs (no double-stroke on top fracture cusps).
+        draw_polyline(silhouette_polygon.slice(0, 5), accent, 2.6, true)
+        draw_polyline(silhouette_polygon.slice(10, 15), accent, 2.6, true)
+        draw_polyline(PackedVector2Array([silhouette_polygon[6], Vector2(-26, -12), Vector2(-32, 58)]), accent, 2.4, true)
+        draw_polyline(PackedVector2Array([silhouette_polygon[8], Vector2(26, -10), Vector2(32, 58)]), accent, 2.4, true)
+        # Exposed stepped shear-crack facets rendered directly from crown_points.
+        draw_polyline(crown_points.slice(0, 4), highlight, 2.8, true)
+        draw_polyline(crown_points.slice(4, 8), highlight, 2.8, true)
         # Severed iron chain links hanging loose from each broken cusp (no bridge across).
         for side: float in [-1.0, 1.0]:
             var top_pt := Vector2(side * 22.0, -40.0)
@@ -163,33 +162,26 @@ class EndingGateCraft extends Node2D:
         draw_polyline(PackedVector2Array([Vector2(-6, 56), Vector2(1, 63), Vector2(-3, 69)]), highlight, 2.0, true)
 
     func _draw_woven_loom_crown(inner_stone: Color, accent: Color, highlight: Color) -> void:
-        # Tall twin needle-spindle posts flanking a wide parted archway.
-        draw_colored_polygon(PackedVector2Array([
-            Vector2(-40, 64), Vector2(-38, -22), Vector2(0, -64), Vector2(38, -22), Vector2(40, 64)
-        ]), Color(STONE_DARK, 0.88))
+        # Tall woven loom-crown gateway backing drawn directly from silhouette_polygon.
+        draw_colored_polygon(silhouette_polygon, Color(STONE_DARK, 0.86))
+        draw_polyline(silhouette_polygon, Color(accent, 0.76), 2.2, true)
         for side: float in [-1.0, 1.0]:
             var sx := side * 46.0
             # Slender loom spindle shaft with needle eye near the top.
-            draw_colored_polygon(PackedVector2Array([
+            var spindle := PackedVector2Array([
                 Vector2(sx - 6.0, 68), Vector2(sx - 4.0, -52), Vector2(sx, -68),
                 Vector2(sx + 4.0, -52), Vector2(sx + 6.0, 68)
-            ]), inner_stone)
-            draw_polyline(PackedVector2Array([
-                Vector2(sx - 6.0, 68), Vector2(sx - 4.0, -52), Vector2(sx, -68),
-                Vector2(sx + 4.0, -52), Vector2(sx + 6.0, 68)
-            ]), accent, 2.2, true)
+            ])
+            draw_colored_polygon(spindle, inner_stone)
+            draw_polyline(spindle, accent, 2.2, true)
             draw_line(Vector2(sx, -56), Vector2(sx, -44), STONE_DARK, 2.6, true)
             # Outstretched horizontal loom shuttle arms.
             draw_polyline(PackedVector2Array([
                 Vector2(side * 34.0, -34.0), Vector2(side * 62.0, -34.0), Vector2(side * 44.0, -24.0)
             ]), highlight, 2.4, true)
-        # Radiant upper diamond-crown loom halo soaring to (0, -92).
-        var halo := PackedVector2Array([
-            Vector2(0, -92), Vector2(24, -64), Vector2(42, -34), Vector2(22, -10),
-            Vector2(0, -2), Vector2(-22, -10), Vector2(-42, -34), Vector2(-24, -64)
-        ])
-        draw_polyline(halo, highlight, 2.6, true)
-        draw_line(halo[halo.size() - 1], halo[0], highlight, 2.6, true)
+        # Radiant upper diamond-crown loom halo rendered directly from crown_points.
+        draw_polyline(crown_points, highlight, 2.4, true)
+        draw_line(crown_points[crown_points.size() - 1], crown_points[0], highlight, 2.4, true)
         # Six radial testimony-stitch pins set around the upper loom crown arc.
         for i in 6:
             var angle := lerpf(PI * 1.12, PI * 1.88, float(i) / 5.0)
@@ -203,9 +195,9 @@ class EndingGateCraft extends Node2D:
             Vector2(-32, 18), Vector2(32, 18), Vector2(0, -86)
         ]:
             draw_line(anchor, knot, CRIMSON, 1.9, true)
-        draw_circle(knot, 6.2, STONE_DARK, true, -1.0, true)
-        draw_circle(knot, 4.4, CRIMSON, true, -1.0, true)
-        draw_circle(knot, 1.8, highlight, true, -1.0, true)
+        draw_circle(knot, 5.6, STONE_DARK, true, -1.0, true)
+        draw_circle(knot, 3.8, CRIMSON, true, -1.0, true)
+        draw_circle(knot, 1.6, highlight, true, -1.0, true)
         # Parted woven curtain edges framing the open rewoven doorway.
         for side: float in [-1.0, 1.0]:
             draw_polyline(PackedVector2Array([
@@ -296,9 +288,9 @@ static func spawn_ending_gates(level: Node, announce: bool = false) -> void:
         var tint: Color = level.ENDING_GATE_TINTS.get(ending, Color(0.82, 0.90, 1.0, 0.90))
         var sprite := Sprite2D.new()
         sprite.name = "EndingGateSprite"
-        sprite.z_index = 6
+        sprite.z_index = GATE_SPRITE_Z
         level._apply_original_prop(sprite, "gate_closed" if ending == "ending_a" else "gate_open", 150.0)
-        sprite.modulate = Color(tint.r * 0.45 + 0.14, tint.g * 0.45 + 0.14, tint.b * 0.45 + 0.14, 0.50)
+        sprite.modulate = Color(tint.r * 0.52 + 0.22, tint.g * 0.52 + 0.22, tint.b * 0.52 + 0.22, 0.68)
         area.add_child(sprite)
 
         var glow := Line2D.new()
@@ -325,12 +317,12 @@ static func spawn_ending_gates(level: Node, announce: bool = false) -> void:
                 Vector2(50, 56), Vector2(0, 44), Vector2(-50, 56), Vector2(-48, -10),
                 Vector2(-62, -34), Vector2(-24, -64)
             ])
-        glow.z_index = 8
+        glow.z_index = GATE_GLOW_Z
         area.add_child(glow)
 
         var craft := EndingGateCraft.new()
         craft.name = "EndingGateCraft"
-        craft.z_index = 7
+        craft.z_index = GATE_CRAFT_Z
         craft.configure(ending, tint, glow)
         area.add_child(craft)
 
@@ -355,7 +347,7 @@ static func spawn_ending_gates(level: Node, announce: bool = false) -> void:
                 Vector2(0, -64), Vector2(18, -46), Vector2(32, -38), Vector2(18, -28),
                 Vector2(0, -10), Vector2(-18, -28), Vector2(-32, -38), Vector2(-18, -46)
             ])
-        crest.z_index = 9
+        crest.z_index = GATE_CREST_Z
         area.add_child(crest)
 
         level._add_wayfinding(area)

@@ -71,71 +71,82 @@ class TreeCrownGlasshouse extends Node2D:
 
 
 ## Organic branch-ledge underside tendrils with subtle visual load dip when
-## the player stands on crown_up_a..f. Zero collision change; respects reduced motion.
+## the player stands on an individual crown_up_a..f ledge. Mounted per platform
+## in local coordinates so DecorativeMotion's viewport culling tracks each ledge
+## independently across the 546px shaft. Zero collision change; respects reduced motion.
 class TreeCrownBranchFlex extends Node2D:
-    var branches: Array[Rect2] = []
-    var flex: PackedFloat32Array = PackedFloat32Array()
+    var branch_id := &""
+    var branch_size := Vector2.ZERO
+    var flex := 0.0
+    var elapsed := 0.0
     var clock := MOTION.new()
 
+    func configure(id: StringName, rect: Rect2) -> void:
+        branch_id = id
+        branch_size = rect.size
+        position = rect.get_center()
+        flex = 0.0
+        elapsed = 0.0
+        set_meta("branch_id", String(id))
+        queue_redraw()
+
     func _process(delta: float) -> void:
-        if branches.is_empty():
+        if branch_size.x <= 0.0 or branch_size.y <= 0.0:
             return
         if not clock.step(self, delta):
             return
+        var step_dt := maxf(clock.elapsed - elapsed, 0.0)
+        elapsed = clock.elapsed
         var host := LEVEL_HOST.of(self)
         var player: Node2D = host.get("player") as Node2D if is_instance_valid(host) else null
         var on_floor := false
-        var foot := Vector2.ZERO
+        var local_foot := Vector2.ZERO
         if is_instance_valid(player) and player.has_method("is_on_floor"):
             on_floor = bool(player.call("is_on_floor"))
-            foot = player.global_position
-        var changed := false
-        for i in branches.size():
-            var rect: Rect2 = branches[i]
-            var pressed := on_floor and foot.x >= rect.position.x - 8.0 and foot.x <= rect.end.x + 8.0 \
-                and absf(foot.y - rect.position.y) <= 18.0
-            var target := 1.0 if pressed else 0.0
-            var rate := 8.5 if pressed else 5.0
-            var next_val := move_toward(flex[i], target, minf(delta, 0.1) * rate)
-            if not is_equal_approx(next_val, flex[i]):
-                flex[i] = next_val
-                changed = true
-        if changed:
+            local_foot = to_local(player.global_position)
+        var half := branch_size * 0.5
+        var pressed := on_floor and local_foot.x >= -half.x - 14.0 and local_foot.x <= half.x + 14.0 \
+            and absf(local_foot.y - (-half.y)) <= 14.0
+        var target := 1.0 if pressed else 0.0
+        var rate := 8.5 if pressed else 5.0
+        var next_val := move_toward(flex, target, minf(step_dt, 0.1) * rate)
+        if not is_equal_approx(next_val, flex):
+            flex = next_val
             queue_redraw()
 
     func _draw() -> void:
-        for i in branches.size():
-            var rect: Rect2 = branches[i]
-            var load_t := flex[i] if i < flex.size() else 0.0
-            var dip := 3.2 * load_t
-            var left := rect.position - global_position
-            var right := Vector2(rect.end.x, rect.position.y) - global_position
-            var mid_x := (left.x + right.x) * 0.5
-            var y_base := left.y + rect.size.y * 0.55
-            # Elastic vine-branch underside arc bowing subtly under load.
-            var bow := PackedVector2Array([
-                Vector2(left.x + 4.0, y_base),
-                Vector2(lerpf(left.x, mid_x, 0.5), y_base + 5.5 + dip * 0.72),
-                Vector2(mid_x, y_base + 7.5 + dip),
-                Vector2(lerpf(mid_x, right.x, 0.5), y_base + 5.5 + dip * 0.72),
-                Vector2(right.x - 4.0, y_base)
-            ])
-            draw_polyline(bow, HUMUS, 5.5, true)
-            draw_polyline(bow, BARK, 2.8, true)
-            if load_t > 0.05:
-                draw_line(Vector2(mid_x - 24.0, y_base + 4.0 + dip * 0.8),
-                    Vector2(mid_x + 24.0, y_base + 4.0 + dip * 0.8),
-                    Color(SAP_SPEC, 0.55 * load_t), 1.8, true)
-            # Paired branch-tip leaf sprigs that droop subtly when stepped on.
-            for side: float in [-1.0, 1.0]:
-                var anchor := Vector2(left.x + 12.0, y_base + 2.0) if side < 0.0 else Vector2(right.x - 12.0, y_base + 2.0)
-                var droop := Vector2(side * 10.0, 5.0 + dip * 0.9)
-                draw_line(anchor, anchor + droop, FIBER, 1.8, true)
-                draw_colored_polygon(PackedVector2Array([
-                    anchor + droop * 0.4,
-                    anchor + droop + Vector2(side * 6.0, -2.0 + dip * 0.35),
-                    anchor + droop + Vector2(side * 2.0, 5.5 + dip * 0.45)
-                ]), LEAF_TIP)
+        if branch_size.x <= 0.0 or branch_size.y <= 0.0:
+            return
+        var half := branch_size * 0.5
+        var left_x := -half.x
+        var right_x := half.x
+        var y_base := -half.y + branch_size.y * 0.55
+        var dip := 3.2 * flex
+        # Elastic vine-branch underside arc bowing subtly under load.
+        var bow := PackedVector2Array([
+            Vector2(left_x + 4.0, y_base),
+            Vector2(left_x * 0.5, y_base + 5.5 + dip * 0.72),
+            Vector2(0.0, y_base + 7.5 + dip),
+            Vector2(right_x * 0.5, y_base + 5.5 + dip * 0.72),
+            Vector2(right_x - 4.0, y_base)
+        ])
+        draw_polyline(bow, HUMUS, 5.5, true)
+        draw_polyline(bow, BARK, 2.8, true)
+        if flex > 0.05:
+            var sap_half := minf(24.0, maxf(8.0, half.x - 12.0))
+            draw_line(Vector2(-sap_half, y_base + 4.0 + dip * 0.8),
+                Vector2(sap_half, y_base + 4.0 + dip * 0.8),
+                Color(SAP_SPEC, 0.55 * flex), 1.8, true)
+        # Paired branch-tip leaf sprigs that droop subtly when stepped on.
+        for side: float in [-1.0, 1.0]:
+            var anchor := Vector2(left_x + 12.0, y_base + 2.0) if side < 0.0 else Vector2(right_x - 12.0, y_base + 2.0)
+            var droop := Vector2(side * 10.0, 5.0 + dip * 0.9)
+            draw_line(anchor, anchor + droop, FIBER, 1.8, true)
+            draw_colored_polygon(PackedVector2Array([
+                anchor + droop * 0.4,
+                anchor + droop + Vector2(side * 6.0, -2.0 + dip * 0.35),
+                anchor + droop + Vector2(side * 2.0, 5.5 + dip * 0.45)
+            ]), LEAF_TIP)
 
 
 static func attach(terrain: Node2D, backdrop: Node2D, chapter: Dictionary) -> void:
@@ -169,21 +180,18 @@ static func attach(terrain: Node2D, backdrop: Node2D, chapter: Dictionary) -> vo
             glass.room_rect = Rect2(float(box[0]), float(box[1]), float(box[2]), float(box[3]))
             glass.z_index = -82
             backdrop.add_child(glass)
-            var branch_rects: Array[Rect2] = []
-            for platform in chapter.get("platforms", []):
-                if StringName(platform.get("id", "")) not in BRANCH_LEDGE_IDS:
-                    continue
-                var pr: Array = platform.get("rect", [])
-                if pr.size() == 4:
-                    branch_rects.append(Rect2(float(pr[0]), float(pr[1]), float(pr[2]), float(pr[3])))
-            if not branch_rects.is_empty():
-                var flex_node := TreeCrownBranchFlex.new()
-                flex_node.name = "TreeCrownBranchFlex"
-                flex_node.position = Vector2(float(box[0]) + float(box[2]) * 0.65, float(box[1]) + float(box[3]) * 0.55)
-                flex_node.branches = branch_rects
-                flex_node.flex.resize(branch_rects.size())
-                flex_node.z_index = -1
-                terrain.add_child(flex_node)
+        for platform in chapter.get("platforms", []):
+            var platform_id := StringName(platform.get("id", ""))
+            if platform_id not in BRANCH_LEDGE_IDS:
+                continue
+            var pr: Array = platform.get("rect", [])
+            if pr.size() != 4:
+                continue
+            var flex_node := TreeCrownBranchFlex.new()
+            flex_node.name = "TreeCrownBranchFlex_" + String(platform_id)
+            flex_node.z_index = -1
+            flex_node.configure(platform_id, Rect2(float(pr[0]), float(pr[1]), float(pr[2]), float(pr[3])))
+            terrain.add_child(flex_node)
         break
 
 

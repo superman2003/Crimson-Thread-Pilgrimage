@@ -96,6 +96,18 @@ func _ending_banner(level: Node) -> void:
     label.hide()
 
 
+func _effective_z(node: CanvasItem) -> int:
+    var total := 0
+    var cur: Node = node
+    while cur is CanvasItem:
+        var item := cur as CanvasItem
+        total += item.z_index
+        if not item.z_as_relative:
+            break
+        cur = cur.get_parent()
+    return total
+
+
 func _ending_gate_craft(level: Node) -> void:
     var by_ending: Dictionary = {}
     for gate in _gates(level):
@@ -105,6 +117,22 @@ func _ending_gate_craft(level: Node) -> void:
         "ending_b": "severed_crown_arch",
         "ending_c": "woven_loom_crown"
     }
+    var player_sprite := level.player.get_node_or_null("AnimatedSprite2D") as CanvasItem
+    var player_idle_z := _effective_z(player_sprite) if player_sprite != null else 0
+    var player_run_min_z := -10
+    if is_instance_valid(level.player.grounded_run):
+        for leg in level.player.grounded_run.legs:
+            var foot := leg.get("foot") as CanvasItem
+            if foot != null:
+                player_run_min_z = mini(player_run_min_z, _effective_z(foot))
+    var backdrop_max_z := -82
+    if is_instance_valid(level.flat_map_art):
+        for bg_name in ["CrownRunbackLandmarks", "Landmark_silent_throne"]:
+            var bg_node := level.flat_map_art.get_node_or_null(bg_name) as CanvasItem
+            if bg_node != null:
+                backdrop_max_z = maxi(backdrop_max_z, _effective_z(bg_node))
+    _check(player_idle_z == 0 and player_run_min_z <= -10,
+        "player reference z layers remain idle=%d run_min=%d" % [player_idle_z, player_run_min_z])
     var seen_kinds: Dictionary = {}
     var seen_silhouettes: Dictionary = {}
     var seen_crowns: Dictionary = {}
@@ -112,6 +140,8 @@ func _ending_gate_craft(level: Node) -> void:
     var seen_crests: Dictionary = {}
     var top_y_by_ending: Dictionary = {}
     var span_x_by_ending: Dictionary = {}
+    var crown_span_by_ending: Dictionary = {}
+    var saved_player_pos: Vector2 = level.player.global_position
     for ending in ["ending_a", "ending_b", "ending_c"]:
         var gate: Area2D = by_ending.get(ending) as Area2D
         _check(gate != null, "%s ending gate exists for craft inspection" % ending)
@@ -131,20 +161,49 @@ func _ending_gate_craft(level: Node) -> void:
         var craft := gate.get_node_or_null("EndingGateCraft") as Node2D
         var glow := gate.get_node_or_null("EndingGateGlow") as Line2D
         var crest := gate.get_node_or_null("EndingGateCrest") as Line2D
-        _check(craft != null and craft.z_index >= 7 and craft.get_child_count() == 0,
+        _check(craft != null and craft.get_child_count() == 0,
             "%s attaches a non-colliding bespoke crown craft silhouette node" % ending)
         _check(glow != null and glow.points.size() >= 8 and crest != null and crest.points.size() >= 6,
             "%s keeps distinct glow and crest contours" % ending)
+        # All door visual children must stay strictly behind Player stationary (0) and running far foot (-10),
+        # and strictly in front of throne room backdrops (-82..-120).
+        var visual_count := 0
+        var all_behind_player := true
+        var all_in_front_of_backdrop := true
+        for child in gate.get_children():
+            if not (child is CanvasItem) or child is CollisionShape2D or String(child.name) == "Wayfinding":
+                continue
+            visual_count += 1
+            var eff_z := _effective_z(child as CanvasItem)
+            if eff_z >= player_idle_z or eff_z >= player_run_min_z:
+                all_behind_player = false
+            if eff_z <= backdrop_max_z:
+                all_in_front_of_backdrop = false
+        _check(visual_count == 4 and all_behind_player and all_in_front_of_backdrop,
+            "%s all four door visual layers stay strictly behind Player (0/-10) and in front of backdrop (%d)" % [ending, backdrop_max_z])
+        if sprite != null and craft != null and glow != null and crest != null:
+            var sz := _effective_z(sprite)
+            var cz := _effective_z(craft)
+            var gz := _effective_z(glow)
+            var rz := _effective_z(crest)
+            _check(sz < cz and cz < gz and gz < rz and rz < player_run_min_z,
+                "%s internal door layer order (%d < %d < %d < %d < %d)" % [ending, sz, cz, gz, rz, player_run_min_z])
+        var wayfinding := gate.get_node_or_null("Wayfinding") as CanvasItem
+        _check(wayfinding != null and _effective_z(wayfinding) > player_idle_z,
+            "%s proximity wayfinding prompt remains readable above the player" % ending)
         if craft == null or glow == null or crest == null:
             continue
+        _check(not ("emblem_segments" in craft),
+            "%s removes unused test-only emblem_segments property" % ending)
+        _check(LEVEL_HOST.of(craft) == level,
+            "%s EndingGateCraft resolves real level host through ancestor chain" % ending)
         var craft_kind := String(craft.get("craft_kind"))
         var silhouette: PackedVector2Array = craft.get("silhouette_polygon")
         var crown: PackedVector2Array = craft.get("crown_points")
-        var segments := int(craft.get("emblem_segments"))
         _check(craft_kind == expected_kinds[ending] and String(craft.get_meta("craft_kind", "")) == craft_kind,
             "%s uses dedicated crown craft kind %s" % [ending, expected_kinds[ending]])
-        _check(silhouette.size() >= 10 and crown.size() >= 7 and segments >= 8,
-            "%s authors rich crown silhouette geometry (%d/%d/%d)" % [ending, silhouette.size(), crown.size(), segments])
+        _check(silhouette.size() >= 10 and crown.size() >= 7,
+            "%s authors real rendered crown silhouette geometry (%d/%d)" % [ending, silhouette.size(), crown.size()])
         seen_kinds[craft_kind] = true
         seen_silhouettes[str(silhouette)] = true
         seen_crowns[str(crown)] = true
@@ -159,31 +218,61 @@ func _ending_gate_craft(level: Node) -> void:
             min_y = minf(min_y, pt.y)
         top_y_by_ending[ending] = min_y
         span_x_by_ending[ending] = max_x - min_x
+        var crown_min_x := INF
+        var crown_max_x := -INF
+        for pt in crown:
+            crown_min_x = minf(crown_min_x, pt.x)
+            crown_max_x = maxf(crown_max_x, pt.x)
+        crown_span_by_ending[ending] = crown_max_x - crown_min_x
         if ending == "ending_a":
-            _check(glow.closed, "ending_a sealed bell-crown keeps a closed cupola contour")
+            _check(glow.closed and is_equal_approx(absf(min_x), max_x) and min_y <= -80.0,
+                "ending_a sealed bell-crown keeps a closed symmetric cupola contour")
         elif ending == "ending_b":
             var cleft_y := -INF
             for pt in silhouette:
                 if absf(pt.x) <= 2.0:
                     cleft_y = maxf(cleft_y, pt.y)
-            _check(not glow.closed and cleft_y > min_y + 30.0,
+            _check(not glow.closed and cleft_y > min_y + 30.0 and crown_min_x < -40.0 and crown_max_x > 40.0,
                 "ending_b severed crown splits open cleanly below its fractured wing tips")
         else:
             _check(glow.closed and crest.closed, "ending_c woven loom crown closes both loom halo and diamond crest")
-        # Reduced motion must freeze the decorative glow pulse without altering silhouette or box.
+        # Move camera onto this gate so DecorativeMotion viewport check sees it on-screen.
+        level.player.global_position = gate.global_position
+        if level.player.has_method("reset_camera_after_arrival"):
+            level.player.reset_camera_after_arrival()
+        var cam := level.player.get_node_or_null("Camera2D") as Camera2D
+        if cam != null:
+            cam.force_update_scroll()
+        await process_frame
         var prev_enabled := MOTION.enabled
-        var before_elapsed := float(craft.get("elapsed"))
+        var prev_overlay := String(level.active_overlay)
+        MOTION.enabled = true
+        level.active_overlay = ""
+        var start_elapsed := float(craft.get("elapsed"))
+        craft._process(0.05)
+        var live_elapsed := float(craft.get("elapsed"))
+        _check(live_elapsed > start_elapsed,
+            "%s crown craft advances glow pulse when visible and unpaused" % ending)
+        level.active_overlay = "map"
+        craft._process(0.08)
+        _check(is_equal_approx(float(craft.get("elapsed")), live_elapsed),
+            "%s crown craft freezes glow pulse while map overlay is open" % ending)
+        level.active_overlay = ""
+        # Reduced motion must freeze the decorative glow pulse without altering silhouette or box.
         MOTION.enabled = false
         craft._process(1.0)
-        _check(is_equal_approx(float(craft.get("elapsed")), before_elapsed),
+        _check(is_equal_approx(float(craft.get("elapsed")), live_elapsed),
             "%s crown craft freezes glow pulse under reduced motion" % ending)
         MOTION.enabled = prev_enabled
+        level.active_overlay = prev_overlay
+    level.player.global_position = saved_player_pos
     _check(seen_kinds.size() == 3 and seen_silhouettes.size() == 3 and seen_crowns.size() == 3,
         "all three ending doors have pairwise distinct crown craft silhouettes")
     _check(seen_glows.size() == 3 and seen_crests.size() == 3,
         "all three ending doors have pairwise distinct glow and crest contours")
     _check(float(top_y_by_ending.get("ending_c", 0.0)) < float(top_y_by_ending.get("ending_a", 0.0))
-        and float(span_x_by_ending.get("ending_c", 0.0)) > float(span_x_by_ending.get("ending_a", 0.0)),
+        and float(span_x_by_ending.get("ending_c", 0.0)) > float(span_x_by_ending.get("ending_a", 0.0))
+        and float(crown_span_by_ending.get("ending_c", 0.0)) > float(crown_span_by_ending.get("ending_a", 0.0)),
         "ending_c loom shuttle crown rises taller and spans wider than ending_a sealed bell crown")
 
 
@@ -194,7 +283,7 @@ func _run() -> void:
     level._on_enemy_died("validation_final_boss", true, "silent_crown_core")
     await process_frame
     _check(_gates(level).size() == 3, "the final defeat raises the three ending doors (%d)" % _gates(level).size())
-    _ending_gate_craft(level)
+    await _ending_gate_craft(level)
     _check(level.played.count(KEY) == 1, "the doors appear with the ending-doors chord once (%d)" % level.played.count(KEY))
     level._on_enemy_died("validation_final_boss", true, "silent_crown_core")
     level._spawn_ending_gates()
