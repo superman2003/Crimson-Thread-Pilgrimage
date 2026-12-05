@@ -10,6 +10,12 @@ on:
       - 'godot/scripts/player_animation.gd'
       - 'godot/scripts/player_attack.gd'
       - 'godot/scripts/player_audio.gd'
+      - 'godot/scripts/player_action_sfx_sync_validation.gd'
+      - 'godot/scripts/audio_stream_source.gd'
+      - 'godot/scripts/audio_director.gd'
+      - 'godot/scripts/audio_retirement.gd'
+      - 'godot/scripts/chapter_terrain.gd'
+      - 'godot/scripts/world_platform_body.gd'
       - 'godot/scripts/player_effects.gd'
       - 'godot/scripts/player_seals.gd'
       - 'godot/scripts/player_sprites.gd'
@@ -86,7 +92,7 @@ jobs:
             --suite input_settings_regression --suite ui_build_accessibility --suite ui_world_integration \
             --suite ui_redesign --suite input_prompt --suite camera_focus --suite ability_movement \
             --suite seal_ui --suite seal_acceptance \
-            --suite player_layered_idle --suite world_death_cache_flush \
+            --suite player_layered_idle --suite world_death_cache_flush --suite player_action_sfx_sync \
             --log-dir "$RUNNER_TEMP/motion-melee-feedback-logs"
       - name: Preserve regression logs
         if: always()

@@ -531,6 +531,8 @@ static func short_item_use(ui: Node, item_id: String) -> String:
     if purpose.is_empty() and item_id in ABILITY_ROLES.IDS:
         var abilities: Dictionary=ABILITY_ROLES.catalog().get("abilities",{})
         purpose=String(abilities.get(item_id,{}).get("role","")).strip_edges()
+    if purpose.begins_with("【功能】"):
+        purpose=purpose.trim_prefix("【功能】").strip_edges()
     return CONTROLS.render(purpose)
 
 static func category_name(ui: Node, category: String) -> String:

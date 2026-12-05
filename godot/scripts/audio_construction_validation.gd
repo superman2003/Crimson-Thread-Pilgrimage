@@ -366,6 +366,50 @@ func _capture_footstep_sample(player: Node, expected_key: String, label: String)
     await process_frame
     return stream_path
 
+func _walk_across_zero_gap_seam(player: CharacterBody2D, action: String, target_x: float, seam_x: float,
+        from_key: String, to_key: String, label: String) -> void:
+    var going_right := action == "move_right"
+    var from_frames := 0
+    var to_frames := 0
+    var seam_frames := 0
+    var transitions := 0
+    var wrong: Array[String] = []
+    var prev_key := ""
+    Input.action_press(action)
+    for unused in 180:
+        await physics_frame
+        await process_frame
+        if not player.is_on_floor():
+            continue
+        var x: float = player.global_position.x
+        var key := PLAYER_AUDIO.footstep_material_key(player)
+        if not prev_key.is_empty() and key != prev_key:
+            transitions += 1
+        prev_key = key
+        if absf(x - seam_x) <= 17.0:
+            seam_frames += 1
+        var on_from_side: bool = (x < seam_x - 1.0) if going_right else (x > seam_x + 1.0)
+        var on_to_side: bool = (x > seam_x + 1.0) if going_right else (x < seam_x - 1.0)
+        if on_from_side:
+            from_frames += 1
+            if key != from_key:
+                wrong.append("x=%.1f:%s!=%s" % [x, key, from_key])
+        elif on_to_side:
+            to_frames += 1
+            if key != to_key:
+                wrong.append("x=%.1f:%s!=%s" % [x, key, to_key])
+        if (going_right and x >= target_x) or (not going_right and x <= target_x):
+            break
+    Input.action_release(action)
+    for unused in 8:
+        await physics_frame
+        await process_frame
+    check(from_frames > 0 and to_frames > 0 and seam_frames > 0,
+        "%s traverses 0-gap seam grounded (from=%d seam=%d to=%d)" % [label, from_frames, seam_frames, to_frames])
+    check(wrong.is_empty(), "%s resolves exact surface on both sides (%s)" % [label, ", ".join(wrong)])
+    check(transitions == 1, "%s transitions monotonically across 0-gap seam once (transitions=%d)" % [label, transitions])
+
+
 func six_region_footstep_surfaces() -> void:
     var fixture := SceneryHostStub.new()
     fixture.name = "SixRegionFootstepFixture"
@@ -393,18 +437,27 @@ func six_region_footstep_surfaces() -> void:
         var fallback := String(entry.fallback)
         var ground_key := String(entry.ground_key)
         var bridge_key := String(entry.bridge_key)
+        var surface_map := PLAYER_AUDIO.footstep_surface_map(theme, art_theme)
         fixture.art_theme = art_theme
 
-        # 1. Authored chapter JSON: every platform material maps into the controlled whitelist
-        #    and ChapterTerrain populates valid footstep_surface tags for real landforms.
+        # 1. Authored chapter JSON: every platform material maps into the controlled whitelist,
+        #    ChapterTerrain honours linked visual materials over generic kind == "bridge",
+        #    and every region exposes both ground and bridge footstep families.
         var authored: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ROUTES.config_path(region_id)))
         var seen_ground := false
         var seen_bridge := false
+        var linked_by_terrain: Dictionary = {}
+        var region_keys := {}
         for pdata in authored.get("platforms", []):
             var pmat := String(pdata.get("material", ""))
             var mapped := PLATFORM_BODY.footstep_surface_for_material(pmat)
             check(not mapped.is_empty(), "%s platform material %s maps to whitelisted surface" % [region_id, pmat])
-            if not pdata.has("terrain_id"):
+            if pdata.has("terrain_id"):
+                var tid := String(pdata.get("terrain_id", ""))
+                if not linked_by_terrain.has(tid) or PLATFORM_BODY.is_bridge_footstep_surface(mapped):
+                    linked_by_terrain[tid] = mapped
+            else:
+                region_keys[String(surface_map.get(mapped, fallback))] = true
                 if mapped == String(entry.ground_surface):
                     seen_ground = true
                 elif mapped == String(entry.bridge_surface):
@@ -413,20 +466,35 @@ func six_region_footstep_surfaces() -> void:
         var authored_terrain := TERRAIN.new()
         fixture.add_child(authored_terrain)
         authored_terrain.configure(authored, art_theme)
+        var terrain_by_id: Dictionary = {}
+        for tdata in authored.get("terrain", []):
+            terrain_by_id[String(tdata.get("id", ""))] = tdata
         var terrain_keys := {}
         for child in authored_terrain.get_children():
             if not child is StaticBody2D:
                 continue
             var surf := String(child.get_meta("footstep_surface", ""))
             check(not surf.is_empty(), "%s authored terrain %s carries footstep_surface" % [region_id, String(child.name)])
-            var tkey := String(PLAYER_AUDIO.FOOTSTEP_SURFACE_BY_THEME.get(theme, {}).get(surf, fallback))
+            var tdata: Dictionary = terrain_by_id.get(String(child.name), {})
+            var linked_mat := String(linked_by_terrain.get(String(child.name), ""))
+            if String(tdata.get("kind", "")).to_lower() == "bridge" \
+                    and String(tdata.get("footstep_surface", "")).is_empty() \
+                    and String(tdata.get("material", "")).is_empty() \
+                    and not linked_mat.is_empty() \
+                    and not PLATFORM_BODY.is_bridge_footstep_surface(linked_mat):
+                check(surf == linked_mat, "%s terrain %s preserves linked visual ground surface %s over bridge kind (got %s)" % [region_id, String(child.name), linked_mat, surf])
+            var tkey := String(surface_map.get(surf, fallback))
             terrain_keys[tkey] = true
+            region_keys[tkey] = true
         check(terrain_keys.has(ground_key), "%s authored terrain includes ground footstep key %s" % [region_id, ground_key])
-        if region_id != "demo_ch06_silent_crown_core":
+        if region_id in ["demo_ch01_moss_bell_court", "demo_ch02_rain_foundry_canal"]:
             check(terrain_keys.has(bridge_key), "%s authored terrain includes contrasting bridge/stone footstep key %s" % [region_id, bridge_key])
+        check(region_keys.has(ground_key) and region_keys.has(bridge_key),
+            "%s authored geometry provides contrasting ground (%s) and bridge (%s) footstep families" % [region_id, ground_key, bridge_key])
         authored_terrain.free()
 
-        # 2. Controlled terrain fixture: propagation, whitelist rejection, grounded sampling and SFX switching.
+        # 2. Controlled terrain fixture: propagation, visual-material priority over bridge kind,
+        #    whitelist rejection, grounded sampling and SFX switching.
         var terrain := TERRAIN.new()
         fixture.add_child(terrain)
         var ground_form := {"id": "probe_ground", "kind": String(entry.terrain_ground_kind), "depth": 24, "surface": [[80, 260], [320, 260]]}
@@ -434,18 +502,23 @@ func six_region_footstep_surfaces() -> void:
         if not String(entry.terrain_bridge_explicit).is_empty():
             bridge_form["footstep_surface"] = String(entry.terrain_bridge_explicit)
         var invalid_form := {"id": "probe_invalid", "kind": "ruin", "footstep_surface": "bogus_tag", "depth": 24, "surface": [[640, 260], [820, 260]]}
-        terrain.configure({"terrain": [ground_form, bridge_form, invalid_form], "platforms": [
+        var linked_ground_bridge_form := {"id": "probe_linked_ground_bridge", "kind": "bridge", "depth": 24, "surface": [[860, 260], [1040, 260]]}
+        terrain.configure({"terrain": [ground_form, bridge_form, invalid_form, linked_ground_bridge_form], "platforms": [
             {"id": "stub_ground", "terrain_id": "probe_ground", "material": String(entry.ground_material), "rect": [80, 260, 240, 24], "collision_role": "floor"},
+            {"id": "stub_linked_ground_bridge", "terrain_id": "probe_linked_ground_bridge", "material": String(entry.ground_material), "rect": [860, 260, 180, 24], "collision_role": "floor"},
         ]}, art_theme)
         var ground_body := terrain.get_node_or_null("probe_ground") as StaticBody2D
         var bridge_body := terrain.get_node_or_null("probe_bridge") as StaticBody2D
         var invalid_body := terrain.get_node_or_null("probe_invalid") as StaticBody2D
+        var linked_ground_bridge_body := terrain.get_node_or_null("probe_linked_ground_bridge") as StaticBody2D
         check(ground_body != null and String(ground_body.get_meta("footstep_surface", "")) == String(entry.terrain_ground_surface),
             "%s terrain propagates ground footstep_surface" % region_id)
         check(bridge_body != null and String(bridge_body.get_meta("footstep_surface", "")) == String(entry.terrain_bridge_surface),
             "%s terrain propagates bridge/stone footstep_surface" % region_id)
         check(invalid_body != null and not invalid_body.has_meta("footstep_surface"),
             "%s terrain rejects unlisted explicit footstep_surface" % region_id)
+        check(linked_ground_bridge_body != null and String(linked_ground_bridge_body.get_meta("footstep_surface", "")) == String(entry.ground_surface),
+            "%s terrain linked to ground visual material is not overridden by kind == bridge" % region_id)
 
         player.restore_at_save_point()
         player.footstep_material = theme
@@ -462,11 +535,12 @@ func six_region_footstep_surfaces() -> void:
             "%s terrain switches to a distinct footstep asset family (%s vs %s)" % [region_id, ground_key, bridge_key])
         terrain.free()
 
-        # 3. Standalone platform fixture: fresh PLATFORM_BODY + LEVEL_SCENERY warmed body adoption.
+        # 3. Standalone 0-gap abutting platform fixture: fresh PLATFORM_BODY + warmed body adoption
+        #    with continuous horizontal walking across the x=320 seam in both directions.
         var ground_plat := LEVEL_SCENERY.platform(fixture, "plat_ground", Rect2(80, 420, 240, 24), Color.WHITE, String(entry.ground_material), "floor")
-        var warmed_bridge := PLATFORM_BODY.create("plat_bridge", Rect2(360, 420, 240, 24), "floor")
+        var warmed_bridge := PLATFORM_BODY.create("plat_bridge", Rect2(320, 420, 240, 24), "floor")
         check(not warmed_bridge.has_meta("footstep_surface"), "%s 3-arg warmed body starts without material tag" % region_id)
-        var bridge_plat := LEVEL_SCENERY.platform(fixture, "plat_bridge", Rect2(360, 420, 240, 24), Color.WHITE, String(entry.bridge_material), "floor", warmed_bridge)
+        var bridge_plat := LEVEL_SCENERY.platform(fixture, "plat_bridge", Rect2(320, 420, 240, 24), Color.WHITE, String(entry.bridge_material), "floor", warmed_bridge)
         check(String(ground_plat.get_meta("footstep_surface", "")) == String(entry.ground_surface),
             "%s fresh platform carries ground footstep_surface" % region_id)
         check(bridge_plat == warmed_bridge and String(bridge_plat.get_meta("footstep_surface", "")) == String(entry.bridge_surface),
@@ -478,9 +552,9 @@ func six_region_footstep_surfaces() -> void:
             "%s ground platform resolves %s" % [region_id, ground_key])
         var plat_ground_path := await _capture_footstep_sample(player, ground_key, region_id + " ground platform")
 
-        await _settle_footstep_probe(player, Vector2(480, 360))
+        await _walk_across_zero_gap_seam(player, "move_right", 460.0, 320.0, ground_key, bridge_key, region_id + " 0-gap right walk")
         check(player.is_on_floor() and PLAYER_AUDIO.footstep_material_key(player) == bridge_key,
-            "%s bridge platform resolves %s" % [region_id, bridge_key])
+            "%s bridge platform resolves %s after 0-gap walk" % [region_id, bridge_key])
         var plat_bridge_path := await _capture_footstep_sample(player, bridge_key, region_id + " bridge platform")
         check(not Array(player.FOOTSTEP_VARIANTS[ground_key]).has(plat_bridge_path) and plat_ground_path != plat_bridge_path,
             "%s platforms switch between distinct ground and bridge audio families (%s vs %s)" % [region_id, ground_key, bridge_key])
@@ -490,10 +564,26 @@ func six_region_footstep_surfaces() -> void:
         player.footstep_material = foreign_theme
         check(PLAYER_AUDIO.footstep_material_key(player) == foreign_theme,
             "%s bridge surface tag cannot override foreign theme %s" % [region_id, foreign_theme])
+        player.footstep_material = theme
+
+        # Ch5/Ch6 shared-"obsidian" isolation: ember_bridge and void_bridge never cross-contaminate.
+        if theme == "obsidian":
+            var sibling_art_theme := "silent_crown" if art_theme == "obsidian_pilgrim" else "obsidian_pilgrim"
+            fixture.art_theme = sibling_art_theme
+            check(PLAYER_AUDIO.footstep_material_key(player) == fallback,
+                "%s bridge surface %s does not leak into sibling obsidian chapter %s" % [region_id, String(entry.bridge_surface), sibling_art_theme])
+            fixture.art_theme = art_theme
+            check(PLAYER_AUDIO.footstep_material_key(player) == bridge_key,
+                "%s restores bridge key %s under its own art theme" % [region_id, bridge_key])
+
+        # Continuous return walk left across the 0-gap seam back onto stone/ground.
+        await _walk_across_zero_gap_seam(player, "move_left", 180.0, 320.0, bridge_key, ground_key, region_id + " 0-gap left walk")
+        check(player.is_on_floor() and PLAYER_AUDIO.footstep_material_key(player) == ground_key,
+            "%s ground platform resolves %s after 0-gap return walk" % [region_id, ground_key])
 
         # Airborne fallback: midair player does not inherit surface geometry underneath.
         player.footstep_material = theme
-        player.respawn_at(Vector2(480, 220))
+        player.respawn_at(Vector2(440, 220))
         for unused in 2:
             await physics_frame
             await process_frame
