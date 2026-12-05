@@ -11,6 +11,12 @@ func check(value: bool, label: String) -> void:
 func frames(count: int) -> void:
     for i in count:
         await physics_frame
+## Earlier hits start a wall-clock FeelKit hitstop; left active it scales
+## Engine.time_scale to 0.05 and slows frame-counted physics checks on slow hosts.
+func _end_hitstop() -> void:
+    var feel := root.get_node_or_null("FeelKit")
+    if feel != null and feel.has_method("cancel_hitstop"):
+        feel.cancel_hitstop()
 func _run() -> void:
     var floor := StaticBody2D.new()
     var shape := CollisionShape2D.new()
@@ -141,6 +147,7 @@ func _run() -> void:
     check(enemy.hp == enemy_before, "thrust preparation cannot hit")
     player._update_attack(0.12)
     check(enemy.hp < enemy_before and player.global_position.x > 0, "thrust active frame hits with real swept movement")
+    _end_hitstop()
     player._reset_traversal_state()
     player.skill_cooldown = 0
     player.global_position = Vector2.ZERO
@@ -185,6 +192,7 @@ func _run() -> void:
     var original_position: Vector2 = player.global_position
     player._update_attack(float(catalog.skills.crosscut.windup) + 0.01)
     check(enemy.hp < enemy_before and player.global_position == original_position and player.energy == 80, "crosscut covers rear with no displacement and refund below cost")
+    _end_hitstop()
     player._reset_traversal_state()
     player.skill_cooldown = 0
     player.global_position = Vector2.ZERO
@@ -378,6 +386,7 @@ func _run() -> void:
     player.energy = 100
     check(not player.cast_selected_skill() and player.energy == 100, "airborne grounded-wave denied without resource spend")
     await verify_r2_reach_cleave_pressure_and_seals(player, enemy, catalog)
+    await verify_r3_bind_aura_crosscut_and_shard(player, catalog)
     await thread_skill_limits(player)
     enemy.queue_free()
     player.queue_free()
@@ -503,6 +512,229 @@ func verify_r2_reach_cleave_pressure_and_seals(player, enemy, catalog: Dictionar
     player.attack_cancel_lock = 0.0
     await frames(2)
 
+
+func verify_r3_bind_aura_crosscut_and_shard(player, catalog: Dictionary) -> void:
+    var policy := preload("res://scripts/combat_visual_policy.gd")
+    _end_hitstop()
+    if player.feel != null and player.feel.has_method("cancel_hitstop"):
+        player.feel.cancel_hitstop()
+    check(is_equal_approx(Engine.time_scale, 1.0), "FeelKit hitstop cleared to 1.0x time_scale before R3 physics checks")
+    # 1. Aerial Silk Bind (crimson): clamps fall velocity during channel with zero upward lift, and never freezes post-heal gravity.
+    player._reset_traversal_state()
+    player.apply_build_stats({"crest_id": "crimson", "crimson_repaired": true, "heal_airborne": true, "heal_duration": 0.55, "heal_cost": 60, "heal_amount": 1, "heal_move_duration": 2.0})
+    player.restore_at_save_point()
+    player.hp = player.max_hp - 1
+    player.energy = 100
+    player.heal_cooldown = 0.0
+    player.global_position = Vector2(0.0, -600.0)
+    player.velocity = Vector2(0.0, 420.0)
+    player.set_physics_process(true)
+    await frames(1)
+    var start_y: float = player.global_position.y
+    check(not player.is_on_floor() and player._try_heal(), "aerial silk bind begins mid-fall on crimson crest")
+    check(player.velocity.y >= 0.0 and player.velocity.y <= 28.0,
+        "aerial bind startup damps falling velocity cleanly with zero upward lift")
+    var min_channel_vy := INF
+    var max_channel_vy := -INF
+    var bind_ticks := 0
+    var max_bind_ticks := int(ceil(player.heal_duration * float(Engine.physics_ticks_per_second))) + 6
+    while player.heal_timer > 0.0 and bind_ticks < max_bind_ticks:
+        await frames(1)
+        bind_ticks += 1
+        if player.heal_timer > 0.0:
+            min_channel_vy = minf(min_channel_vy, player.velocity.y)
+            max_channel_vy = maxf(max_channel_vy, player.velocity.y)
+    var drop_distance: float = player.global_position.y - start_y
+    check(player.hp == player.max_hp and not player.is_on_floor(), "aerial silk bind completes while airborne")
+    check(is_equal_approx(Engine.time_scale, 1.0), "heal completion keeps 1.0x Engine.time_scale without hitstop freeze")
+    check(bind_ticks >= 30 and min_channel_vy >= 0.0 and max_channel_vy <= 36.5 and drop_distance >= 0.0 and drop_distance < 48.0,
+        "aerial silk bind hovers during channel with zero upward lift (min_vy=%.1f max_vy=%.1f drop=%.1fpx)" % [min_channel_vy, max_channel_vy, drop_distance])
+    await frames(6)
+    check(player.velocity.y > 120.0, "normal gravity resumes immediately once aerial bind finishes")
+
+    # 1b. Upward jump ascent (vy = -710) aerial bind: strictly zero negative vy (no super-jump climb).
+    player.hp = player.max_hp - 1
+    player.energy = 100
+    player.heal_cooldown = 0.0
+    player.global_position = Vector2(0.0, -600.0)
+    player.velocity = Vector2(0.0, -710.0)
+    var jump_bind_start_y: float = player.global_position.y
+    check(not player.is_on_floor() and player._try_heal(), "aerial silk bind starts during upward jump ascent")
+    check(player.velocity.y >= 0.0 and is_equal_approx(player.velocity.y, 0.0),
+        "upward jump vy=-710 clamps to >= 0.0 immediately when aerial bind starts")
+    var ascent_min_vy: float = float(player.velocity.y)
+    var highest_y: float = float(player.global_position.y)
+    for _tick in range(8):
+        await frames(1)
+        ascent_min_vy = minf(ascent_min_vy, player.velocity.y)
+        highest_y = minf(highest_y, player.global_position.y)
+    check(ascent_min_vy >= 0.0 and highest_y >= jump_bind_start_y - 0.05,
+        "aerial bind from jump ascent never produces upward velocity or climb (min_vy=%.2f dy=%.2f)" % [ascent_min_vy, highest_y - jump_bind_start_y])
+    player._interrupt_heal()
+    _end_hitstop()
+    player.set_physics_process(false)
+
+    # 2. PlayerSealAura: directly on player (never sprite), relative z=1, cached ref, phase/reveal alpha, ui_input_locked freeze.
+    player._reset_traversal_state()
+    player.global_position = Vector2(0.0, -2.0)
+    player.velocity = Vector2.ZERO
+    player.ui_input_locked = false
+    player.phase_active = false
+    player.respawn_reveal_timer = 0.0
+    player.set_meta("accessibility", {"flash_enabled": true, "camera_shake": 1.0})
+    player.apply_build_stats({"crest_id": "crimson", "crimson_repaired": true, "heal_move_duration": 2.0})
+    player.restore_at_save_point()
+    player._seal_tick(0.016)
+    var aura: Node2D = player.get_node_or_null("PlayerSealAura")
+    check(aura != null and aura.get_parent() == player and player.sprite.get_child_count() == 0,
+        "PlayerSealAura attaches directly to player without adding children under AnimatedSprite2D")
+    check(aura != null and player.has_meta(&"_seal_aura_node") and player.get_meta(&"_seal_aura_node") == aura,
+        "PlayerSealAura reference is cached on player to avoid per-tick NodePath lookups")
+    check(aura != null and aura.z_as_relative and aura.z_index == 1 and aura.z_index < 12 and not aura.is_in_group(policy.SECONDARY_GROUP) and not aura.is_in_group(policy.ACTION_TRACE_GROUP),
+        "PlayerSealAura uses relative z=1 below passage/rock foregrounds and outside secondary/action-trace budgets")
+    check(aura != null and not aura.visible and not aura.has_active_aura() and not aura.is_processing(),
+        "PlayerSealAura stays hidden and asleep with zero draw when stacks and heal buffs are zero")
+    var chimes_before: int = aura.ready_chime_count if aura != null else 0
+    player._basic_seal_hit()
+    player._basic_seal_hit()
+    check(aura != null and aura.visible and aura.line_stacks == 2 and aura.ready_chime_count == chimes_before,
+        "Crimson stacks 1..2 display aura beads without premature full-stack chime")
+    player._basic_seal_hit()
+    check(aura != null and aura.visible and aura.line_stacks == 3 and aura.ready_chime_count == chimes_before + 1,
+        "Crimson stack 2->3 closes aura ring and fires ready chime once")
+    check(player.seal_presentation == null or player.seal_presentation.active_effect_count() == 0,
+        "PlayerSealAura keeps seal_presentation pure audio with active_effect_count == 0")
+    # Lantern Phase & respawn reveal alpha guards:
+    player.phase_active = true
+    player._seal_tick(0.016)
+    check(aura.visible and aura.phase_active and aura.visibility_alpha > 0.0 and aura.visibility_alpha <= 0.30,
+        "PlayerSealAura dims opacity during Lantern Phase semi-transparent gate pass")
+    player.phase_active = false
+    player._seal_tick(0.016)
+    check(aura.visible and not aura.phase_active and is_equal_approx(aura.visibility_alpha, 1.0),
+        "PlayerSealAura restores full opacity once Lantern Phase ends")
+    player.respawn_reveal_timer = player.RESPAWN_REVEAL_SECONDS
+    player._seal_tick(0.016)
+    check(not aura.visible and is_equal_approx(aura.visibility_alpha, 0.0),
+        "PlayerSealAura hides completely at frame 0 of respawn reveal")
+    player.respawn_reveal_timer = player.RESPAWN_REVEAL_SECONDS * 0.5
+    player._seal_tick(0.016)
+    check(aura.visible and is_equal_approx(aura.visibility_alpha, 0.5),
+        "PlayerSealAura scales opacity with respawn reveal progress")
+    player.respawn_reveal_timer = 0.0
+    player._seal_tick(0.016)
+    # UI overlay lock freezes clock rotation and stops queue_redraw():
+    var clock_before_run: float = aura.clock
+    aura._process(0.05)
+    check(aura.clock > clock_before_run, "PlayerSealAura advances orbit clock while active and unlocked")
+    player.ui_input_locked = true
+    var frozen_clock: float = aura.clock
+    var frozen_redraws: int = aura.redraw_serial
+    aura._process(0.05)
+    await frames(2)
+    check(aura.ui_locked and not aura.is_processing() and is_equal_approx(aura.clock, frozen_clock) and aura.redraw_serial == frozen_redraws,
+        "PlayerSealAura freezes clock rotation and stops per-frame redraws while ui_input_locked")
+    player.ui_input_locked = false
+    check(not aura.ui_locked and aura.is_processing(),
+        "PlayerSealAura resumes processing cleanly when ui_input_locked clears")
+    player.set_meta("accessibility", {"flash_enabled": false, "camera_shake": 1.0})
+    aura.sync_state(player, false)
+    check(aura.reduced_flash and is_equal_approx(aura.full_pulse, 0.0) and not aura.is_processing(),
+        "PlayerSealAura obeys flash_enabled=false without pulse flashing or per-frame redraw loop")
+    player.set_meta("accessibility", {"flash_enabled": true, "camera_shake": 1.0})
+    player.death_timer = 0.5
+    aura.sync_state(player, false)
+    check(not aura.visible and not aura.has_active_aura(), "PlayerSealAura hides immediately on player death")
+    player.death_timer = 0.0
+    player.restore_at_save_point()
+    aura.sync_state(player, false)
+    check(not aura.visible and aura.line_stacks == 0 and aura.bell_pressure == 0,
+        "PlayerSealAura clears cleanly on respawn/restore")
+    player.apply_build_stats({"crest_id": "bell", "mechanism_unlocked": true, "heal_knockback_duration": 3.0})
+    player.bell_pressure = 1
+    aura.sync_state(player, true)
+    var bell_chimes: int = aura.ready_chime_count
+    player.bell_pressure = 2
+    aura.sync_state(player, true)
+    check(aura.visible and aura.bell_pressure == 2 and aura.ready_chime_count == bell_chimes + 1,
+        "Bell pressure 1->2 illuminates full bronze arcs and triggers ready chime once")
+    player._seal_heal_completed()
+    check(aura.heal_stability_timer > 0.0 and aura.visible, "Bell heal stability buff activates underfoot aura")
+    player.apply_build_stats({"crest_id": "salt"})
+    check(not aura.visible and aura.bell_pressure == 0 and aura.heal_stability_timer == 0.0,
+        "Crest swap clears previous aura state immediately")
+
+    # 3. SkillSlash empowered cleave / bell-pressure scaling + crosscut symmetric rear mirror (single node, 2 secondary units).
+    player._reset_traversal_state()
+    player.apply_build_stats({"crest_id": "crimson", "crimson_repaired": true})
+    player.line_stacks = 3
+    player.line_expiry = 3.5
+    player.energy = 100
+    player.skill_cooldown = 0.0
+    player.configure_selected_skill(catalog.skills.cleave)
+    check(player.cast_selected_skill(), "empowered cleave visual fixture starts")
+    player._update_attack(float(catalog.skills.cleave.windup) + 0.01)
+    var slashes: Array = get_nodes_in_group(policy.SECONDARY_GROUP).filter(func(n): return n.has_meta("delivered_skill_art") and not n.is_queued_for_deletion())
+    check(slashes.size() == 1 and slashes[0].empowered and slashes[0].slash_scale > 1.15 and slashes[0].slash_scale <= 1.221 and slashes[0].art.modulate.b < 0.75 and int(slashes[0].get_meta("secondary_units", 0)) == 2,
+        "empowered cleave scales SkillSlash up to 1.22x with crimson-gold tint and 2 secondary units")
+    player._reset_traversal_state()
+    player.energy = 100
+    player.skill_cooldown = 0.0
+    player.configure_selected_skill(catalog.skills.crosscut)
+    check(player.cast_selected_skill(), "crosscut visual fixture starts")
+    player._update_attack(float(catalog.skills.crosscut.windup) + 0.01)
+    slashes = get_nodes_in_group(policy.SECONDARY_GROUP).filter(func(n): return n.has_meta("delivered_skill_art") and not n.is_queued_for_deletion())
+    check(slashes.size() == 1 and slashes[0].mirror_rear and slashes[0].get_child_count() == 1 and int(slashes[0].get_meta("secondary_units", 0)) == 2 and slashes[0].z_index == 60,
+        "crosscut renders symmetric rear mirror inside single SkillSlash._draw with unchanged 2-unit budget")
+    player._reset_traversal_state()
+    player.apply_build_stats({"crest_id": "bell", "mechanism_unlocked": true})
+    player.bell_pressure = 2
+    player._start_attack(&"attack_1", false, Vector2.RIGHT)
+    player._update_attack(player.attack_windup + 0.01)
+    slashes = get_nodes_in_group(policy.SECONDARY_GROUP).filter(func(n): return n.has_meta("delivered_skill_art") and not n.is_queued_for_deletion())
+    check(slashes.size() == 1 and slashes[0].empowered and is_equal_approx(slashes[0].slash_scale, 1.22),
+        "full bell-pressure attack_2 scales SkillSlash to 1.22x")
+    player._reset_traversal_state()
+
+    # 4. Shard empty detonation (no targets): fires shard _seal_hit + 0.10 trauma without generating energy.
+    var empty_feel := Node.new()
+    empty_feel.set_script(preload("res://scripts/feel_kit.gd"))
+    root.add_child(empty_feel)
+    empty_feel.set_process(false)
+    var saved_feel: Variant = player.feel
+    player.feel = empty_feel
+    player.energy = 40
+    var hits_before_empty: int = player.seal_presentation.hit_play_count if player.seal_presentation != null else 0
+    var empty_pot: Node2D = preload("res://scripts/player_tool_effect.gd").new()
+    var shard_payload: Dictionary = catalog.tools.shard.duplicate(true)
+    shard_payload["id"] = "shard"
+    empty_pot.payload = shard_payload
+    empty_pot.owner_player = player
+    empty_pot.direction = 1
+    empty_pot.global_position = Vector2(-900.0, -5.0)
+    root.add_child(empty_pot)
+    empty_pot.set_physics_process(false)
+    empty_pot.landed = true
+    empty_pot.warning_timer = 0.05
+    empty_pot._physics_process(0.06)
+    check(empty_pot.is_queued_for_deletion() and player.energy == 40,
+        "empty shard detonation retires cleanly without granting energy")
+    check(player.seal_presentation != null and player.seal_presentation.last_hit_id == "shard" and player.seal_presentation.hit_play_count > hits_before_empty,
+        "empty shard detonation triggers shard audio cue")
+    check(is_equal_approx(empty_feel._trauma, 0.10), "empty shard detonation emits 0.10 trauma")
+    player.feel = saved_feel
+    empty_feel.free()
+    for mark in get_nodes_in_group(policy.CONTACT_GROUP):
+        mark.queue_free()
+    player._reset_traversal_state()
+    player.hurt_timer = 0.0
+    player.death_timer = 0.0
+    player.skill_cooldown = 0.0
+    player.attack_cancel_lock = 0.0
+    player.apply_build_stats({"crest_id": "crimson"})
+    _end_hitstop()
+    await frames(2)
+
 ## Real ballistic flight and terrain contact; the older pot test above starts
 ## with an already-landed fixture and cannot detect expiry during its fuse.
 func natural_pot_landings(catalog: Dictionary) -> void:
@@ -516,6 +748,7 @@ func natural_pot_landings(catalog: Dictionary) -> void:
     await natural_pot_case(catalog, 1, 0.0, false, {}, true)
 
 func natural_pot_case(catalog: Dictionary, direction: int, lower_floor: float, expires_in_air: bool, limits: Dictionary = {}, blocked: bool = false) -> void:
+    _end_hitstop()
     var label := "natural pot direction=%d lower_floor=%d range_limited=%s blocked=%s" % [direction, int(lower_floor), not limits.is_empty(), blocked]
     var stage := Node2D.new()
     stage.position = Vector2(2000, 700)
@@ -600,6 +833,7 @@ func natural_pot_case(catalog: Dictionary, direction: int, lower_floor: float, e
     check(caster.energy == energy_before, label + " never generates combat energy")
     print("POT_FLIGHT_CASE direction=%d drop=%d range_limited=%s blocked=%s landed=%s warned_after_limit=%s damage=%d" % [direction, int(lower_floor), not limits.is_empty(), blocked, observed_landing, warned_past_flight_limit, hp_before - target.hp])
     stage.queue_free()
+    _end_hitstop()
     await frames(8)
 
 ## C03: thread cost and the action's own timing limit every skill; the
@@ -634,6 +868,7 @@ func thread_skill_limits(player) -> void:
         player.global_position = Vector2(0, -2)
         player.velocity = Vector2.ZERO
         await frames(4)
+        _end_hitstop()
         var action: float = float(row.windup) + float(row.active) + float(row.recovery) + (float(row.get("duration", 0.0)) if String(row.kind) == "defense" else 0.0)
         check(float(row.cooldown) <= maxf(action + 0.4, 2.0), id + ": cooldown is a short recovery lock, not a multi-second gate")
         player.energy = player.max_energy

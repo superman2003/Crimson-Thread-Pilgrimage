@@ -42,11 +42,26 @@ static func paint_contact(host:Node2D,age:float,lifetime:float,direction:Vector2
     var alpha:float=(.46 if reduced else .76)*clampf(1-age/maxf(.001,lifetime),0,1);var size:=length*2
     host.draw_set_transform(Vector2.ZERO,direction.angle());host.draw_texture_rect_region(ATLAS,Rect2(-size/2,-size/2,size,size),Rect2(frame_index(age,lifetime,reduced)*192,384,192,192),Color(1,1,1,alpha));host.draw_set_transform(Vector2.ZERO)
 static func supported_slash(player:Node) -> bool:
-    return String(player.active_skill.get("id","")) in ["cleave","crosscut"] or (player.active_skill.is_empty() and player.current_attack==&"attack_2" and player._crest()=="bell")
+    return String(player.active_skill.get("id","")) in ["cleave","crosscut"] or String(player.active_skill.get("kind","")) == "crosscut" or (player.active_skill.is_empty() and player.current_attack==&"attack_2" and player._crest()=="bell")
 static func skill_slash(player:Node2D) -> Node2D:
     if player.attack_timer<=0 or player.hp<=0 or not supported_slash(player):return null
-    var node:=SkillSlash.new();node.name="SkillSlashVfx";node.owner_ref=weakref(player);node.direction=player.current_attack_direction;node.position=player._attack_center_offset();node.z_index=60;node.reduced=not bool(player.get_meta("accessibility",{}).get("flash_enabled",true));node.set_meta("delivered_skill_art",true)
-    var sprite:=Sprite2D.new();sprite.name="DeliveredSlashCel";sprite.texture=ATLAS;sprite.region_enabled=true;sprite.scale=Vector2.ONE*(132.0/192.0);node.art=sprite;node.add_child(sprite);node.update_frame()
+    var skill_id := String(player.active_skill.get("id",""))
+    var skill_kind := String(player.active_skill.get("kind",""))
+    var is_crosscut: bool = not player.active_skill.is_empty() and (skill_id=="crosscut" or skill_kind=="crosscut")
+    var bell_pressure_spent: int = int(player.attack_bell_pressure_spent) if player.active_skill.is_empty() and player.current_attack==&"attack_2" else 0
+    var is_empowered: bool = (not player.active_skill.is_empty() and bool(player.active_skill.get("empowered",false))) or bell_pressure_spent>0
+    var scale_mult:=1.0
+    if skill_id=="cleave" and is_empowered:
+        scale_mult=clampf(float(player.attack_range)/115.0,1.15,1.22)
+    elif bell_pressure_spent>0:
+        scale_mult=lerpf(1.12,1.22,clampf(float(bell_pressure_spent)/2.0,0.5,1.0))
+    elif is_crosscut and is_empowered:
+        scale_mult=1.15
+    var node:=SkillSlash.new();node.name="SkillSlashVfx";node.owner_ref=weakref(player);node.direction=player.current_attack_direction;node.position=player._attack_center_offset();node.z_index=60;node.reduced=not bool(player.get_meta("accessibility",{}).get("flash_enabled",true));node.empowered=is_empowered;node.mirror_rear=is_crosscut;node.slash_scale=scale_mult;node.set_meta("delivered_skill_art",true)
+    var sprite:=Sprite2D.new();sprite.name="DeliveredSlashCel";sprite.texture=ATLAS;sprite.region_enabled=true;sprite.scale=Vector2.ONE*(132.0/192.0)*scale_mult
+    if is_crosscut:
+        sprite.position=Vector2(24.0,0.0)
+    node.art=sprite;node.add_child(sprite);node.update_frame()
     # Controller plus drawable retain the original two-unit secondary cost.
     return node if POLICY.attach_secondary(player,node,&"state",player) else null
 class ReceiverContact extends Node2D:
@@ -74,10 +89,24 @@ class SkillSlash extends Node2D:
     var direction:=Vector2.RIGHT
     var art:Sprite2D
     var reduced:=false
+    var empowered:=false
+    var mirror_rear:=false
+    var slash_scale:=1.0
     var age:=0.0
     var sampled:=false
     func update_frame() -> void:
-        art.region_rect=Rect2((3 if reduced else mini(5,int(age*6/.22)))*192,0,192,192);art.modulate=Color(1,1,1,(.35 if reduced else .8)*clampf((.22-age)/.05,0,1));rotation=direction.angle()
+        var alpha:=(.35 if reduced else .8)*clampf((.22-age)/.05,0,1)
+        art.region_rect=Rect2((3 if reduced else mini(5,int(age*6/.22)))*192,0,192,192)
+        art.modulate=Color(1.0,0.86,0.62,alpha) if empowered else Color(1,1,1,alpha)
+        rotation=direction.angle()
+        if mirror_rear:
+            queue_redraw()
+    func _draw() -> void:
+        if not mirror_rear or art==null:return
+        var size:=132.0*slash_scale
+        draw_set_transform(Vector2(-24.0,0.0),0.0,Vector2(-1.0,-1.0))
+        draw_texture_rect_region(ATLAS,Rect2(-size*0.5,-size*0.5,size,size),art.region_rect,art.modulate)
+        draw_set_transform(Vector2.ZERO)
     func _process(delta:float) -> void:
         var player:Node=owner_ref.get_ref()
         if not is_instance_valid(player) or player.is_queued_for_deletion() or player.hp<=0 or player.hurt_timer>0 or player.ui_input_locked or player.attack_timer<=0:visible=false;queue_free();return
