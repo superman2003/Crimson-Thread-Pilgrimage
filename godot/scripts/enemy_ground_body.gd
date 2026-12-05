@@ -1,9 +1,18 @@
 extends CharacterBody2D
 
 const MOTION := preload("res://scripts/character_ground_motion.gd")
+const VAULT_LAND_MAX_SECONDS := 1.5
+const VAULT_LAND_STALL_SECONDS := 0.25
 
 var feet_offset: Vector2
 var ignored_player: PhysicsBody2D
+var vault_land_elapsed := 0.0
+var vault_land_stall := 0.0
+
+
+func reset_vault_landing() -> void:
+    vault_land_elapsed = 0.0
+    vault_land_stall = 0.0
 
 
 func setup(body_size: Vector2, clearance: float) -> void:
@@ -65,6 +74,7 @@ func _ignore_player(player: PhysicsBody2D) -> void:
 
 
 func land_after_vault(actor: Area2D, player: PhysicsBody2D, delta: float) -> bool:
+    var before_y := actor.global_position.y
     var feet := actor.global_position + feet_offset
     if global_position.distance_squared_to(feet) > .0025:
         global_position = feet
@@ -77,4 +87,19 @@ func land_after_vault(actor: Area2D, player: PhysicsBody2D, delta: float) -> boo
     move_and_slide()
     floor_snap_length = old_snap
     actor.global_position = global_position - feet_offset
-    return is_on_floor()
+    if actor.has_method("_clamp_movement_bounds"):
+        actor._clamp_movement_bounds()
+        global_position.x = actor.global_position.x + feet_offset.x
+    if is_on_floor():
+        reset_vault_landing()
+        return true
+    vault_land_elapsed += maxf(0.0, delta)
+    if actor.global_position.y - before_y < 0.25:
+        vault_land_stall += maxf(0.0, delta)
+    else:
+        vault_land_stall = 0.0
+    if vault_land_stall >= VAULT_LAND_STALL_SECONDS or vault_land_elapsed >= VAULT_LAND_MAX_SECONDS:
+        velocity = Vector2.ZERO
+        reset_vault_landing()
+        return true
+    return false
