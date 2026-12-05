@@ -51,6 +51,155 @@ const COLLISION_HALF := Vector2(960, 768)
 const COLLISION_PRELOAD := 640.0
 const COLLISION_KEEP := 1280.0
 
+
+## Pure _draw() Node2D (z_index = -6, zero Polygon2D children) feathering the
+## hard horizontal bottom cut (y + depth) of ChapterTerrain landforms into
+## ragged biome-matched sub-strata, shadow skirts, and hanging rubble/roots.
+class TerrainUnderskirt extends Node2D:
+    const SKIRT_PALETTES := {
+        "moss_cavern": {
+            "core": Color(0.06, 0.10, 0.08, 0.90),
+            "mid": Color(0.11, 0.17, 0.13, 0.56),
+            "tooth": Color(0.15, 0.22, 0.17, 0.84),
+            "accent": Color(0.32, 0.43, 0.27, 0.62),
+        },
+        "rain_foundry": {
+            "core": Color(0.05, 0.09, 0.12, 0.92),
+            "mid": Color(0.10, 0.17, 0.20, 0.58),
+            "tooth": Color(0.14, 0.22, 0.25, 0.86),
+            "accent": Color(0.52, 0.40, 0.28, 0.60),
+        },
+        "salt_archive": {
+            "core": Color(0.11, 0.09, 0.13, 0.88),
+            "mid": Color(0.22, 0.20, 0.22, 0.54),
+            "tooth": Color(0.30, 0.28, 0.27, 0.84),
+            "accent": Color(0.68, 0.62, 0.48, 0.58),
+        },
+        "string_greenhouse": {
+            "core": Color(0.06, 0.10, 0.07, 0.90),
+            "mid": Color(0.14, 0.15, 0.10, 0.56),
+            "tooth": Color(0.20, 0.19, 0.13, 0.85),
+            "accent": Color(0.40, 0.50, 0.28, 0.64),
+        },
+        "obsidian_pilgrim": {
+            "core": Color(0.06, 0.05, 0.08, 0.92),
+            "mid": Color(0.12, 0.10, 0.16, 0.58),
+            "tooth": Color(0.16, 0.14, 0.20, 0.88),
+            "accent": Color(0.62, 0.36, 0.22, 0.52),
+        },
+        "silent_crown": {
+            "core": Color(0.07, 0.08, 0.13, 0.90),
+            "mid": Color(0.17, 0.19, 0.26, 0.56),
+            "tooth": Color(0.25, 0.28, 0.36, 0.84),
+            "accent": Color(0.64, 0.66, 0.76, 0.58),
+        },
+    }
+
+    var skirt_theme := "moss_cavern"
+    var strips: Array[Dictionary] = []
+
+    func _init() -> void:
+        z_index = -6
+        set_process(false)
+        set_physics_process(false)
+
+    static func _hash01(a: int, b: int) -> float:
+        var h := (a * 374761393 + b * 668265263) & 0x7fffffff
+        h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
+        return float(h & 0xffff) / 65535.0
+
+    func configure(landform_list: Array, theme_name: String) -> void:
+        skirt_theme = theme_name
+        strips.clear()
+        for data in landform_list:
+            if not (data is Dictionary):
+                continue
+            var surface: Array = data.get("surface", [])
+            if surface.size() < 2:
+                continue
+            var depth := float(data.get("depth", 104.0))
+            if depth < 10.0:
+                continue
+            var pts := PackedVector2Array()
+            for p in surface:
+                if p is Array and p.size() >= 2:
+                    pts.append(Vector2(float(p[0]), float(p[1]) + depth))
+            if pts.size() >= 2:
+                strips.append({
+                    "bottom": pts,
+                    "depth": depth,
+                    "seed": absi(int(String(data.get("id", "ground")).hash())),
+                })
+        queue_redraw()
+
+    func _draw() -> void:
+        if strips.is_empty():
+            return
+        var pal: Dictionary = SKIRT_PALETTES.get(skirt_theme, SKIRT_PALETTES["moss_cavern"])
+        var c_core: Color = pal.core
+        var c_mid: Color = pal.mid
+        var c_clear := Color(c_core.r, c_core.g, c_core.b, 0.0)
+        var c_tooth: Color = pal.tooth
+        var c_accent: Color = pal.accent
+
+        for strip in strips:
+            var bottom: PackedVector2Array = strip.bottom
+            var depth := float(strip.depth)
+            var seed_val := int(strip.seed)
+            var skirt_h := clampf(depth * 0.56, 16.0, 60.0)
+            var mid_h := skirt_h * 0.46
+            for i in range(bottom.size() - 1):
+                var a := bottom[i]
+                var b := bottom[i + 1]
+                if b.x <= a.x + 1.0:
+                    continue
+                var seg_w := b.x - a.x
+                var sub_count := maxi(1, ceili(seg_w / 68.0))
+                for s in range(sub_count):
+                    var t0 := float(s) / float(sub_count)
+                    var t1 := float(s + 1) / float(sub_count)
+                    var p0 := a.lerp(b, t0)
+                    var p1 := a.lerp(b, t1)
+                    var r0 := _hash01(seed_val + i * 31, s)
+                    var r1 := _hash01(seed_val + i * 31, s + 1)
+                    var r_mid := _hash01(seed_val + i * 17 + 5, s * 3)
+                    var y_off0 := mid_h * (0.72 + r0 * 0.56)
+                    var y_off1 := mid_h * (0.72 + r1 * 0.56)
+                    var fade0 := skirt_h * (0.80 + r0 * 0.45)
+                    var fade1 := skirt_h * (0.80 + r1 * 0.45)
+
+                    # Upper overlap (-6px inside HandPaintedStratum) to mid wavy band
+                    var upper_quad := PackedVector2Array([
+                        p0 + Vector2(0.0, -6.0),
+                        p1 + Vector2(0.0, -6.0),
+                        p1 + Vector2(0.0, y_off1),
+                        p0 + Vector2(0.0, y_off0),
+                    ])
+                    draw_polygon(upper_quad, PackedColorArray([c_core, c_core, c_mid, c_mid]))
+
+                    # Lower mid-band to alpha=0 feathered wash
+                    var lower_quad := PackedVector2Array([
+                        p0 + Vector2(0.0, y_off0),
+                        p1 + Vector2(0.0, y_off1),
+                        p1 + Vector2(0.0, fade1),
+                        p0 + Vector2(0.0, fade0),
+                    ])
+                    draw_polygon(lower_quad, PackedColorArray([c_mid, c_mid, c_clear, c_clear]))
+
+                    # Ragged sub-stratum stone tooth / biome pendant breaking the straight cut
+                    var pm := p0.lerp(p1, 0.35 + r_mid * 0.30)
+                    var tooth_drop := clampf(skirt_h * (0.30 + r_mid * 0.36), 8.0, 28.0)
+                    var half_tw := minf((p1.x - p0.x) * 0.38, 18.0 + r0 * 10.0)
+                    var tooth := PackedVector2Array([
+                        Vector2(maxf(p0.x, pm.x - half_tw), pm.y - 4.0),
+                        Vector2(minf(p1.x, pm.x + half_tw), pm.y - 4.0),
+                        Vector2(pm.x + (r0 - 0.5) * 6.0, pm.y + tooth_drop),
+                    ])
+                    draw_colored_polygon(tooth, c_tooth)
+                    if r_mid > 0.54:
+                        var tip := tooth[2]
+                        draw_line(tip + Vector2(0.0, -2.0), tip + Vector2((r1 - 0.5) * 4.0, 9.0), c_accent, 1.8, true)
+
 func configure(config: Dictionary, theme: String, enable_streaming: bool = false, initial_focus: Vector2 = Vector2.ZERO, enable_collision_streaming: bool = false) -> void:
     prepare_config(config, theme, enable_streaming, enable_collision_streaming)
     for value in landforms:
@@ -66,6 +215,14 @@ func prepare_config(config: Dictionary, theme: String, enable_streaming: bool = 
     streaming = enable_streaming
     collision_streaming = enable_collision_streaming
     landforms = config.get("terrain", [])
+    var existing_skirt := get_node_or_null("TerrainUnderskirt") as TerrainUnderskirt
+    if existing_skirt == null and not landforms.is_empty():
+        var skirt := TerrainUnderskirt.new()
+        skirt.name = "TerrainUnderskirt"
+        skirt.configure(landforms, theme)
+        add_child(skirt)
+    elif existing_skirt != null:
+        existing_skirt.configure(landforms, theme)
     var directory := "res://assets/sprites/flat_maps/" + theme + "/"
     var data := ART.manifest(directory + "manifest.json")
     regions = data.get("terrain_regions", [])
