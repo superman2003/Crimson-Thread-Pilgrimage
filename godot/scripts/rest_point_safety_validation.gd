@@ -4,6 +4,7 @@ extends SceneTree
 ## their normal AI for 1.5s, no enemy announces engagement and no HP is lost.
 const ROUTES := preload("res://scripts/world_routes.gd")
 const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
+const SHRINE_PRESENTATION := preload("res://scripts/shrine_presentation.gd")
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const REGIONS := ["demo_ch01_moss_bell_court", "demo_ch02_rain_foundry_canal", "demo_ch03_saltwhite_archive",
     "demo_ch04_broken_string_greenhouse", "demo_ch05_obsidian_pilgrim_road", "demo_ch06_silent_crown_core"]
@@ -99,10 +100,18 @@ func _verify_shrine_warmth(world: Node, region: String, shrine_id: String, posit
         return
     shrines_verified += 1
     var theme_id := String(world._art_theme_id())
-    var expected_name := "FirstBellWarmth" if region == FIRST_COURT.REGION and shrine_id == FIRST_COURT.SHRINE else FIRST_COURT.SHRINE_WARMTH_NODE
-    var light := FIRST_COURT.shrine_warmth_node(shrine)
+    var expected_name := "FirstBellWarmth" if region == FIRST_COURT.REGION and shrine_id == FIRST_COURT.SHRINE else SHRINE_PRESENTATION.SHRINE_WARMTH_NODE
+    var light := SHRINE_PRESENTATION.shrine_warmth_node(shrine)
     var ring := shrine.get_node_or_null("SavePointHalo") as Line2D
+    var pedestal := shrine.get_node_or_null("SavePointPedestal") as Polygon2D
     _check(light != null and String(light.name) == expected_name, "%s shrine %s has steady warmth beacon %s" % [region, shrine_id, expected_name])
+    _check(light == FIRST_COURT.shrine_warmth_node(shrine), "%s shrine %s preserves first_court_presentation compatibility forward" % [region, shrine_id])
+    _check(light != null and light.z_index == SHRINE_PRESENTATION.SHRINE_WARMTH_Z and light.z_index > -5 and light.z_index < 0,
+        "%s shrine %s warmth z_index (%d) sits above ground rock (-5) and behind player (0)" % [region, shrine_id, light.z_index if light != null else -999])
+    _check(light != null and pedestal != null and light.z_index < pedestal.z_index,
+        "%s shrine %s warmth sits behind pedestal and bell layers" % [region, shrine_id])
+    _check(ring != null and ring.default_color.r > ring.default_color.g,
+        "%s shrine %s halo initializes with harmonized warm color rather than legacy green" % [region, shrine_id])
     _check(String(shrine.get_meta("shrine_warmth_theme", "")) == theme_id, "%s shrine %s uses region warmth theme %s" % [region, shrine_id, theme_id])
     var tweens: Variant = shrine.get_meta("residency_tweens", [])
     _check(tweens is Array and (tweens as Array).is_empty(), "%s shrine %s has no whole-node blink/pulse tweens" % [region, shrine_id])

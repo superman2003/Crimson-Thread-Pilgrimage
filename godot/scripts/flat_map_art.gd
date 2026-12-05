@@ -14,20 +14,33 @@ const OBSIDIAN_SWITCHBACK := preload("res://scripts/obsidian_switchback_art.gd")
 const LEDGE_FAMILIES := {"moss_cavern": [0, 2, 3, 9], "rain_foundry": [0, 2, 3, 4, 10], "salt_archive": [0, 2, 4, 9], "string_greenhouse": [0, 2, 5, 9], "obsidian_pilgrim": [0, 2, 3, 9], "silent_crown": [0, 2, 9, 10]}
 const ACCENTS := {"moss_cavern": "8eab79", "rain_foundry": "9c9980", "salt_archive": "baa794", "string_greenhouse": "94b57e", "obsidian_pilgrim": "a2747a", "silent_crown": "a6aec3"}
 ## A3: per-theme visual tokens for pass-through one-way ledges (bright walkable
-## top rim, cantilevered bracket end-caps, and openwork underside struts).
+## top rim, cantilevered bracket end-caps, and material-aware openwork underside).
 const ONE_WAY_RIMS := {"moss_cavern": "c7dc9f", "rain_foundry": "cfd4b8", "salt_archive": "e6d6bc", "string_greenhouse": "d2e6a4", "obsidian_pilgrim": "dbb3ad", "silent_crown": "d8e0f0"}
 const ONE_WAY_BRACKETS := {"moss_cavern": "6b7e57", "rain_foundry": "79847c", "salt_archive": "8d7c6c", "string_greenhouse": "6d8759", "obsidian_pilgrim": "7a5960", "silent_crown": "7c879f"}
+const ONE_WAY_DIALECT_TRUSS := "truss"
+const ONE_WAY_DIALECT_ORGANIC := "organic"
 ## A4: near-layer decoration occlusion fade parameters (smooth local retreat
-## around the player or active combat enemies; steady quiet state when reduced
-## motion is enabled).
+## around the player or active combat enemies; instant local clarity settle
+## without smooth fade animation or distant ghosting under reduced motion).
 const NEAR_FADE_RADIUS := 96.0
 const NEAR_OCCLUDED_SCALE := 0.26
 const NEAR_REDUCED_MOTION_SCALE := 0.45
 const NEAR_FADE_OUT_SPEED := 5.0
 const NEAR_FADE_IN_SPEED := 3.2
+const NEAR_UPDATE_INTERVAL := 1.0 / 30.0
+const NEAR_FOCUS_MOVE_EPSILON := 2.0
+const NEAR_FOCUS_MOVE_EPSILON_SQ := NEAR_FOCUS_MOVE_EPSILON * NEAR_FOCUS_MOVE_EPSILON
+const NEAR_VIEWPORT_MARGIN := 256.0
 const PLAYER_OCCLUSION_OFFSET := Vector2(0, -40)
 const PLAYER_OCCLUSION_HALF := Vector2(24, 48)
-const ENEMY_CALM_DECISIONS := ["patrol", "return", "lurk", "hold_post", "return_post"]
+const ENEMY_CALM_DECISIONS := {"patrol": true, "return": true, "lurk": true, "hold_post": true, "return_post": true}
+const ENEMY_ACTIVE_STATES := {"windup": true, "active": true, "recover": true, "support": true}
+const ENEMY_WINDUP_STATES := {"windup": true, "active": true}
+const ENEMY_CAP_DYING := 1
+const ENEMY_CAP_STATE := 2
+const ENEMY_CAP_IS_BOSS := 4
+const ENEMY_CAP_ENGAGE := 8
+const ENEMY_CAP_DECISION := 16
 ## V03: viewports the "expand" stretch produces from the 1280x720 base: 16:9,
 ## 64:27 ultrawide, 16:10 and 4:3. Parallax layouts cover every one of them.
 const VIEWPORTS := [Vector2(1280, 720), Vector2(1706, 720), Vector2(1280, 800), Vector2(1280, 960)]
@@ -48,10 +61,46 @@ var _opening_backdrop := false
 var _opening_tween: Tween
 var _backdrop_layers: Array[CanvasItem] = []
 var _near_layer: Parallax2D
-var _near_occluders: Array[Dictionary] = []
-var _near_reduced_applied := false
+var _near_occluders: Array[NearOccluder] = []
+var _near_update_accum := 0.0
+var _near_has_snapshot := false
+var _near_transitioning := false
+var _near_last_motion_enabled := true
+var _near_last_focus_count := -1
+var _near_last_combat_sig := -1
+var _near_last_canvas_origin := Vector2(INF, INF)
+var _near_last_canvas_scale := Vector2.ZERO
+var _near_last_viewport_size := Vector2.ZERO
+var _near_short_circuit_skips := 0
+var _near_eval_count := 0
+var _focus_world: PackedVector2Array = PackedVector2Array()
+var _focus_screen: PackedVector2Array = PackedVector2Array()
+var _focus_near: PackedVector2Array = PackedVector2Array()
+var _focus_half: PackedVector2Array = PackedVector2Array()
+var _last_focus_world: PackedVector2Array = PackedVector2Array()
+var _last_focus_half: PackedVector2Array = PackedVector2Array()
+var _offscreen_focus_indices: PackedInt32Array = PackedInt32Array()
+var _focus_count := 0
+var _focus_combat_sig := 0
+var _cached_host_id := 0
+var _host_has_loading := false
+var _host_has_transition := false
+var _host_has_overlay := false
+var _host_has_player := false
+var _cached_player_id := 0
+var _player_has_hp := false
+var _enemy_script_caps: Dictionary = {}
 ## Shared by every region build so a rebuild never recompiles it.
 static var ornament_shader: Shader
+
+
+class NearOccluder extends RefCounted:
+    var node: Sprite2D
+    var base_alpha := 1.0
+    var parallax: Parallax2D
+    var factor := 1.0
+    var size := Vector2.ZERO
+    var half := Vector2.ZERO
 
 
 func configure(theme_id: String, chapter: Dictionary) -> void:
@@ -60,7 +109,17 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
     region_id = String(chapter.get("id", ""))
     _near_layer = null
     _near_occluders.clear()
-    _near_reduced_applied = false
+    _near_update_accum = 0.0
+    _near_has_snapshot = false
+    _near_transitioning = false
+    _near_last_motion_enabled = DECORATIVE_MOTION.enabled
+    _near_last_focus_count = -1
+    _near_last_combat_sig = -1
+    _near_last_canvas_origin = Vector2(INF, INF)
+    _near_last_canvas_scale = Vector2.ZERO
+    _near_last_viewport_size = Vector2.ZERO
+    _near_short_circuit_skips = 0
+    _near_eval_count = 0
     var world: Dictionary = chapter.get("world", {})
     region_size = Vector2(float(world.get("width", 4096.0)), float(world.get("height", 720.0)))
     var file := FileAccess.open(ROOT + theme + "/manifest.json", FileAccess.READ)
@@ -294,15 +353,32 @@ func add_environment_ornament(data: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
-    update_near_occlusion(delta)
+    if _near_occluders.is_empty():
+        return
+    if not is_finite(delta) or delta <= 0.0:
+        return
+    _near_update_accum += minf(delta, 0.1)
+    if _near_update_accum + 0.00001 < NEAR_UPDATE_INTERVAL:
+        return
+    var step := _near_update_accum
+    _near_update_accum = 0.0
+    update_near_occlusion(step)
 
 
 func _register_near_occluder(art: Node2D, base_alpha: float, parallax: Parallax2D) -> void:
     if not (art is Sprite2D):
         return
-    art.set_meta("near_fade_base_alpha", base_alpha)
-    art.set_meta("near_fade_factor", 1.0)
-    _near_occluders.append({"node": art, "base_alpha": base_alpha, "parallax": parallax, "factor": 1.0})
+    var sprite := art as Sprite2D
+    sprite.set_meta("near_fade_base_alpha", base_alpha)
+    sprite.set_meta("near_fade_factor", 1.0)
+    var entry := NearOccluder.new()
+    entry.node = sprite
+    entry.base_alpha = base_alpha
+    entry.parallax = parallax
+    entry.factor = 1.0
+    entry.size = sprite.region_rect.size * sprite.scale
+    entry.half = entry.size * 0.5
+    _near_occluders.append(entry)
 
 
 func update_near_occlusion(delta: float) -> void:
@@ -313,25 +389,45 @@ func update_near_occlusion(delta: float) -> void:
         return
     if _host_pauses_near_occlusion(host):
         return
-    if not DECORATIVE_MOTION.enabled:
-        if not _near_reduced_applied:
-            for entry in _near_occluders:
-                var node := entry.node as Sprite2D
-                if not is_instance_valid(node):
-                    continue
-                entry.factor = NEAR_REDUCED_MOTION_SCALE
-                node.modulate.a = float(entry.base_alpha) * NEAR_REDUCED_MOTION_SCALE
-                node.set_meta("near_fade_factor", NEAR_REDUCED_MOTION_SCALE)
-            _near_reduced_applied = true
+    var motion_enabled := DECORATIVE_MOTION.enabled
+    if motion_enabled and (not is_finite(delta) or delta <= 0.0):
         return
-    _near_reduced_applied = false
-    if not is_finite(delta) or delta <= 0.0:
+    if not is_finite(delta) or delta < 0.0:
         return
     var step := minf(delta, 0.1)
-    var foci := _collect_occlusion_foci(host)
+    _collect_occlusion_foci(host)
+    var vp := get_viewport()
+    var screen_rect := get_viewport_rect()
+    var viewport_size := screen_rect.size
+    var canvas_xform := vp.get_canvas_transform() if vp != null else Transform2D.IDENTITY
+    var canvas_origin := canvas_xform.origin
+    var canvas_scale := canvas_xform.get_scale()
+    if _can_short_circuit_occlusion(motion_enabled, canvas_origin, canvas_scale, viewport_size):
+        _near_short_circuit_skips += 1
+        return
+    _near_eval_count += 1
+    var has_world_view := vp != null and viewport_size.x > 0.0 and viewport_size.y > 0.0 and absf(canvas_xform.determinant()) > 0.0001
+    var world_view_rect := Rect2()
+    if has_world_view:
+        var inv_canvas := canvas_xform.affine_inverse()
+        var w_tl := inv_canvas * screen_rect.position
+        var w_tr := inv_canvas * Vector2(screen_rect.end.x, screen_rect.position.y)
+        var w_bl := inv_canvas * Vector2(screen_rect.position.x, screen_rect.end.y)
+        var w_br := inv_canvas * screen_rect.end
+        world_view_rect = Rect2(w_tl, Vector2.ZERO).expand(w_tr).expand(w_bl).expand(w_br).grow(NEAR_VIEWPORT_MARGIN)
+    _offscreen_focus_indices.clear()
+    if has_world_view:
+        for fi in _focus_count:
+            var f_half := _focus_half[fi]
+            var f_world := _focus_world[fi]
+            var f_rect := Rect2(f_world - f_half, f_half * 2.0).grow(NEAR_FADE_RADIUS)
+            if not world_view_rect.encloses(f_rect):
+                _offscreen_focus_indices.append(fi)
     var has_near_xform := false
     var to_near_layer := Transform2D.IDENTITY
     var near_period := Vector2.ZERO
+    var near_view_center := Vector2.ZERO
+    var near_view_half := Vector2.ZERO
     if is_instance_valid(_near_layer) and _near_layer.get_child_count() > 0:
         var first := _near_layer.get_child(0) as Node2D
         if is_instance_valid(first):
@@ -340,118 +436,263 @@ func update_near_occlusion(delta: float) -> void:
                 has_near_xform = true
                 to_near_layer = layer_xform.affine_inverse()
                 near_period = _near_layer.repeat_size
+                var n_tl := to_near_layer * screen_rect.position
+                var n_tr := to_near_layer * Vector2(screen_rect.end.x, screen_rect.position.y)
+                var n_bl := to_near_layer * Vector2(screen_rect.position.x, screen_rect.end.y)
+                var n_br := to_near_layer * screen_rect.end
+                var near_view_rect := Rect2(n_tl, Vector2.ZERO).expand(n_tr).expand(n_bl).expand(n_br).grow(NEAR_VIEWPORT_MARGIN)
+                near_view_center = near_view_rect.get_center()
+                near_view_half = near_view_rect.size * 0.5
     if has_near_xform:
-        for focus in foci:
-            focus["near"] = to_near_layer * (focus.screen as Vector2)
+        if _focus_near.size() < _focus_count:
+            _focus_near.resize(_focus_count)
+        for fi in _focus_count:
+            _focus_near[fi] = to_near_layer * _focus_screen[fi]
+    var any_transitioning := false
+    var has_offscreen_foci := not _offscreen_focus_indices.is_empty()
     for entry in _near_occluders:
-        var node := entry.node as Sprite2D
+        var node := entry.node
         if not is_instance_valid(node):
             continue
-        var art_size := node.region_rect.size * node.scale
-        var art_half := art_size * 0.5
+        var art_half := entry.half
+        var current_factor := entry.factor
         var min_dist := INF
         if entry.parallax != null:
-            if has_near_xform:
-                var center := node.position + art_half
-                for focus in foci:
-                    var diff: Vector2 = (focus.near as Vector2) - center
+            if not has_near_xform:
+                continue
+            var center := node.position + art_half
+            var diff_view := near_view_center - center
+            if near_period.x > 0.0:
+                diff_view.x = fposmod(diff_view.x + near_period.x * 0.5, near_period.x) - near_period.x * 0.5
+            if near_period.y > 0.0:
+                diff_view.y = fposmod(diff_view.y + near_period.y * 0.5, near_period.y) - near_period.y * 0.5
+            var in_view := absf(diff_view.x) <= near_view_half.x + art_half.x and absf(diff_view.y) <= near_view_half.y + art_half.y
+            if in_view:
+                for fi in _focus_count:
+                    var diff := _focus_near[fi] - center
                     if near_period.x > 0.0:
                         diff.x = fposmod(diff.x + near_period.x * 0.5, near_period.x) - near_period.x * 0.5
                     if near_period.y > 0.0:
                         diff.y = fposmod(diff.y + near_period.y * 0.5, near_period.y) - near_period.y * 0.5
-                    var half_sum: Vector2 = art_half + (focus.half as Vector2)
-                    var dist := Vector2(maxf(absf(diff.x) - half_sum.x, 0.0), maxf(absf(diff.y) - half_sum.y, 0.0)).length()
-                    min_dist = minf(min_dist, dist)
+                    var half_sum := art_half + _focus_half[fi]
+                    var dx := maxf(absf(diff.x) - half_sum.x, 0.0)
+                    var dy := maxf(absf(diff.y) - half_sum.y, 0.0)
+                    var dist := sqrt(dx * dx + dy * dy)
+                    if dist < min_dist:
+                        min_dist = dist
+            elif has_offscreen_foci:
+                for idx in _offscreen_focus_indices:
+                    var diff := _focus_near[idx] - center
+                    if near_period.x > 0.0:
+                        diff.x = fposmod(diff.x + near_period.x * 0.5, near_period.x) - near_period.x * 0.5
+                    if near_period.y > 0.0:
+                        diff.y = fposmod(diff.y + near_period.y * 0.5, near_period.y) - near_period.y * 0.5
+                    var half_sum := art_half + _focus_half[idx]
+                    var dx := maxf(absf(diff.x) - half_sum.x, 0.0)
+                    var dy := maxf(absf(diff.y) - half_sum.y, 0.0)
+                    var dist := sqrt(dx * dx + dy * dy)
+                    if dist < min_dist:
+                        min_dist = dist
+            elif is_equal_approx(current_factor, 1.0):
+                continue
         else:
-            var center := node.global_position + art_half
-            for focus in foci:
-                var diff: Vector2 = (focus.world as Vector2) - center
-                var half_sum: Vector2 = art_half + (focus.half as Vector2)
-                var dist := Vector2(maxf(absf(diff.x) - half_sum.x, 0.0), maxf(absf(diff.y) - half_sum.y, 0.0)).length()
-                min_dist = minf(min_dist, dist)
-        var weight := 0.0 if min_dist >= NEAR_FADE_RADIUS else 1.0 - smoothstep(0.0, NEAR_FADE_RADIUS, min_dist)
-        var target_factor := lerpf(1.0, NEAR_OCCLUDED_SCALE, weight)
-        var current_factor := float(entry.factor)
-        var speed := NEAR_FADE_OUT_SPEED if target_factor < current_factor else NEAR_FADE_IN_SPEED
-        var next_factor := move_toward(current_factor, target_factor, step * speed)
-        var next_alpha := float(entry.base_alpha) * next_factor
+            var gpos := node.global_position
+            var in_view := not has_world_view or world_view_rect.intersects(Rect2(gpos, entry.size))
+            var center := gpos + art_half
+            if in_view:
+                for fi in _focus_count:
+                    var diff := _focus_world[fi] - center
+                    var half_sum := art_half + _focus_half[fi]
+                    var dx := maxf(absf(diff.x) - half_sum.x, 0.0)
+                    var dy := maxf(absf(diff.y) - half_sum.y, 0.0)
+                    var dist := sqrt(dx * dx + dy * dy)
+                    if dist < min_dist:
+                        min_dist = dist
+            elif has_offscreen_foci:
+                for idx in _offscreen_focus_indices:
+                    var diff := _focus_world[idx] - center
+                    var half_sum := art_half + _focus_half[idx]
+                    var dx := maxf(absf(diff.x) - half_sum.x, 0.0)
+                    var dy := maxf(absf(diff.y) - half_sum.y, 0.0)
+                    var dist := sqrt(dx * dx + dy * dy)
+                    if dist < min_dist:
+                        min_dist = dist
+            elif is_equal_approx(current_factor, 1.0):
+                continue
+        var target_factor := 1.0
+        var next_factor := 1.0
+        if motion_enabled:
+            var weight := 0.0 if min_dist >= NEAR_FADE_RADIUS else 1.0 - smoothstep(0.0, NEAR_FADE_RADIUS, min_dist)
+            target_factor = lerpf(1.0, NEAR_OCCLUDED_SCALE, weight)
+            var speed := NEAR_FADE_OUT_SPEED if target_factor < current_factor else NEAR_FADE_IN_SPEED
+            next_factor = move_toward(current_factor, target_factor, step * speed)
+            if not is_equal_approx(next_factor, target_factor):
+                any_transitioning = true
+        else:
+            # Reduced motion removes smooth fade transitions while preserving
+            # full authored opacity on distant landmarks; only direct focal
+            # overlap takes an immediate static clarity reduction.
+            target_factor = NEAR_REDUCED_MOTION_SCALE if min_dist <= 0.0 else 1.0
+            next_factor = target_factor
+        var next_alpha := entry.base_alpha * next_factor
         if not is_equal_approx(next_factor, current_factor) or not is_equal_approx(node.modulate.a, next_alpha):
             entry.factor = next_factor
             node.modulate.a = next_alpha
             node.set_meta("near_fade_factor", next_factor)
+    _record_occlusion_snapshot(motion_enabled, any_transitioning, canvas_origin, canvas_scale, viewport_size)
+
+
+func _can_short_circuit_occlusion(motion_enabled: bool, canvas_origin: Vector2, canvas_scale: Vector2, viewport_size: Vector2) -> bool:
+    if not _near_has_snapshot or _near_transitioning:
+        return false
+    if motion_enabled != _near_last_motion_enabled:
+        return false
+    if _focus_count != _near_last_focus_count or _focus_combat_sig != _near_last_combat_sig:
+        return false
+    if canvas_origin.distance_squared_to(_near_last_canvas_origin) > NEAR_FOCUS_MOVE_EPSILON_SQ:
+        return false
+    if not canvas_scale.is_equal_approx(_near_last_canvas_scale) or not viewport_size.is_equal_approx(_near_last_viewport_size):
+        return false
+    for i in _focus_count:
+        if _focus_world[i].distance_squared_to(_last_focus_world[i]) > NEAR_FOCUS_MOVE_EPSILON_SQ:
+            return false
+        if not _focus_half[i].is_equal_approx(_last_focus_half[i]):
+            return false
+    return true
+
+
+func _record_occlusion_snapshot(motion_enabled: bool, any_transitioning: bool, canvas_origin: Vector2, canvas_scale: Vector2, viewport_size: Vector2) -> void:
+    _near_has_snapshot = true
+    _near_transitioning = any_transitioning
+    _near_last_motion_enabled = motion_enabled
+    _near_last_focus_count = _focus_count
+    _near_last_combat_sig = _focus_combat_sig
+    _near_last_canvas_origin = canvas_origin
+    _near_last_canvas_scale = canvas_scale
+    _near_last_viewport_size = viewport_size
+    if _last_focus_world.size() < _focus_count:
+        _last_focus_world.resize(_focus_count)
+        _last_focus_half.resize(_focus_count)
+    for i in _focus_count:
+        _last_focus_world[i] = _focus_world[i]
+        _last_focus_half[i] = _focus_half[i]
 
 
 func _host_pauses_near_occlusion(host: Node) -> bool:
     if not is_instance_valid(host) or host.is_queued_for_deletion():
         return false
-    for flag in ["world_loading", "chapter_transitioning"]:
-        if flag in host and host.get(flag) == true:
-            return true
-    if "active_overlay" in host:
-        var overlay: Variant = host.get("active_overlay")
+    var hid := host.get_instance_id()
+    if _cached_host_id != hid:
+        _cached_host_id = hid
+        _host_has_loading = &"world_loading" in host
+        _host_has_transition = &"chapter_transitioning" in host
+        _host_has_overlay = &"active_overlay" in host
+        _host_has_player = &"player" in host
+    var h: Variant = host
+    if _host_has_loading and h.world_loading == true:
+        return true
+    if _host_has_transition and h.chapter_transitioning == true:
+        return true
+    if _host_has_overlay:
+        var overlay: Variant = h.active_overlay
         if overlay is String and not overlay.is_empty():
             return true
-    if "player" in host:
-        var player: Variant = host.get("player")
-        if is_instance_valid(player) and "hp" in player:
-            var hp: Variant = player.get("hp")
-            if (hp is int or hp is float) and float(hp) <= 0.0:
-                return true
+    if _host_has_player:
+        var player: Variant = h.player
+        if is_instance_valid(player):
+            var pid: int = player.get_instance_id()
+            if _cached_player_id != pid:
+                _cached_player_id = pid
+                _player_has_hp = &"hp" in player
+            if _player_has_hp:
+                var hp: Variant = player.hp
+                if (hp is int or hp is float) and float(hp) <= 0.0:
+                    return true
     return false
 
 
-func _collect_occlusion_foci(host: Node) -> Array[Dictionary]:
-    var foci: Array[Dictionary] = []
-    if is_instance_valid(host) and "player" in host:
-        var player: Variant = host.get("player")
+func _enemy_caps(enemy: Node) -> int:
+    var scr: Variant = enemy.get_script()
+    var key: int = scr.get_instance_id() if scr is Script else 0
+    if _enemy_script_caps.has(key):
+        return int(_enemy_script_caps[key])
+    var mask := 0
+    if scr is Script:
+        if &"dying" in enemy:
+            mask |= ENEMY_CAP_DYING
+        if &"state" in enemy:
+            mask |= ENEMY_CAP_STATE
+        if &"is_boss" in enemy:
+            mask |= ENEMY_CAP_IS_BOSS
+        if &"engage_announced" in enemy:
+            mask |= ENEMY_CAP_ENGAGE
+        if &"last_ai_decision" in enemy:
+            mask |= ENEMY_CAP_DECISION
+    _enemy_script_caps[key] = mask
+    return mask
+
+
+func _push_focus(world_pos: Vector2, screen_pos: Vector2, half_size: Vector2) -> void:
+    var idx := _focus_count
+    if idx >= _focus_world.size():
+        var next_cap := maxi(4, _focus_world.size() * 2)
+        _focus_world.resize(next_cap)
+        _focus_screen.resize(next_cap)
+        _focus_half.resize(next_cap)
+    _focus_world[idx] = world_pos
+    _focus_screen[idx] = screen_pos
+    _focus_half[idx] = half_size
+    _focus_count = idx + 1
+
+
+func _collect_occlusion_foci(host: Node) -> void:
+    _focus_count = 0
+    _focus_combat_sig = 0
+    if is_instance_valid(host) and _host_has_player:
+        var h: Variant = host
+        var player: Variant = h.player
         if player is Node2D and is_instance_valid(player) and player.is_visible_in_tree():
             var p_node := player as Node2D
-            foci.append({
-                "world": p_node.global_position + PLAYER_OCCLUSION_OFFSET,
-                "screen": p_node.get_global_transform_with_canvas() * PLAYER_OCCLUSION_OFFSET,
-                "half": PLAYER_OCCLUSION_HALF,
-            })
+            _push_focus(
+                p_node.global_position + PLAYER_OCCLUSION_OFFSET,
+                p_node.get_global_transform_with_canvas() * PLAYER_OCCLUSION_OFFSET,
+                PLAYER_OCCLUSION_HALF
+            )
     var tree := get_tree()
-    if tree != null:
-        for enemy in tree.get_nodes_in_group("enemy"):
-            if not (enemy is Node2D):
-                continue
-            if is_instance_valid(host) and not LEVEL_HOST.owns(host, enemy):
-                continue
-            if not _is_combat_active_enemy(enemy):
-                continue
-            var e_node := enemy as Node2D
-            var is_boss := "is_boss" in e_node and bool(e_node.get("is_boss"))
-            var state_name := String(e_node.get("state")) if "state" in e_node else ""
-            var windup_pad := 24.0 if state_name in ["windup", "active"] else 0.0
-            var half := (Vector2(68.0, 76.0) if is_boss else Vector2(42.0, 48.0)) + Vector2(windup_pad, windup_pad * 0.75)
-            foci.append({
-                "world": e_node.global_position,
-                "screen": e_node.get_global_transform_with_canvas().origin,
-                "half": half,
-            })
-    return foci
-
-
-static func _is_combat_active_enemy(enemy: Node) -> bool:
-    if not is_instance_valid(enemy) or enemy.is_queued_for_deletion():
-        return false
-    if enemy is CanvasItem and not enemy.visible:
-        return false
-    if enemy.has_meta("world_residency_active") and not bool(enemy.get_meta("world_residency_active", true)):
-        return false
-    if "dying" in enemy and bool(enemy.get("dying")):
-        return false
-    var state_name := String(enemy.get("state")) if "state" in enemy else ""
-    if state_name in ["windup", "active", "recover", "support"]:
-        return true
-    if "is_boss" in enemy and bool(enemy.get("is_boss")):
-        return true
-    if "engage_announced" in enemy and bool(enemy.get("engage_announced")):
-        var decision := String(enemy.get("last_ai_decision")) if "last_ai_decision" in enemy else ""
-        if decision not in ENEMY_CALM_DECISIONS:
-            return true
-    return false
+    if tree == null:
+        return
+    var has_host := is_instance_valid(host)
+    for enemy in tree.get_nodes_in_group("enemy"):
+        if not (enemy is Node2D):
+            continue
+        var e_node := enemy as Node2D
+        if not is_instance_valid(e_node) or e_node.is_queued_for_deletion() or not e_node.visible:
+            continue
+        if has_host and not LEVEL_HOST.owns(host, e_node):
+            continue
+        if e_node.has_meta("world_residency_active") and not bool(e_node.get_meta("world_residency_active", true)):
+            continue
+        var caps := _enemy_caps(e_node)
+        var e: Variant = e_node
+        if (caps & ENEMY_CAP_DYING) != 0 and bool(e.dying):
+            continue
+        var state_name := String(e.state) if (caps & ENEMY_CAP_STATE) != 0 else ""
+        var is_boss := (caps & ENEMY_CAP_IS_BOSS) != 0 and bool(e.is_boss)
+        var active := is_boss or ENEMY_ACTIVE_STATES.has(state_name)
+        if not active and (caps & ENEMY_CAP_ENGAGE) != 0 and bool(e.engage_announced):
+            var decision := String(e.last_ai_decision) if (caps & ENEMY_CAP_DECISION) != 0 else ""
+            active = not ENEMY_CALM_DECISIONS.has(decision)
+        if not active:
+            continue
+        var windup := ENEMY_WINDUP_STATES.has(state_name)
+        var windup_pad := 24.0 if windup else 0.0
+        var half := (Vector2(68.0, 76.0) if is_boss else Vector2(42.0, 48.0)) + Vector2(windup_pad, windup_pad * 0.75)
+        _push_focus(
+            e_node.global_position,
+            e_node.get_global_transform_with_canvas().origin,
+            half
+        )
+        _focus_combat_sig = _focus_combat_sig * 31 + e_node.get_instance_id() * 2 + (1 if windup else 0)
 
 
 static func is_one_way_platform(parent: Node) -> bool:
@@ -460,7 +701,17 @@ static func is_one_way_platform(parent: Node) -> bool:
     for child in parent.get_children():
         if child is CollisionShape2D and not child.disabled and child.one_way_collision:
             return true
+        if child is CollisionPolygon2D and not child.disabled and child.one_way_collision:
+            return true
     return false
+
+
+static func one_way_dialect_for(material_name: String) -> String:
+    var lower := material_name.strip_edges().to_lower()
+    for token in ["vine", "branch", "root", "wood", "timber", "bough", "canopy"]:
+        if lower.contains(token):
+            return ONE_WAY_DIALECT_ORGANIC
+    return ONE_WAY_DIALECT_TRUSS
 
 
 func add_platform_visual(parent: Node2D, dimensions: Vector2, material_name: String) -> bool:
@@ -545,15 +796,19 @@ func add_platform_visual(parent: Node2D, dimensions: Vector2, material_name: Str
     edge.width = 2.4 if one_way else 1.5
     edge.default_color = Color(ONE_WAY_RIMS.get(theme, ACCENTS.get(theme, "8eab79")), 0.94) if one_way else Color(ACCENTS.get(theme, "8eab79"), 0.65)
     edge.antialiased = true
-    edge.z_index = -2
+    edge.z_index = -1 if one_way else -2
     parent.add_child(edge)
     if one_way:
+        var dialect := one_way_dialect_for(material_name)
         var grammar := OneWayLedgeGrammar.new()
         grammar.name = "OneWayLedgeGrammar"
         grammar.dimensions = dimensions
         grammar.theme_id = theme
-        grammar.z_index = -1
+        grammar.material_name = material_name
+        grammar.dialect = dialect
+        grammar.z_index = -2
         parent.add_child(grammar)
+        parent.set_meta("platform_one_way_dialect", dialect)
     ARCHIVE_ATRIUM.attach_tread(parent, region_id, dimensions)
     return true
 
@@ -608,12 +863,40 @@ func _slice(parent: Node2D, node_name: String, texture: Texture2D, region: Rect2
     parent.add_child(sprite)
 
 
-## A3 visual grammar for one-way pass-through ledges: bright walkable top rim,
-## cantilevered end-cap brackets, and perforated openwork underside so players
-## distinguish jump-through shelves from solid ceilings without altering collision.
+## A3 visual grammar for one-way pass-through ledges: crisp contact shadow
+## beneath the single WalkableEdge top rim plus material-aware openwork
+## underside (industrial cantilevered V-truss for stone/metal shelves; light
+## translucent organic ribs for vine/branch canopies so TreeCrownBranchFlex
+## never collides with heavy steel trusses).
 class OneWayLedgeGrammar extends Node2D:
     var dimensions := Vector2.ZERO
     var theme_id := "moss_cavern"
+    var material_name := ""
+    var dialect := ONE_WAY_DIALECT_TRUSS
+
+    func resolved_dialect() -> String:
+        if not dialect.is_empty():
+            return dialect
+        var lower := material_name.strip_edges().to_lower()
+        for token in ["vine", "branch", "root", "wood", "timber", "bough", "canopy"]:
+            if lower.contains(token):
+                return ONE_WAY_DIALECT_ORGANIC
+        return ONE_WAY_DIALECT_TRUSS
+
+    func uses_industrial_truss() -> bool:
+        return resolved_dialect() == ONE_WAY_DIALECT_TRUSS
+
+    ## WalkableEdge (at y = top, z = -1) is the sole walkable top highlight;
+    ## OneWayLedgeGrammar never draws a duplicate top rim line.
+    func draws_top_rim() -> bool:
+        return false
+
+    func underside_depth() -> float:
+        if dimensions.y <= 2.0:
+            return 0.0
+        if not uses_industrial_truss():
+            return minf(7.2, dimensions.y - 4.0) + 1.4
+        return minf(14.5, dimensions.y - 2.0)
 
     func _draw() -> void:
         if dimensions.x <= 4.0 or dimensions.y <= 2.0:
@@ -623,18 +906,61 @@ class OneWayLedgeGrammar extends Node2D:
         var right := half.x
         var top := -half.y
         var bottom := half.y
-        var deck_bottom := minf(top + 8.5, bottom - 4.0)
-        var rail_y := minf(top + 14.5, bottom - 2.0)
         var ink := Color(INKS.get(theme_id, "173c3f"), 0.92).darkened(0.45)
         var rim := Color(ONE_WAY_RIMS.get(theme_id, "c7dc9f"), 0.95)
         var bracket := Color(ONE_WAY_BRACKETS.get(theme_id, "6b7e57"), 0.90)
-        var strut := Color(ONE_WAY_RIMS.get(theme_id, "c7dc9f"), 0.52)
         var cap_span := minf(12.0, half.x * 0.42)
-        # Walkable top lip: crisp dark contact shadow beneath a bright walkable top edge.
-        draw_line(Vector2(left + 1.0, top + 3.0), Vector2(right - 1.0, top + 3.0), ink, 3.2, true)
-        draw_line(Vector2(left + 2.0, top + 0.8), Vector2(right - 2.0, top + 0.8), rim, 2.4, true)
-        if dimensions.x >= 32.0:
-            draw_line(Vector2(left + cap_span, top + 2.4), Vector2(right - cap_span, top + 2.4), Color(rim, 0.44), 1.0, true)
+        if not uses_industrial_truss():
+            _draw_organic_underside(left, right, top, bottom, half, ink, rim, bracket, cap_span)
+            return
+        _draw_truss_underside(left, right, top, bottom, half, ink, rim, bracket, cap_span)
+
+    func _draw_organic_underside(left: float, right: float, top: float, bottom: float, half: Vector2, ink: Color, rim: Color, bracket: Color, cap_span: float) -> void:
+        var deck_bottom := minf(top + 7.2, bottom - 4.0)
+        var tip_bottom := deck_bottom + 1.4
+        # Soft contact shadow right below WalkableEdge (no duplicate bright top line).
+        draw_line(Vector2(left + 2.0, top + 2.2), Vector2(right - 2.0, top + 2.2), Color(ink, 0.58), 2.0, true)
+        # Lightweight translucent dappled-light underside ribs; stays strictly
+        # above TreeCrownBranchFlex's hanging vine arc (y_base ~ top + 12.1).
+        var span_left := left + cap_span
+        var span_right := right - cap_span
+        if span_right - span_left >= 12.0:
+            var dash := 11.0
+            var gap := 10.0
+            var cursor := span_left + 1.5
+            while cursor < span_right - 1.5:
+                var seg_end := minf(cursor + dash, span_right - 1.5)
+                draw_line(Vector2(cursor, deck_bottom), Vector2(seg_end, deck_bottom), Color(ink, 0.44), 1.6, true)
+                draw_line(Vector2(cursor + 1.0, deck_bottom - 0.7), Vector2(seg_end - 1.0, deck_bottom - 0.7), Color(rim, 0.36), 1.0, true)
+                cursor += dash + gap
+            var vein_count := maxi(2, int(floor((span_right - span_left) / 34.0)))
+            var vein_step := (span_right - span_left) / float(vein_count)
+            for i in vein_count:
+                var x0 := span_left + (float(i) + 0.35) * vein_step
+                var x1 := minf(x0 + 7.0, span_right - 1.0)
+                draw_line(Vector2(x0, top + 3.0), Vector2(x1, deck_bottom - 0.4), Color(bracket, 0.42), 1.1, true)
+        # Compact tapered vine end-tips (no angular steel brackets or rivets).
+        for side: float in [-1.0, 1.0]:
+            var outer: float = side * half.x
+            var inner: float = outer - side * cap_span
+            var mid_x: float = outer - side * (cap_span * 0.55)
+            draw_polyline(PackedVector2Array([
+                Vector2(outer - side * 1.0, top + 1.8),
+                Vector2(mid_x, tip_bottom),
+                Vector2(inner, deck_bottom - 0.5),
+            ]), Color(ink, 0.62), 2.0, true)
+            draw_polyline(PackedVector2Array([
+                Vector2(outer - side * 1.5, top + 1.6),
+                Vector2(mid_x, tip_bottom - 0.8),
+                Vector2(inner, deck_bottom - 1.0),
+            ]), Color(bracket, 0.68), 1.2, true)
+
+    func _draw_truss_underside(left: float, right: float, top: float, bottom: float, half: Vector2, ink: Color, rim: Color, bracket: Color, cap_span: float) -> void:
+        var deck_bottom := minf(top + 8.5, bottom - 4.0)
+        var rail_y := minf(top + 14.5, bottom - 2.0)
+        var strut := Color(ONE_WAY_RIMS.get(theme_id, "c7dc9f"), 0.52)
+        # Crisp dark contact shadow directly under WalkableEdge (no duplicate top rim).
+        draw_line(Vector2(left + 1.0, top + 2.5), Vector2(right - 1.0, top + 2.5), ink, 2.6, true)
         # Openwork perforated underside: broken bottom slots and light V-truss ribs.
         var span_left := left + cap_span
         var span_right := right - cap_span
@@ -661,13 +987,13 @@ class OneWayLedgeGrammar extends Node2D:
             var inner: float = outer - side * cap_span
             var brace_end: float = outer - side * minf(cap_span + 6.0, half.x * 0.72)
             var cap := PackedVector2Array([
-                Vector2(outer, top + 0.5),
-                Vector2(inner, top + 0.5),
+                Vector2(outer, top + 1.4),
+                Vector2(inner, top + 1.4),
                 Vector2(outer - side * (cap_span * 0.76), rail_y),
                 Vector2(outer - side * (cap_span * 0.22), deck_bottom + 2.5),
                 Vector2(outer, top + 4.5),
             ])
             draw_colored_polygon(cap, ink)
-            draw_polyline(PackedVector2Array([Vector2(outer, top + 1.0), Vector2(inner, top + 1.0), Vector2(outer - side * (cap_span * 0.76), rail_y)]), bracket, 1.8, true)
+            draw_polyline(PackedVector2Array([Vector2(outer, top + 1.6), Vector2(inner, top + 1.6), Vector2(outer - side * (cap_span * 0.76), rail_y)]), bracket, 1.8, true)
             draw_line(Vector2(outer - side * (cap_span * 0.28), deck_bottom + 2.0), Vector2(brace_end, rail_y + 0.8), bracket, 1.8, true)
             draw_circle(Vector2(outer - side * (cap_span * 0.48), top + minf(6.0, dimensions.y * 0.28)), 1.6, rim, true, -1.0, true)

@@ -1,5 +1,5 @@
 extends RefCounted
-const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
+const SHRINE_PRESENTATION := preload("res://scripts/shrine_presentation.gd")
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Builders for placed world props: collectibles, levers, boss doors, chapter exits, save points and NPCs.
 ## Moved out of main_level.gd unchanged in behaviour; the level keeps one-line
@@ -310,10 +310,10 @@ static func make_save_point(level: Node, data: Dictionary) -> Area2D:
     marker.z_index = 8
     area.add_child(marker)
 
+    var hidden := bool(data.get("hidden", false))
     var ring := Line2D.new()
     ring.name = "SavePointHalo"
     ring.width = 3.0
-    ring.default_color = Color(0.40, 1.0, 0.78, 0.48) if bool(data.get("hidden", false)) else Color(0.78, 1.0, 0.56, 0.72)
     ring.closed = true
     ring.z_index = 6
     ring.points = PackedVector2Array([
@@ -322,7 +322,7 @@ static func make_save_point(level: Node, data: Dictionary) -> Area2D:
     area.add_child(ring)
     var theme_id := String(level._art_theme_id()) if level.has_method("_art_theme_id") else "moss_cavern"
     var region_id := String(level.config.get("id", "")) if "config" in level and level.config is Dictionary else ""
-    FIRST_COURT.configure_shrine(area, theme_id, region_id, bool(data.get("hidden", false)))
+    SHRINE_PRESENTATION.configure_shrine(area, theme_id, region_id, hidden)
 
     return area
 
@@ -331,24 +331,28 @@ static func save_point(level: Node, data: Dictionary) -> void:
     if level.world_mode and level.world_gameplay_residency != null and level.world_gameplay_residency.should_defer("save_point", data, level):
         return
     var area: Area2D = level._take_gameplay_prefab("save_point", data)
+    var from_prefab := area != null
     if area == null: area = level._make_save_point(data)
-    var theme_id := String(level._art_theme_id()) if level.has_method("_art_theme_id") else "moss_cavern"
-    var region_id := String(level.config.get("id", "")) if "config" in level and level.config is Dictionary else ""
-    FIRST_COURT.configure_shrine(area, theme_id, region_id, bool(data.get("hidden", false)))
     level._add_wayfinding(area)
     area.body_entered.connect(level._on_interactable_entered.bind(area))
     area.body_exited.connect(level._on_interactable_exited.bind(area))
     LEVEL_HOST.region_parent(level).add_child(area)
     var checkpoint_key := String(level.config.get("id", "")) + ":" + String(area.name)
     var was_activated := bool(level.save_point_residency_memory.get(checkpoint_key, false))
-    if level.world_mode and (was_activated or String(area.name) == String(level.active_save_point_id)):
+    var activated: bool = bool(level.world_mode) and (was_activated or String(area.name) == String(level.active_save_point_id))
+    if activated:
         level.save_point_residency_memory[checkpoint_key] = true
         area.set_meta("activated", true)
         var marker = area.get_node_or_null("SavePointSprite") as Sprite2D
         if marker != null: marker.modulate = Color(1.0, 0.94, 0.78, 1.0)
-        FIRST_COURT.set_shrine_lit(area, true)
-    else:
-        FIRST_COURT.set_shrine_lit(area, bool(area.get_meta("activated", false)))
+    if from_prefab:
+        # Prefabs warmed in a neighbor region carry the source region's theme
+        # until adopted here; resync theme, node name and lit state once.
+        var theme_id := String(level._art_theme_id()) if level.has_method("_art_theme_id") else "moss_cavern"
+        var region_id := String(level.config.get("id", "")) if "config" in level and level.config is Dictionary else ""
+        SHRINE_PRESENTATION.configure_shrine(area, theme_id, region_id, bool(data.get("hidden", false)))
+    elif activated:
+        SHRINE_PRESENTATION.set_shrine_lit(area, true)
     if level.world_mode and level.world_gameplay_residency != null:
         level.world_gameplay_residency.adopt("save_point", String(data.get("id", "")), area)
     area.set_meta("residency_tweens", animate_save_point(level, area, area.get_node("SavePointSprite"), area.get_node("SavePointHalo")))
@@ -371,10 +375,10 @@ static func play_save_point_activation(_level: Node, area: Area2D) -> void:
     var ring := area.get_node_or_null("SavePointHalo") as Line2D
     if sprite != null:
         sprite.modulate = Color(1.0, 0.94, 0.78, 1.0)
-    if FIRST_COURT.has_shrine_warmth(area):
+    if SHRINE_PRESENTATION.has_shrine_warmth(area):
         # A readable steady state, without expanding rings or whole-node
         # strobing. The original save, recovery and shrine chime stay authoritative.
-        FIRST_COURT.set_shrine_lit(area, true)
+        SHRINE_PRESENTATION.set_shrine_lit(area, true)
         return
     if ring != null:
         ring.default_color = Color(0.96, 0.73, 0.38, 0.70)

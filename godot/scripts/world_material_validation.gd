@@ -98,9 +98,15 @@ func run() -> void:
             if is_one_way:
                 one_way_verified += 1
                 var expected_size := Vector2(float(rect_arr[2]), float(rect_arr[3]))
+                var mat_name := String(data.get("material", ""))
+                var expected_dialect: String = MAP_ART.one_way_dialect_for(mat_name)
                 check(bool(platform.get_meta("platform_one_way_visual", false)), id + " one-way platform marks visual grammar: " + String(data.id))
                 check(grammar != null and grammar.z_index < 0 and grammar.get_child_count() == 0 and grammar.dimensions == expected_size, id + " one-way grammar matches platform bounds without adding collision: " + String(data.id))
                 check(walkable != null and walkable.width >= 2.0 and walkable.default_color.a >= 0.85, id + " one-way platform raises walkable top edge contrast: " + String(data.id))
+                check(grammar != null and walkable != null and walkable.z_index == -1 and grammar.z_index < walkable.z_index and not grammar.draws_top_rim(), id + " one-way ledge uses single WalkableEdge top rim without 0.8px duplicate: " + String(data.id))
+                check(grammar != null and grammar.resolved_dialect() == expected_dialect and String(platform.get_meta("platform_one_way_dialect", "")) == expected_dialect, id + " one-way grammar selects material dialect (" + expected_dialect + "): " + String(data.id))
+                if mat_name == "glassvine_bridge":
+                    check(grammar != null and not grammar.uses_industrial_truss() and grammar.underside_depth() < expected_size.y * 0.55, id + " glassvine_bridge uses lightweight organic underside clear of TreeCrownBranchFlex: " + String(data.id))
                 var has_rock_polygon := false
                 var shape_matches := false
                 for child in platform.get_children():
@@ -145,8 +151,36 @@ func _check_synthetic_one_way_grammar(art: Node2D, theme: String, id: String) ->
     for child in solid_body.get_children():
         if child is Polygon2D: solid_has_polygon = true
     check(ow_grammar != null and ow_grammar.theme_id == theme and ow_grammar.get_child_count() == 0, id + " theme auto-attaches one-way visual grammar")
+    check(ow_grammar != null and ow_grammar.resolved_dialect() == MAP_ART.ONE_WAY_DIALECT_TRUSS and ow_grammar.uses_industrial_truss() and not ow_grammar.draws_top_rim(), id + " stone one-way ledge keeps truss dialect and avoids duplicate top line")
+    check(ow_edge != null and ow_grammar != null and ow_edge.z_index == -1 and ow_grammar.z_index < ow_edge.z_index, id + " WalkableEdge renders cleanly above one-way grammar")
     check(not ow_has_polygon and solid_has_polygon, id + " one-way ordinary ledge omits solid rock underside while solid ledge keeps it")
     check(ow_edge != null and solid_edge != null and ow_edge.width > solid_edge.width and ow_edge.default_color.a > solid_edge.default_color.a, id + " one-way walkable rim is visually distinct from solid ledge")
     check(ow_shape_ok and solid_body.get_node_or_null("OneWayLedgeGrammar") == null, id + " collision size untouched and solid counterpart stays clean")
+    # Synthetic organic glassvine_bridge one-way shelf uses organic underside without industrial V-truss.
+    var vine_body: StaticBody2D = PLATFORM_BODY.create("synthetic_vine_one_way_" + theme, rect, "one_way", "glassvine_bridge")
+    check(art.add_platform_visual(vine_body, rect.size, "glassvine_bridge"), id + " synthetic organic glassvine_bridge visual builds")
+    var vine_grammar := vine_body.get_node_or_null("OneWayLedgeGrammar") as Node2D
+    var vine_edge := vine_body.get_node_or_null("WalkableEdge") as Line2D
+    check(vine_grammar != null and vine_grammar.resolved_dialect() == MAP_ART.ONE_WAY_DIALECT_ORGANIC and not vine_grammar.uses_industrial_truss(), id + " glassvine_bridge suppresses industrial V-truss")
+    check(vine_grammar != null and not vine_grammar.draws_top_rim() and vine_grammar.underside_depth() < rect.size.y * 0.55, id + " glassvine_bridge keeps single top rim and shallow organic underside")
+    check(vine_edge != null and vine_grammar != null and vine_edge.z_index == -1 and vine_grammar.z_index < vine_edge.z_index, id + " glassvine_bridge layers WalkableEdge above organic grammar")
+    # CollisionPolygon2D one-way detection (active recognized; disabled or solid ignored).
+    var poly_one_way := StaticBody2D.new()
+    poly_one_way.name = "synthetic_poly_one_way_" + theme
+    var poly_shape := CollisionPolygon2D.new()
+    poly_shape.polygon = PackedVector2Array([Vector2(-80, -11), Vector2(80, -11), Vector2(80, 11), Vector2(-80, 11)])
+    poly_shape.one_way_collision = true
+    poly_one_way.add_child(poly_shape)
+    check(MAP_ART.is_one_way_platform(poly_one_way), id + " is_one_way_platform detects active CollisionPolygon2D")
+    check(art.add_platform_visual(poly_one_way, rect.size, "glassvine_bridge"), id + " CollisionPolygon2D one-way visual builds")
+    var poly_grammar := poly_one_way.get_node_or_null("OneWayLedgeGrammar") as Node2D
+    check(bool(poly_one_way.get_meta("platform_one_way_visual", false)) and poly_grammar != null and not poly_grammar.uses_industrial_truss(), id + " CollisionPolygon2D one-way attaches organic grammar")
+    poly_shape.disabled = true
+    check(not MAP_ART.is_one_way_platform(poly_one_way), id + " is_one_way_platform ignores disabled CollisionPolygon2D")
+    poly_shape.disabled = false
+    poly_shape.one_way_collision = false
+    check(not MAP_ART.is_one_way_platform(poly_one_way), id + " is_one_way_platform ignores non-one-way CollisionPolygon2D")
+    poly_one_way.free()
+    vine_body.free()
     one_way_body.free()
     solid_body.free()
