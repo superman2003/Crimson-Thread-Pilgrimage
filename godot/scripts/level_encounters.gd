@@ -37,7 +37,8 @@ static func on_enemy_died(level: Node, spawn_id: String, is_boss: bool, kind: St
         if level.player != null:
             level.player.gain_energy(30)
         level._open_post_boss_route()
-        level._spawn_ending_gates(true)
+        if not level.boss_trial_mode:
+            level._spawn_ending_gates(true)
         var transition: Dictionary = level.config.get("chapter_transition", {})
         var route_hint := String(transition.get("entry_hint", ""))
         level._toast(route_hint if not route_hint.is_empty() else String(level.config.get("completion_toast", level.win_label.text)))
@@ -88,11 +89,13 @@ static func grant_elite_first_defeat(level: Node, spawn_id: String, drop_item: S
 
 
 static func on_player_respawned(level: Node) -> void:
+    if level.world_gameplay_residency != null and is_instance_valid(level.player):
+        level.world_gameplay_residency.warm_arrival(level, level.player.global_position)
     if level.world_platforms != null and is_instance_valid(level.player):
         level.world_platforms.warm(level, level.player.global_position)
     if is_instance_valid(level.cave_world) and is_instance_valid(level.player):
         level.cave_world.warm_collision_focus(level.player.global_position)
-    if level.chapter_terrain != null:
+    if level.chapter_terrain != null and is_instance_valid(level.player):
         level.chapter_terrain.warm_focus(level.player.global_position)
     level.death_recorded = false
     level._reset_encounters_after_player_death()
@@ -130,16 +133,19 @@ static func reset_encounters_after_player_death(level: Node) -> void:
             level.player.global_position = level.active_spawn
             if level.player.has_method("restore_at_save_point"):
                 level.player.restore_at_save_point()
-            if level.player.has_method("reset_camera_after_arrival"):
-                level.player.reset_camera_after_arrival()
         level._set_boss_arena_locked(true)
+        if level.player != null and is_instance_valid(level.player) and level.player.has_method("reset_camera_after_arrival"):
+            level.player.reset_camera_after_arrival()
+        if level.audio_director != null:
+            level.audio_director.stop_boss_music()
         level._defer_region_call("_respawn_boss_trial_boss")
         level._toast("试炼重置 · 守门者已经归位。")
     else:
         level.pending_enemy_respawn = true
-        # 死亡重置：停 Boss 曲回到本章探索循环（director 缺席回退旧 ch01 单曲）。
+        # 死亡重置：停 Boss 曲与普通战乐，回到本章探索循环（避免战乐滞留阻塞钟龛安魂曲）。
         if level.audio_director != null:
             level.audio_director.stop_boss_music()
+            level.audio_director.exit_combat()
         else:
             level._switch_bgm("bgm_ch01")
         level._toast("重新开始 · 敌群已归位")
@@ -156,6 +162,7 @@ static func open_post_boss_route(level: Node) -> void:
     if level.post_boss_route_open:
         return
     level.post_boss_route_open = true
+    var opened_any := false
     for platform in level.config.get("platforms", []):
         if not (platform is Dictionary):
             continue
@@ -167,6 +174,9 @@ static func open_post_boss_route(level: Node) -> void:
         if blocker != null:
             level._spawn_route_open_effect(blocker.global_position)
             blocker.queue_free()
+            opened_any = true
+    if opened_any:
+        level._play_sfx("door_open", -9.0)
 
 
 static func is_post_boss_blocker(level: Node, platform_id: String) -> bool:

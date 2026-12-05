@@ -48,6 +48,8 @@ static func spawn_normal_enemies(level: Node) -> void:
     for spawn in level.config.get("enemy_spawns", []):
         if spawn is Dictionary:
             level._enemy(spawn)
+    if level.world_mode and level.world_gameplay_residency != null and is_instance_valid(level.player):
+        level.world_gameplay_residency.warm_enemy_arrival(level, level.player.global_position)
 
 
 static func take_gameplay_prefab(level: Node, kind: String, data: Dictionary, profile: Dictionary = {}) -> Area2D:
@@ -115,6 +117,12 @@ static func release_resident_interaction(level: Node, kind: String, id: String, 
 
 static func world_npc_residency_position(level: Node, npc_id: String, fallback: Vector2) -> Vector2:
     if not level.world_mode or level.world_narrative == null:
+        return fallback
+    var entry: Variant = level.world_narrative.entries.get(npc_id)
+    if not (entry is Dictionary):
+        return fallback
+    var states: Variant = entry.get("world_states")
+    if not (states is Array) or states.is_empty():
         return fallback
     var state: Dictionary = level.world_narrative.npc_world_state(npc_id, level.story_flags)
     var region_id := "demo_" + String(state.get("region", ""))

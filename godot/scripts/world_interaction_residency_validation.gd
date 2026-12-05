@@ -334,6 +334,10 @@ func verify_generation_and_migration() -> void:
 	check(after_record.has("position") and after_record.position == destination, "story flag refreshes NPC residency position from narrative authority")
 	var migrant: Area2D = active_service.resident.get(moved_key)
 	check(is_instance_valid(migrant) and migrant.position == destination, "migrated NPC is rebuilt at destination")
+	var refreshes_before := int(active_service.npc_position_refreshes)
+	await tick(10)
+	check(int(active_service.npc_position_refreshes) == refreshes_before, "steady-state frames skip redundant NPC world-state flag polling")
+	check(active_service._seller_ids_loaded and not active_service._cached_seller_ids.is_empty(), "cartography seller exclusions are cached across regions")
 	scene.story_flags = flags_before
 
 func verify_lever_state() -> void:
@@ -380,6 +384,22 @@ func verify_lever_state() -> void:
 	check(scene._is_shortcut_open(shortcut) and int(scene.currency_count) == reward_currency and int(scene.bell_count) == before_bells and reward_currency >= before_currency, "repeated activation never relocks or grants duplicate currency/route marks")
 	var persisted := STATE.new()
 	check(persisted.read(SAVE) and bool(persisted.get_region(String(scene.config.id)).get("opened_shortcuts", {}).get(shortcut, false)), "permanent lever state survives a disk read")
+
+func verify_respawn_warm_arrival() -> void:
+	var config := parse_region("demo_ch01_moss_bell_court")
+	var start := Vector2(float(config.player_start[0]), float(config.player_start[1]))
+	scene._travel_world(ROUTES.config_path("demo_ch01_moss_bell_court"), start)
+	await tick(3)
+	var service: RefCounted = scene.world_gameplay_residency
+	var respawn_point: Vector2 = scene.active_spawn
+	# Move far away so interactions around active_spawn are genuinely released.
+	await settle_residency(respawn_point + Vector2(6000.0, 0.0))
+	scene.player.global_position = respawn_point
+	scene.player.velocity = Vector2.ZERO
+	scene._on_player_respawned()
+	var after_respawn: Dictionary = service.snapshot()
+	check(bool(after_respawn.window_ready) and int(after_respawn.pending_build) == 0,
+		"player respawn immediately warms gameplay residency around the shrine on the same frame")
 
 func verify_restart_checkpoint() -> void:
 	var shrines: Array = scene.config.get("save_points", [])
@@ -471,6 +491,7 @@ func run() -> void:
 	await verify_dialogue_hold_and_checkpoint_pin()
 	await verify_lever_state()
 	await verify_generation_and_migration()
+	await verify_respawn_warm_arrival()
 	await verify_restart_checkpoint()
 	print("ACTIVE INTERACTION RESIDENCY METRICS ", JSON.stringify(region_metrics))
 	print("ACTIVE INTERACTION RESIDENCY SNAPSHOT ", JSON.stringify(scene.world_gameplay_residency.snapshot()))

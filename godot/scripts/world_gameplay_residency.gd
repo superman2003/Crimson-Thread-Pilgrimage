@@ -9,10 +9,19 @@ const MAX_BUILD_PER_FRAME := 2
 const MAX_RELEASE_PER_FRAME := 2
 const FIELDS := {"npcs": "npc", "save_points": "save_point", "interactives": "interaction"}
 const MAP_SELLERS_PATH := "res://data/cartography_sellers.json"
+const ENDING_WATCH_FLAGS := ["ending_chosen", "ending_a_done", "ending_b_done", "ending_c_done"]
+const EVIDENCE_WATCH_FLAGS := ["true_ending_testimony_complete", "testimony_01", "testimony_02", "testimony_03", "testimony_04", "testimony_05", "testimony_06"]
+static var _cached_seller_ids: Dictionary = {}
+static var _seller_ids_loaded := false
 var records: Dictionary = {}
 var resident: Dictionary = {}
 var pending_build: Array[String] = []
 var pending_release: Array[String] = []
+var npc_world_state_keys: Array[String] = []
+var npc_watched_flags: Array[String] = []
+var npc_flag_snapshot: Dictionary = {}
+var npc_positions_dirty := false
+var npc_position_refreshes := 0
 var generation := -1
 var host_instance_id := 0
 var builds := 0
@@ -41,17 +50,102 @@ var enemy_releases_this_frame := 0
 const MAX_ENEMY_ACTIVATIONS_PER_FRAME := 4
 const MAX_ENEMY_DEACTIVATIONS_PER_FRAME := 4
 
+static func _seller_ids() -> Dictionary:
+	if not _seller_ids_loaded:
+		_cached_seller_ids.clear()
+		var seller_data: Variant = JSON.parse_string(FileAccess.get_file_as_string(MAP_SELLERS_PATH))
+		if seller_data is Dictionary:
+			for seller in seller_data.values():
+				if seller is Dictionary:
+					var seller_id := String(seller.get("npc_id", ""))
+					if not seller_id.is_empty(): _cached_seller_ids[seller_id] = true
+		_seller_ids_loaded = true
+	return _cached_seller_ids
+
+func _flag_watch_value(flags: Dictionary, flag: String) -> Variant:
+	var val: Variant = flags.get(flag)
+	if flag == "ending_chosen":
+		return String(val) if val != null else ""
+	return val != null and bool(val)
+
+func _index_npc_world_states(host: Node) -> void:
+	npc_world_state_keys.clear()
+	npc_watched_flags.clear()
+	npc_flag_snapshot.clear()
+	npc_positions_dirty = false
+	if host.get("world_mode") != true or host.get("world_narrative") == null:
+		return
+	var entries: Variant = host.world_narrative.get("entries")
+	if not (entries is Dictionary):
+		return
+	var watched: Dictionary = {}
+	for key in records:
+		var record: Dictionary = records[key]
+		if record.kind != "npc":
+			continue
+		var entry: Variant = entries.get(record.id)
+		if not (entry is Dictionary):
+			continue
+		var states: Variant = entry.get("world_states")
+		if not (states is Array) or states.is_empty():
+			continue
+		npc_world_state_keys.append(String(key))
+		for flag in ENDING_WATCH_FLAGS:
+			watched[flag] = true
+		for state_value in states:
+			if not (state_value is Dictionary):
+				continue
+			var state: Dictionary = state_value
+			for list_key in ["flags_all", "flags_none", "flags_any"]:
+				for flag_value in state.get(list_key, []):
+					var flag := String(flag_value)
+					if not flag.is_empty():
+						watched[flag] = true
+			if int(state.get("evidence_min", 0)) > 0:
+				for flag in EVIDENCE_WATCH_FLAGS:
+					watched[flag] = true
+	if npc_world_state_keys.is_empty():
+		return
+	var flags: Dictionary = host.story_flags if host.get("story_flags") is Dictionary else {}
+	for flag_key in watched.keys():
+		var flag := String(flag_key)
+		npc_watched_flags.append(flag)
+		npc_flag_snapshot[flag] = _flag_watch_value(flags, flag)
+
+func _sync_npc_positions_if_needed(host: Node) -> void:
+	if npc_world_state_keys.is_empty():
+		npc_positions_dirty = false
+		return
+	var flags: Dictionary = host.story_flags if host.get("story_flags") is Dictionary else {}
+	var changed := npc_positions_dirty
+	if not changed:
+		for flag in npc_watched_flags:
+			if _flag_watch_value(flags, flag) != npc_flag_snapshot.get(flag):
+				changed = true
+				break
+	if not changed:
+		return
+	for flag in npc_watched_flags:
+		npc_flag_snapshot[flag] = _flag_watch_value(flags, flag)
+	npc_positions_dirty = false
+	npc_position_refreshes += 1
+	for key in npc_world_state_keys:
+		if not records.has(key):
+			continue
+		var record: Dictionary = records[key]
+		var authored: Array = record.data.position
+		var fallback := Vector2(float(authored[0]), float(authored[1]))
+		record.position = host._world_npc_residency_position(record.id, fallback)
+		var actor: Variant = resident.get(key)
+		if is_instance_valid(actor):
+			actor.position = record.position
+
 func configure(host: Node, config: Dictionary, next_generation: int, focus: Vector2) -> void:
 	shutdown()
 	closed = false
 	generation = next_generation
 	host_instance_id = host.get_instance_id()
-	var seller_ids: Dictionary = {}
-	var seller_data: Variant = JSON.parse_string(FileAccess.get_file_as_string(MAP_SELLERS_PATH))
-	if seller_data is Dictionary:
-		for seller in seller_data.values():
-			var seller_id := String(seller.get("npc_id", ""))
-			if not seller_id.is_empty(): seller_ids[seller_id] = true
+	var seller_ids := _seller_ids()
 	for field in FIELDS:
 		var category: String = FIELDS[field]
 		for data_value in config.get(field, []):
@@ -84,6 +178,7 @@ func configure(host: Node, config: Dictionary, next_generation: int, focus: Vect
 		var position: Variant = data.get("position", [])
 		if id.is_empty() or not position is Array or position.size() < 2: continue
 		enemy_records[id] = {"data": data.duplicate(true), "position": Vector2(float(position[0]), float(position[1]))}
+	_index_npc_world_states(host)
 	_update_window(host, focus, Vector2.ZERO, 0.0)
 	_refresh_queues(host, focus)
 	max_owned = maxi(max_owned, resident.size())
@@ -250,6 +345,7 @@ func _update_window(host: Node, focus: Vector2, velocity: Vector2, delta: float)
 func _refresh_queues(host: Node, focus: Vector2) -> void:
 	var keep: Rect2 = last_window.grow(KEEP_MARGIN)
 	current_checkpoint_id = String(host.active_save_point_id)
+	_sync_npc_positions_if_needed(host)
 	pending_build.clear()
 	pending_release.clear()
 	for key in records:
@@ -259,12 +355,7 @@ func _refresh_queues(host: Node, focus: Vector2) -> void:
 			actor = resident[key]
 		else:
 			resident.erase(key)
-		if record.kind == "npc":
-			var authored: Array = record.data.position
-			var fallback: Vector2 = actor.position if is_instance_valid(actor) else Vector2(authored[0], authored[1])
-			record.position = host._world_npc_residency_position(record.id, fallback)
-			if is_instance_valid(actor): actor.position = record.position
-		elif is_instance_valid(actor):
+		if record.kind != "npc" and is_instance_valid(actor):
 			record.position = actor.position
 		var local_point: Vector2 = record.position
 		if (last_window.has_point(local_point) or (record.kind == "save_point" and String(host.active_save_point_id) == record.id)) and (actor == null or not is_instance_valid(actor)):
@@ -383,5 +474,9 @@ func shutdown() -> void:
 	resident.clear()
 	pending_build.clear()
 	pending_release.clear()
+	npc_world_state_keys.clear()
+	npc_watched_flags.clear()
+	npc_flag_snapshot.clear()
+	npc_positions_dirty = false
 	enemy_records.clear()
 	enemy_actors.clear()

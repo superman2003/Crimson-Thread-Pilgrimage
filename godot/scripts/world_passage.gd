@@ -674,17 +674,6 @@ func _return_to_source(cancelled: bool) -> void:
     host.nearby_interactable = null
     host._save_world()
 
-
-## A cancelled hidden build restores what it may have changed when it unwinds,
-## so the return checkpoint is written after it has. Static: see _await_staged.
-static func _save_after_unwind(passage_ref: WeakRef, loader: RefCounted) -> void:
-    var tree: SceneTree = Engine.get_main_loop()
-    while loader.phase == "staging" and not loader.shutting_down:
-        await loader._frame_signal(tree)
-    var passage: Variant = passage_ref.get_ref()
-    if passage != null and not loader.shutting_down and is_instance_valid(passage.host) and passage.host.is_inside_tree() and not passage.active:
-        passage.host._save_world()
-
 func _clear() -> void:
     _release_arrival_token()
     active = false

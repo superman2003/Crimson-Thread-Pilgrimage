@@ -2,6 +2,26 @@ extends RefCounted
 ## The demo state snapshot read by validations, and the debug shortcuts.
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
+const LEVEL_REGION_PIPELINE := preload("res://scripts/level_region_pipeline.gd")
+static var _diagnostic_chapter_files: Array = []
+static var _diagnostic_av_manifest: Dictionary = {}
+
+static func _chapter_files_for_state(level: Node) -> Array:
+    if not level.chapter_file_configs.is_empty():
+        return level.chapter_file_configs
+    if _diagnostic_chapter_files.is_empty():
+        for path in LEVEL_REGION_PIPELINE.chapter_metadata_paths(level):
+            var chapter: Dictionary = level._load_json(String(path))
+            if not chapter.is_empty():
+                _diagnostic_chapter_files.append(chapter)
+    return _diagnostic_chapter_files
+
+static func _av_manifest_for_state(level: Node) -> Dictionary:
+    if not level.audio_visual_manifest.is_empty():
+        return level.audio_visual_manifest
+    if _diagnostic_av_manifest.is_empty():
+        _diagnostic_av_manifest = level._load_json(level.AV_MANIFEST_PATH)
+    return _diagnostic_av_manifest
 
 static func get_demo_state(level: Node) -> Dictionary:
     var chapter_exit_total := 0
@@ -180,14 +200,20 @@ static func get_demo_state(level: Node) -> Dictionary:
             state["boss_attack_desire"] = float(boss_ai_debug.get("attack_desire", 0.0))
             state["boss_attack_desire_threshold"] = float(boss_ai_debug.get("attack_desire_threshold", 0.0))
     if not level.campaign.is_empty():
+        var chapter_files := _chapter_files_for_state(level)
+        var chapter_ids: Array = []
+        for chapter in chapter_files:
+            if chapter is Dictionary:
+                chapter_ids.append(String(chapter.get("id", "")))
         state["campaign_chapter_total"] = level.campaign.get("chapters", []).size()
         state["campaign_current_chapter"] = level.current_campaign_chapter.get("name", "")
         state["campaign_next_chapter"] = level._next_campaign_chapter_name()
-        state["chapter_file_total"] = level.chapter_file_configs.size()
-        state["chapter_file_ids"] = level._chapter_file_ids()
-    if not level.audio_visual_manifest.is_empty():
-        state["av_runtime_event_total"] = level.audio_visual_manifest.get("runtime_events", {}).size()
-        state["av_chapter_total"] = level.audio_visual_manifest.get("chapter_audio_visual", []).size()
+        state["chapter_file_total"] = chapter_files.size()
+        state["chapter_file_ids"] = chapter_ids
+    var av_manifest := _av_manifest_for_state(level)
+    if not av_manifest.is_empty():
+        state["av_runtime_event_total"] = av_manifest.get("runtime_events", {}).size()
+        state["av_chapter_total"] = av_manifest.get("chapter_audio_visual", []).size()
     if level.metsys_bridge != null:
         state.merge(level.metsys_bridge.get_state(), true)
     return state
