@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PATH = ROOT / 'godot/data/ui_translations.json'
 FORMAT = re.compile(r'%(?:%|[+#0-]*\d*(?:\.\d+)?[sdifxXoc])')
 NAMED = re.compile(r'\{[a-zA-Z_][a-zA-Z_\d:]*\}')
+TEMPLATE_FRAGMENT = re.compile(r'\{[a-zA-Z_][a-zA-Z_\d:]*:$')
 MARKUP = re.compile(r'\[/?(?:b|i|color|font_size|center|url)(?:=[^\]]+)?\]')
 CJK_PUNCT = re.compile(r'[，。！？；：（）【】《》、\u3000「」]')
 FORBIDDEN_MT = (
@@ -23,16 +24,23 @@ FORBIDDEN_MT = (
     (re.compile(r'\b(?:rainforge|rain cast)\b', re.I), 'terminology drift: use Rain Foundry'),
     (re.compile(r'\bsalt white\b'), 'terminology drift: use Saltwhite'),
     (re.compile(r'\b(?:bell niche|chime shrine)\b', re.I), 'terminology drift: use Bell Shrine'),
-    (re.compile(r'\bweapon slot\b', re.I), 'terminology drift: use Tool slot'),
+    (re.compile(r'\bweapon slots?\b', re.I), 'terminology drift: use Tool slot(s)'),
     (re.compile(r'\bunfounded testimonies\b', re.I), 'mistranslation: "未发现证言" means undiscovered testimonies, not unfounded'),
     (re.compile(r'\bcontinuous battle\b', re.I), 'mistranslation: "连战" must be Boss Rush'),
     (re.compile(r'\bfull armor\b', re.I), 'mistranslation: "全甲" means flawless/unscathed top grade, not full armor'),
+    (re.compile(r'\bdecorative marginal contribution\b', re.I), 'mistranslation: "铭饰" must be Charm(s), not Decorative marginal contribution'),
+    (re.compile(r'\bindependent dungeons?\b', re.I), 'mistranslation: sparring "独立副本" means standalone session, not independent dungeon'),
+    (re.compile(r'\bline techniques?\b', re.I), 'terminology drift: use Thread Skill(s), not Line Technique'),
+    (re.compile(r'\bactivity (?:line skill|equipment) slots?\b', re.I), 'mistranslation: "活动槽位" means active slot, not activity slot'),
+    (re.compile(r'\bbell shrine chamber\b', re.I), 'terminology drift: use Bell Shrine, not Bell shrine Chamber'),
+    (re.compile(r'\bthe equipment carrying capacity of the equipment\b', re.I), 'mistranslation: garbled machine translation for tool carrying capacity'),
+    (re.compile(r'\bcrest slots?\b', re.I), 'terminology drift: use seal slot(s), not crest slot(s)'),
 )
 SEMANTIC_GUARDS = {
     '装备': 'Equipment',
     '绯线攀壁': 'Crimson Wall Climb',
     '荆棘下刺': 'Thorn Downstrike',
-    '线技费用倍率': 'Thread Art Cost Multiplier',
+    '线技费用倍率': 'Thread Skill Cost Multiplier',
     '入口会在战斗时封闭。': 'The entrance closes during combat.',
     '击败苔脉守卫，取回绯线冲刺。': 'Defeat the Moss Vein Guardian and claim Crimson Dash.',
     '击败苔钟守母，取回王冠裂片。': 'Defeat the Moss Bell Matriarch and claim the Crown Shard.',
@@ -53,6 +61,10 @@ def entry_errors(source, text):
         errors.append('English contains fullwidth CJK punctuation')
     if '不推定为空槽' in source and 'likely an empty slot' in text.lower():
         errors.append('inverted warning meaning for empty slot')
+    if '钟龛' in source and '守门' not in source and re.search(r'\bgatewardens?\b', text, re.I):
+        errors.append('mistranslation: "钟龛" must be Bell Shrine/Shrine, not Gatewarden')
+    if '碎钱' in source and re.search(r'\bresin shards?\b', text, re.I):
+        errors.append('terminology drift: "碎钱" must be Coins, not Resin Shards')
     for pattern, reason in FORBIDDEN_MT:
         if pattern.search(text):
             errors.append(reason)
@@ -62,6 +74,12 @@ def entry_errors(source, text):
         errors.append('format fields changed')
     if source_fields and '%' in FORMAT.sub('', text):
         errors.append('literal percent in formatted translation must be escaped as %%')
+    source_rest = NAMED.sub('', source)
+    text_rest = NAMED.sub('', text)
+    if '{' in source_rest or '}' in source_rest:
+        errors.append('malformed or unclosed placeholder in source')
+    if '{' in text_rest or '}' in text_rest:
+        errors.append('malformed or unclosed placeholder in translation')
     if Counter(NAMED.findall(source)) != Counter(NAMED.findall(text)):
         errors.append('named fields changed')
     if MARKUP.findall(source) != MARKUP.findall(text) or source.count('\n') != text.count('\n'):
@@ -92,6 +110,11 @@ def problems(data, sources):
     return found
 
 
+def is_script_template_fragment(path, source):
+    """Ignore GDScript string-concatenation prefixes like '"按 {key:" + action + "}"'."""
+    return Path(path).suffix == '.gd' and bool(TEMPLATE_FRAGMENT.search(NAMED.sub('', source)))
+
+
 def main():
     if '--self-test' in sys.argv:
         good = dict(schema=1, locale='en', messages={'返回': 'Back'})
@@ -118,6 +141,23 @@ def main():
         assert entry_errors('保留%d', 'Keep %d and 60%')
         assert entry_errors('装备', 'Recorded Time')
         assert entry_errors('入口会在战斗时封闭。', 'The entrance requires a Crimson Dash.')
+        assert entry_errors('按 {key:', 'Press {key:')
+        assert entry_errors('按 {key:jump}', 'Press {key:jump')
+        assert entry_errors('%s · 已访%d间 · %s · 钟龛%d次', '%s · Visited %d times · %s · Gatewardens %d times')
+        assert not entry_errors('击败%d位守门者后，可在钟龛选择保留六成的远程召回（当前%d/%d）。',
+                                'After defeating %d Gatewardens, you may choose a 60%%-retention remote recall at a Bell Shrine (current %d/%d).')
+        assert entry_errors('铭饰边际贡献（当前其余装备保持不变）：', 'Decorative marginal contribution (other equipment remains unchanged):')
+        assert entry_errors('使用当前装备的独立副本', 'Use current equipment for independent dungeons')
+        assert entry_errors('战具槽位与库存', 'Weapon slots and inventory')
+        assert entry_errors('当前线技', 'Current Line Technique')
+        assert entry_errors('活动线技槽位无效', 'The activity line skill slots are invalid.')
+        assert entry_errors('战具携带量无效', 'The equipment carrying capacity of the equipment is invalid.')
+        assert entry_errors('未修复契印', 'Unrepaired crest slots')
+        assert entry_errors('碎钱：%+d', 'Resin Shards: %+d')
+        assert not entry_errors('碎钱：%+d', 'Coins: %+d')
+        assert is_script_template_fragment('godot/scripts/authored_control_hints.gd', '按 {key:')
+        assert not is_script_template_fragment('godot/data/demo_ch01.json', '按 {key:')
+        assert not is_script_template_fragment('godot/scripts/field_guide.gd', '按 {key:jump}')
         print('UI_TRANSLATIONS self-test OK')
         return 0
     data = json.loads(PATH.read_text(encoding='utf-8'))
@@ -135,6 +175,8 @@ def main():
                 found.append(f'{path.name}: {error}: {source}')
     for path, strings in sources.items():
         for source in sorted(strings - messages.keys()):
+            if is_script_template_fragment(path, source):
+                continue
             found.append(f'{path.relative_to(ROOT)}: missing English: {source}')
     for line in found:
         print('UI_TRANSLATIONS', line)

@@ -168,7 +168,7 @@ func run() -> void:
     var english_summary: String = language.text(modal.description.text)
     check(english_summary.begins_with("Give: Pollen beeswax × 1 (held: 3)") and english_summary.contains("Reward: ") and english_summary.ends_with("Confirm to save. Current health and thread stay unchanged."),"translated native quote retains the item, count, reward, and save warning")
     check(not preload("res://scripts/game_translation.gd").contains_han(english_summary),"English delivery quote contains no untranslated rows")
-    check(language.text("出示（不消耗）：花粉蜂蜡 × 1（持有 3）\n绯线上限：120 → 140\n生命上限：6 → 7\n碎钱：+25") == "Show (not consumed): Pollen beeswax × 1 (held: 3)\nMax thread: 120 → 140\nMax HP: 6 → 7\nResin Shards: +25","English nonconsuming offer and changed stat rows keep their amounts")
+    check(language.text("出示（不消耗）：花粉蜂蜡 × 1（持有 3）\n绯线上限：120 → 140\n生命上限：6 → 7\n碎钱：+25") == "Show (not consumed): Pollen beeswax × 1 (held: 3)\nMax thread: 120 → 140\nMax HP: 6 → 7\nCoins: +25","English nonconsuming offer and changed stat rows keep their amounts")
     check(language.apply("zh_CN") and language.text(modal.description.text)==quotation.summary,"switching back restores authored Chinese quote")
     check(scene.ui_shell.has_modal_window(),"native modal suppresses shortcuts without text focus")
     modal.hide()
