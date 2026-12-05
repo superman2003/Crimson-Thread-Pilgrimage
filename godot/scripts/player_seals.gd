@@ -2,6 +2,27 @@ extends RefCounted
 ## Seal state and mechanisms: readiness snapshots, practice energy, crest and the seal effects applied when a heal completes.
 ## Moved out of player_controller.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
+const SEAL_AURA := preload("res://scripts/player_seal_aura.gd")
+const AURA_NODE_NAME := &"PlayerSealAura"
+
+
+static func ensure_aura(player: Node) -> Node2D:
+    if not is_instance_valid(player) or not player.is_inside_tree() or player.is_queued_for_deletion():
+        return null
+    var existing := player.get_node_or_null(NodePath(AURA_NODE_NAME)) as Node2D
+    if is_instance_valid(existing) and not existing.is_queued_for_deletion():
+        return existing
+    var aura := SEAL_AURA.new() as Node2D
+    aura.name = AURA_NODE_NAME
+    aura.owner_ref = weakref(player)
+    player.add_child(aura)
+    return aura
+
+
+static func sync_aura(player: Node, allow_chime: bool = true, force_ready: bool = false) -> void:
+    var aura := ensure_aura(player)
+    if aura != null:
+        aura.sync_state(player, allow_chime, force_ready)
 
 static func seal_present(player: Node, id: String, stage: String) -> void:
     if player.seal_presentation == null and ResourceLoader.exists("res://scripts/seal_presentation.gd"):
@@ -48,6 +69,7 @@ static func seal_tick(player: Node, delta: float) -> void:
     player.heal_stability_timer = maxf(0.0, player.heal_stability_timer - delta)
     player.status_resist_timer = maxf(0.0, player.status_resist_timer - delta)
     player._settle_practice_energy()
+    sync_aura(player, true, false)
 
 
 static func settle_practice_energy(player: Node) -> void:
@@ -73,8 +95,10 @@ static func crest(player: Node) -> String:
 
 static func basic_seal_hit(player: Node) -> void:
     if player._crest() == "crimson" and player._seal_mechanism_ready():
+        var before: int = player.line_stacks
         player.line_stacks = mini(3, player.line_stacks + 1)
         player.line_expiry = 3.5
+        sync_aura(player, true, before < 3 and player.line_stacks >= 3)
 
 
 static func seal_heal_completed(player: Node) -> void:
@@ -90,3 +114,4 @@ static func seal_heal_completed(player: Node) -> void:
                 enemy.extend_salt_mark_once(maxf(0.0,float(player.build_profile.get("heal_mark_extension",2.0))))
     if float(player.build_profile.get("status_buildup_mult", 1.0)) < 1.0:
         player.status_resist_timer = 3.0
+    sync_aura(player, false, false)

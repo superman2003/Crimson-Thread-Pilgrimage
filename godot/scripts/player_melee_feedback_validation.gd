@@ -13,7 +13,9 @@ class RecordingFeel extends "res://scripts/feel_kit.gd":
     var stops: Array[int] = []
     var stop_requests: Array[float] = []
     var stop_extend_requests: Array[float] = []
+    var stop_scales: Array[float] = []
     var trauma_requests: Array[float] = []
+    var kick_requests: Array[Dictionary] = []
     var flash_requests: Array[Dictionary] = []
     var clock_usec: int:
         get:
@@ -31,20 +33,26 @@ class RecordingFeel extends "res://scripts/feel_kit.gd":
         stops.append(device)
     func hitstop(ms: float, time_scale: float = 0.05) -> void:
         stop_requests.append(ms)
+        stop_scales.append(time_scale)
         super.hitstop(ms, time_scale)
     func extend_hitstop(add_ms: float, time_scale: float = 0.05) -> void:
         stop_extend_requests.append(add_ms)
+        stop_scales.append(time_scale)
         super.extend_hitstop(add_ms, time_scale)
     func add_trauma(amount: float) -> void:
         trauma_requests.append(amount)
         super.add_trauma(amount)
+    func add_kick(direction: Vector2, pixels: float, decay_s: float = 0.09) -> void:
+        kick_requests.append({"direction": direction, "pixels": pixels, "decay_s": decay_s})
+        super.add_kick(direction, pixels, decay_s)
     func flash_screen(color: Color, alpha: float, frames: int = 1) -> void:
         flash_requests.append({"color":color, "alpha":alpha, "frames":frames})
         super.flash_screen(color, alpha, frames)
 
 class ProbePlayer extends "res://scripts/player_controller.gd":
-    func _play_sfx(_key: String, _volume: float = -5.0, _pitch: float = 1.0, _voice_key: String = "", _priority: int = 1) -> void:
-        pass
+    var sfx_log: Array[Dictionary] = []
+    func _play_sfx(key: String, volume: float = -5.0, pitch: float = 1.0, voice_key: String = "", priority: int = 1) -> void:
+        sfx_log.append({"key": key, "volume": volume, "pitch": pitch, "voice_key": voice_key, "priority": priority})
 
 class HitTarget extends Node2D:
     var hp := 20
@@ -59,6 +67,7 @@ class HitTarget extends Node2D:
 
 class BellReceiver extends HitTarget:
     var is_boss := false
+    var is_elite := false
     var combat_visuals_paused := false
     func contact_visual_call_serial() -> int:
         return int(get_meta(CONTACT_ART.CALL_META,0))
@@ -374,6 +383,8 @@ func _run() -> void:
     _check_generalized_melee_contact(arena, player, feel)
     feel.cancel_hitstop()
     await _check_parry_resonance_tool_feedback(arena, player, feel)
+    feel.cancel_hitstop()
+    await _check_r3_hierarchy_kick_recoil_and_aoe(arena, player, feel)
     feel.cancel_hitstop()
     _check(is_equal_approx(Engine.time_scale, 1.0), "Hitstop validation leaves global Engine.time_scale restored to 1.0")
     feel.cancel_rumble()
@@ -908,5 +919,230 @@ func _check_parry_resonance_tool_feedback(arena: Node2D, player: ProbePlayer, fe
     effect.free()
     player.combat_observed.disconnect(on_obs)
     foe.free()
+    player._reset_traversal_state()
+    player.build_profile = {}
+
+
+func _check_r3_hierarchy_kick_recoil_and_aoe(arena: Node2D, player: ProbePlayer, feel: RecordingFeel) -> void:
+    # 1. FeelKit.add_kick offsets camera without changing zoom and zeroes cleanly when camera_shake <= 0.
+    var cam := Camera2D.new()
+    arena.add_child(cam)
+    cam.zoom = Vector2(1.25, 1.25)
+    feel.register_camera(cam)
+    feel.set_accessibility({"camera_shake": 1.0, "flash_enabled": true, "hitstop_duration": 1.0, "vibration_enabled": true, "vibration_strength": 1.0})
+    feel.add_kick(Vector2.RIGHT, 7.0, 0.09)
+    _check(cam.offset.x > 6.5 and is_equal_approx(cam.offset.y, 0.0) and cam.zoom == Vector2(1.25, 1.25),
+        "FeelKit.add_kick applies directional offset without touching camera.zoom")
+    feel._process(0.045)
+    _check(cam.offset.x > 0.0 and cam.offset.x < 6.5, "FeelKit.add_kick decays smoothly over decay_s")
+    feel.set_accessibility({"camera_shake": 0.0})
+    _check(cam.offset == Vector2.ZERO and is_equal_approx(feel._kick_remaining, 0.0),
+        "Disabling camera_shake clears active directional kick immediately")
+    feel.add_kick(Vector2.LEFT, 7.0, 0.09)
+    _check(cam.offset == Vector2.ZERO, "Disabled camera_shake rejects subsequent directional kicks")
+    feel.set_accessibility({"camera_shake": 1.0, "flash_enabled": true, "hitstop_duration": 1.0, "vibration_enabled": true, "vibration_strength": 1.0})
+    feel.register_camera(null)
+    cam.free()
+
+    # 2. Boss kill hierarchy: extend_hitstop(200ms, 0.06) + 0.42 trauma + 7px kick + warm gold-white flash + heavy rumble.
+    player._reset_traversal_state()
+    player.facing = 1
+    player.build_profile = {"crest_id": "crimson", "crimson_repaired": true}
+    player.set_meta("accessibility", {"camera_shake": 1.0, "flash_enabled": true})
+    _joy_press(feel, 3)
+    feel.cancel_hitstop()
+    feel.starts.clear(); feel.stop_requests.clear(); feel.stop_extend_requests.clear(); feel.stop_scales.clear()
+    feel.trauma_requests.clear(); feel.kick_requests.clear(); feel.flash_requests.clear()
+    var boss := BellReceiver.new()
+    boss.is_boss = true
+    boss.hp = 1
+    arena.add_child(boss)
+    boss.add_to_group("enemy")
+    boss.global_position = player.global_position + Vector2(54.0, -42.0)
+    await _new_frame(feel)
+    player._start_attack(&"attack_1", true, Vector2.RIGHT)
+    player._update_attack(player.attack_windup + 0.001)
+    _check(boss.hp == 0 and feel.stop_extend_requests == [200.0] and is_equal_approx(Engine.time_scale, 0.06),
+        "Boss kill upgrades to 200ms hitstop at 0.06 time_scale via extend_hitstop")
+    _check(feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.42),
+        "Boss kill emits 0.42 trauma")
+    _check(feel.kick_requests.size() == 1 and is_equal_approx(float(feel.kick_requests[0].pixels), 7.0),
+        "Boss kill emits 7px directional camera kick")
+    _check(feel.flash_requests.size() == 1 and is_equal_approx(float(feel.flash_requests[0].alpha), 0.12) and int(feel.flash_requests[0].frames) == 2 and feel.flash_requests[0].color.b < 0.85,
+        "Boss kill emits warm gold-white flash within 0.12 budget")
+    _check(feel.starts.size() == 1 and feel.starts[0].weak >= 0.40 and feel.starts[0].duration <= 0.09,
+        "Boss kill triggers bounded heavy controller rumble")
+    boss.free()
+    feel.cancel_hitstop()
+
+    # 3. Elite kill hierarchy: +35ms hitstop, +0.08 trauma, 5.5px kick.
+    var elite := BellReceiver.new()
+    elite.is_elite = true
+    elite.hp = 1
+    arena.add_child(elite)
+    elite.add_to_group("enemy")
+    elite.global_position = player.global_position + Vector2(54.0, -42.0)
+    feel.starts.clear(); feel.stop_requests.clear(); feel.stop_extend_requests.clear()
+    feel.trauma_requests.clear(); feel.kick_requests.clear(); feel.flash_requests.clear()
+    feel.clock_usec += 250000
+    await _new_frame(feel)
+    player._start_attack(&"attack_1", true, Vector2.RIGHT)
+    player._update_attack(player.attack_windup + 0.001)
+    _check(elite.hp == 0 and feel.stop_requests == [125.0] and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.24),
+        "Elite kill adds +35ms hitstop and +0.08 trauma above normal kill tier")
+    _check(feel.kick_requests.size() == 1 and is_equal_approx(float(feel.kick_requests[0].pixels), 5.5),
+        "Elite kill emits 5.5px directional camera kick")
+    elite.free()
+    feel.cancel_hitstop()
+
+    # 4. Empowered skill & full bell-pressure attack_2: +15ms hitstop, +0.06 trauma, 5.0px kick.
+    var tank := BellReceiver.new()
+    tank.hp = 40
+    arena.add_child(tank)
+    tank.add_to_group("enemy")
+    tank.global_position = player.global_position + Vector2(60.0, -42.0)
+    player.build_profile = {"crest_id": "bell", "mechanism_unlocked": true}
+    player.bell_pressure = 2
+    feel.stop_requests.clear(); feel.trauma_requests.clear(); feel.kick_requests.clear()
+    player.sfx_log.clear()
+    await _new_frame(feel)
+    player._start_attack(&"attack_1", true, Vector2.RIGHT)
+    player._update_attack(player.attack_windup + 0.001)
+    _check(feel.stop_requests == [90.0] and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.36)
+        and feel.kick_requests.size() == 1 and is_equal_approx(float(feel.kick_requests[0].pixels), 5.0),
+        "Bell-pressure heavy strike adds +15ms hitstop, +0.06 trauma and 5px kick")
+    var hit_skill_sfx: Array = player.sfx_log.filter(func(entry): return entry.key == "skill")
+    _check(hit_skill_sfx.size() == 1 and float(hit_skill_sfx[0].volume) >= -7.0,
+        "Bell heavy strike plays full-weight heavy impact sound on accepted hit")
+    tank.global_position = player.global_position + Vector2(600.0, -42.0)
+    player.sfx_log.clear()
+    player.bell_pressure = 0
+    player._start_attack(&"attack_1", true, Vector2.RIGHT)
+    player._update_attack(player.attack_windup + 0.001)
+    var whiff_skill_sfx: Array = player.sfx_log.filter(func(entry): return entry.key == "skill")
+    var whiff_swing_sfx: Array = player.sfx_log.filter(func(entry): return entry.key == "attack")
+    _check(whiff_swing_sfx.size() == 1 and whiff_skill_sfx.size() == 1 and float(whiff_skill_sfx[0].volume) <= -18.0,
+        "Bell heavy whiff plays blade wind and suppresses loud heavy impact")
+    tank.free()
+    feel.cancel_hitstop()
+
+    # 5. Tool AoE same-tick non-lethal + kill uses extend_hitstop so kill delta is never swallowed.
+    var aoe_a := HitTarget.new()
+    var aoe_b := HitTarget.new()
+    for foe in [aoe_a, aoe_b]:
+        arena.add_child(foe)
+        foe.add_to_group("enemy")
+    aoe_a.hp = 20
+    aoe_b.hp = 2
+    aoe_a.global_position = player.global_position + Vector2(40.0, -42.0)
+    aoe_b.global_position = player.global_position + Vector2(75.0, -42.0)
+    feel.stop_requests.clear(); feel.stop_extend_requests.clear(); feel.flash_requests.clear()
+    feel.clock_usec += 250000
+    var t_aoe := feel.clock_usec
+    var wave: Node2D = preload("res://scripts/player_tool_effect.gd").new()
+    wave.payload = {"id": "shockwave", "kind": "wave", "damage": 3, "duration": 0.8, "range": 160.0, "skill_effect": true}
+    wave.owner_player = player
+    wave.direction = 1
+    arena.add_child(wave)
+    wave.global_position = player.global_position + Vector2(20.0, -42.0)
+    wave.set_physics_process(false)
+    wave._physics_process(0.12)
+    _check(aoe_a.hp == 17 and aoe_b.hp == -1 and feel.stop_requests == [35.0] and feel.stop_extend_requests == [20.0]
+        and feel._hitstop_deadline_usec == t_aoe + 55000,
+        "AoE wave same-tick wound-then-kill extends live hitstop from 35ms to exact 55ms via extend_hitstop")
+    wave.free()
+    aoe_a.free()
+    aoe_b.free()
+    feel.cancel_hitstop()
+
+    # 6. Next-physics-frame horizontal recoil: zero movement on hit frame, exact recoil on next tick, halved when pressing forward.
+    var solid_foe := BellReceiver.new()
+    solid_foe.is_boss = true
+    solid_foe.hp = 40
+    arena.add_child(solid_foe)
+    solid_foe.add_to_group("enemy")
+    solid_foe.global_position = player.global_position + Vector2(54.0, -42.0)
+    player._reset_traversal_state()
+    player.facing = 1
+    player.build_profile = {"crest_id": "crimson"}
+    player._start_attack(&"attack_1", true, Vector2.RIGHT)
+    player.velocity = Vector2.ZERO
+    player._update_attack(player.attack_windup + 0.001)
+    _check(is_equal_approx(player.velocity.x, 0.0) and player.has_meta(&"pending_hit_recoil_x"),
+        "Horizontal hit defers recoil to next physics frame, keeping hit-frame velocity untouched")
+    player._update_attack(0.016)
+    _check(is_equal_approx(player.velocity.x, -110.0) and not player.has_meta(&"pending_hit_recoil_x"),
+        "Next physics tick applies -110 px/s attack_1 recoil and clears pending meta")
+    Input.action_press("move_right")
+    player._start_attack(&"attack_1", true, Vector2.RIGHT)
+    player.velocity = Vector2.ZERO
+    player._update_attack(player.attack_windup + 0.001)
+    player._update_attack(0.016)
+    Input.action_release("move_right")
+    _check(is_equal_approx(player.velocity.x, -55.0),
+        "Holding forward halves horizontal hit recoil to 0.5x for smooth combo chasing")
+    player.build_profile = {"crest_id": "bell"}
+    player._start_attack(&"attack_1", true, Vector2.RIGHT)
+    player.velocity = Vector2.ZERO
+    player._update_attack(player.attack_windup + 0.001)
+    player._update_attack(0.016)
+    _check(is_equal_approx(player.velocity.x, -135.0),
+        "Bell attack_2 applies -135 px/s next-frame horizontal hit recoil")
+    player._start_attack(&"attack_1", true, Vector2.RIGHT)
+    player.velocity = Vector2.ZERO
+    player._update_attack(player.attack_windup + 0.001)
+    player.dash_timer = 0.1
+    player._update_attack(0.016)
+    _check(is_equal_approx(player.velocity.x, 0.0) and not player.has_meta(&"pending_hit_recoil_x"),
+        "Active dash discards queued hit recoil cleanly")
+    player.dash_timer = 0.0
+    solid_foe.free()
+    feel.cancel_hitstop()
+
+    # 7. Heal completion tactile burst (crimson 1-mask vs bell 2-mask) & active-move interrupt trauma.
+    player._reset_traversal_state()
+    player.build_profile = {"crest_id": "crimson", "heal_airborne": true}
+    player.heal_amount = 1
+    player.heal_duration = 0.55
+    player.heal_energy_cost = 60
+    player.hp = player.max_hp - 2
+    player.energy = 100
+    player.heal_cooldown = 0.0
+    feel.starts.clear(); feel.stop_extend_requests.clear(); feel.trauma_requests.clear(); feel.flash_requests.clear()
+    feel.clock_usec += 250000
+    await _new_frame(feel)
+    _check(player._try_heal(), "Heal feedback fixture starts crimson bind")
+    player._update_heal(player.heal_duration)
+    _check(feel.stop_extend_requests == [32.0] and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.10)
+        and feel.flash_requests.size() == 1 and is_equal_approx(float(feel.flash_requests[0].alpha), 0.07) and feel.starts.size() == 1,
+        "Single-mask heal completion emits 32ms hitstop, 0.10 trauma, 0.07 warm flash and light rumble")
+    feel.cancel_hitstop()
+    player.heal_amount = 2
+    player.hp = player.max_hp - 2
+    player.energy = 100
+    player.heal_cooldown = 0.0
+    feel.starts.clear(); feel.stop_extend_requests.clear(); feel.trauma_requests.clear(); feel.flash_requests.clear()
+    feel.clock_usec += 250000
+    await _new_frame(feel)
+    _check(player._try_heal(), "Heal feedback fixture starts 2-mask bind")
+    player._update_heal(player.heal_duration)
+    _check(feel.stop_extend_requests == [45.0] and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.14),
+        "Two-mask heal completion emits 45ms hitstop and 0.14 trauma")
+    feel.cancel_hitstop()
+    player.hp = player.max_hp - 2
+    player.energy = 100
+    player.heal_cooldown = 0.0
+    feel.trauma_requests.clear()
+    _check(player._try_heal(), "Active-move interrupt fixture starts bind")
+    Input.action_press("move_right")
+    player._update_heal(0.016)
+    Input.action_release("move_right")
+    _check(player.heal_timer <= 0.0 and feel.trauma_requests.size() == 1 and is_equal_approx(feel.trauma_requests[0], 0.08),
+        "Active movement heal cancellation emits 0.08 snap trauma")
+
+    for mark in get_nodes_in_group(VISUAL_POLICY.CONTACT_GROUP):
+        mark.free()
+    feel.set_accessibility({"hitstop_duration": feel.DEFAULT_HITSTOP_DURATION, "camera_shake": 1.0, "flash_enabled": true})
+    feel.cancel_hitstop()
     player._reset_traversal_state()
     player.build_profile = {}

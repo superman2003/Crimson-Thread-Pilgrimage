@@ -3,6 +3,8 @@ extends Node2D
 const SKILL_ART := preload("res://scripts/player_skill_art.gd")
 const TOOL_ART := preload("res://scripts/player_tool_art.gd")
 const LIFECYCLE := preload("res://scripts/player_effect_lifecycle.gd")
+const BOSS_KILL_FLASH_COLOR := Color(1.0, 0.94, 0.76, 1.0)
+const ELITE_KILL_FLASH_COLOR := Color(1.0, 0.96, 0.86, 1.0)
 var owner_generation := 0
 var cancelled := false
 var art_family := ""
@@ -16,6 +18,8 @@ var targets: Dictionary = {}
 var fog_hit_targets: Dictionary = {}
 var _feedback_paid_this_tick := false
 var _kill_feedback_paid_this_tick := false
+var _boss_kill_feedback_paid_this_tick := false
+var _elite_kill_feedback_paid_this_tick := false
 var trap := false
 var ballistic_velocity := Vector2.ZERO
 var landed := false
@@ -55,6 +59,8 @@ func _physics_process(delta: float) -> void:
     if not is_finite(delta) or delta <= 0.0: return
     _feedback_paid_this_tick = false
     _kill_feedback_paid_this_tick = false
+    _boss_kill_feedback_paid_this_tick = false
+    _elite_kill_feedback_paid_this_tick = false
     var id := String(payload.get("id", ""))
     if not trap and id not in ["shard", "fog", "lure"]:
         _advance_projectile(delta)
@@ -97,6 +103,8 @@ func _physics_process(delta: float) -> void:
                 landing_ray_origin = previous
                 warning_timer = 0.35
                 modulate = Color(1.0, 0.45, 0.15)
+                if is_instance_valid(owner_player) and owner_player.has_method("_play_sfx"):
+                    owner_player._play_sfx("pogo", -10.0, 1.28, "tool_shard_land", 2)
             else:
                 _finish_skill("wall", hit.position)
                 return
@@ -154,6 +162,11 @@ func _physics_process(delta: float) -> void:
         if not trap and id != "shard" and String(payload.get("kind", "")) != "wave":
             _finish_skill("hit", point)
             return
+    if id == "shard" and targets.is_empty() and is_instance_valid(owner_player):
+        if owner_player.has_method("_seal_hit"):
+            owner_player._seal_hit("shard", global_position)
+        if owner_player.has_method("_add_trauma"):
+            owner_player._add_trauma(0.10)
     if id == "shard" or id == "mine" and not targets.is_empty():
         _finish_skill("trigger", global_position)
 
@@ -251,15 +264,23 @@ func _contact_cue_id() -> String:
     return String(payload.get("id", ""))
 
 
-func _emit_contact_feedback(enemy: Node2D, enemy_alive: bool, hit_pos: Vector2, hp_before: Variant, hp_after: Variant, had_hp: bool, killed: bool, contact_call: int) -> void:
+func _apply_owner_kick(feel: Node, dir: Vector2, pixels: float, decay_s: float = 0.09) -> void:
+    if feel == null or not feel.has_method("add_kick") or not is_instance_valid(owner_player):
+        return
+    var shake_scale := clampf(float(owner_player._accessibility().get("camera_shake", 1.0)), 0.0, 1.0) if owner_player.has_method("_accessibility") else 1.0
+    if shake_scale <= 0.0:
+        return
+    var kick_dir := dir if not dir.is_zero_approx() else Vector2(float(direction), 0.0)
+    feel.add_kick(kick_dir, pixels * shake_scale, decay_s)
+
+
+func _emit_contact_feedback(enemy: Node2D, enemy_alive: bool, hit_pos: Vector2, hp_before: Variant, hp_after: Variant, had_hp: bool, killed: bool, contact_call: int, target_is_boss: bool = false, target_is_elite: bool = false, practice_hit: bool = false) -> void:
     if not is_instance_valid(owner_player):
         return
     var dealt := maxi(0, int(hp_before) - maxi(0, int(hp_after))) if had_hp and (hp_after is int or hp_after is float) else maxi(1, int(payload.get("damage", 1)))
     if owner_player.has_signal("combat_observed"):
-        var observed_boss: Variant = enemy.get("is_boss") if enemy_alive else false
-        var practice_hit: bool = enemy_alive and (enemy.has_meta("seal_training_target") or enemy.has_meta("tool_training_target"))
         owner_player.combat_observed.emit({"kind": "strike", "damage": dealt, "killed": killed,
-            "boss": observed_boss is bool and observed_boss, "practice": practice_hit})
+            "boss": target_is_boss, "practice": practice_hit})
     var cue_id := _contact_cue_id()
     if not cue_id.is_empty() and owner_player.has_method("_seal_hit"):
         owner_player._seal_hit(cue_id, hit_pos)
@@ -273,22 +294,85 @@ func _emit_contact_feedback(enemy: Node2D, enemy_alive: bool, hit_pos: Vector2, 
     var base_stop := 35.0 if heavy else 25.0
     var kill_stop := 55.0 if heavy else 45.0
     var trauma := 0.14 if heavy else 0.10
+    var boss_killed := killed and target_is_boss and not practice_hit
+    var elite_killed := killed and target_is_elite and not target_is_boss and not practice_hit
+    var is_empowered := bool(payload.get("empowered", false))
+    var kick_dir := (hit_pos - global_position).normalized() if String(payload.get("id", "")) in ["shard", "mine"] and not (hit_pos - global_position).is_zero_approx() else Vector2(float(direction), 0.0)
     if not _feedback_paid_this_tick:
         _feedback_paid_this_tick = true
         _kill_feedback_paid_this_tick = killed
+        if boss_killed:
+            _boss_kill_feedback_paid_this_tick = true
+            if feel.has_method("extend_hitstop"):
+                feel.extend_hitstop(200.0, 0.06)
+            elif feel.has_method("hitstop"):
+                feel.hitstop(200.0, 0.06)
+            if owner_player.has_method("_add_trauma"):
+                owner_player._add_trauma(0.42)
+            _apply_owner_kick(feel, kick_dir, 7.0, 0.11)
+            if feel.has_method("melee_rumble"):
+                feel.melee_rumble(&"boss_kill", true, kick_dir)
+            if owner_player.has_method("_flash_screen"):
+                owner_player._flash_screen(BOSS_KILL_FLASH_COLOR, 0.12, 2)
+            return
+        var stop_ms := kill_stop if killed else base_stop
+        var trauma_amount := trauma
+        if elite_killed:
+            _elite_kill_feedback_paid_this_tick = true
+            stop_ms += 35.0
+            trauma_amount += 0.08
+        if is_empowered:
+            stop_ms += 15.0
+            trauma_amount += 0.06
         if feel.has_method("hitstop"):
-            feel.hitstop(kill_stop if killed else base_stop)
+            feel.hitstop(stop_ms)
         if owner_player.has_method("_add_trauma"):
-            owner_player._add_trauma(trauma)
+            owner_player._add_trauma(trauma_amount)
         if feel.has_method("melee_rumble"):
             feel.melee_rumble(&"attack_2" if heavy else &"attack_1", killed, Vector2(float(direction), 0.0))
+        if elite_killed:
+            _apply_owner_kick(feel, kick_dir, 5.5, 0.09)
+        elif is_empowered:
+            _apply_owner_kick(feel, kick_dir, 5.0, 0.09)
         if killed and owner_player.has_method("_flash_screen"):
-            owner_player._flash_screen(Color.WHITE, 0.08, 1)
+            owner_player._flash_screen(ELITE_KILL_FLASH_COLOR if elite_killed else Color.WHITE, 0.10 if elite_killed else 0.08, 1)
+    elif boss_killed and not _boss_kill_feedback_paid_this_tick:
+        _boss_kill_feedback_paid_this_tick = true
+        _kill_feedback_paid_this_tick = true
+        if feel.has_method("extend_hitstop"):
+            feel.extend_hitstop(200.0, 0.06)
+        elif feel.has_method("hitstop"):
+            feel.hitstop(200.0, 0.06)
+        if owner_player.has_method("_add_trauma"):
+            owner_player._add_trauma(0.42)
+        _apply_owner_kick(feel, kick_dir, 7.0, 0.11)
+        if feel.has_method("melee_rumble"):
+            feel.melee_rumble(&"boss_kill", true, kick_dir)
+        if owner_player.has_method("_flash_screen"):
+            owner_player._flash_screen(BOSS_KILL_FLASH_COLOR, 0.12, 2)
+    elif elite_killed and not _elite_kill_feedback_paid_this_tick:
+        _elite_kill_feedback_paid_this_tick = true
+        var already_kill := _kill_feedback_paid_this_tick
+        _kill_feedback_paid_this_tick = true
+        var elite_delta := (0.0 if already_kill else maxf(0.0, kill_stop - base_stop)) + 35.0
+        if elite_delta > 0.0:
+            if feel.has_method("extend_hitstop"):
+                feel.extend_hitstop(elite_delta)
+            elif feel.has_method("hitstop"):
+                feel.hitstop(kill_stop + 35.0)
+        if owner_player.has_method("_add_trauma"):
+            owner_player._add_trauma(0.08)
+        _apply_owner_kick(feel, kick_dir, 5.5, 0.09)
+        if owner_player.has_method("_flash_screen"):
+            owner_player._flash_screen(ELITE_KILL_FLASH_COLOR, 0.10, 1)
     elif killed and not _kill_feedback_paid_this_tick:
         _kill_feedback_paid_this_tick = true
         var stop_delta := maxf(0.0, kill_stop - base_stop)
-        if stop_delta > 0.0 and feel.has_method("hitstop"):
-            feel.hitstop(stop_delta)
+        if stop_delta > 0.0:
+            if feel.has_method("extend_hitstop"):
+                feel.extend_hitstop(stop_delta)
+            elif feel.has_method("hitstop"):
+                feel.hitstop(kill_stop)
         if owner_player.has_method("_flash_screen"):
             owner_player._flash_screen(Color.WHITE, 0.08, 1)
 
@@ -298,6 +382,11 @@ func _apply_contact(enemy: Node2D) -> void:
     var hit_pos := enemy.global_position
     var hp_before: Variant = enemy.get("hp")
     var had_hp := hp_before is int or hp_before is float
+    var raw_boss: Variant = enemy.get("is_boss")
+    var target_is_boss: bool = raw_boss is bool and raw_boss
+    var raw_elite: Variant = enemy.get("is_elite")
+    var target_is_elite: bool = raw_elite is bool and raw_elite
+    var practice_hit: bool = enemy.has_meta("seal_training_target") or enemy.has_meta("tool_training_target")
     var contact_call: int = int(enemy.contact_visual_call_serial()) + 1 if enemy.has_method("contact_visual_call_serial") else -1
     enemy.take_hit(maxi(1, int(payload.get("damage", 1))), direction)
     if cancelled or is_queued_for_deletion():
@@ -309,7 +398,7 @@ func _apply_contact(enemy: Node2D) -> void:
     var dying_or_dead: bool = not enemy_alive or enemy.get("dying") == true or (had_hp and (hp_after is int or hp_after is float) and float(hp_after) <= 0.0)
     if bool(payload.get("skill_effect", false)) and is_instance_valid(enemy) and enemy.has_method("report_skill_contact"):
         enemy.report_skill_contact(owner_player, String(payload.get("practice_skill_id", "")), int(payload.get("practice_cast_serial", 0)))
-    _emit_contact_feedback(enemy, enemy_alive, hit_pos, hp_before, hp_after, had_hp, dying_or_dead, contact_call)
+    _emit_contact_feedback(enemy, enemy_alive, hit_pos, hp_before, hp_after, had_hp, dying_or_dead, contact_call, target_is_boss, target_is_elite, practice_hit)
     if dying_or_dead:
         return
     if bool(payload.get("salt_mark", false)) and enemy.has_method("apply_salt_mark"):
