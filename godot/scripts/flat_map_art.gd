@@ -8,10 +8,27 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const ROOT := "res://assets/sprites/flat_maps/"
 const INKS := {"moss_cavern": "173c3f", "rain_foundry": "183744", "salt_archive": "564c62", "string_greenhouse": "224939", "obsidian_pilgrim": "382f46", "silent_crown": "303953"}
 const OBSIDIAN_SWITCHBACK := preload("res://scripts/obsidian_switchback_art.gd")
-## V03: per theme, the atlas slices that read as the same ordinary ground ledge
-## (chosen by eye per atlas; slot numbers do not mean the same thing across themes).
-## Bridges, bronze sluices and boss floors keep their single slice.
-const LEDGE_FAMILIES := {"moss_cavern": [0, 2, 3, 9], "rain_foundry": [0, 2, 3, 4, 10], "salt_archive": [0, 2, 4, 9], "string_greenhouse": [0, 2, 5, 9], "obsidian_pilgrim": [0, 2, 3, 9], "silent_crown": [0, 2, 9, 10]}
+const PLATFORM_CRAFT := preload("res://scripts/platform_architectural_craft.gd")
+const PLATFORM_CRAFT_SHADER := preload("res://shaders/platform_craft.gdshader")
+## R4: unlocked full hand-inked ledge families per theme (excluding bridge slots
+## 6/7 and ceremonial boss floor 11; every enabled cell verified non-empty across
+## all six 1536x1024 platform_atlas.png sheets).
+const LEDGE_FAMILIES := {
+    "moss_cavern": [0, 1, 2, 3, 4, 5, 8, 9, 10],
+    "rain_foundry": [0, 1, 2, 3, 4, 5, 8, 9, 10],
+    "salt_archive": [0, 1, 2, 3, 4, 5, 8, 9, 10],
+    "string_greenhouse": [0, 1, 2, 3, 4, 5, 8, 9, 10],
+    "obsidian_pilgrim": [0, 1, 2, 3, 4, 5, 8, 9, 10],
+    "silent_crown": [0, 1, 2, 3, 4, 5, 8, 9, 10],
+}
+const PLATFORM_CRAFT_SHADING := {
+    "moss_cavern": {"rim": Vector3(0.84, 0.94, 0.74), "rim_str": 0.34, "belly": Vector3(0.50, 0.62, 0.63), "ao": 0.35, "contrast": 0.16, "var": 0.055},
+    "rain_foundry": {"rim": Vector3(0.74, 0.93, 0.94), "rim_str": 0.38, "belly": Vector3(0.48, 0.58, 0.68), "ao": 0.36, "contrast": 0.18, "var": 0.050},
+    "salt_archive": {"rim": Vector3(0.98, 0.95, 0.88), "rim_str": 0.32, "belly": Vector3(0.58, 0.54, 0.68), "ao": 0.34, "contrast": 0.15, "var": 0.045},
+    "string_greenhouse": {"rim": Vector3(0.85, 0.96, 0.72), "rim_str": 0.35, "belly": Vector3(0.46, 0.62, 0.54), "ao": 0.35, "contrast": 0.16, "var": 0.060},
+    "obsidian_pilgrim": {"rim": Vector3(0.94, 0.76, 0.68), "rim_str": 0.33, "belly": Vector3(0.46, 0.42, 0.56), "ao": 0.37, "contrast": 0.18, "var": 0.055},
+    "silent_crown": {"rim": Vector3(0.92, 0.95, 1.00), "rim_str": 0.34, "belly": Vector3(0.50, 0.55, 0.72), "ao": 0.35, "contrast": 0.16, "var": 0.045},
+}
 const ACCENTS := {"moss_cavern": "8eab79", "rain_foundry": "9c9980", "salt_archive": "baa794", "string_greenhouse": "94b57e", "obsidian_pilgrim": "a2747a", "silent_crown": "a6aec3"}
 ## A3: per-theme visual tokens for pass-through one-way ledges (bright walkable
 ## top rim, cantilevered bracket end-caps, and material-aware openwork underside).
@@ -92,6 +109,24 @@ var _player_has_hp := false
 var _enemy_script_caps: Dictionary = {}
 ## Shared by every region build so a rebuild never recompiles it.
 static var ornament_shader: Shader
+## Statically cached 6 per-theme platform craft ShaderMaterials (zero per-ledge allocation).
+static var platform_craft_materials: Dictionary = {}
+
+
+static func platform_craft_material_for(theme_id: String) -> ShaderMaterial:
+    if platform_craft_materials.has(theme_id):
+        return platform_craft_materials[theme_id] as ShaderMaterial
+    var mat := ShaderMaterial.new()
+    mat.shader = PLATFORM_CRAFT_SHADER
+    var cfg: Dictionary = PLATFORM_CRAFT_SHADING.get(theme_id, PLATFORM_CRAFT_SHADING["moss_cavern"])
+    mat.set_shader_parameter("sky_rim_color", cfg["rim"])
+    mat.set_shader_parameter("sky_rim_strength", float(cfg["rim_str"]))
+    mat.set_shader_parameter("belly_shadow_tint", cfg["belly"])
+    mat.set_shader_parameter("belly_ao_strength", float(cfg["ao"]))
+    mat.set_shader_parameter("mid_contrast", float(cfg["contrast"]))
+    mat.set_shader_parameter("world_variation", float(cfg["var"]))
+    platform_craft_materials[theme_id] = mat
+    return mat
 
 
 class NearOccluder extends RefCounted:
@@ -733,15 +768,17 @@ func add_platform_visual(parent: Node2D, dimensions: Vector2, material_name: Str
     var source := Rect2(region[0], region[1], region[2], region[3])
     var top_offset := float(variant.get("walk_y", 0))
     var draw_source := source
-    var y_scale := clampf((dimensions.y + 30) / maxf(source.size.y - top_offset, 1), 0.40, 0.90)
+    var y_scale := clampf((dimensions.y + 38.0) / maxf(source.size.y - top_offset, 1.0), 0.50, 0.90)
     var sprite_alpha := 1.0
     if one_way:
         # Keep only the slim walkable deck strip so one-way ledges never look
-        # like thick solid slabs hanging beneath the collision box.
-        var deck_depth := maxf(dimensions.y * 1.6, 40.0)
+        # like thick solid slabs hanging beneath the collision box, while keeping
+        # scale >= 0.50 so deck art is never squashed horizontally or vertically.
+        var deck_depth := clampf(dimensions.y * 1.08, 22.0, 26.0)
         draw_source = Rect2(source.position, Vector2(source.size.x, minf(source.size.y, top_offset + deck_depth)))
-        y_scale = clampf(minf(dimensions.y * 0.56, 13.0) / maxf(draw_source.size.y - top_offset, 1.0), 0.22, 0.42)
-        sprite_alpha = 0.86
+        var target_deck_h := minf(dimensions.y * 0.54, 12.2)
+        y_scale = clampf(target_deck_h / maxf(draw_source.size.y - top_offset, 1.0), 0.50, 0.62)
+        sprite_alpha = 0.88
     var top := -dimensions.y * 0.5
     var flip := bool(choice.flip)
     parent.set_meta("platform_art_variant", index)
@@ -749,52 +786,88 @@ func add_platform_visual(parent: Node2D, dimensions: Vector2, material_name: Str
     parent.set_meta("platform_art_asset", ROOT + theme + "/platform_atlas.png")
     parent.set_meta("platform_art_body_variants", [index])
     parent.set_meta("platform_one_way_visual", one_way)
-    if dimensions.x <= draw_source.size.x:
-        _slice(parent, "Material", texture, draw_source, Vector2(-dimensions.x * 0.5, top - top_offset * y_scale), Vector2(dimensions.x / draw_source.size.x, y_scale), flip, sprite_alpha)
+    var src_w := draw_source.size.x
+    var base_x_scale := maxf(y_scale, 0.50)
+    var natural_w := src_w * base_x_scale
+    var single_x_scale := dimensions.x / maxf(src_w, 1.0)
+    var single_aspect := single_x_scale / maxf(y_scale, 0.001)
+    var join_xs := PackedFloat32Array()
+    if single_x_scale >= 0.50 and single_aspect >= 0.86 and single_aspect <= 1.15:
+        _slice(parent, "Material", texture, draw_source, Vector2(-dimensions.x * 0.5, top - top_offset * y_scale), Vector2(single_x_scale, y_scale), flip, sprite_alpha)
+    elif dimensions.x <= natural_w:
+        # Split-Cap Anti-Squash: crop left and right end-caps proportionally so
+        # narrow and medium ledges preserve 1:1 hand-inked details without <0.50x barcode squash.
+        var half_w := dimensions.x * 0.5
+        var cap_src_w := clampf(half_w / base_x_scale, minf(8.0, src_w * 0.5), src_w * 0.5)
+        var cap_x_scale := half_w / maxf(cap_src_w, 1.0)
+        var left_rect := Rect2(draw_source.position, Vector2(cap_src_w, draw_source.size.y))
+        var right_rect := Rect2(draw_source.position + Vector2(src_w - cap_src_w, 0.0), Vector2(cap_src_w, draw_source.size.y))
+        _slice(parent, "Material", texture, right_rect if flip else left_rect, Vector2(-half_w, top - top_offset * y_scale), Vector2(cap_x_scale, y_scale), flip, sprite_alpha)
+        _slice(parent, "PlatformRightCap", texture, left_rect if flip else right_rect, Vector2(0.0, top - top_offset * y_scale), Vector2(cap_x_scale, y_scale), flip, sprite_alpha)
+        join_xs.append(0.0)
     else:
-        var cap_width := minf(90, draw_source.size.x * 0.22)
-        var left_rect := Rect2(draw_source.position, Vector2(cap_width, draw_source.size.y))
-        var right_rect := Rect2(draw_source.position + Vector2(draw_source.size.x - cap_width, 0), Vector2(cap_width, draw_source.size.y))
-        _slice(parent, "Material", texture, right_rect if flip else left_rect, Vector2(-dimensions.x * 0.5, top - top_offset * y_scale), Vector2(1, y_scale), flip, sprite_alpha)
-        var cursor := -dimensions.x * 0.5 + cap_width
-        var segment := 0
-        var body_variants: Array = [index]
-        while cursor < dimensions.x * 0.5 - cap_width:
-            var middle_variant: Dictionary = variants[posmod(int(body_variants[segment % body_variants.size()]), variants.size())]
-            var r: Array = middle_variant.get("region", region)
-            var middle_source := Rect2(r[0], r[1], r[2], r[3])
-            var middle_cap := minf(90, middle_source.size.x * 0.22)
-            var body_width := middle_source.size.x - middle_cap * 2
-            var body_top := float(middle_variant.get("walk_y", 0))
-            var middle_draw_height := middle_source.size.y
-            var body_scale := clampf((dimensions.y + 30) / maxf(middle_source.size.y - body_top, 1), 0.40, 0.90)
-            if one_way:
-                var body_depth := maxf(dimensions.y * 1.6, 40.0)
-                middle_draw_height = minf(middle_source.size.y, body_top + body_depth)
-                body_scale = clampf(minf(dimensions.y * 0.56, 13.0) / maxf(middle_draw_height - body_top, 1.0), 0.22, 0.42)
-            var draw_width := minf(body_width, dimensions.x * 0.5 - cap_width - cursor)
-            _slice(parent, "PlatformBody%02d" % segment, texture, Rect2(middle_source.position + Vector2(middle_cap, 0), Vector2(body_width, middle_draw_height)), Vector2(cursor, top - body_top * body_scale), Vector2(draw_width / body_width, body_scale), flip, sprite_alpha)
-            cursor += draw_width
-            segment += 1
-        _slice(parent, "PlatformRightCap", texture, left_rect if flip else right_rect, Vector2(dimensions.x * 0.5 - cap_width, top - top_offset * y_scale), Vector2(1, y_scale), flip, sprite_alpha)
-    if not one_way and (dimensions.y > 140 or material_name.contains("wall") or material_name.contains("gate")):
-        var half := dimensions * 0.5
-        var fill := ROCK.face(parent,PackedVector2Array([Vector2(-half.x,-half.y+14),Vector2(half.x,-half.y+14),Vector2(half.x,half.y),Vector2(-half.x,half.y)]),theme)
+        # Wide proportional multi-segment tiling: caps and evenly subdivided middle
+        # spans all stay inside 0.85..1.18 natural aspect without runt end-slivers.
+        var cap_src_w := minf(112.0, src_w * 0.24)
+        var cap_world_w := cap_src_w * base_x_scale
+        var left_rect := Rect2(draw_source.position, Vector2(cap_src_w, draw_source.size.y))
+        var right_rect := Rect2(draw_source.position + Vector2(src_w - cap_src_w, 0.0), Vector2(cap_src_w, draw_source.size.y))
+        _slice(parent, "Material", texture, right_rect if flip else left_rect, Vector2(-dimensions.x * 0.5, top - top_offset * y_scale), Vector2(base_x_scale, y_scale), flip, sprite_alpha)
+        var mid_span := maxf(0.0, dimensions.x - cap_world_w * 2.0)
+        var full_body_src_w := maxf(24.0, src_w - cap_src_w * 2.0)
+        var max_seg_w := full_body_src_w * base_x_scale * 1.14
+        var seg_count := maxi(1, ceili(mid_span / maxf(max_seg_w, 1.0)))
+        var seg_world_w := mid_span / float(seg_count)
+        var cursor := -dimensions.x * 0.5 + cap_world_w
+        join_xs.append(cursor)
+        for segment in seg_count:
+            var seg_src_w := clampf(seg_world_w / base_x_scale, minf(36.0, full_body_src_w), full_body_src_w)
+            var slack := maxf(0.0, full_body_src_w - seg_src_w)
+            var phase := 0.5 if seg_count == 1 else float(posmod(segment * 3 + 1, 5)) / 4.0
+            var body_src_x := draw_source.position.x + cap_src_w + slack * phase
+            var seg_x_scale := seg_world_w / maxf(seg_src_w, 1.0)
+            _slice(parent, "PlatformBody%02d" % segment, texture, Rect2(Vector2(body_src_x, draw_source.position.y), Vector2(seg_src_w, draw_source.size.y)), Vector2(cursor, top - top_offset * y_scale), Vector2(seg_x_scale, y_scale), flip, sprite_alpha)
+            cursor += seg_world_w
+            join_xs.append(cursor)
+        _slice(parent, "PlatformRightCap", texture, left_rect if flip else right_rect, Vector2(dimensions.x * 0.5 - cap_world_w, top - top_offset * y_scale), Vector2(base_x_scale, y_scale), flip, sprite_alpha)
+    var is_barrier := material_name.contains("wall") or material_name.contains("gate")
+    var is_stone_ledge := not one_way and family_variant == 2 and not is_barrier
+    var thick_pier := dimensions.y >= 64.0
+    if not one_way and not is_stone_ledge and (thick_pier or is_barrier):
+        var fill := ROCK.face(parent, _beveled_stone_core_polygon(dimensions * 0.5, true, is_barrier), theme)
         fill.z_index = -5
     OBSIDIAN_SWITCHBACK.attach_tread(parent, region_id, dimensions)
-    if not one_way and family_variant == 2 and not material_name.contains("gate") and not material_name.contains("wall"):
-        var half := dimensions*0.5
-        var body := ROCK.face(parent,PackedVector2Array([Vector2(-half.x,-half.y+minf(12,half.y)),Vector2(half.x,-half.y+minf(12,half.y)),Vector2(half.x,half.y-minf(12,half.y)),Vector2(-half.x,half.y-minf(12,half.y))]),theme)
-        body.z_index = -2
-        for ceiling in [false,true]:
-            var y := half.y if ceiling else -half.y
-            var rim := ROCK.surface_rim(parent,Vector2(-half.x,y),Vector2(half.x,y),theme,ceiling,minf(half.y,96))
-            rim.z_index = -1
+    if is_stone_ledge:
+        # R4 unburied stone core: RegionalStoneFace (-5) and AuthoredFloor/Ceiling (-4)
+        # sit behind the hand-inked Sprite2D (-2) with beveled sides so no 90-degree
+        # rectangular tofu corners poke past the hand-drawn silhouette.
+        var half := dimensions * 0.5
+        var body := ROCK.face(parent, _beveled_stone_core_polygon(half, thick_pier, false), theme)
+        body.z_index = -5
+        var rim_inset_x := minf(14.0, maxf(2.0, half.x * 0.16))
+        for ceiling in [false, true]:
+            var y_in := (2.0 if thick_pier else minf(3.5, half.y * 0.25))
+            var y := (half.y - y_in) if ceiling else (-half.y + (6.0 if thick_pier else y_in))
+            var rim_depth := minf(half.y * 0.82, 72.0) if thick_pier else minf(half.y * 0.65, 22.0)
+            var rim := ROCK.surface_rim(parent, Vector2(-half.x + rim_inset_x, y), Vector2(half.x - rim_inset_x, y), theme, ceiling, rim_depth)
+            var rpoly := rim.polygon
+            if rpoly.size() == 4:
+                var taper := minf(5.0, maxf(1.0, (half.x - rim_inset_x) * 0.10))
+                if ceiling:
+                    rpoly[2].x -= taper
+                    rpoly[3].x += taper
+                else:
+                    rpoly[0].x += taper
+                    rpoly[1].x -= taper
+                rim.polygon = rpoly
+            if not thick_pier:
+                rim.modulate = Color(0.72, 0.76, 0.80, 0.72)
+            rim.z_index = -4
     var edge := Line2D.new()
     edge.name = "WalkableEdge"
     edge.points = PackedVector2Array([Vector2(-dimensions.x * 0.5, top), Vector2(dimensions.x * 0.5, top)])
     edge.width = 2.4 if one_way else 1.5
-    edge.default_color = Color(ONE_WAY_RIMS.get(theme, ACCENTS.get(theme, "8eab79")), 0.94) if one_way else Color(ACCENTS.get(theme, "8eab79"), 0.65)
+    edge.default_color = Color(ONE_WAY_RIMS.get(theme, ACCENTS.get(theme, "8eab79")), 0.94) if one_way else Color(ACCENTS.get(theme, "8eab79"), 0.52)
     edge.antialiased = true
     edge.z_index = -1 if one_way else -2
     parent.add_child(edge)
@@ -809,8 +882,57 @@ func add_platform_visual(parent: Node2D, dimensions: Vector2, material_name: Str
         grammar.z_index = -2
         parent.add_child(grammar)
         parent.set_meta("platform_one_way_dialect", dialect)
+    var sprite_bottom := top + (draw_source.size.y - top_offset) * y_scale
+    PLATFORM_CRAFT.attach(parent, theme, String(parent.name), dimensions, material_name, one_way, join_xs, maxf(dimensions.y * 0.5, sprite_bottom))
     ARCHIVE_ATRIUM.attach_tread(parent, region_id, dimensions)
     return true
+
+
+static func _beveled_stone_core_polygon(half: Vector2, thick_pier: bool, is_barrier: bool) -> PackedVector2Array:
+    if is_barrier:
+        var bx := minf(3.0, half.x * 0.10)
+        var by := minf(10.0, half.y * 0.12)
+        return PackedVector2Array([
+            Vector2(-half.x + bx, -half.y + by),
+            Vector2(half.x - bx, -half.y + by),
+            Vector2(half.x, -half.y + by * 2.0),
+            Vector2(half.x, half.y - by),
+            Vector2(half.x - bx, half.y),
+            Vector2(-half.x + bx, half.y),
+            Vector2(-half.x, half.y - by),
+            Vector2(-half.x, -half.y + by * 2.0),
+        ])
+    if thick_pier:
+        var top_in_x := minf(12.0, maxf(2.0, half.x * 0.12))
+        var mid_in_x := minf(5.5, maxf(1.5, half.x * 0.05))
+        var bot_in_x := minf(15.0, maxf(3.0, half.x * 0.16))
+        var top_y := -half.y + minf(12.0, half.y * 0.28)
+        var shoulder_y := lerpf(top_y, half.y, 0.32)
+        var hip_y := lerpf(top_y, half.y, 0.78)
+        var bot_y := half.y - minf(3.0, half.y * 0.08)
+        return PackedVector2Array([
+            Vector2(-half.x + top_in_x, top_y),
+            Vector2(half.x - top_in_x, top_y),
+            Vector2(half.x - mid_in_x, shoulder_y),
+            Vector2(half.x - mid_in_x * 1.3, hip_y),
+            Vector2(half.x - bot_in_x, bot_y),
+            Vector2(-half.x + bot_in_x, bot_y),
+            Vector2(-half.x + mid_in_x * 1.3, hip_y),
+            Vector2(-half.x + mid_in_x, shoulder_y),
+        ])
+    var inset_x := minf(16.0, maxf(2.5, half.x * 0.18))
+    var waist_x := minf(11.0, maxf(1.8, half.x * 0.12))
+    var top_thin := -half.y + minf(8.0, half.y * 0.46)
+    var bot_thin := half.y - minf(6.0, half.y * 0.38)
+    var mid_y := (top_thin + bot_thin) * 0.5
+    return PackedVector2Array([
+        Vector2(-half.x + inset_x, top_thin),
+        Vector2(half.x - inset_x, top_thin),
+        Vector2(half.x - waist_x, mid_y),
+        Vector2(half.x - inset_x * 1.1, bot_thin),
+        Vector2(-half.x + inset_x * 1.1, bot_thin),
+        Vector2(-half.x + waist_x, mid_y),
+    ])
 
 
 ## One whole slice and one orientation per platform, stable across rebuilds
@@ -858,16 +980,17 @@ func _slice(parent: Node2D, node_name: String, texture: Texture2D, region: Rect2
     sprite.scale = dimensions
     sprite.flip_h = flip
     sprite.modulate.a = alpha
-    sprite.z_index = -3
+    sprite.material = platform_craft_material_for(theme)
+    sprite.z_index = -2
     sprite.set_meta("original_map_asset", ROOT + theme + "/platform_atlas.png")
     parent.add_child(sprite)
 
 
-## A3 visual grammar for one-way pass-through ledges: crisp contact shadow
-## beneath the single WalkableEdge top rim plus material-aware openwork
-## underside (industrial cantilevered V-truss for stone/metal shelves; light
-## translucent organic ribs for vine/branch canopies so TreeCrownBranchFlex
-## never collides with heavy steel trusses).
+## R4 + A3 visual grammar for one-way pass-through ledges: crisp contact shadow
+## beneath the single WalkableEdge top rim plus six-region bespoke openwork
+## undersides (moss copper-hooped arch ribs, rain-foundry riveted lattice truss,
+## salt-archive Gothic tracery brackets, greenhouse double-vine organic weave,
+## obsidian forged-iron diagonal struts, silent-crown carved bone ribs).
 class OneWayLedgeGrammar extends Node2D:
     var dimensions := Vector2.ZERO
     var theme_id := "moss_cavern"
@@ -886,6 +1009,24 @@ class OneWayLedgeGrammar extends Node2D:
     func uses_industrial_truss() -> bool:
         return resolved_dialect() == ONE_WAY_DIALECT_TRUSS
 
+    func openwork_style() -> String:
+        if not uses_industrial_truss():
+            return "greenhouse_double_vine"
+        match theme_id:
+            "moss_cavern":
+                return "moss_bronze_arch"
+            "rain_foundry":
+                return "foundry_riveted_truss"
+            "salt_archive":
+                return "archive_gothic_tracery"
+            "string_greenhouse":
+                return "greenhouse_conservatory_rib"
+            "obsidian_pilgrim":
+                return "obsidian_forged_strut"
+            "silent_crown":
+                return "crown_bone_rib"
+        return "moss_bronze_arch"
+
     ## WalkableEdge (at y = top, z = -1) is the sole walkable top highlight;
     ## OneWayLedgeGrammar never draws a duplicate top rim line.
     func draws_top_rim() -> bool:
@@ -895,8 +1036,8 @@ class OneWayLedgeGrammar extends Node2D:
         if dimensions.y <= 2.0:
             return 0.0
         if not uses_industrial_truss():
-            return minf(7.2, dimensions.y - 4.0) + 1.4
-        return minf(14.5, dimensions.y - 2.0)
+            return minf(minf(7.2, maxf(0.0, dimensions.y - 4.0)) + 1.4, dimensions.y * 0.48)
+        return minf(14.8, dimensions.y - 2.0)
 
     func _draw() -> void:
         if dimensions.x <= 4.0 or dimensions.y <= 2.0:
@@ -906,94 +1047,190 @@ class OneWayLedgeGrammar extends Node2D:
         var right := half.x
         var top := -half.y
         var bottom := half.y
-        var ink := Color(INKS.get(theme_id, "173c3f"), 0.92).darkened(0.45)
+        var ink := Color(INKS.get(theme_id, "173c3f"), 0.94).darkened(0.46)
         var rim := Color(ONE_WAY_RIMS.get(theme_id, "c7dc9f"), 0.95)
-        var bracket := Color(ONE_WAY_BRACKETS.get(theme_id, "6b7e57"), 0.90)
-        var cap_span := minf(12.0, half.x * 0.42)
+        var bracket := Color(ONE_WAY_BRACKETS.get(theme_id, "6b7e57"), 0.92)
+        var cap_span := minf(13.5, half.x * 0.42)
         if not uses_industrial_truss():
             _draw_organic_underside(left, right, top, bottom, half, ink, rim, bracket, cap_span)
             return
         _draw_truss_underside(left, right, top, bottom, half, ink, rim, bracket, cap_span)
 
     func _draw_organic_underside(left: float, right: float, top: float, bottom: float, half: Vector2, ink: Color, rim: Color, bracket: Color, cap_span: float) -> void:
-        var deck_bottom := minf(top + 7.2, bottom - 4.0)
-        var tip_bottom := deck_bottom + 1.4
+        var max_depth := underside_depth()
+        var deck_bottom := top + maxf(2.6, max_depth - 1.4)
+        var tip_bottom := top + max_depth
         # Soft contact shadow right below WalkableEdge (no duplicate bright top line).
-        draw_line(Vector2(left + 2.0, top + 2.2), Vector2(right - 2.0, top + 2.2), Color(ink, 0.58), 2.0, true)
-        # Lightweight translucent dappled-light underside ribs; stays strictly
-        # above TreeCrownBranchFlex's hanging vine arc (y_base ~ top + 12.1).
+        draw_line(Vector2(left + 2.0, top + 2.2), Vector2(right - 2.0, top + 2.2), Color(ink, 0.62), 2.1, true)
+        # Braided double-vine openwork underside strictly above TreeCrownBranchFlex (depth < 0.55 * h).
         var span_left := left + cap_span
         var span_right := right - cap_span
-        if span_right - span_left >= 12.0:
-            var dash := 11.0
-            var gap := 10.0
-            var cursor := span_left + 1.5
-            while cursor < span_right - 1.5:
-                var seg_end := minf(cursor + dash, span_right - 1.5)
-                draw_line(Vector2(cursor, deck_bottom), Vector2(seg_end, deck_bottom), Color(ink, 0.44), 1.6, true)
-                draw_line(Vector2(cursor + 1.0, deck_bottom - 0.7), Vector2(seg_end - 1.0, deck_bottom - 0.7), Color(rim, 0.36), 1.0, true)
-                cursor += dash + gap
-            var vein_count := maxi(2, int(floor((span_right - span_left) / 34.0)))
-            var vein_step := (span_right - span_left) / float(vein_count)
-            for i in vein_count:
-                var x0 := span_left + (float(i) + 0.35) * vein_step
-                var x1 := minf(x0 + 7.0, span_right - 1.0)
-                draw_line(Vector2(x0, top + 3.0), Vector2(x1, deck_bottom - 0.4), Color(bracket, 0.42), 1.1, true)
-        # Compact tapered vine end-tips (no angular steel brackets or rivets).
+        var span := span_right - span_left
+        if span >= 12.0:
+            var wave_count := maxi(2, int(round(span / 28.0)))
+            var wave_w := span / float(wave_count)
+            var mid_y := (top + 3.1 + deck_bottom) * 0.5
+            var amp := maxf(0.6, (deck_bottom - (top + 3.1)) * 0.44)
+            for i in wave_count:
+                var x0 := span_left + float(i) * wave_w
+                var xm := x0 + wave_w * 0.5
+                var x1 := x0 + wave_w
+                var primary := PackedVector2Array([
+                    Vector2(x0, mid_y - amp),
+                    Vector2(xm, mid_y + amp),
+                    Vector2(x1, mid_y - amp),
+                ])
+                var secondary := PackedVector2Array([
+                    Vector2(x0, mid_y + amp * 0.85),
+                    Vector2(xm, mid_y - amp * 0.85),
+                    Vector2(x1, mid_y + amp * 0.85),
+                ])
+                draw_polyline(primary, Color(ink, 0.56), 1.9, true)
+                draw_polyline(primary, Color(bracket, 0.72), 1.15, true)
+                draw_polyline(secondary, Color(ink, 0.44), 1.5, true)
+                draw_polyline(secondary, Color(rim, 0.42), 0.95, true)
+                # Tiny translucent leaf-node at the crossover.
+                draw_circle(Vector2(x0 + wave_w * 0.25, mid_y), 1.15, Color(rim, 0.48))
+        # Tapered double-root end-tips wrapping the canopy shelf ends.
         for side: float in [-1.0, 1.0]:
             var outer: float = side * half.x
             var inner: float = outer - side * cap_span
-            var mid_x: float = outer - side * (cap_span * 0.55)
+            var mid_x: float = outer - side * (cap_span * 0.52)
             draw_polyline(PackedVector2Array([
-                Vector2(outer - side * 1.0, top + 1.8),
+                Vector2(outer - side * 0.8, top + 1.8),
                 Vector2(mid_x, tip_bottom),
-                Vector2(inner, deck_bottom - 0.5),
-            ]), Color(ink, 0.62), 2.0, true)
+                Vector2(inner, deck_bottom - 0.4),
+            ]), Color(ink, 0.68), 2.1, true)
             draw_polyline(PackedVector2Array([
-                Vector2(outer - side * 1.5, top + 1.6),
+                Vector2(outer - side * 1.4, top + 1.6),
                 Vector2(mid_x, tip_bottom - 0.8),
-                Vector2(inner, deck_bottom - 1.0),
-            ]), Color(bracket, 0.68), 1.2, true)
+                Vector2(inner, deck_bottom - 0.9),
+            ]), Color(bracket, 0.76), 1.25, true)
 
     func _draw_truss_underside(left: float, right: float, top: float, bottom: float, half: Vector2, ink: Color, rim: Color, bracket: Color, cap_span: float) -> void:
-        var deck_bottom := minf(top + 8.5, bottom - 4.0)
-        var rail_y := minf(top + 14.5, bottom - 2.0)
-        var strut := Color(ONE_WAY_RIMS.get(theme_id, "c7dc9f"), 0.52)
+        var deck_bottom := minf(top + 8.0, bottom - 4.0)
+        var rail_y := top + underside_depth()
+        var strut_hi := Color(rim, 0.56)
         # Crisp dark contact shadow directly under WalkableEdge (no duplicate top rim).
-        draw_line(Vector2(left + 1.0, top + 2.5), Vector2(right - 1.0, top + 2.5), ink, 2.6, true)
-        # Openwork perforated underside: broken bottom slots and light V-truss ribs.
+        draw_line(Vector2(left + 1.0, top + 2.4), Vector2(right - 1.0, top + 2.4), ink, 2.6, true)
         var span_left := left + cap_span
         var span_right := right - cap_span
-        if span_right - span_left >= 12.0:
-            var dash := 9.0
-            var gap := 9.0
-            var cursor := span_left + 2.0
-            while cursor < span_right - 2.0:
-                var seg_end := minf(cursor + dash, span_right - 2.0)
-                draw_line(Vector2(cursor, rail_y), Vector2(seg_end, rail_y), ink, 2.4, true)
-                draw_line(Vector2(cursor, rail_y - 0.8), Vector2(seg_end, rail_y - 0.8), strut, 1.2, true)
-                cursor += dash + gap
-            var truss_count := maxi(2, int(floor((span_right - span_left) / 26.0)))
-            var truss_step := (span_right - span_left) / float(truss_count)
-            for i in truss_count:
-                var x0 := span_left + float(i) * truss_step
-                var xm := x0 + truss_step * 0.5
-                var x1 := x0 + truss_step
-                draw_polyline(PackedVector2Array([Vector2(x0, deck_bottom), Vector2(xm, rail_y), Vector2(x1, deck_bottom)]), ink, 2.6, true)
-                draw_polyline(PackedVector2Array([Vector2(x0, deck_bottom), Vector2(xm, rail_y - 0.5), Vector2(x1, deck_bottom)]), bracket, 1.4, true)
-        # Tapered cantilevered bracket end-caps on both sides.
+        var span := span_right - span_left
+        if span >= 12.0:
+            match theme_id:
+                "moss_cavern":
+                    # Copper-hooped bronze arch ribs & spandrel bell-eyelets.
+                    var bays := maxi(2, int(round(span / 32.0)))
+                    var bw := span / float(bays)
+                    for i in bays:
+                        var x0 := span_left + float(i) * bw
+                        var xm := x0 + bw * 0.5
+                        var x1 := x0 + bw
+                        var arch := PackedVector2Array([
+                            Vector2(x0, rail_y),
+                            Vector2(x0 + bw * 0.22, deck_bottom + 1.4),
+                            Vector2(xm, deck_bottom - 0.4),
+                            Vector2(x1 - bw * 0.22, deck_bottom + 1.4),
+                            Vector2(x1, rail_y),
+                        ])
+                        draw_polyline(arch, ink, 2.8, true)
+                        draw_polyline(arch, bracket, 1.5, true)
+                        draw_line(Vector2(x0 + bw * 0.24, deck_bottom + 1.1), Vector2(x1 - bw * 0.24, deck_bottom + 1.1), strut_hi, 1.0, true)
+                        if i < bays - 1:
+                            draw_circle(Vector2(x1, deck_bottom + 2.6), 1.6, ink)
+                            draw_circle(Vector2(x1, deck_bottom + 2.6), 0.95, strut_hi)
+                "rain_foundry":
+                    # Riveted industrial Warren truss & perforated bottom chord rail.
+                    var cursor := span_left + 1.5
+                    while cursor < span_right - 1.5:
+                        var seg_end := minf(cursor + 10.0, span_right - 1.5)
+                        draw_line(Vector2(cursor, rail_y), Vector2(seg_end, rail_y), ink, 2.5, true)
+                        draw_line(Vector2(cursor, rail_y - 0.8), Vector2(seg_end, rail_y - 0.8), strut_hi, 1.15, true)
+                        cursor += 16.0
+                    var cells := maxi(2, int(round(span / 24.0)))
+                    var cw := span / float(cells)
+                    for i in cells:
+                        var x0 := span_left + float(i) * cw
+                        var xm := x0 + cw * 0.5
+                        var x1 := x0 + cw
+                        draw_polyline(PackedVector2Array([Vector2(x0, deck_bottom), Vector2(xm, rail_y), Vector2(x1, deck_bottom)]), ink, 2.6, true)
+                        draw_polyline(PackedVector2Array([Vector2(x0, deck_bottom), Vector2(xm, rail_y - 0.5), Vector2(x1, deck_bottom)]), bracket, 1.35, true)
+                        draw_circle(Vector2(xm, rail_y - 0.6), 1.25, strut_hi)
+                "salt_archive":
+                    # Pointed Gothic openwork tracery brackets & brass tie-rod.
+                    draw_line(Vector2(span_left, deck_bottom), Vector2(span_right, deck_bottom), Color(strut_hi, 0.62), 1.3, true)
+                    var arches := maxi(2, int(round(span / 30.0)))
+                    var aw := span / float(arches)
+                    for i in arches:
+                        var x0 := span_left + float(i) * aw
+                        var xm := x0 + aw * 0.5
+                        var x1 := x0 + aw
+                        var gothic := PackedVector2Array([
+                            Vector2(x0, rail_y),
+                            Vector2(x0 + aw * 0.30, deck_bottom + 1.6),
+                            Vector2(xm, deck_bottom - 0.8),
+                            Vector2(x1 - aw * 0.30, deck_bottom + 1.6),
+                            Vector2(x1, rail_y),
+                        ])
+                        draw_polyline(gothic, ink, 2.4, true)
+                        draw_polyline(gothic, bracket, 1.35, true)
+                        draw_circle(Vector2(xm, deck_bottom + 2.4), 1.2, strut_hi)
+                "obsidian_pilgrim":
+                    # Heavy forged-iron diagonal struts & spiked bottom wedges.
+                    draw_line(Vector2(span_left + 1.0, rail_y - 1.2), Vector2(span_right - 1.0, rail_y - 1.2), ink, 2.2, true)
+                    var struts := maxi(2, int(round(span / 28.0)))
+                    var sw := span / float(struts)
+                    for i in struts:
+                        var x0 := span_left + float(i) * sw
+                        var xm := x0 + sw * 0.5
+                        var x1 := x0 + sw
+                        draw_line(Vector2(x0 + 1.0, deck_bottom), Vector2(xm, rail_y), ink, 2.8, true)
+                        draw_line(Vector2(x1 - 1.0, deck_bottom), Vector2(xm, rail_y), ink, 2.8, true)
+                        draw_line(Vector2(x0 + 1.0, deck_bottom), Vector2(xm, rail_y - 0.5), bracket, 1.4, true)
+                        draw_line(Vector2(xm, deck_bottom - 0.4), Vector2(xm, rail_y + 1.2), strut_hi, 1.2, true)
+                "silent_crown":
+                    # Carved ivory bone ribs & taut crimson silk lacing.
+                    var crimson := Color("b83348")
+                    var ribs := maxi(2, int(round(span / 30.0)))
+                    var rw := span / float(ribs)
+                    for i in ribs:
+                        var x0 := span_left + float(i) * rw
+                        var xm := x0 + rw * 0.5
+                        var x1 := x0 + rw
+                        draw_line(Vector2(x0 + 2.0, deck_bottom + 0.5), Vector2(x1 - 2.0, rail_y - 1.2), Color(crimson, 0.72), 1.1, true)
+                        draw_line(Vector2(x1 - 2.0, deck_bottom + 0.5), Vector2(x0 + 2.0, rail_y - 1.2), Color(crimson, 0.72), 1.1, true)
+                        var bone_arc := PackedVector2Array([
+                            Vector2(x0, deck_bottom),
+                            Vector2(xm, rail_y),
+                            Vector2(x1, deck_bottom),
+                        ])
+                        draw_polyline(bone_arc, ink, 2.6, true)
+                        draw_polyline(bone_arc, Color(rim, 0.82), 1.35, true)
+                        draw_circle(Vector2(xm, rail_y), 1.25, strut_hi)
+                _:
+                    # Conservatory wrought-iron rib fallback (e.g. synthetic stone shelf in greenhouse).
+                    var cbays := maxi(2, int(round(span / 28.0)))
+                    var cbw := span / float(cbays)
+                    for i in cbays:
+                        var x0 := span_left + float(i) * cbw
+                        var xm := x0 + cbw * 0.5
+                        var x1 := x0 + cbw
+                        draw_polyline(PackedVector2Array([Vector2(x0, deck_bottom), Vector2(xm, rail_y), Vector2(x1, deck_bottom)]), ink, 2.5, true)
+                        draw_polyline(PackedVector2Array([Vector2(x0, deck_bottom), Vector2(xm, rail_y - 0.5), Vector2(x1, deck_bottom)]), bracket, 1.35, true)
+                        draw_circle(Vector2(xm, (deck_bottom + rail_y) * 0.5), 1.4, strut_hi)
+        # Bespoke cantilevered end-brackets on both sides.
         for side: float in [-1.0, 1.0]:
             var outer: float = side * half.x
             var inner: float = outer - side * cap_span
-            var brace_end: float = outer - side * minf(cap_span + 6.0, half.x * 0.72)
+            var brace_end: float = outer - side * minf(cap_span + 6.5, half.x * 0.72)
             var cap := PackedVector2Array([
                 Vector2(outer, top + 1.4),
                 Vector2(inner, top + 1.4),
                 Vector2(outer - side * (cap_span * 0.76), rail_y),
-                Vector2(outer - side * (cap_span * 0.22), deck_bottom + 2.5),
-                Vector2(outer, top + 4.5),
+                Vector2(outer - side * (cap_span * 0.22), deck_bottom + 2.4),
+                Vector2(outer, top + 4.6),
             ])
             draw_colored_polygon(cap, ink)
             draw_polyline(PackedVector2Array([Vector2(outer, top + 1.6), Vector2(inner, top + 1.6), Vector2(outer - side * (cap_span * 0.76), rail_y)]), bracket, 1.8, true)
-            draw_line(Vector2(outer - side * (cap_span * 0.28), deck_bottom + 2.0), Vector2(brace_end, rail_y + 0.8), bracket, 1.8, true)
-            draw_circle(Vector2(outer - side * (cap_span * 0.48), top + minf(6.0, dimensions.y * 0.28)), 1.6, rim, true, -1.0, true)
+            draw_line(Vector2(outer - side * (cap_span * 0.28), deck_bottom + 2.0), Vector2(brace_end, rail_y + 0.6), bracket, 1.7, true)
+            draw_circle(Vector2(outer - side * (cap_span * 0.48), top + minf(5.8, dimensions.y * 0.28)), 1.55, rim, true, -1.0, true)
