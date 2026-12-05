@@ -39,6 +39,8 @@ func run() -> void:
     main._toggle_build()
     check(main.active_overlay=="build" and ui.build_panel.visible,"B runtime adapter opens exclusive live build panel")
     check(main.player.ui_input_locked,"Live build overlay locks gameplay input")
+    var rev_before: int = main.build_system.state_revision
+    var sig_before: Array = main.build_system.hud_state_signature()
     main.story_flags["tool_mine_found"]=true
     main.inventory_counts["relic_tool_mine"]=1
     main.build_system.sync_progress(main.inventory_counts,String(main.config.get("id","")),main.story_flags)
@@ -47,6 +49,7 @@ func run() -> void:
     ui.refresh_build()
     check(click_id(ui,"mine"),"Tool button is accessible by real build ID")
     check(main.build_system.state.tool=="mine","Click changes actual selected tool")
+    check(main.build_system.state_revision > rev_before and main.build_system.hud_state_signature() != sig_before,"BuildSystem increments state_revision and updates O(1) HUD signature on mutations")
     ui.build_category="构筑"
     ui.refresh_build()
     (ui.build_grid.get_child(1) as Button).pressed.emit()
@@ -69,6 +72,17 @@ func run() -> void:
     check(ui.bag_grid.get_child_count()==7 and String((ui.bag_grid.get_child(0) as Button).text).contains("主线") and journal_text.contains("把名字带回来") and journal_text.contains("苔钟庭的自愿抵押"),"Live journal shows main line, four teaching notes, encountered quest and known evidence")
     check(not journal_text.contains("雨铸渠的工匠名字") and not journal_text.contains("雨泵侧室的锤语"),"Live journal withholds unencountered evidence titles and location hints")
     check(ui.bag_description.text.length()>0,"Journal selection supplies readable clue or task phase")
+    # UI-02: layered Esc from focused journal_search exits search first before closing backpack.
+    ui.journal_search.grab_focus()
+    await process_frame
+    check(ui.is_text_entry_focused(),"journal_search holds text-entry focus")
+    var esc_press := InputEventKey.new()
+    esc_press.keycode = KEY_ESCAPE
+    esc_press.physical_keycode = KEY_ESCAPE
+    esc_press.pressed = true
+    ui._input(esc_press)
+    await process_frame
+    check(not ui.is_text_entry_focused() and main.active_overlay == "backpack" and ui.bag.visible,"first Esc exits journal_search focus without closing backpack")
     main._close_overlays()
     await preload("res://scripts/journal_records_validation.gd").new().run(main,self,check)
     await preload("res://scripts/protagonist_voice_validation.gd").new().run(main,self,check)
@@ -270,7 +284,7 @@ func compact_hud_and_settings_layout(main: Node) -> void:
             check(shown_label == "Compact HUD" and not shown_tip.is_empty() and shown_tip != compact_toggle.tooltip_text,
                 "compact HUD label and tooltip localize cleanly to English")
         var rects: Array[Rect2] = []
-        for toggle_key in ["flash_enabled", "compact_hud", "tutorial_hints", "vibration_enabled", "navigation_assist"]:
+        for toggle_key in ["flash_enabled", "compact_hud", "tutorial_hints", "vibration_enabled", "navigation_assist", "npc_landmarks"]:
             var toggle: CheckButton = ui.accessibility_toggles[toggle_key]
             var minimum := toggle.get_combined_minimum_size()
             check(minimum.x <= toggle.size.x + 1.0 and minimum.y <= toggle.size.y + 1.0,
@@ -281,6 +295,10 @@ func compact_hud_and_settings_layout(main: Node) -> void:
             for other in rects:
                 check(not other.intersects(local_rect), "%s toggle '%s' does not overlap sibling toggles" % [locale, toggle_key])
             rects.append(local_rect)
+        var comfort_button: Control = ui.settings.get_node("ControllerComfortButton")
+        var npc_landmark_toggle: CheckButton = ui.accessibility_toggles["npc_landmarks"]
+        check(not Rect2(npc_landmark_toggle.position, npc_landmark_toggle.size).intersects(Rect2(comfort_button.position, comfort_button.size)),
+            "%s npc_landmarks clears ControllerComfortButton with zero vertical overlap" % locale)
     # Restore locale, window, preferences and player fixture state cleanly.
     LANGUAGE.uninstall()
     LANGUAGE.installed = saved_catalogue

@@ -26,8 +26,75 @@ static func _render_field_build_view(ui: Node, system: Variant, snapshot: Dictio
     if ui.build_panel.visible and (current_focus==null or not ui.build_panel.is_ancestor_of(current_focus)):cycle_skill.grab_focus()
 
 
+static func _recipe_craftable_now(ui: Node, snapshot: Dictionary, entry: Dictionary) -> bool:
+    if ui.level == null:
+        return false
+    var kind := String(entry.get("kind", ""))
+    if kind.is_empty():
+        return false
+    if kind == "skill_branch":
+        if bool(entry.get("current", false)):
+            return false
+        var target := String(entry.get("target", ""))
+        var unlocked_skill := false
+        for skill in snapshot.get("skills", []):
+            if skill is Dictionary and String(skill.get("id", "")) == target and bool(skill.get("unlocked", false)):
+                unlocked_skill = true
+                break
+        if not unlocked_skill:
+            return false
+        if not ui._skill_practiced(target):
+            return false
+        if ui.level.has_method("is_near_artisan") and not bool(ui.level.call("is_near_artisan")):
+            return false
+    elif kind in ["tool_capacity", "slot_part", "passive"]:
+        if bool(entry.get("crafted", false)):
+            return false
+        if kind == "tool_capacity" and not bool(entry.get("target_unlocked", true)):
+            return false
+        var system: Variant = ui.level.call("get_build_system") if ui.level.has_method("get_build_system") else null
+        var crafted: Array = system.state.get("crafted", []) if system != null and system.get("state") is Dictionary else []
+        for prerequisite in entry.get("requires_crafted", []):
+            if not crafted.has(prerequisite):
+                return false
+        if not ui._has_patterns(entry):
+            return false
+        var req_flag := String(entry.get("requires_flag", ""))
+        var flags: Variant = ui.level.get("story_flags")
+        if not req_flag.is_empty() and flags is Dictionary and not bool(flags.get(req_flag, false)):
+            return false
+        var artisan := String(entry.get("artisan", ""))
+        if not artisan.is_empty() and ui.level.has_method("near_artisan_id") and String(ui.level.call("near_artisan_id")) != artisan:
+            return false
+    else:
+        return false
+    var currency_val: Variant = ui.level.get("currency_count")
+    if currency_val != null and int(currency_val) < int(entry.get("currency", 0)):
+        return false
+    var counts: Variant = ui.level.get("inventory_counts")
+    var materials: Variant = entry.get("materials", {})
+    if materials is Dictionary and counts is Dictionary:
+        for material in materials:
+            if int(counts.get(material, 0)) < int(materials[material]):
+                return false
+    return true
+
+
+static func _detail_dedup_key(text: String) -> String:
+    var cleaned := text.strip_edges()
+    for ch in [" ", "\t", "\n", "\r", "。", ".", "，", ",", "；", ";", "：", ":", "！", "!", "？", "?"]:
+        cleaned = cleaned.replace(ch, "")
+    return cleaned.to_lower()
+
+
 static func _sync_workstation_controls(ui: Node, snapshot: Dictionary, at_artisan: bool, family_id: String, slots: Array, has_typed_layout: bool) -> void:
     for tab in ui.build_tabs:tab.visible=not at_artisan or String(tab.get_meta("build_category",""))=="强化"
+    var craftable_count := 0
+    for recipe in snapshot.get("recipes", []):
+        if recipe is Dictionary and _recipe_craftable_now(ui, snapshot, recipe):
+            craftable_count += 1
+    if ui.build_tabs.size() > 4:
+        ui.build_tabs[4].text = "强化" + (" (%d)" % craftable_count) if craftable_count > 0 else "强化"
     if at_artisan:
         ui.build_summary.text="工匠 · 碎钱 %d · 校习技能 · 改制战具" % int(ui.level.currency_count)
     else:
@@ -117,11 +184,13 @@ static func _format_build_entry_label(ui: Node, snapshot: Dictionary, entry: Dic
     if String(entry.get("kind",""))=="skill_branch":
         if bool(entry.get("current",false)):text="◆ "+text+" · 当前方向"
         elif not ui._skill_practiced(String(entry.get("target",""))):text+=" · 需先练熟"
+        elif _recipe_craftable_now(ui, snapshot, entry):text="★ "+text
     elif String(entry.get("kind","")) in ["tool_capacity","slot_part","passive"]:
         if bool(entry.get("crafted",false)):text="◆ "+text+" · 已制作"
         else:
             text+=" · "+String(entry.get("artisan_name","工匠"))
             if not ui._has_patterns(entry):text+=" · 缺图样"
+            elif _recipe_craftable_now(ui, snapshot, entry):text="★ "+text
     if has_typed_layout and not compatible.is_empty() and not compatible.has(id):text="× "+text+" · 不兼容"
     return text
 
@@ -175,6 +244,9 @@ static func _create_build_entry_button(ui: Node, system: Variant, snapshot: Dict
         ui.build_selection=id
         ui._show_build_detail(entry))
     if bool(entry.get("selected",false)):button.add_theme_stylebox_override("normal",ui._style(Color(.2,.065,.055,.2),ui.RED,2))
+    elif ui.build_category=="强化" and _recipe_craftable_now(ui, snapshot, entry):
+        button.add_theme_stylebox_override("normal",ui._style(Color(0.22,0.17,0.08,0.85),ui.GOLD,2))
+        button.set_meta("craftable_now",true)
     return button
 
 
@@ -211,7 +283,9 @@ static func refresh_build(ui: Node) -> void:
         ui.build_heading.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_INHERIT
     var system: Variant=ui.level.call("get_build_system") if ui.level!=null and ui.level.has_method("get_build_system") else null
     var snapshot: Dictionary = ui._build_snapshot()
-    ui.last_build_signature=JSON.stringify(snapshot)
+    ui.last_build_signature=ui._build_panel_signature() if ui.has_method("_build_panel_signature") else JSON.stringify(snapshot)
+    if ui.has_node("FieldContractDesk") and ui.get_node("FieldContractDesk").has_method("refresh_badge"):
+        ui.get_node("FieldContractDesk").call("refresh_badge")
     for child in ui.build_grid.get_children():
         ui.build_grid.remove_child(child)
         child.queue_free()
@@ -514,7 +588,11 @@ static func show_build_detail(ui: Node, entry: Dictionary) -> void:
     ui.build_heading.text=entry_name
     var icon_path:="res://assets/ui/seals/%s.svg" % String(entry.get("id",""))
     ui.build_emblem.texture=load(icon_path) if ResourceLoader.exists(icon_path) else null
-    var lines: Array[String]=[String(entry.get("description",""))]
+    var desc := String(entry.get("description","")).strip_edges()
+    var lines: Array[String]=[desc]
+    var seen_detail_keys := {}
+    var desc_key := _detail_dedup_key(desc)
+    if not desc_key.is_empty():seen_detail_keys[desc_key]=true
     var snapshot: Dictionary = ui._build_snapshot()
     var family_id: String = ui._build_family_for_page()
     _append_slot_layout_detail(ui, snapshot, entry, family_id, lines)
@@ -531,9 +609,33 @@ static func show_build_detail(ui: Node, entry: Dictionary) -> void:
     if not bool(entry.get("unlocked",true)):
         var unlock_hint:=String(entry.get("unlock_hint","继续探索、完成委托或挑战后获得。"))
         if not String(entry.get("unlock_item","")).is_empty():unlock_hint="需要取得「%s」。" % ui.level._item_display_name(String(entry.unlock_item))
-        lines.append("\n尚未解锁 · "+unlock_hint)
+        var hint_key := _detail_dedup_key(unlock_hint)
+        if hint_key.is_empty() or not seen_detail_keys.has(hint_key):
+            lines.append("\n尚未解锁 · "+unlock_hint)
+            if not hint_key.is_empty():seen_detail_keys[hint_key]=true
+    var merged_desc_labels: Array[String] = []
     for field in [["source","来源"],["attack_description","攻击"],["mechanism","专属机制"],["heal_effect","治疗完成"],["risk","动作风险与代价"],["synergy","契印协同"],["practice","练习"],["encounter","适合遭遇"]]:
-        if entry.has(field[0]):lines.append("\n%s：%s" % [field[1],str(entry[field[0]])])
+        if not entry.has(field[0]):continue
+        var field_id := String(field[0])
+        var field_label := String(field[1])
+        var raw_value := str(entry[field_id]).strip_edges()
+        if raw_value.is_empty():continue
+        var norm := _detail_dedup_key(raw_value)
+        if field_id=="risk" and seen_detail_keys.has(norm):
+            var cancel_text := String(entry.get("cancel_rules","")).strip_edges()
+            var cancel_norm := _detail_dedup_key(cancel_text)
+            if not cancel_norm.is_empty() and not seen_detail_keys.has(cancel_norm):
+                lines.append("\n%s：%s" % [field_label,cancel_text])
+                seen_detail_keys[cancel_norm]=true
+                continue
+        if not norm.is_empty() and seen_detail_keys.has(norm):
+            if norm==desc_key and field_id in ["risk","synergy"] and not merged_desc_labels.has(field_label):
+                merged_desc_labels.append(field_label)
+            continue
+        lines.append("\n%s：%s" % [field_label,raw_value])
+        if not norm.is_empty():seen_detail_keys[norm]=true
+    if not merged_desc_labels.is_empty() and not lines[0].is_empty():
+        lines[0]="%s：%s" % [" / ".join(merged_desc_labels),lines[0]]
     _append_entry_stats_detail(ui, snapshot, entry, family_id, lines)
     ui.build_detail.text="\n".join(lines)
 
@@ -555,6 +657,11 @@ static func perform_build_action(ui: Node, action: String, id: String, extra: Va
     var result: Variant=ui.level.call("perform_build_action",action,id,extra)
     ui.refresh_build()
     if result is Dictionary:
+        if ui.level.has_method("_play_sfx"):
+            if bool(result.get("ok",false)):
+                ui.level.call("_play_sfx","ui_menu_confirm" if action in ["transact","resupply_tools","switch_crest"] else "ui_menu_move_1",-4.0)
+            else:
+                ui.level.call("_play_sfx","ui_menu_cancel",-5.0)
         var message:=String(result.get("reason","已完成" if bool(result.get("ok",false)) else "条件不足"))
         if message.is_empty():message="构筑已更新并保存。" if bool(result.get("ok",false)) else "当前条件不足。"
         ui.toast.text=message

@@ -43,14 +43,22 @@ func _refresh_overflow_hint() -> void:
     var font:=get_theme_font("font")
     var font_size:=get_theme_font_size("font_size")
     var box:=get_theme_stylebox("normal")
-    var available:=maxf(0.0,size.x-box.get_minimum_size().x)
-    var width:=font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
-    if width>available and not text.is_empty():
+    if font==null:return
+    var pad:=box.get_minimum_size().x if box!=null else 0.0
+    var available:=maxf(0.0,size.x-pad)
+    var displayed:=atr(text)
+    var width:=font.get_string_size(displayed,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
+    if width>available and not displayed.is_empty():
         _automatic_tooltip=text
         tooltip_text=_automatic_tooltip
     else:
         tooltip_text=""
         _automatic_tooltip=""
+
+func _notification(what: int) -> void:
+    if what==NOTIFICATION_TRANSLATION_CHANGED:
+        _refresh_overflow_hint()
+        queue_redraw()
 
 func _draw() -> void:
     var normal := get_theme_stylebox("normal") as StyleBoxFlat

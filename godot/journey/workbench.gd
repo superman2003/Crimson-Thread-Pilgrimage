@@ -264,9 +264,30 @@ func _build_dialog(owner: Node) -> void:
 func _window_input(event: InputEvent) -> void:
     if event.is_action_pressed("ui_cancel"):
         var focus := dialog.gui_get_focus_owner()
-        if not focus is LineEdit and not focus is TextEdit:
-            close()
+        if focus is LineEdit or focus is TextEdit:
+            focus.release_focus()
+            if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+                DisplayServer.virtual_keyboard_hide()
+            _focus_workbench_navigation()
             dialog.set_input_as_handled()
+            return
+        close()
+        dialog.set_input_as_handled()
+
+func _focus_workbench_navigation() -> void:
+    if not is_instance_valid(menu):
+        return
+    var fallback: Control = null
+    for child in menu.get_children():
+        if not child is Button or child.disabled or not child.is_visible_in_tree():
+            continue
+        if fallback == null:
+            fallback = child
+        if String(child.get_meta("feature_id", "")) == selected:
+            child.grab_focus()
+            return
+    if fallback != null:
+        fallback.grab_focus()
 
 func refresh() -> void:
     if refreshing or not is_instance_valid(content):

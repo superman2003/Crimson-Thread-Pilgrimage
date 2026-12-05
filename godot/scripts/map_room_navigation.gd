@@ -46,8 +46,10 @@ static func bind(outline: Control) -> void:
             if event.is_action_pressed(pair[0]):direction=pair[1];break
         if direction==Vector2.ZERO:return
         var next:=neighbor(owner,direction)
-        if next!=null:next.grab_focus();reveal(next)
-        owner.accept_event())
+        if next!=null:
+            next.grab_focus()
+            reveal(next)
+            owner.accept_event())
     outline.focus_entered.connect(func():
         var owner:=reference.get_ref() as Control
         if is_instance_valid(owner):

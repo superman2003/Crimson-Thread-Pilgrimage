@@ -358,7 +358,19 @@ func _run() -> void:
     var tool_name:=String(catalog.tools[String(runtime.build_system.snapshot.tool)].name)
     _check(cycle_texts.contains("切换技能 · 当前 "+skill_name) and cycle_texts.contains("切换战具 · 当前 "+tool_name),"Travelling build page names the equipped skill and tool")
     _check(not cycle_texts.contains(String(runtime.build_system.snapshot.skill)) and not cycle_texts.contains(String(runtime.build_system.snapshot.tool)),"Travelling build page shows no catalog ids")
+    # UI-04: duplicate description/risk/synergy/unlock_hint/source sentences are deduplicated.
     runtime.build_system.snapshot.at_workstation=true
+    ui.build_category="技能"
+    var dup_sentence:="以自身为中心震开周围敌影并造成短暂失衡，适合解围。"
+    ui._show_build_detail({
+        "id":"shockwave","name":"震波","unlocked":false,
+        "description":dup_sentence,"risk":dup_sentence,"synergy":dup_sentence,
+        "cancel_rules":"收势期允许用闪避取消，但起手不可打断。",
+        "unlock_hint":"在雨铸渠深处取得。","source":"在雨铸渠深处取得。"
+    })
+    _check(ui.build_detail.text.count(dup_sentence)==1,"Detail view prints identical description/risk/synergy copy strictly once")
+    _check(ui.build_detail.text.contains("动作风险") and ui.build_detail.text.contains("收势期允许用闪避取消") and ui.build_detail.text.contains("契印协同"),"Deduplicated skill detail keeps cancel_rules risk and seal synergy labels")
+    _check(ui.build_detail.text.count("在雨铸渠深处取得")==1,"Detail view suppresses source when identical to unlock_hint")
     runtime.free()
     DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS_PATH))
     await process_frame

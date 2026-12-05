@@ -42,12 +42,18 @@ static func build_dialogue(ui: Node) -> void:
             else:ui.level._talk_to_npc(ui.dialogue_area))
     ui.dialogue_route_button=ui._button(ui.dialogue,"问问道路",Vector2(380,250),Vector2(147,34),func():ui._topic("route"))
     ui.dialogue_quest_button=ui._button(ui.dialogue,"询问心愿",Vector2(540,250),Vector2(147,34),func():ui._topic("wish"))
-    ui.dialogue_inquiry_button=ui._button(ui.dialogue,"追问线索",Vector2(990,20),Vector2(125,30),ui._open_narrative_inquiries)
-    var route_details: Button=ui._button(ui.dialogue,"详细路线",Vector2(820,20),Vector2(156,30),func():
+    ui.dialogue_inquiry_button=ui._button(ui.dialogue,"追问线索",Vector2(886,22),Vector2(148,32),ui._open_narrative_inquiries)
+    ui.dialogue_inquiry_button.add_theme_font_size_override("font_size",TYPE.CONTROL)
+    ui.dialogue_inquiry_button.clip_text=true
+    ui.dialogue_inquiry_button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+    var route_details: Button=ui._button(ui.dialogue,"详细路线",Vector2(734,22),Vector2(144,32),func():
         if not is_instance_valid(ui.dialogue_area):return
         var button: Button=ui.dialogue.get_node("DialogueRouteDetails")
         show_route_details(ui,not bool(button.get_meta("expanded",false))))
     route_details.name="DialogueRouteDetails"
+    route_details.add_theme_font_size_override("font_size",TYPE.CONTROL)
+    route_details.clip_text=true
+    route_details.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
     route_details.hide()
     var reader:=preload("res://scripts/dialogue_reader.gd").new()
     reader.name="DialogueReader"
@@ -73,6 +79,7 @@ static func show_speaker(ui: Node, area: Area2D) -> void:
     ui.dialogue_route_button.visible=not history
     ui.dialogue_quest_button.visible=not history
     ui.dialogue_inquiry_button.visible=not history and ui.level.world_mode and not preload("res://scripts/narrative_inquiries.gd").available(String(area.get_meta("npc_id","")),ui.level.inventory_counts,ui.level.story_flags).is_empty()
+    _update_speaker_title_width(ui)
     ui.dialogue_hint.text=ui._dialogue_binding_hint()
     ui.dialogue_hint.tooltip_text=ui.dialogue_hint.text
     var topics: Dictionary=area.get_meta("dialogue_topics",{})
@@ -176,11 +183,21 @@ static func show_route_details(ui: Node, expanded: bool) -> bool:
     return true
 
 
+static func _update_speaker_title_width(ui: Node) -> void:
+    var right_edge: float = ui.dialogue_name.position.x + SPEAKER_TITLE_WIDTH
+    var route_btn := ui.dialogue.get_node_or_null("DialogueRouteDetails") as Control
+    if route_btn != null and route_btn.visible:
+        right_edge = minf(right_edge, route_btn.position.x - TITLE_CONTROL_GAP)
+    if is_instance_valid(ui.dialogue_inquiry_button) and ui.dialogue_inquiry_button.visible:
+        right_edge = minf(right_edge, ui.dialogue_inquiry_button.position.x - TITLE_CONTROL_GAP)
+    ui.dialogue_name.size.x = maxf(180.0, right_edge - ui.dialogue_name.position.x)
+
+
 static func set_route_details_visible(ui: Node, visible: bool) -> void:
     var button: Button=ui.dialogue.get_node("DialogueRouteDetails")
-    ui.dialogue_name.size.x=button.position.x-ui.dialogue_name.position.x-TITLE_CONTROL_GAP if visible else SPEAKER_TITLE_WIDTH
     button.visible=visible
     if not visible:button.set_meta("expanded",false)
+    _update_speaker_title_width(ui)
 
 static func commit_wish_topic(ui: Node, quest: Dictionary, area: Area2D) -> bool:
     if not is_instance_valid(area) or ui.dialogue_area != area:return false

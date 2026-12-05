@@ -17,6 +17,25 @@ var state: Dictionary = {}
 var cooldowns: Dictionary = {}
 ## Derived from world inventory, never saved in a loadout or added repeatedly.
 var permanent_stats: Dictionary = {}
+## Monotonic revision incremented on every state mutation so HUD/build panels
+## skip full dictionary hashing and JSON serialization on idle frames.
+var state_revision: int = 0
+
+func _touch_state() -> void:
+    state_revision += 1
+
+func hud_state_signature() -> Array:
+    var s: Array = state.get("skills", [])
+    var t: Array = state.get("tools", [])
+    var s0 := String(s[0]) if s.size() > 0 else ""
+    var s1 := String(s[1]) if s.size() > 1 else ""
+    var t0 := String(t[0]) if t.size() > 0 else ""
+    var t1 := String(t[1]) if t.size() > 1 else ""
+    var counts: Dictionary = state.get("tool_counts", {})
+    return [state_revision, String(state.get("crest", "")),
+        int(state.get("active_skill_slot", 0)), int(state.get("active_tool_slot", 0)),
+        s0, s1, t0, t1, int(counts.get(t0, 0)), int(counts.get(t1, 0)),
+        state.get("passives", []).size(), state.get("mechanisms", []).size(), state.get("crafted", []).size()]
 
 func _init() -> void:
     var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(CATALOG_PATH))
@@ -41,6 +60,7 @@ func reset() -> void:
     for id in catalog.skills:
         state.skill_levels[id] = 0
     cooldowns.clear()
+    _touch_state()
 
 func _ok(extra: Dictionary = {}) -> Dictionary:
     var result := {"ok": true, "reason": ""}
@@ -53,8 +73,10 @@ func _fail(reason: String) -> Dictionary:
 func _unlock(field: String, id: String) -> void:
     if not state[field].has(id):
         state[field].append(id)
+        _touch_state()
 
 func sync_progress(inventory_counts: Dictionary, _region_id: String = "", story_flags: Dictionary = {}) -> void:
+    var prev_stats := permanent_stats.duplicate()
     permanent_stats.clear()
     for item_id in catalog.get("permanent_upgrades", {}):
         var count: Variant = inventory_counts.get(item_id, 0)
@@ -76,6 +98,8 @@ func sync_progress(inventory_counts: Dictionary, _region_id: String = "", story_
     for id in catalog.crests:
         if story_flags.get(String(catalog.crests[id].mechanism_flag), false) == true:
             _unlock("mechanisms", id)
+    if permanent_stats != prev_stats:
+        _touch_state()
 
 func unlock_event(event_id: String) -> Dictionary:
     if not catalog.events.has(event_id):
@@ -109,6 +133,7 @@ func switch_crest(id: String, at_bell: bool = true) -> Dictionary:
             if removed: break
         if not removed: break
     _normalize_active_slots()
+    _touch_state()
     return _ok()
 
 func _slot(slot: int, field: String) -> int:
@@ -247,6 +272,7 @@ func equip_family_slot(item_id: String, family: String, slot: int, at_bell: bool
     if family == "tool": state.active_tool_slot = slot
     elif family == "thread_skill": state.active_skill_slot = slot
     _normalize_active_slots()
+    _touch_state()
     return _ok()
 
 func select_skill(id: String, slot: int = -1, at_bell: bool = true) -> Dictionary:
@@ -260,11 +286,13 @@ func select_tool(id: String, slot: int = -1, at_bell: bool = true) -> Dictionary
 func cycle_skill() -> Dictionary:
     state.active_skill_slot = _cycle_family_slot("thread_skill", int(state.active_skill_slot))
     _sync_aliases()
+    _touch_state()
     return _ok()
 
 func cycle_tool() -> Dictionary:
     state.active_tool_slot = _cycle_family_slot("tool", int(state.active_tool_slot))
     _sync_aliases()
+    _touch_state()
     return _ok()
 
 func _cycle_family_slot(family: String, active: int) -> int:
@@ -325,6 +353,7 @@ func equip_passives(ids: Array) -> Dictionary:
     if not family_reason.is_empty(): return _fail(family_reason)
     state.equipped_families = next
     _sync_aliases()
+    _touch_state()
     return _ok()
 
 func equip_passive(id: String, toggle: bool = true, at_bell: bool = true) -> Dictionary:
@@ -435,6 +464,7 @@ func use_tool(slot: int = -1) -> Dictionary:
     if int(state.tool_counts.get(id, 0)) <= 0:
         return _fail("战具已用尽，请在钟龛补给")
     state.tool_counts[id] = int(state.tool_counts[id]) - 1
+    _touch_state()
     var tool: Dictionary = catalog.tools[id].duplicate(true)
     tool.id = id
     tool.capacity = tool_capacity(id)
@@ -443,6 +473,7 @@ func use_tool(slot: int = -1) -> Dictionary:
 func refund_tool(id: String) -> void:
     if catalog.tools.has(id):
         state.tool_counts[id] = mini(_stored_capacity(id), int(state.tool_counts.get(id, 0)) + 1)
+        _touch_state()
 
 ## Most charges a save may hold: equipment bonuses count while merely owned.
 func _stored_capacity(id: String) -> int:
@@ -459,7 +490,9 @@ func quote_resupply(wallet: Dictionary, plan: Variant = {}) -> Dictionary:
     return BUILD_TRANSACTIONS.quote_resupply(self, wallet, plan)
 
 func resupply_tools(wallet: Dictionary, at_bell: bool, plan: Variant = {}) -> Dictionary:
-    return BUILD_TRANSACTIONS.resupply_tools(self, wallet, at_bell, plan)
+    var result := BUILD_TRANSACTIONS.resupply_tools(self, wallet, at_bell, plan)
+    if bool(result.get("ok", false)): _touch_state()
+    return result
 
 func _resupply_result(ok: bool, reason: String, wallet: Dictionary, charges: Dictionary, cost: Dictionary, remaining_wallet: Variant = null) -> Dictionary:
     return BUILD_TRANSACTIONS.resupply_result(self, ok, reason, wallet, charges, cost, remaining_wallet)
@@ -469,7 +502,9 @@ func quote_craft_batch(request: Variant, wallet: Dictionary) -> Dictionary:
     return BUILD_TRANSACTIONS.quote_craft_batch(self, request, wallet)
 
 func transact(recipe_id: String, wallet: Dictionary) -> Dictionary:
-    return BUILD_TRANSACTIONS.transact(self, recipe_id, wallet)
+    var result := BUILD_TRANSACTIONS.transact(self, recipe_id, wallet)
+    if bool(result.get("ok", false)): _touch_state()
+    return result
 
 ## A new part may wake an item that a legacy migration parked in a locked slot.
 ## Keep the live build and every saved loadout valid: drop woken accessories
@@ -480,16 +515,24 @@ func preview_loadout_management(source: String, target: Variant, copy: bool = fa
     return BUILD_LOADOUTS.preview_loadout_management(self, source, target, copy, at_bell)
 
 func rename_loadout(source: String, target: Variant, at_bell: bool = true) -> Dictionary:
-    return BUILD_LOADOUTS.rename_loadout(self, source, target, at_bell)
+    var result := BUILD_LOADOUTS.rename_loadout(self, source, target, at_bell)
+    if bool(result.get("ok", false)): _touch_state()
+    return result
 
 func copy_loadout(source: String, target: Variant, at_bell: bool = true) -> Dictionary:
-    return BUILD_LOADOUTS.copy_loadout(self, source, target, at_bell)
+    var result := BUILD_LOADOUTS.copy_loadout(self, source, target, at_bell)
+    if bool(result.get("ok", false)): _touch_state()
+    return result
 
 func save_loadout(name: String, at_bell: bool = true) -> Dictionary:
-    return BUILD_LOADOUTS.save_loadout(self, name, at_bell)
+    var result := BUILD_LOADOUTS.save_loadout(self, name, at_bell)
+    if bool(result.get("ok", false)): _touch_state()
+    return result
 
 func delete_loadout(name: String, at_bell: bool = true) -> Dictionary:
-    return BUILD_LOADOUTS.delete_loadout(self, name, at_bell)
+    var result := BUILD_LOADOUTS.delete_loadout(self, name, at_bell)
+    if bool(result.get("ok", false)): _touch_state()
+    return result
 
 ## Read-only quote using the same validator and profile as an actual restore.
 func preview_loadout(name: String, at_bell: bool = true) -> Dictionary:
@@ -497,7 +540,9 @@ func preview_loadout(name: String, at_bell: bool = true) -> Dictionary:
 
 
 func restore_loadout(name: String, at_bell: bool = true) -> Dictionary:
-    return BUILD_LOADOUTS.restore_loadout(self, name, at_bell)
+    var result := BUILD_LOADOUTS.restore_loadout(self, name, at_bell)
+    if bool(result.get("ok", false)): _touch_state()
+    return result
 
 func _validate_slots(ids: Variant, table: String) -> bool:
     return BUILD_LOADOUTS.validate_slots(self, ids, table)
@@ -526,7 +571,9 @@ func _loadout_from_legacy(old: Dictionary, version: int, crest_fallback: String)
     return BUILD_PERSISTENCE.loadout_from_legacy(self, old, version, crest_fallback)
 
 func restore(snapshot: Dictionary) -> Dictionary:
-    return BUILD_PERSISTENCE.restore(self, snapshot)
+    var result := BUILD_PERSISTENCE.restore(self, snapshot)
+    if bool(result.get("ok", false)): _touch_state()
+    return result
 
 ## Only builds this version wrote (or migrates) are rebuilt; a newer game's
 ## build stays untouched so its progress is never overwritten by an older one.
@@ -602,6 +649,7 @@ func salvage(snapshot: Dictionary, inventory_counts: Dictionary, story_flags: Di
         if not check.restore(candidate).ok: return _fail("构筑无法按剧情进度重建")
     state = check.state.duplicate(true)
     cooldowns.clear()
+    _touch_state()
     return _ok({"dropped": dropped})
 
 func get_snapshot(wallet: Variant = null) -> Dictionary:

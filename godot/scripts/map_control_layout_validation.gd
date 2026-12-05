@@ -95,7 +95,7 @@ func make_runtime() -> Node:
 
 func controls(world: Node) -> Array[Control]:
     var result: Array[Control]=[]
-    for name in ["ZoomOut","ZoomIn","Reset","Return","MapDirectoryButton","ExpeditionDeskButton",LAYOUT.HELP_BUTTON]:
+    for name in ["ZoomOut","ZoomIn","Reset","Return",LAYOUT.FILTER_BUTTON,"MapDirectoryButton","ExpeditionDeskButton",LAYOUT.HELP_BUTTON]:
         var node:=world.map_panel.get_node_or_null(name) as Control
         if node!=null:result.append(node)
     for node in world.map_panel.get_node("PlayerPinToolbar").get_children():
@@ -103,7 +103,7 @@ func controls(world: Node) -> Array[Control]:
     return result
 func check_bounds(world: Node) -> void:
     var values:=controls(world)
-    check(values.size()==13,"all original zoom, pin and directory/itinerary controls plus legend access remain present")
+    check(values.size()==14,"all original zoom, pin, filter and directory/itinerary controls plus legend access remain present")
     for index in values.size():
         var node:=values[index]
         check(world.map_panel.get_global_rect().encloses(node.get_global_rect()),"map control remains inside the logical panel: "+String(node.name))
@@ -289,8 +289,24 @@ func production_legend_checks() -> void:
     ATLAS.render(world)
     var atlas_text:=LAYOUT.help_text(world)
     check(not world.map_text.text.contains("\n") and atlas_text.contains("实线是实体钟管"),"actual atlas long-form transport explanation is readable")
+    check(world.map_text.tooltip_text.contains("WASD") and world.map_text.tooltip_text.contains("PgUp/PgDn") and not world.map_text.text.contains("PgUp/PgDn"),"compact single-line atlas legend keeps full pan/zoom instructions in the legend window")
     assert_rendered_details(world,atlas_text)
     check(not atlas_text.contains("SECRET_"),"switching to atlas discards previous view controls")
+    # UI-01: verify on-map marker filter toggles shrine/shortcut/pin categories cleanly.
+    var filter_btn := world.map_panel.get_node(LAYOUT.FILTER_BUTTON) as OptionButton
+    check(filter_btn != null and filter_btn.item_count == 4,"map toolbar provides the 4-mode marker filter")
+    var shrine_mark := Label.new(); shrine_mark.name = "SurveyPin_TestShrine"; shrine_mark.text = "◎"; world.map_draw_root.add_child(shrine_mark)
+    var shortcut_mark := Label.new(); shortcut_mark.name = "SurveyShortcut_TestGate"; shortcut_mark.text = "⇄"; world.map_draw_root.add_child(shortcut_mark)
+    var pin_mark := Label.new(); pin_mark.name = "PlayerMapPin_TestPin"; pin_mark.text = "★"; world.map_draw_root.add_child(pin_mark)
+    world.set_meta("map_marker_filter", "shrine"); LAYOUT.apply_marker_filter(world)
+    check(shrine_mark.visible and not shortcut_mark.visible and not pin_mark.visible,"shrine filter shows only bell shrines")
+    world.set_meta("map_marker_filter", "shortcut"); LAYOUT.apply_marker_filter(world)
+    check(not shrine_mark.visible and shortcut_mark.visible and not pin_mark.visible,"shortcut filter shows only shortcuts/routes")
+    world.set_meta("map_marker_filter", "pin"); LAYOUT.apply_marker_filter(world)
+    check(not shrine_mark.visible and not shortcut_mark.visible and pin_mark.visible,"pin filter shows only player pins")
+    world.set_meta("map_marker_filter", "all"); LAYOUT.apply_marker_filter(world)
+    check(shrine_mark.visible and shortcut_mark.visible and pin_mark.visible,"all filter restores every marker category")
+    shrine_mark.free(); shortcut_mark.free(); pin_mark.free()
     button.pressed.emit()
     check(dialog.get_node("LegendText").text==atlas_text,"reopened native reader refreshes from actual atlas renderer")
     world.free()

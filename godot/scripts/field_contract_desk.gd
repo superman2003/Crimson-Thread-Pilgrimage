@@ -1,6 +1,7 @@
 extends Node
 const CONTRACTS := preload("res://scripts/field_contracts.gd")
 var ui: Control
+var launcher: Button
 var window: AcceptDialog
 var list: ItemList
 var detail: RichTextLabel
@@ -21,8 +22,26 @@ func setup(shell: Control) -> void:
     ui=shell
     var scroll: ScrollContainer=ui.build_grid.get_parent()
     scroll.size.y=minf(scroll.size.y,298.0)
-    var button: Button=ui._button(ui.build_panel,"六区巡礼契约",Vector2(34,535),Vector2(175,30),open)
-    button.name="FieldContractButton";button.add_theme_font_size_override("font_size",14)
+    var button: Button=ui._button(ui.build_panel,"六区巡礼契约",Vector2(34,535),Vector2(180,30),open)
+    button.name="FieldContractButton"
+    button.add_theme_font_size_override("font_size",14)
+    button.clip_text=true
+    button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+    button.set_meta("field_contract_normal_style",button.get_theme_stylebox("normal"))
+    launcher=button
+    refresh_badge()
+
+func refresh_badge() -> void:
+    if not is_instance_valid(launcher) or not is_instance_valid(ui) or not is_instance_valid(ui.level):
+        return
+    var ready_count:=CONTRACTS.browse(CONTRACTS.entries(ui.level),"",4).size()
+    var next_text:="(%d) " % ready_count + "六区巡礼契约" if ready_count>0 else "六区巡礼契约"
+    if launcher.text!=next_text:
+        launcher.text=next_text
+    if ready_count>0:
+        launcher.add_theme_stylebox_override("normal",ui._style(Color(0.22,0.17,0.08,0.88),ui.GOLD,2))
+    elif launcher.has_meta("field_contract_normal_style"):
+        launcher.add_theme_stylebox_override("normal",launcher.get_meta("field_contract_normal_style"))
 
 func _build() -> void:
     window=preload("res://scripts/journey_desk_window.gd").new();window.name="FieldContractWindow"
@@ -69,6 +88,7 @@ func refresh() -> void:
     if rows.is_empty():selected=""
     _selection()
     window.status.text="符合筛选%d / 已知%d份 · 待登记回礼%d份；操作仍须在钟龛旁确认。" % [rows.size(),known.size(),CONTRACTS.browse(known,"",4).size()]
+    refresh_badge()
 
 func _selection() -> void:
     detail.text="尚无匹配的已知契约。"

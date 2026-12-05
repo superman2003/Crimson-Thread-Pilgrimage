@@ -199,6 +199,44 @@ func run() -> void:
 	editor.hide()
 	editor.queue_free()
 	await frames(2)
+	# UI-01: real map room edge directional input exits rooms back to the toolbar.
+	var carto_key := String(preload("res://scripts/pilgrimage_cartography.gd").KEY)
+	var saved_carto: Variant = world.story_flags.get(carto_key, null)
+	if saved_carto is Dictionary:
+		saved_carto = saved_carto.duplicate(true)
+	var charted_rooms := {}
+	for room in world.config.get("map_rooms", []):
+		if preload("res://scripts/survey_map_knowledge.gd").public_room(room):
+			charted_rooms[String(room.id)] = true
+	world.story_flags[carto_key] = {String(world.config.id): {"owned": true, "charted": charted_rooms, "pending": {}}}
+	world.world_map_view = false
+	world._refresh_map_overlay()
+	await frames(3)
+	var map_rooms: Array[Control] = []
+	for child in world.map_draw_root.get_children():
+		if child is Control and String(child.name).begins_with("SurveyRoom_") and child.focus_mode != Control.FOCUS_NONE:
+			map_rooms.append(child)
+	check(not map_rooms.is_empty(), "charted real World map exposes focusable survey rooms (%d)" % map_rooms.size())
+	if not map_rooms.is_empty():
+		var lowest: Control = map_rooms[0]
+		for r in map_rooms:
+			if r.get_global_rect().end.y > lowest.get_global_rect().end.y:
+				lowest = r
+		lowest.grab_focus()
+		await frames(2)
+		var escaped := false
+		for step in 8:
+			await joy(JOY_BUTTON_DPAD_DOWN)
+			var owner: Control = ui.get_viewport().gui_get_focus_owner()
+			if owner != null and not world.map_draw_root.is_ancestor_of(owner):
+				escaped = true
+				break
+		check(escaped, "d-pad down from the bottom map room escapes back to map toolbar controls")
+	if saved_carto == null:
+		world.story_flags.erase(carto_key)
+	else:
+		world.story_flags[carto_key] = saved_carto
+	await frames(2)
 	# A dropdown on a page opens with A, moves with the d-pad, and B closes it
 	# without closing the page (B is also the page's back button).
 	await open_page("backpack")

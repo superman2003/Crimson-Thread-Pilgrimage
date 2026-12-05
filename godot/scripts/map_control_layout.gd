@@ -4,11 +4,15 @@ extends RefCounted
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const VIEW := Rect2(34,78,1108,462)
 const TOOLBAR := Rect2(34,550,668,34)
+const FILTER := Rect2(860,590,134,32)
 const DIRECTORY := Rect2(1008,550,134,32)
 const EXPEDITION := Rect2(860,550,134,32)
-const STATUS := Rect2(150,586,849,17)
-const LEGEND := Rect2(150,604,849,18)
+const STATUS := Rect2(150,586,702,17)
+const LEGEND := Rect2(150,604,702,18)
 const HELP := Rect2(1008,590,134,32)
+const FILTER_BUTTON := "MapMarkerFilter"
+const FILTER_MODES := ["all","shrine","shortcut","pin"]
+const FILTER_LABELS := ["全部","钟龛","捷径","图钉"]
 const HELP_BUTTON := "MapLegendButton"
 const HELP_WINDOW := "MapLegendWindow"
 
@@ -44,15 +48,77 @@ static func apply(level: Node) -> void:
         legend.clip_text=true
         legend.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
         place(legend,LEGEND)
+    var host: WeakRef=weakref(level)
+    var parent: WeakRef=weakref(panel)
+    var filter := panel.get_node_or_null(FILTER_BUTTON) as OptionButton
+    if filter == null:
+        filter = OptionButton.new()
+        filter.name = FILTER_BUTTON
+        filter.clip_text = true
+        filter.focus_mode = Control.FOCUS_ALL
+        filter.add_theme_font_size_override("font_size", TYPE.CONTROL)
+        place(filter, FILTER)
+        panel.add_child(filter)
+        for index in FILTER_MODES.size():
+            filter.add_item(FILTER_LABELS[index], index)
+            filter.set_item_metadata(index, FILTER_MODES[index])
+        filter.tooltip_text = "筛选" + " · " + "全部" + " / " + "钟龛" + " / " + "捷径" + " / " + "图钉"
+        filter.item_selected.connect(func(index: int): _select_marker_filter(host, parent, index))
+    else:
+        place(filter, FILTER)
+    var current_mode := String(level.get_meta("map_marker_filter", "all"))
+    var mode_index := FILTER_MODES.find(current_mode)
+    if mode_index < 0:
+        mode_index = 0
+    if filter.selected != mode_index:
+        filter.select(mode_index)
     if panel.has_node(HELP_BUTTON):
         place(panel.get_node(HELP_BUTTON) as Control,HELP)
         return
-    var host: WeakRef=weakref(level)
-    var parent: WeakRef=weakref(panel)
     var button: Button=level.ui_shell._button(panel,"地图说明",HELP.position,HELP.size,func():open_help(host,parent))
     button.name=HELP_BUTTON
     button.add_theme_font_size_override("font_size",TYPE.CONTROL)
     button.tooltip_text="完整阅读当前地图的路线/危险说明和图钉提示；支持键盘和手柄焦点。"
+
+static func _select_marker_filter(host: WeakRef, parent: WeakRef, index: int) -> void:
+    if not owns(host, parent): return
+    var level: Variant = host.get_ref()
+    var mode: String = FILTER_MODES[index] if index >= 0 and index < FILTER_MODES.size() else "all"
+    level.set_meta("map_marker_filter", mode)
+    if level.has_method("_play_sfx"):
+        level._play_sfx("ui_menu_move_2", -5.0)
+    if level.has_method("_refresh_map_overlay"):
+        level._refresh_map_overlay()
+    else:
+        apply_marker_filter(level)
+
+static func apply_marker_filter(level: Node) -> void:
+    if not is_instance_valid(level): return
+    var draw_root: Control = level.get("map_draw_root")
+    if not is_instance_valid(draw_root): return
+    var mode := String(level.get_meta("map_marker_filter", "all"))
+    if mode not in FILTER_MODES:
+        mode = "all"
+    for child in draw_root.get_children():
+        if not child is CanvasItem: continue
+        var node_name := String(child.name)
+        var is_survey_pin := node_name.begins_with("SurveyPin_")
+        var is_shrine := is_survey_pin and child is Label and String((child as Label).text) == "◎"
+        var is_shortcut := node_name.begins_with("SurveyShortcut_") or node_name.begins_with("SurveyGate_") or node_name.begins_with("SurveyHazard_") \
+            or node_name.begins_with("WorldShortcut_") or node_name.begins_with("WorldGate_") or node_name.begins_with("WorldHazard_") \
+            or node_name.begins_with("WorldRouteState_") or (is_survey_pin and not is_shrine)
+        var is_player_pin := node_name.begins_with("PlayerMapPin_") or node_name.begins_with("PlayerMapPinLeader_")
+        if not (is_shrine or is_shortcut or is_player_pin):
+            continue
+        match mode:
+            "all":
+                child.visible = not child.has_meta("joined_into")
+            "shrine":
+                child.visible = is_shrine
+            "shortcut":
+                child.visible = is_shortcut
+            "pin":
+                child.visible = is_player_pin and not child.has_meta("joined_into")
 
 static func owns(host: WeakRef, parent: WeakRef) -> bool:
     var level: Variant=host.get_ref()

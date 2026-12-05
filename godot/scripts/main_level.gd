@@ -815,6 +815,8 @@ func _tick_dialogue_and_respawns(delta: float) -> void:
     if pending_enemy_respawn:
         pending_enemy_respawn = false
         LEVEL_RESIDENTS.spawn_normal_enemies(self)
+        if world_mode and world_gameplay_residency != null and is_instance_valid(player):
+            world_gameplay_residency.warm_enemy_arrival(self, player.global_position)
         # World encounters start at the manual bell gate, including after death.
         if not world_mode and boss_unlocked and not demo_complete and not boss_spawned:
             _spawn_boss()
@@ -832,6 +834,10 @@ func _poll_overlay_and_action_shortcuts() -> void:
     if modal or (typing and not close_edge):
         return
     if close_edge:
+        if typing:
+            if ui_shell != null and ui_shell.has_method("exit_text_entry_focus"):
+                ui_shell.exit_text_entry_focus()
+            return
         if not active_overlay.is_empty():
             _close_overlays()
         elif not world_passage_close_consumed and Input.is_physical_key_pressed(KEY_ESCAPE) and not world_loading and not chapter_transitioning:
@@ -849,10 +855,14 @@ func _poll_overlay_and_action_shortcuts() -> void:
     elif Input.is_action_just_pressed("audio_settings"):
         _toggle_audio_settings()
     if active_overlay == "backpack":
-        if Input.is_action_just_pressed("aim_up"):
-            _move_backpack_selection(-1)
-        elif Input.is_action_just_pressed("aim_down"):
-            _move_backpack_selection(1)
+        var bag_focused: Control = get_viewport().gui_get_focus_owner() if get_viewport() != null else null
+        var bag_native: bool = ui_shell != null and bool(ui_shell.get_meta("bag_vertical_native", false))
+        var bag_grid_focused: bool = not bag_native and (bag_focused == null or (ui_shell != null and is_instance_valid(ui_shell.bag_grid) and ui_shell.bag_grid.is_ancestor_of(bag_focused)))
+        if bag_grid_focused:
+            if Input.is_action_just_pressed("aim_up"):
+                _move_backpack_selection(-1)
+            elif Input.is_action_just_pressed("aim_down"):
+                _move_backpack_selection(1)
     elif active_overlay == "settings":
         var focused: Control = get_viewport().gui_get_focus_owner() if get_viewport() != null else null
         var sliders_dict: Dictionary = ui_shell.get("settings_sliders") if ui_shell != null and ui_shell.get("settings_sliders") is Dictionary else {}
@@ -870,9 +880,13 @@ func _poll_overlay_and_action_shortcuts() -> void:
         if Input.is_action_just_pressed("tool_cast"):
             perform_build_action("use_tool")
         elif Input.is_action_just_pressed("skill_cycle"):
-            perform_build_action("cycle_skill")
+            var skill_res: Dictionary = perform_build_action("cycle_skill")
+            if bool(skill_res.get("ok", false)):
+                _play_sfx("ui_menu_move_1", -5.0)
         elif Input.is_action_just_pressed("tool_cycle"):
-            perform_build_action("cycle_tool")
+            var tool_res: Dictionary = perform_build_action("cycle_tool")
+            if bool(tool_res.get("ok", false)):
+                _play_sfx("ui_menu_move_2", -5.0)
     if Input.is_action_just_pressed("interact"):
         _try_interact()
 
