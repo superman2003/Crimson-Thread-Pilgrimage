@@ -46,7 +46,7 @@ static func build_map_overlay(level: Node) -> void:
     title.add_theme_color_override("font_color", PILGRIMAGE_UI_SCRIPT.IVORY)
     level.map_panel.add_child(title)
 
-    var return_button: Button = level.ui_shell._button(level.map_panel,"返回",Vector2(1066,18),Vector2(76,34),func():level._close_overlays())
+    var return_button: Button = level.ui_shell._button(level.map_panel,"返回",Vector2(1076,18),Vector2(66,34),func():level._close_overlays())
     return_button.clip_text = true
     return_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
@@ -69,11 +69,11 @@ static func build_map_overlay(level: Node) -> void:
         level.survey_map_view.content = level.map_draw_root
         level.map_panel.add_child(level.survey_map_view)
         level.survey_map_view.add_child(level.map_draw_root)
-        var out_button: Button = level.ui_shell._button(level.map_panel,"−",Vector2(908,18),Vector2(34,34),func():level.survey_map_view.magnify(0.8))
+        var out_button: Button = level.ui_shell._button(level.map_panel,"−",Vector2(940,18),Vector2(30,34),func():level.survey_map_view.magnify(0.8))
         out_button.tooltip_text = "缩小地图"
-        var in_button: Button = level.ui_shell._button(level.map_panel,"+",Vector2(946,18),Vector2(34,34),func():level.survey_map_view.magnify(1.25))
+        var in_button: Button = level.ui_shell._button(level.map_panel,"+",Vector2(974,18),Vector2(30,34),func():level.survey_map_view.magnify(1.25))
         in_button.tooltip_text = "放大地图"
-        var reset_button: Button = level.ui_shell._button(level.map_panel,"复位",Vector2(986,18),Vector2(74,34),func():level.survey_map_view.reset())
+        var reset_button: Button = level.ui_shell._button(level.map_panel,"复位",Vector2(1008,18),Vector2(64,34),func():level.survey_map_view.reset())
         reset_button.clip_text = true
         reset_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
         reset_button.tooltip_text = "显示完整地图"

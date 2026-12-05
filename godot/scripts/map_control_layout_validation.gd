@@ -297,7 +297,7 @@ func production_legend_checks() -> void:
     check(filter_btn != null and filter_btn.item_count == 4,"map toolbar provides the 4-mode marker filter")
     var shrine_mark := Label.new(); shrine_mark.name = "SurveyPin_TestShrine"; shrine_mark.text = "◎"; world.map_draw_root.add_child(shrine_mark)
     var shortcut_mark := Label.new(); shortcut_mark.name = "SurveyShortcut_TestGate"; shortcut_mark.text = "⇄"; world.map_draw_root.add_child(shortcut_mark)
-    var pin_mark := Label.new(); pin_mark.name = "PlayerMapPin_TestPin"; pin_mark.text = "✦"; world.map_draw_root.add_child(pin_mark)
+    var pin_mark := Label.new(); pin_mark.name = "PlayerMapPin_TestPin"; pin_mark.text = "★"; world.map_draw_root.add_child(pin_mark)
     world.set_meta("map_marker_filter", "shrine"); LAYOUT.apply_marker_filter(world)
     check(shrine_mark.visible and not shortcut_mark.visible and not pin_mark.visible,"shrine filter shows only bell shrines")
     world.set_meta("map_marker_filter", "shortcut"); LAYOUT.apply_marker_filter(world)
