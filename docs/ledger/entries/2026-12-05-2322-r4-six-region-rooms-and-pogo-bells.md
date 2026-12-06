@@ -2,7 +2,7 @@
 
 - **零伤害悬空下劈交互件 `pogo_bells` 与同步/异步零冲突挂载**：
   - `godot/scripts/pogo_bell.gd`（新建）& `godot/scripts/level_props.gd`：死守无陷阱世界铁律（六章 `hazards` 保持严格 `[]`、不入 `"hazard"` 或 `"pogo_surface"` 组、零碰撞体、零接触伤害、下劈不产出丝能防刷回血），新增独立 `"pogo_bell"` 交互组与区域容器 `"PogoBells"`（`process_physics_priority = 10` 自包含下劈检测并置位 `player.attack_pogo_paid = true`）；手绘实现六章主题悬吊造型（Ch1 青铜断钟舌 `bell_clapper`、Ch2 蒸汽铜阀灯 `valve_lantern`、Ch3 羊皮金页提灯 `archive_censer`、Ch4 绯蕊弹力棘花苞 `thorn_bud`、Ch5 黑曜余烬吊盆 `ember_brazier`、Ch6 白骨银冠风铃 `crown_chime`）及受 `DecorativeMotion` 管控的物理钟摆摇曳与回响光环；在 `level_props.gd:save_point` 首行（`should_defer` 前）幂等挂载全六章共 33 枚跳点，确保常规加载与后台分帧预构建（`world_staged_build`）树签名 100% 一致。
-  - `godot/scripts/trap_free_world_validation.gd`：补齐六章 `Main.tscn` 与实机 `World.tscn` 下对 `pogo_bells` 零陷阱归属、零碰撞体、重叠零接触伤害、实机下劈弹起刷新空中跳且零丝能产出的回归断言。
+  - `godot/scripts/trap_free_world_validation.gd`：补齐六章 `Main.tscn` 与实机 `World.tscn` 下对全部 33 枚 `pogo_bells` 零陷阱归属、零碰撞体、重叠零接触伤害、上方无实心顶头遮挡（`>=144px` 净空）及实机下劈弹起刷新空中跳且零丝能产出的回归断言；同步合入三期 `141.4px` 单跳峰高收紧与 `chapter_terrain` 底面几何，校准各章双轨梁与跳点起跳/反弹净空。
 - **Priority 1 — Ch01 苔钟庭五大核心房群双轨与厚石墩重塑（`demo_ch01_moss_bell_court.json`）**：
   - `entry_bell` + `moss_descent`：`pilgrim_stair_ledge` 向下加厚为 `76px` 古钟石台，架设 3 段 `one_way` 青铜钟梁（`eb_canopy_beam_a/b`、`md_loft_bough`）与 2 枚断钟舌跳点（`bell_eb_clapper`、`bell_md_clapper`），兑现开局断钟舌下劈连跃教学承诺且 100% 保留底部平走保底路线；
   - `hub_gallery`：1500px 中庭回廊架设 3 段错落 `one_way` 钟廊横梁（`hg_rafter_w/c/e`）与 2 枚吊钟跳点；

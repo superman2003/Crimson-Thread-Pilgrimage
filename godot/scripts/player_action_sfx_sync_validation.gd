@@ -314,6 +314,8 @@ func _run() -> void:
     _check(is_instance_valid(player.bind_channel_audio) and not player.bind_channel_audio.playing, "an interrupted heal stops the bind channel loop")
 
     await _footstep_surfaces()
+    await _pitch_jitter_and_pogo_conservation()
+    await _three_tier_landing_and_material_layers()
     _release()
     # The fixture is not a World and does not run its audio teardown. Use
     # the same retirement barrier, without keeping either auditioned stream.
@@ -378,3 +380,145 @@ func _footstep_surfaces() -> void:
     await _tap("jump",2)
     _check(not player.is_on_floor() and FOOTSTEPS.footstep_material_key(player) == "wet",
         "An airborne body does not acquire a stone cue from geometry underneath")
+
+
+func _pitch_jitter_and_pogo_conservation() -> void:
+    await _reset()
+    var jitter_keys := ["wall_jump", "jump", "double_jump", "dash", "land_soft", "land_hard", "hook", "hook_latch", "skill", "guard_block", "hurt"]
+    var all_in_range := true
+    var jump_pitches: Array[float] = []
+    for key in jitter_keys:
+        var sample_count := 8 if key in ["jump", "dash"] else 3
+        for idx in sample_count:
+            var vkey := "jitter_%s_%d" % [key, idx]
+            AUDIO_DIRECTOR._voice_last_ms.erase(vkey)
+            var voice: AudioStreamPlayer2D = player._play_sfx_voice(key, -6.0, 1.0, vkey) as AudioStreamPlayer2D
+            if voice == null or voice.pitch_scale < 0.96 - 0.0001 or voice.pitch_scale > 1.04 + 0.0001:
+                all_in_range = false
+            elif key == "jump":
+                jump_pitches.append(voice.pitch_scale)
+            AUDIO_RETIREMENT.retire_tree(player)
+            await process_frame
+    _check(all_in_range, "all high-frequency player SFX apply natural +-4% micro-pitch jitter at default pitch 1.0")
+    var min_jump := 99.0
+    var max_jump := -99.0
+    for p in jump_pitches:
+        min_jump = minf(min_jump, p)
+        max_jump = maxf(max_jump, p)
+    _check(jump_pitches.size() == 8 and max_jump - min_jump > 0.0001,
+        "repeated default-pitch jump calls vary naturally instead of locking to 1.0 (%.4f..%.4f)" % [min_jump, max_jump])
+    # Explicit non-default pitch overrides must never be jittered.
+    AUDIO_DIRECTOR._voice_last_ms.erase("explicit_land_hard")
+    var explicit_land: AudioStreamPlayer2D = player._play_sfx_voice("land_hard", -5.5, 0.86, "explicit_land_hard") as AudioStreamPlayer2D
+    _check(explicit_land != null and is_equal_approx(explicit_land.pitch_scale, 0.86),
+        "explicit non-1.0 pitch on jitter-enabled key is preserved exactly")
+    # Pogo semitone cascade must stay exact at every step including chain 0 (1.0).
+    var pogo_exact := true
+    for chain in range(6):
+        var expected := pow(2.0, float(chain) / 12.0)
+        var vkey := "pogo_chain_%d" % chain
+        AUDIO_DIRECTOR._voice_last_ms.erase(vkey)
+        var pogo_voice: AudioStreamPlayer2D = player._play_sfx_voice("pogo", -6.0, expected, vkey) as AudioStreamPlayer2D
+        if pogo_voice == null or not is_equal_approx(pogo_voice.pitch_scale, expected):
+            pogo_exact = false
+        AUDIO_RETIREMENT.retire_tree(player)
+        await process_frame
+    _check(pogo_exact, "pogo semitone progression preserves exact explicit pitches (chain 0..5)")
+
+
+func _find_land_surface_voice() -> AudioStreamPlayer2D:
+    for child in player.get_children():
+        if child is AudioStreamPlayer2D and String(child.name) == "Sfx_land_surface" and not child.is_queued_for_deletion():
+            return child as AudioStreamPlayer2D
+    return null
+
+
+func _three_tier_landing_and_material_layers() -> void:
+    await _reset()
+    player.footstep_material = "moss"
+    # Tier 1 (< 620): continuous soft landing volume (-10.5..-8.5 dB), no surface stomp layer.
+    AUDIO_RETIREMENT.retire_tree(player)
+    await process_frame
+    AUDIO_DIRECTOR._voice_last_ms.erase("player_land")
+    AUDIO_DIRECTOR._voice_last_ms.erase("player_land_surface")
+    player.played.clear()
+    player._play_land_sfx(155.0)
+    var soft_low := _sounds("land_soft")
+    var soft_low_voice: AudioStreamPlayer2D = soft_low[0].voice as AudioStreamPlayer2D if soft_low.size() == 1 else null
+    _check(soft_low_voice != null and soft_low_voice.volume_db >= -10.51 and soft_low_voice.volume_db <= -8.49
+        and soft_low_voice.pitch_scale >= 0.96 - 0.0001 and soft_low_voice.pitch_scale <= 1.04 + 0.0001,
+        "soft landing maps low fall speed into -10.5..-8.5 dB with micro-pitch jitter")
+    _check(_find_land_surface_voice() == null, "soft landing (<620) does not stack a heavy surface stomp layer")
+    var soft_low_db := soft_low_voice.volume_db if soft_low_voice != null else -99.0
+
+    AUDIO_RETIREMENT.retire_tree(player)
+    await process_frame
+    AUDIO_DIRECTOR._voice_last_ms.erase("player_land")
+    player.played.clear()
+    player._play_land_sfx(560.0)
+    var soft_high := _sounds("land_soft")
+    var soft_high_voice: AudioStreamPlayer2D = soft_high[0].voice as AudioStreamPlayer2D if soft_high.size() == 1 else null
+    _check(soft_high_voice != null and soft_high_voice.volume_db > soft_low_db + 0.5 and soft_high_voice.volume_db <= -8.49,
+        "soft landing scales volume continuously with fall speed (%.2f -> %.2f dB)" % [soft_low_db, soft_high_voice.volume_db if soft_high_voice != null else -99.0])
+
+    # Tier 2 (620..1050): continuous hard landing (-8.5..-6.5 dB) + restrained surface layer (-16 dB, pitch 0.90).
+    AUDIO_RETIREMENT.retire_tree(player)
+    await process_frame
+    AUDIO_DIRECTOR._voice_last_ms.erase("player_land")
+    AUDIO_DIRECTOR._voice_last_ms.erase("player_land_surface")
+    player.played.clear()
+    player._play_land_sfx(660.0)
+    var mid_hard := _sounds("land_hard")
+    var mid_voice: AudioStreamPlayer2D = mid_hard[0].voice as AudioStreamPlayer2D if mid_hard.size() == 1 else null
+    var mid_surface := _find_land_surface_voice()
+    _check(mid_voice != null and mid_voice.volume_db >= -8.51 and mid_voice.volume_db <= -6.49
+        and mid_voice.pitch_scale >= 0.96 - 0.0001 and mid_voice.pitch_scale <= 1.04 + 0.0001,
+        "mid hard landing maps fall speed into -8.5..-6.5 dB with micro-pitch jitter")
+    _check(mid_surface != null and bool(mid_surface.get_meta("retire_after_playback", false))
+        and is_equal_approx(mid_surface.volume_db, -16.0) and is_equal_approx(mid_surface.pitch_scale, 0.90)
+        and String(mid_surface.get_meta("land_surface_material_key", "")) == "moss",
+        "mid hard landing layers restrained surface foley (-16 dB, pitch 0.90, retire_after_playback=true)")
+    var mid_low_db := mid_voice.volume_db if mid_voice != null else -99.0
+
+    AUDIO_RETIREMENT.retire_tree(player)
+    await process_frame
+    AUDIO_DIRECTOR._voice_last_ms.erase("player_land")
+    AUDIO_DIRECTOR._voice_last_ms.erase("player_land_surface")
+    player.played.clear()
+    player._play_land_sfx(980.0)
+    var mid_high := _sounds("land_hard")
+    var mid_high_voice: AudioStreamPlayer2D = mid_high[0].voice as AudioStreamPlayer2D if mid_high.size() == 1 else null
+    _check(mid_high_voice != null and mid_high_voice.volume_db > mid_low_db + 0.5 and mid_high_voice.volume_db <= -6.49,
+        "mid hard landing scales volume continuously with fall speed (%.2f -> %.2f dB)" % [mid_low_db, mid_high_voice.volume_db if mid_high_voice != null else -99.0])
+
+    # Tier 3 (>= 1050): high slam (-5.5 dB, pitch 0.86) + heavy surface stomp (-11.5 dB, pitch 0.78).
+    AUDIO_RETIREMENT.retire_tree(player)
+    await process_frame
+    AUDIO_DIRECTOR._voice_last_ms.erase("player_land")
+    AUDIO_DIRECTOR._voice_last_ms.erase("player_land_surface")
+    player.played.clear()
+    player._play_land_sfx(1180.0)
+    var slam_hard := _sounds("land_hard")
+    var slam_voice: AudioStreamPlayer2D = slam_hard[0].voice as AudioStreamPlayer2D if slam_hard.size() == 1 else null
+    var slam_surface := _find_land_surface_voice()
+    _check(slam_voice != null and is_equal_approx(slam_voice.volume_db, -5.5) and is_equal_approx(slam_voice.pitch_scale, 0.86),
+        "high slam landing (>=1050) plays heavy land_hard at -5.5 dB and exact pitch 0.86")
+    _check(slam_surface != null and bool(slam_surface.get_meta("retire_after_playback", false))
+        and is_equal_approx(slam_surface.volume_db, -11.5) and is_equal_approx(slam_surface.pitch_scale, 0.78)
+        and String(slam_surface.get_meta("land_surface_material_key", "")) == "moss",
+        "high slam landing layers heavy surface stomp (-11.5 dB, pitch 0.78, retire_after_playback=true)")
+
+    # Material base pitch (obsidian 0.82) composes cleanly with heavy landing layer.
+    AUDIO_RETIREMENT.retire_tree(player)
+    await process_frame
+    AUDIO_DIRECTOR._voice_last_ms.erase("player_land")
+    AUDIO_DIRECTOR._voice_last_ms.erase("player_land_surface")
+    player.footstep_material = "obsidian"
+    player._play_land_sfx(1200.0)
+    var obsidian_surface := _find_land_surface_voice()
+    _check(obsidian_surface != null and String(obsidian_surface.get_meta("land_surface_material_key", "")) == "obsidian"
+        and is_equal_approx(obsidian_surface.pitch_scale, 0.82 * 0.78),
+        "heavy landing surface stomp respects chapter material base pitch (obsidian 0.82 * 0.78)")
+    player.footstep_material = "moss"
+    AUDIO_RETIREMENT.retire_tree(player)
+    await process_frame

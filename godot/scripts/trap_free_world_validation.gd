@@ -44,6 +44,12 @@ func probe_pogo_bells(scene: Node2D, label_prefix: String) -> void:
             label_prefix + " " + String(bell.name) + " stays out of hazard and pogo_surface groups")
         check(not has_collision_descendant(bell),
             label_prefix + " " + String(bell.name) + " has zero trap or solid colliders")
+    if not bool(scene.get("world_mode")):
+        var probe_body := scene.player as CharacterBody2D
+        for candidate in owned_bells:
+            var blocked_upward: bool = probe_body.test_move(Transform2D(0.0, candidate.global_position), Vector2.UP * 60.0)
+            check(not blocked_upward,
+                label_prefix + " " + String(candidate.name) + " has unobstructed upward pogo headroom")
     if owned_bells.is_empty():
         return
     # Pause and hide enemies so nearby patrol hurtboxes cannot intercept the isolated pogo_bell strike probe.
@@ -81,7 +87,12 @@ func probe_pogo_bells(scene: Node2D, label_prefix: String) -> void:
             bounced = true
             break
     Input.action_release("aim_down")
-    check(bounced and player.air_jump_available, label_prefix + " downslash on pogo_bell bounces upward and refreshes air jump")
+    var min_bounce_y := player.global_position.y
+    for tick in 10:
+        await frames(1)
+        min_bounce_y = minf(min_bounce_y, player.global_position.y)
+    check(bounced and player.air_jump_available and min_bounce_y < bell.global_position.y - 60.0,
+        label_prefix + " downslash on pogo_bell bounces upward cleanly and refreshes air jump")
     check(player.hp == player.max_hp and player.energy == 0 and player.practice_energy == 0,
         label_prefix + " pogo_bell bounce deals zero damage and awards zero farmable thread energy")
     check(int(bell.get("strike_count")) >= 1, label_prefix + " pogo_bell records strike for visual pendulum response")

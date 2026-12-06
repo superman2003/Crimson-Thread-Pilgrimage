@@ -1,6 +1,7 @@
 extends RefCounted
 const RESOURCE_JOB := preload("res://scripts/background_resource_job.gd")
 const LOOP_ENTRIES_PATH := "res://data/character_loop_entries.json"
+const BOSS_SKILLS_MANIFEST := "res://assets/vfx/boss_skills/manifest.json"
 
 static var textures: Dictionary = {}
 static var frame_cache: Dictionary = {}
@@ -29,6 +30,11 @@ static func character_manifest(family: String, id: String) -> String:
     if FileAccess.file_exists(root+"combat_motion_v7_manifest.json"):return root+"combat_motion_v7_manifest.json"
     return root + ("motion_manifest.json" if FileAccess.file_exists(root + "motion_manifest.json") else "manifest.json")
 
+static func boss_skill_texture_path(boss_kind: String) -> String:
+    if boss_kind.is_empty() or not FileAccess.file_exists(BOSS_SKILLS_MANIFEST):
+        return ""
+    return String(manifest(BOSS_SKILLS_MANIFEST).get("bosses", {}).get(boss_kind, {}).get("texture", ""))
+
 static func character_manifests(kind: String, data: Dictionary) -> Array[String]:
     var result: Array[String] = []
     if kind == "npc":
@@ -36,14 +42,17 @@ static func character_manifests(kind: String, data: Dictionary) -> Array[String]
         result.append(character_manifest("original_npcs", id))
         # Portraits deliberately keep their original art and original atlas.
         result.append("res://assets/sprites/original_npcs/" + id + "/manifest.json")
-    elif kind == "enemy":
-        var path := character_manifest("original_creatures", String(data.get("kind", "moss_larva")))
+    elif kind == "enemy" or kind == "boss":
+        var actor_kind := String(data.get("kind", "moss_larva"))
+        var path := character_manifest("original_creatures", actor_kind)
         if not FileAccess.file_exists(path): path = String(data.get("sprite", ""))
         if not path.is_empty(): result.append(path)
         var skill_manifest := "res://assets/vfx/minor_enemy_skills/manifest.json"
         if FileAccess.file_exists(skill_manifest):
-            var skill_path := String(manifest(skill_manifest).get("creatures", {}).get(String(data.get("kind", "")), {}).get("texture", ""))
+            var skill_path := String(manifest(skill_manifest).get("creatures", {}).get(actor_kind, {}).get("texture", ""))
             if not skill_path.is_empty(): result.append(skill_path)
+        var boss_skill_path := boss_skill_texture_path(actor_kind)
+        if not boss_skill_path.is_empty(): result.append(boss_skill_path)
     elif kind == "item":
         var item_id := String(data.get("item_id", data.get("kind", "bell_key")))
         var path := String(item_spec(item_id).get("atlas", ""))
@@ -197,7 +206,7 @@ static func evict_unused_region_assets(configs: Array, retain_recent := true) ->
     var evicted_textures := 0
     for key in textures.keys():
         var path := String(key)
-        if not path.begins_with("res://assets/sprites/original_creatures/") and not path.begins_with("res://assets/sprites/original_npcs/") and not path.begins_with("res://assets/vfx/minor_enemy_skills/"):
+        if not path.begins_with("res://assets/sprites/original_creatures/") and not path.begins_with("res://assets/sprites/original_npcs/") and not path.begins_with("res://assets/vfx/minor_enemy_skills/") and not path.begins_with("res://assets/vfx/boss_skills/"):
             continue
         if not keep_textures.has(path) and not texture_requests.has(path):
             textures.erase(key)

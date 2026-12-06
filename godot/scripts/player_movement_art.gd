@@ -21,8 +21,10 @@ static func clear_wall(player: Node) -> void:
         if node.has_meta("player_movement_art") and node.family=="wall_grip" and node.held:
             node.visible=false; node.queue_free()
 static func double_jump(player: Node2D) -> Node2D: return _attach(player,"double_jump",player.facing,false,false,0)
-static func land(player: CharacterBody2D, fall_speed: float) -> Node2D:
-    var node := _attach(player,"land",player.facing,false,fall_speed>=620,fall_speed) as MotionVisual
+static func land(player: CharacterBody2D, fall_speed: float, heavy_impact: bool = false) -> Node2D:
+    var tier3 := heavy_impact or fall_speed >= 1050.0
+    var heavy := tier3 or fall_speed >= 620.0
+    var node := _attach(player,"land",player.facing,false,heavy,fall_speed,tier3) as MotionVisual
     if node == null:
         return null
     # The marker belongs to a contact, not the player who is already moving
@@ -40,6 +42,28 @@ static func land(player: CharacterBody2D, fall_speed: float) -> Node2D:
             node.support_point = floor_body.to_local(node.global_position)
         break
     return node
+static func skid_dust(player: Node2D, slide_dir: int) -> Node2D:
+    var host := player.get_parent()
+    if not is_instance_valid(host) or not host.is_inside_tree():
+        return null
+    var dir := -1 if slide_dir < 0 else 1
+    var node := SkidDustVisual.new()
+    node.name = "PlayerSkidDust"
+    node.owner_ref = weakref(player)
+    node.direction = dir
+    node.z_index = 34
+    node.size = 56.0
+    node.duration = 0.20
+    node.paint_frame = paint
+    node.reduced = not bool(player.get_meta("accessibility", {}).get("flash_enabled", true))
+    node.opacity = 0.30 if node.reduced else 0.62
+    if node.reduced:
+        node.frame = 3
+    node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+    if not POLICY.attach_secondary(host, node, &"motion", player):
+        return null
+    node.global_position = player.global_position + Vector2(float(dir) * 8.0, 0.0)
+    return node
 static func wall_jump(player: Node2D, contact_side: int) -> Node2D:
     clear_wall(player); player.set_meta(SIDE_META,0)
     return _attach(player,"wall_grip",contact_side,false,false,0)
@@ -54,15 +78,16 @@ static func wall_state(player: Node2D) -> void:
     clear_wall(player); player.set_meta(SIDE_META,side)
     # Latch the edge even when a full cosmetic budget rejects admission.
     if side!=0:_attach(player,"wall_grip",side,true,false,0)
-static func _attach(player: Node2D, family: String, direction: int, held: bool, heavy: bool, fall_speed: float) -> Node2D:
+static func _attach(player: Node2D, family: String, direction: int, held: bool, heavy: bool, fall_speed: float, tier3: bool = false) -> Node2D:
     var node := MotionVisual.new()
     node.set_meta("player_movement_art",true)
     node.name="PlayerMovementArt_"+family
     node.owner_ref=weakref(player); node.family=family; node.direction=direction; node.held=held; node.heavy=heavy; node.fall_speed=fall_speed
+    node.land_tier = (3 if tier3 else (2 if heavy else 1)) if family == "land" else 0
     node.position=Vector2(direction*17,-42) if family=="wall_grip" else Vector2.ZERO
     node.z_index=34 if family=="land" else 58
-    node.size=(128.0 if heavy else 88.0) if family=="land" else (52.0 if family=="wall_grip" else 106.0)
-    node.duration=(.24 if heavy else .18) if family=="land" else .24
+    node.size=(156.0 if tier3 else (128.0 if heavy else 88.0)) if family=="land" else (52.0 if family=="wall_grip" else 106.0)
+    node.duration=(.28 if tier3 else (.24 if heavy else .18)) if family=="land" else .24
     node.paint_frame=paint
     node.reduced=not bool(player.get_meta("accessibility",{}).get("flash_enabled",true))
     node.opacity=.4 if node.reduced else .8
@@ -76,6 +101,7 @@ class MotionVisual extends Node2D:
     var direction:=1
     var held:=false
     var heavy:=false
+    var land_tier:=0
     var fall_speed:=0.0
     var size:=106.0
     var duration:=.24
@@ -110,3 +136,38 @@ class MotionVisual extends Node2D:
     func _draw() -> void:
         var player:Node=owner_ref.get_ref()
         if valid_owner(player):paint_frame.call(self,family,frame,direction,size,opacity)
+class SkidDustVisual extends Node2D:
+    var owner_ref: WeakRef
+    var direction := 1
+    var size := 56.0
+    var duration := 0.20
+    var age := 0.0
+    var sampled := false
+    var frame := 0
+    var opacity := 0.62
+    var reduced := false
+    var paint_frame: Callable
+    func _process(delta: float) -> void:
+        var player: Node = owner_ref.get_ref()
+        if not is_instance_valid(player) or player.is_queued_for_deletion() or player.death_timer > 0.0:
+            visible = false
+            queue_free()
+            return
+        if sampled:
+            age += maxf(0.0, delta)
+            global_position.x += float(direction) * 28.0 * maxf(0.0, delta)
+        else:
+            sampled = true
+        reduced = not bool(player.get_meta("accessibility", {}).get("flash_enabled", true))
+        opacity = 0.30 if reduced else 0.62
+        if age >= duration:
+            visible = false
+            queue_free()
+            return
+        frame = 3 if reduced else mini(5, int(age * 6.0 / duration))
+        opacity *= clampf((duration - age) / 0.08, 0.0, 1.0)
+        queue_redraw()
+    func _draw() -> void:
+        var player: Node = owner_ref.get_ref()
+        if is_instance_valid(player) and not player.is_queued_for_deletion() and player.death_timer <= 0.0:
+            paint_frame.call(self, "land", frame, direction, size, opacity)
