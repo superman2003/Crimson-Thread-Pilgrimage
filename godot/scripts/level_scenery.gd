@@ -10,6 +10,8 @@ const ORIGINAL_ART := preload("res://scripts/hand_drawn_assets.gd")
 const PLATFORM_BODY := preload("res://scripts/world_platform_body.gd")
 const TERRAIN_SCRIPT := preload("res://scripts/chapter_terrain.gd")
 const FOUNDRY_SERVICE_ART := preload("res://scripts/rain_foundry_service_art.gd")
+const REACTIVE_FLORA_SCRIPT := preload("res://scripts/world_reactive_flora.gd")
+const SURFACE_VFX_SCRIPT := preload("res://scripts/world_surface_vfx.gd")
 
 static func background(level: Node) -> void:
     for job in level._background_jobs():
@@ -93,6 +95,16 @@ static func background_shade(level: Node) -> void:
     LEVEL_HOST.region_parent(level).add_child(shade)
     if level.world_mode and is_instance_valid(level.chapter_terrain) and is_instance_valid(level.flat_map_art):
         preload("res://scripts/obsidian_switchback_art.gd").attach(level.chapter_terrain, level.flat_map_art, level.config)
+    var region_host := LEVEL_HOST.region_parent(level)
+    var theme_id: String = level._art_theme_id()
+    var surface_vfx := SURFACE_VFX_SCRIPT.new()
+    surface_vfx.configure(theme_id, level.config)
+    region_host.add_child(surface_vfx)
+    var flora := REACTIVE_FLORA_SCRIPT.new()
+    flora.configure(theme_id, level.config)
+    region_host.add_child(flora)
+    var motes: Node2D = level.flat_map_art.get_node_or_null("WorldAtmosphereMotes") as Node2D if is_instance_valid(level.flat_map_art) else null
+    flora.bind_peers(surface_vfx, motes, level.flat_map_art if is_instance_valid(level.flat_map_art) else null)
 
 
 static func theme_background_color(level: Node) -> Color:
