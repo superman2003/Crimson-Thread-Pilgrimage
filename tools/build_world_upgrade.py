@@ -47,14 +47,14 @@ GATE_OFFSETS = {
 # Two actual old-area targets per ability, with different physical source rooms.
 # platform IDs keep entrances on supported, existing ground, away from hazards.
 TARGETS = {
-    'thread_dash': [(1, 'first_bell_shrine', 'shrine_floor', 1580, '排水计时闸'), (2, 'silt_vault', 'sv_floor', 4240, '淤泥排压室')],
-    'silk_wall_grip': [(1, 'threadmakers_cache', 'cache_floor', 1600, '纺线检修仓'), (2, 'pump_atrium', 'hub_floor_w', 2870, '泵房上检修舱')],
-    'echo_hook': [(1, 'east_balcony', 'eb_floor', 4580, '钟骨吊运台'), (3, 'mezz_reading_ledges', 'mezz_gallery_floor', 1990, '运书吊篮仓')],
-    'double_thread_jump': [(1, 'belfry_top', 'belfry_floor', 3140, '钟冠双线仓'), (2, 'riser_shrine', 'rs_floor', 1470, '双层水位记录室')],
-    'bell_guard': [(1, 'bell_marrow_cell', 'cell_floor', 4030, '钟髓封蜡室'), (2, 'atrium_west_vault', 'vault_floor', 2200, '旧铸工证物柜')],
-    'thorn_downstrike': [(1, 'root_vault', 'rv_floor', 2840, '棘根深井'), (3, 'salt_gate_walk', 'sg_run_a', 3250, '盐脊碎板井')],
-    'lantern_phase': [(2, 'tide_listening_cell', 'tide_floor', 1760, '潮影检修室'), (4, 'beeswax_nook', 'bw_floor', 5070, '蜂蜡影闩室')],
-    'crown_resonance': [(1, 'crown_treasury', 'ct_floor', 6600, '无名钟契库'), (3, 'secret_nook', 'nook_floor', 1310, '删名契约暗柜')],
+    'thread_dash': [(1, 'first_bell_shrine', 'shrine_nave_floor', 1180, '排水计时闸'), (2, 'silt_vault', 'sv_floor', 4235, '淤泥排压室')],
+    'silk_wall_grip': [(1, 'threadmakers_cache', 'cache_floor', 1600, '纺线检修仓'), (2, 'pump_atrium', 'hub_floor_w', 2740, '泵房上检修舱')],
+    'echo_hook': [(1, 'east_balcony', 'eb_floor', 4580, '钟骨吊运台'), (3, 'mezz_reading_ledges', 'mezz_gallery_floor', 2280, '运书吊篮仓')],
+    'double_thread_jump': [(1, 'belfry_top', 'belfry_floor', 3140, '钟冠双线仓'), (2, 'riser_shrine', 'rs_floor', 1920, '双层水位记录室')],
+    'bell_guard': [(1, 'bell_marrow_cell', 'cell_floor', 4030, '钟髓封蜡室'), (2, 'atrium_west_vault', 'vault_floor', 2340, '旧铸工证物柜')],
+    'thorn_downstrike': [(1, 'root_vault', 'rv_floor', 2840, '棘根深井'), (3, 'salt_gate_walk', 'sg_run_a', 3180, '盐脊碎板井')],
+    'lantern_phase': [(2, 'tide_listening_cell', 'tide_west_nave', 980, '潮影检修室'), (4, 'beeswax_nook', 'bw_west_gallery', 4195, '蜂蜡影闩室')],
+    'crown_resonance': [(1, 'crown_treasury', 'ct_floor', 6600, '无名钟契库'), (3, 'secret_nook', 'nook_floor', 710, '删名契约暗柜')],
 }
 # Workshop growth: abilities with three workshops give heart-knot fragments,
 # those with two give spindle fragments (four fragments make one item).
@@ -88,6 +88,7 @@ def build():
     previous_rooms = {(region, room['id']): deepcopy(room)
                       for region, overlay in chapters.items() for room in overlay.get('map_rooms', [])}
     practices = {(item['region_id'], item['room_id']): item for item in routes.get('seal_practice_plan', [])}
+    tool_practices = {(item['region_id'], item['room_id']): item for item in routes.get('tool_practice_plan', [])}
     room_layouts = {(item['region_id'], item['room_id']): item
                     for item in routes.get('workshop_layouts', [])}
     bases = {r: json.loads((DATA / f'{r}.json').read_text(encoding="utf-8")) for r in REGIONS}
@@ -122,12 +123,12 @@ def build():
            b_options={'interact_to_enter': True},
            label='旧军用运书线 → 黑曜巡礼路', hint='双线跃接通高架线后，可先走黑曜巡礼路，或继续探索温室。')
     paired((REGIONS[3], 'root_vault', [2400, 1942]),
-           (REGIONS[5], 'echo_string', [4615, 1540]), 'greenhouse_crown_branch',
+           (REGIONS[5], 'echo_string', [5030, 1540]), 'greenhouse_crown_branch',
            required_ability='lantern_phase', required_ability_name='灯影相位',
            b_options={'interact_to_enter': True},  # Left from a Crown respawn is also the main route.
            label='根须影管 → 无声王冠', hint='温室根须影管需要灯影相位；黑曜巡礼路与温室可按不同顺序探索。')
-    paired((REGIONS[4], 'pilgrim_camp', [220, 1870]),
-           (REGIONS[1], 'wish_board_landing', [3090, 1700]), 'obsidian_rain_return',
+    paired((REGIONS[4], 'pilgrim_camp', [680, 1700]),
+           (REGIONS[1], 'wish_board_landing', [2940, 1700]), 'obsidian_rain_return',
            unlock_shortcut_id='obsidian_rain_service', label='解锁旧补给索道 → 铸雨渠')
     rain_peer = next(p for p in chapters[REGIONS[1]]['portals'] if p['id'] == PREFIX + 'obsidian_rain_return_b')
     rain_peer.update(requires_shortcut='obsidian_rain_service', unlock_shortcut_id='obsidian_rain_service',
@@ -143,12 +144,12 @@ def build():
 
     # Obtain missing abilities on existing floors, without a gate requiring itself.
     obtains = {
-        'bell_guard': (3, 'wax_seal_vault', 'vault_floor', 4390),
-        'thorn_downstrike': (4, 'tree_heart', 'heart_floor', 2810),
-        'lantern_phase': (5, 'pilgrim_camp', 'camp_floor', 330),
-        'crown_resonance': (6, 'crown_antechamber', 'ante_floor', 3050),
+        'bell_guard': (3, 'wax_seal_vault', 'vault_upper_gallery', 3960, 'vault_upper_gallery', 3730),
+        'thorn_downstrike': (4, 'tree_heart', 'heart_east_bough', 3855, 'heart_east_bough', 3655),
+        'lantern_phase': (5, 'pilgrim_camp', 'camp_upper_terrace', 335, 'camp_floor', 240),
+        'crown_resonance': (6, 'crown_antechamber', 'ante_upper_dais', 3660, 'ante_upper_dais', 3420),
     }
-    for ability, (index, room, floor, x) in obtains.items():
+    for ability, (index, room, floor, x, _workshop_floor, _workshop_x) in obtains.items():
         r = REGIONS[index - 1]
         p = next(p for p in bases[r]['platforms'] if p['id'] == floor)
         name, hint = ABILITIES[ability]
@@ -160,8 +161,8 @@ def build():
     slots = {r: 0 for r in REGIONS}
     backtracks = []
     target_table = {k: list(v) for k, v in TARGETS.items()}
-    for ability, (index, room, floor, pickup_x) in obtains.items():
-        target_table[ability].append((index, room, floor, pickup_x + (90 if ability == 'bell_guard' else -90), ABILITIES[ability][0] + '练习工房'))
+    for ability, (index, room, _floor, _pickup_x, workshop_floor, workshop_x) in obtains.items():
+        target_table[ability].append((index, room, workshop_floor, workshop_x, ABILITIES[ability][0] + '练习工房'))
     for ability, targets in target_table.items():
         for target_index, (index, source_room, source_floor, source_x, title) in enumerate(targets):
             r = REGIONS[index - 1]
@@ -178,24 +179,27 @@ def build():
             floor_break = ability == 'thorn_downstrike'
             floor_y = y + 390 if floor_break else y + 330
             approach_y = y + 190 if floor_break else floor_y
-            landing = [x + 110, approach_y - 40]
+            foyer_expand = 420 if ((r, room_id) in practices or (r, room_id) in tool_practices) else 0
+            shell_x = x - foyer_expand
+            shell_w = 664 + foyer_expand
+            landing = [x + (185 if foyer_expand else 110), approach_y - 40]
             action_point = [x + (GATE_OFFSETS[ability] if floor_break else GATE_OFFSETS[ability] - 48), approach_y - 42]
             # Solid rectangular shells are independent of cave terrain, and never
             # have terrain_id (Main would otherwise omit their physical collider).
             platforms = [
-                ('roof', [x, y, 664, 28], 'ceiling'),
-                ('foundation', [x, floor_y, 664, 100], 'floor'),
+                ('roof', [shell_x, y, shell_w, 28], 'ceiling'),
+                ('foundation', [shell_x, floor_y, shell_w, 100], 'floor'),
                 ('backwall', [x + 636, y, 28, floor_y - y + 100], 'wall'),
             ]
             if floor_break:
                 platforms += [
-                    ('approach', [x, approach_y, 346, 26], 'floor'),
+                    ('approach', [shell_x, approach_y, 346 + foyer_expand, 26], 'floor'),
                     ('well_wall', [x + 318, approach_y, 28, floor_y - approach_y + 10], 'wall'),
                 ]
             for step in room_layout.get('platforms', []):
                 offset = step['offset']
                 size = step['size']
-                platforms.append((step['id_suffix'], [x + offset[0], y + offset[1], size[0], size[1]],
+                platforms.append((step['id_suffix'], [shell_x + offset[0], y + offset[1], size[0], size[1]],
                                   step.get('collision_role', 'floor')))
             for suffix, rect, role in platforms:
                 overlay['platforms'].append(dict(id=room_id + '_' + suffix, rect=rect, collision_role=role,
@@ -210,14 +214,14 @@ def build():
                 from_room=room_id, to_room=room_id, map_marker='ability_gate',
                 gate_kind='fragile_terrain' if floor_break else ('phase_gate' if ability == 'lantern_phase' else 'action_gate'),
                 action_hint=hint))
-            reward_offset = room_layout.get('reward_offset', [520, floor_y - y - 40])
-            overlay['map_rooms'].append(dict(id=room_id, name=title, range=[x, x + 664],
+            reward_offset = room_layout.get('reward_offset', [foyer_expand + 520, floor_y - y - 40])
+            overlay['map_rooms'].append(dict(id=room_id, name=title, range=[shell_x, x + 664],
                 depth=slot, kind='branch', archetype='ability_backtrack',
-                layout_rect=[x, y - 20, 664, floor_y - y + 140],
-                play_rect=[x, y - 20, 664, floor_y - y + 140],
-                camera_bounds=[x - 18, y - 50, 700, floor_y - y + 210],
+                layout_rect=[shell_x, y - 20, shell_w, floor_y - y + 140],
+                play_rect=[shell_x, y - 20, shell_w, floor_y - y + 140],
+                camera_bounds=[shell_x - 18, y - 50, shell_w + 36, floor_y - y + 210],
                 map_rect=[1800 + (index - 1) * 280, slot * 210, 236, 168],
-                visit_rects=[[x, y - 20, 664, floor_y - y + 140]],
+                visit_rects=[[shell_x, y - 20, shell_w, floor_y - y + 140]],
                 objective=room_layout.get('objective',
                     ('在安全工房练习刚取得的' if practice else '获得能力后回访旧区，练习') + name + '，打开封口取回物资与反证。'),
                 guide=room_layout.get('guide', hint + '单纯持有能力不会开门。'),
@@ -225,14 +229,14 @@ def build():
                 next='检修设施返回' + source_room, setpiece=title,
                 traversal_focus=room_layout.get('traversal_focus', hint), pacing_role='optional_reward',
                 entry_point=landing, action_point=action_point,
-                reward_landing=[x + reward_offset[0], y + reward_offset[1]],
+                reward_landing=[shell_x + reward_offset[0], y + reward_offset[1]],
                 movement_combo=room_layout.get('movement_combo', MOVEMENT_COMBOS[ability]),
                 landmark_art=dict(motif='pages' if index == 3 else 'bell', position=[x + 464, y + 80], size=[120, 160])))
             authored_room = overlay['map_rooms'][-1]
             if room_layout.get('layout_group'):
                 authored_room['layout_group'] = room_layout['layout_group']
                 authored_room['route_archetype'] = room_layout['variant']
-                authored_room['route_steps'] = [dict(action=step['action'], position=[x + step['offset'][0], y + step['offset'][1]])
+                authored_room['route_steps'] = [dict(action=step['action'], position=[shell_x + step['offset'][0], y + step['offset'][1]])
                                                 for step in room_layout['route_steps']]
             previous_room = previous_rooms.get((r, room_id), {})
             for field in ['guide', 'objective']:
@@ -254,7 +258,7 @@ def build():
                 label='检修支线 → ' + title)
             peer = next(p for p in overlay['portals'] if p['id'] == exit_id)
             peer['label'] = '检修设施 → 返回原通路'
-            reward_offset = room_layout.get('reward_offset', [520, floor_y - y - 40])
+            reward_offset = room_layout.get('reward_offset', [foyer_expand + 520, floor_y - y - 40])
             reward_y = y + reward_offset[1]
             reward_platform = room_layout.get('reward_platform', room_id + '_foundation')
             evidence_id = room_id + '_evidence'
@@ -282,9 +286,9 @@ def build():
                     room_id=room_id, label='检修闩牵引环', required_ability='echo_hook', test_from=[x + 210, floor_y - 40]))
             for anchor in room_layout.get('extra_anchors', []):
                 overlay['grapple_anchors'].append(dict(id=room_id + '_' + anchor['id_suffix'],
-                    position=[x + anchor['offset'][0], y + anchor['offset'][1]], room_id=room_id,
+                    position=[shell_x + anchor['offset'][0], y + anchor['offset'][1]], room_id=room_id,
                     label='高位检修吊环', required_ability='echo_hook',
-                    test_from=[x + anchor['test_from_offset'][0], y + anchor['test_from_offset'][1]]))
+                    test_from=[shell_x + anchor['test_from_offset'][0], y + anchor['test_from_offset'][1]]))
             if floor_break:
                 # After dropping through the breakable seal, a far-side lift opens
                 # the return. Its upper endpoint cannot bypass the unopened floor.
@@ -296,7 +300,7 @@ def build():
             backtracks.append(dict(ability_id=ability, region_id=r, source_room_id=source_room,
                 room_id=room_id, entry_portal_id=entrance, gate_id=gate_id,
                 reward_ids=[evidence_id, room_id + '_capacity', room_id + '_resin'], source_position=source,
-                reward_landing=[x + reward_offset[0], reward_y],
+                reward_landing=[shell_x + reward_offset[0], reward_y],
                 approach_position=([x + 258, approach_y - 40] if floor_break else action_point), action_position=action_point,
                 clue=hint, required_action=ability,
                 role='practice' if practice else 'backtrack'))

@@ -124,17 +124,17 @@
       "floor_id": "lower",
       "floor_name": "盐门与法庭",
       "range": [
-        160,
-        820
+        40,
+        1000
       ],
       "depth": 5,
       "kind": "entry",
       "archetype": "entry",
       "layout_rect": [
-        160,
-        2420,
-        660,
-        304
+        40,
+        2360,
+        960,
+        364
       ],
       "map_rect": [
         0,
@@ -151,10 +151,10 @@
       "pacing_role": "arrival_and_orientation",
       "visit_rects": [
         [
-          160,
-          2420,
-          660,
-          304
+          40,
+          2360,
+          960,
+          364
         ]
       ],
       "landmark_art": {
@@ -169,9 +169,9 @@
         ]
       },
       "camera_bounds": [
-        120,
-        2110,
-        740,
+        20,
+        2080,
+        1000,
         780
       ]
     },
@@ -412,16 +412,16 @@
       "floor_id": "middle",
       "floor_name": "阅览夹层",
       "range": [
-        1250,
+        625,
         1705
       ],
       "depth": 2,
       "kind": "reward",
       "archetype": "reward",
       "layout_rect": [
-        1250,
+        625,
         1248,
-        455,
+        1080,
         448
       ],
       "map_rect": [
@@ -439,9 +439,9 @@
       "pacing_role": "hidden_respite_and_evidence",
       "visit_rects": [
         [
-          1250,
+          625,
           1248,
-          455,
+          1080,
           448
         ]
       ],
@@ -457,9 +457,9 @@
         ]
       },
       "camera_bounds": [
-        1210,
+        585,
         1020,
-        535,
+        1160,
         850
       ]
     },
@@ -515,16 +515,16 @@
       "floor_id": "upper",
       "floor_name": "书库高层",
       "range": [
-        4580,
+        4360,
         5430
       ],
       "depth": 0,
       "kind": "overlook",
       "archetype": "overlook",
       "layout_rect": [
-        4580,
+        4360,
         730,
-        850,
+        1070,
         546
       ],
       "map_rect": [
@@ -542,9 +542,9 @@
       "pacing_role": "respite",
       "visit_rects": [
         [
-          4580,
+          4360,
           730,
-          850,
+          1070,
           546
         ]
       ],
@@ -560,9 +560,9 @@
         ]
       },
       "camera_bounds": [
-        4540,
+        4320,
         480,
-        930,
+        1150,
         970
       ]
     },
@@ -637,7 +637,7 @@
       "floor_name": "贯层通道",
       "range": [
         4650,
-        5490
+        5670
       ],
       "depth": 3,
       "kind": "vertical",
@@ -645,7 +645,7 @@
       "layout_rect": [
         4650,
         1598,
-        840,
+        1020,
         986
       ],
       "map_rect": [
@@ -665,14 +665,14 @@
         [
           4650,
           1598,
-          840,
+          1020,
           986
         ]
       ],
       "camera_bounds": [
         4610,
         1340,
-        920,
+        1100,
         1550
       ]
     },
@@ -682,17 +682,17 @@
       "floor_id": "lower",
       "floor_name": "盐门与法庭",
       "range": [
-        4255,
+        3620,
         4675
       ],
       "depth": 5,
       "kind": "reward",
       "archetype": "reward",
       "layout_rect": [
-        4255,
-        2530,
-        420,
-        256
+        3620,
+        2240,
+        1055,
+        546
       ],
       "map_rect": [
         1120,
@@ -709,10 +709,10 @@
       "pacing_role": "optional_challenge",
       "visit_rects": [
         [
-          4255,
-          2530,
-          420,
-          256
+          3620,
+          2240,
+          1055,
+          546
         ]
       ],
       "landmark_art": {
@@ -727,10 +727,10 @@
         ]
       },
       "camera_bounds": [
-        4215,
-        2220,
-        500,
-        660
+        3580,
+        2160,
+        1135,
+        720
       ],
       "optional_challenge": "ch03_wax_optional_boss"
     },
@@ -786,17 +786,17 @@
       "floor_id": "lower",
       "floor_name": "盐门与法庭",
       "range": [
-        4695,
-        5560
+        4676,
+        5580
       ],
       "depth": 5,
       "kind": "preboss",
       "archetype": "preboss",
       "layout_rect": [
-        4695,
-        2456,
-        865,
-        284
+        4676,
+        2360,
+        904,
+        380
       ],
       "map_rect": [
         1400,
@@ -813,16 +813,16 @@
       "pacing_role": "respite_before_court",
       "visit_rects": [
         [
-          4695,
-          2456,
-          865,
-          284
+          4676,
+          2360,
+          904,
+          380
         ]
       ],
       "camera_bounds": [
-        4655,
+        4636,
         2140,
-        945,
+        984,
         740
       ]
     },
@@ -1378,9 +1378,9 @@
     {
       "id": "gate_porch",
       "rect": [
-        200,
+        80,
         2620,
-        320,
+        440,
         44
       ],
       "color": "2b2820",
@@ -1401,7 +1401,7 @@
       },
       "terrain_id": "terrain_archive_street_0_0",
       "terrain_flat_span": [
-        200,
+        80,
         520
       ]
     },
@@ -1410,7 +1410,7 @@
       "rect": [
         610,
         2570,
-        170,
+        190,
         26
       ],
       "color": "2b2820",
@@ -1432,7 +1432,7 @@
       "terrain_id": "terrain_archive_street_0_0",
       "terrain_flat_span": [
         610,
-        780
+        800
       ]
     },
     {
@@ -1530,7 +1530,7 @@
       "rect": [
         2010,
         2548,
-        190,
+        220,
         28
       ],
       "color": "2b2820",
@@ -1552,7 +1552,7 @@
       "terrain_id": "terrain_archive_street_0_0",
       "terrain_flat_span": [
         2016.21,
-        2200
+        2230
       ]
     },
     {
@@ -1847,7 +1847,7 @@
       "rect": [
         1960,
         1752,
-        380,
+        410,
         36
       ],
       "color": "2b2820",
@@ -2061,9 +2061,9 @@
     {
       "id": "nook_floor",
       "rect": [
-        1290,
+        665,
         1398,
-        260,
+        885,
         30
       ],
       "color": "35301f",
@@ -2278,9 +2278,9 @@
     {
       "id": "crest_deck",
       "rect": [
-        4620,
+        4390,
         880,
-        218,
+        448,
         36
       ],
       "color": "2b2820",
@@ -2432,7 +2432,7 @@
       "rect": [
         5230,
         1748,
-        220,
+        410,
         30
       ],
       "color": "2b2820",
@@ -2913,6 +2913,32 @@
       "material": "salt_marble",
       "collision_role": "floor",
       "route_role": "branch"
+    },
+    {
+      "id": "vault_reliquary_landing",
+      "rect": [
+        4360,
+        2568,
+        150,
+        22
+      ],
+      "color": "6b6144",
+      "material": "vellum_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "vault_upper_gallery",
+      "rect": [
+        3660,
+        2460,
+        680,
+        32
+      ],
+      "color": "2b2820",
+      "material": "salt_marble",
+      "collision_role": "floor",
+      "route_role": "branch"
     }
   ],
   "locked_gates": [],
@@ -2924,7 +2950,7 @@
       "room_id": "sealed_stacks",
       "item_id": "testimony_03",
       "position": [
-        5340,
+        5320,
         1708
       ],
       "ability_name": "证词其三",
@@ -2937,7 +2963,7 @@
       "item_id": "salt_crystal_shard",
       "amount": 5,
       "position": [
-        1420,
+        910,
         1352
       ],
       "room_id": "secret_nook",
@@ -2950,11 +2976,11 @@
       "item_id": "salt_crystal_shard",
       "amount": 5,
       "position": [
-        4465,
-        2634
+        4190,
+        2414
       ],
       "room_id": "wax_seal_vault",
-      "platform_id": "vault_floor",
+      "platform_id": "vault_upper_gallery",
       "reward_role": "optional_exploration"
     }
   ],
@@ -3000,8 +3026,8 @@
       "id": "npc_salt_librarian_ye",
       "name": "盐页管理员叶",
       "position": [
-        450,
-        2580
+        700,
+        2530
       ],
       "role": "unreliable_guide",
       "dialogue": [
@@ -3094,7 +3120,7 @@
       "id": "npc_fugitive_scribe",
       "name": "逃亡书记",
       "position": [
-        1490,
+        1110,
         1358
       ],
       "role": "true_ending_clue",
@@ -3255,10 +3281,10 @@
         "tactical_role": "patrol"
       },
       "position": [
-        1465,
-        2200
+        2110,
+        2508
       ],
-      "platform_id": "candle_floor",
+      "platform_id": "spine_tall_shelf",
       "hp": 2,
       "damage": 1,
       "patrol": 80,
@@ -3272,7 +3298,7 @@
       "visual_source": "original_hand_drawn",
       "visual_role": "dark_fantasy_enemy",
       "source_sprite": "res://assets/sprites/original_creatures/salt_bookmite/combat_motion_v7.png",
-      "leash_radius": 220,
+      "leash_radius": 90,
       "sprite_faces_left": false,
       "spawn_half_width": 24,
       "spawn_visual_height": 28,
@@ -3518,10 +3544,10 @@
       "id": "E10",
       "kind": "salt_bookmite",
       "position": [
-        5340,
-        1708
+        5540,
+        1358
       ],
-      "platform_id": "stacks_shelf_a",
+      "platform_id": "chute_binding_beam",
       "hp": 2,
       "damage": 1,
       "patrol": 80,
@@ -3535,7 +3561,7 @@
       "visual_source": "original_hand_drawn",
       "visual_role": "dark_fantasy_enemy",
       "source_sprite": "res://assets/sprites/original_creatures/salt_bookmite/combat_motion_v7.png",
-      "leash_radius": 220,
+      "leash_radius": 70,
       "sprite_faces_left": false,
       "spawn_half_width": 24,
       "spawn_visual_height": 28,
@@ -3582,10 +3608,10 @@
       "id": "E12",
       "kind": "wax_lancer",
       "position": [
-        5030,
-        2600
+        3620,
+        2708
       ],
-      "platform_id": "index_run_a",
+      "platform_id": "sg_run_b",
       "hp": 2,
       "damage": 1,
       "patrol": 30,
@@ -3599,7 +3625,7 @@
       "visual_source": "original_hand_drawn",
       "visual_role": "dark_fantasy_enemy",
       "source_sprite": "res://assets/sprites/original_creatures/wax_lancer/combat_motion_v7.png",
-      "leash_radius": 65,
+      "leash_radius": 100,
       "sprite_faces_left": false,
       "spawn_half_width": 24,
       "spawn_visual_height": 66,
@@ -3615,10 +3641,10 @@
       "id": "E13",
       "kind": "erasure_bailiff",
       "position": [
-        3700,
-        2708
+        4040,
+        2676
       ],
-      "platform_id": "sg_run_b",
+      "platform_id": "sg_run_c",
       "hp": 2,
       "damage": 1,
       "patrol": 80,
@@ -3638,7 +3664,7 @@
         80,
         80
       ],
-      "leash_radius": 220,
+      "leash_radius": 100,
       "sprite_faces_left": false,
       "spawn_half_width": 42,
       "spawn_visual_height": 72,
@@ -3651,10 +3677,10 @@
       "id": "E14",
       "kind": "page_duelist",
       "position": [
-        1665,
-        1678
+        4095,
+        1250
       ],
-      "platform_id": "mezz_west_stand",
+      "platform_id": "inv_page_step",
       "hp": 2,
       "damage": 1,
       "patrol": 80,
@@ -3668,7 +3694,7 @@
       "visual_source": "original_hand_drawn",
       "visual_role": "dark_fantasy_enemy",
       "source_sprite": "res://assets/sprites/original_creatures/page_duelist/combat_motion_v7.png",
-      "leash_radius": 220,
+      "leash_radius": 60,
       "sprite_faces_left": false,
       "spawn_half_width": 24,
       "spawn_visual_height": 58,
@@ -4700,7 +4726,7 @@
       "kind": "ruin",
       "surface": [
         [
-          200,
+          80,
           2620
         ],
         [
@@ -4712,7 +4738,7 @@
           2570
         ],
         [
-          780,
+          800,
           2570
         ],
         [
@@ -4744,7 +4770,7 @@
           2548
         ],
         [
-          2200,
+          2230,
           2548
         ]
       ],
@@ -5243,7 +5269,13 @@
         -256,
         -256,
         8064,
-        800
+        456
+      ],
+      [
+        -256,
+        200,
+        7616,
+        344
       ],
       [
         -256,
@@ -5254,55 +5286,61 @@
       [
         4960,
         544,
-        2848,
+        2400,
         32
       ],
       [
         -256,
         576,
         4832,
-        320
+        144
+      ],
+      [
+        -256,
+        720,
+        4631,
+        175
       ],
       [
         5312,
         576,
-        2496,
+        2048,
         32
       ],
       [
         5440,
         608,
-        2368,
+        1920,
         32
       ],
       [
         5600,
         640,
-        2208,
+        1760,
         32
       ],
       [
         5664,
         672,
-        2144,
+        1696,
         32
       ],
       [
         5696,
         704,
-        2112,
+        1664,
         32
       ],
       [
         5728,
         736,
-        2080,
+        1632,
         64
       ],
       [
         5760,
         800,
-        2048,
+        1600,
         256
       ],
       [
@@ -5367,15 +5405,27 @@
       ],
       [
         5792,
-        1056,
+        1260,
         2016,
-        256
+        52
+      ],
+      [
+        5792,
+        1056,
+        1568,
+        204
       ],
       [
         -256,
         1088,
         1504,
-        320
+        132
+      ],
+      [
+        -256,
+        1220,
+        901,
+        188
       ],
       [
         1600,
@@ -5457,9 +5507,15 @@
       ],
       [
         -256,
-        1408,
+        1420,
         1536,
-        160
+        148
+      ],
+      [
+        -256,
+        1408,
+        901,
+        12
       ],
       [
         3648,
@@ -5540,9 +5596,9 @@
         32
       ],
       [
-        5600,
+        5660,
         1664,
-        2208,
+        2148,
         32
       ],
       [
@@ -5552,9 +5608,9 @@
         32
       ],
       [
-        5568,
+        5660,
         1696,
-        2240,
+        2148,
         32
       ],
       [
@@ -5570,9 +5626,9 @@
         288
       ],
       [
-        5504,
+        5660,
         1728,
-        2304,
+        2148,
         32
       ],
       [
@@ -5583,9 +5639,15 @@
       ],
       [
         5440,
-        1760,
+        1765,
         2368,
-        32
+        27
+      ],
+      [
+        5660,
+        1760,
+        2148,
+        5
       ],
       [
         -256,
@@ -5705,7 +5767,19 @@
         -256,
         2240,
         352,
-        416
+        140
+      ],
+      [
+        -256,
+        2625,
+        352,
+        31
+      ],
+      [
+        -256,
+        2380,
+        316,
+        245
       ],
       [
         480,
@@ -5735,7 +5809,13 @@
         3584,
         2240,
         1024,
-        64
+        20
+      ],
+      [
+        3584,
+        2260,
+        56,
+        44
       ],
       [
         5248,
@@ -5764,7 +5844,7 @@
       [
         3584,
         2304,
-        1056,
+        56,
         32
       ],
       [
@@ -5788,7 +5868,7 @@
       [
         3584,
         2336,
-        832,
+        56,
         32
       ],
       [
@@ -5806,7 +5886,7 @@
       [
         3584,
         2368,
-        704,
+        56,
         32
       ],
       [
@@ -5818,7 +5898,7 @@
       [
         3584,
         2400,
-        352,
+        56,
         32
       ],
       [
@@ -5853,9 +5933,9 @@
       ],
       [
         608,
-        2624,
+        2625,
         192,
-        32
+        31
       ],
       [
         1280,

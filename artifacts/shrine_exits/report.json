@@ -24,8 +24,8 @@
       "room": "hidden_attic",
       "shrine": "save_hidden_upper_respite",
       "to": [
-        4242.0,
-        909.988586425781
+        4241.99951171875,
+        797.925231933594
       ],
       "trajectory": [
         [
@@ -33,8 +33,8 @@
           715.996032714844
         ],
         [
-          4242.0,
-          909.988586425781
+          4241.99951171875,
+          797.925231933594
         ]
       ],
       "via": "belfry_mid"
@@ -61,8 +61,8 @@
       "room": "forge_shrine",
       "shrine": "save_ch02_forge",
       "to": [
-        4703.3388671875,
-        3799.92504882813
+        4692.0,
+        3833.92504882813
       ],
       "trajectory": [
         [
@@ -70,15 +70,15 @@
           3759.99609375
         ],
         [
-          4703.3388671875,
-          3799.92504882813
+          4692.0,
+          3833.92504882813
         ]
       ],
       "via": "preboss_causeway"
     },
     {
       "escaped": true,
-      "expanded": 17,
+      "expanded": 13,
       "from": [
         1710.0,
         4910.0
@@ -100,7 +100,7 @@
           "jump": false,
           "jump_direction": 0,
           "walk_direction": 1,
-          "walk_frames": 12
+          "walk_frames": 24
         },
         {
           "jump": true,
@@ -112,29 +112,17 @@
           "jump": false,
           "jump_direction": 0,
           "walk_direction": 1,
-          "walk_frames": 12
-        },
-        {
-          "jump": false,
-          "jump_direction": 0,
-          "walk_direction": 1,
           "walk_frames": 48
-        },
-        {
-          "jump": false,
-          "jump_direction": 0,
-          "walk_direction": 1,
-          "walk_frames": 12
         }
       ],
-      "landings": 27,
+      "landings": 24,
       "reason": "one_way_drop",
       "region": "demo_ch02_rain_foundry_canal",
       "replay_verified": true,
       "room": "tide_listening_cell",
       "shrine": "save_ch02_tide",
       "to": [
-        2047.24548339844,
+        2023.82470703125,
         4799.99658203125
       ],
       "trajectory": [
@@ -147,27 +135,19 @@
           4949.99609375
         ],
         [
-          1472.49548339844,
+          1506.07470703125,
           4859.923828125
         ],
         [
-          1529.49548339844,
+          1620.07470703125,
           4859.923828125
         ],
         [
-          1705.24548339844,
+          1795.82470703125,
           4759.923828125
         ],
         [
-          1762.24548339844,
-          4759.923828125
-        ],
-        [
-          1990.24548339844,
-          4759.923828125
-        ],
-        [
-          2047.24548339844,
+          2023.82470703125,
           4799.99658203125
         ]
       ],
@@ -194,7 +174,7 @@
           "walk_frames": 12
         }
       ],
-      "landings": 8,
+      "landings": 10,
       "reason": "hidden",
       "region": "demo_ch03_saltwhite_archive",
       "replay_verified": true,
@@ -259,104 +239,94 @@
     },
     {
       "escaped": true,
-      "expanded": 2,
+      "expanded": 3,
       "from": [
-        120.0,
+        45.0,
         1352.0
       ],
       "inputs": [
-        {
-          "jump": true,
-          "jump_direction": 1,
-          "walk_direction": 0,
-          "walk_frames": 0
-        },
         {
           "jump": false,
           "jump_direction": 0,
           "walk_direction": 1,
           "walk_frames": 12
+        },
+        {
+          "jump": false,
+          "jump_direction": 0,
+          "walk_direction": 1,
+          "walk_frames": 48
+        },
+        {
+          "jump": false,
+          "jump_direction": 0,
+          "walk_direction": -1,
+          "walk_frames": 24
         }
       ],
-      "landings": 11,
+      "landings": 10,
       "reason": "hidden",
       "region": "demo_ch05_obsidian_pilgrim_road",
       "replay_verified": true,
       "room": "war_graves",
       "shrine": "save_hidden_upper_respite",
       "to": [
-        443.004455566406,
-        1599.9755859375
+        216.0,
+        1635.99304199219
       ],
       "trajectory": [
         [
-          120.0,
+          45.0,
           1391.99609375
         ],
         [
-          386.004455566406,
-          1513.92529296875
+          102.000015258789,
+          1391.99609375
         ],
         [
-          443.004455566406,
-          1599.9755859375
+          330.0,
+          1513.97253417969
+        ],
+        [
+          216.0,
+          1635.99304199219
         ]
       ],
-      "via": "banner_bridge"
+      "via": "pilgrim_camp"
     },
     {
       "escaped": true,
-      "expanded": 3,
+      "expanded": 1,
       "from": [
-        190.0,
-        1870.0
+        875.0,
+        1838.0
       ],
       "inputs": [
         {
           "jump": false,
           "jump_direction": 0,
-          "walk_direction": 1,
-          "walk_frames": 48
-        },
-        {
-          "jump": false,
-          "jump_direction": 0,
-          "walk_direction": 1,
-          "walk_frames": 48
-        },
-        {
-          "jump": false,
-          "jump_direction": 0,
-          "walk_direction": 1,
+          "walk_direction": -1,
           "walk_frames": 24
         }
       ],
-      "landings": 12,
+      "landings": 1,
       "reason": "one_way_drop",
       "region": "demo_ch05_obsidian_pilgrim_road",
       "replay_verified": true,
       "room": "pilgrim_camp",
       "shrine": "save_ch05_lower_loop",
       "to": [
-        760.0,
-        2711.96606445313
+        761.0,
+        2711.89331054688
       ],
       "trajectory": [
         [
-          190.0,
-          1909.99609375
+          875.0,
+          1877.99609375
         ],
         [
-          418.0,
-          1909.99609375
-        ],
-        [
-          646.0,
-          1977.97399902344
-        ],
-        [
-          760.0,
-          2711.96606445313
+          761.0,
+          2711.89331054688
         ]
       ],
       "via": "ravine_gate"
@@ -383,8 +353,8 @@
       "room": "bell_tongue_vault",
       "shrine": "save_ch06_lower_loop",
       "to": [
-        2455.96875,
-        3039.986328125
+        2456.0,
+        3039.97998046875
       ],
       "trajectory": [
         [
@@ -392,8 +362,8 @@
           2899.99609375
         ],
         [
-          2455.96875,
-          3039.986328125
+          2456.0,
+          3039.97998046875
         ]
       ],
       "via": "throne_approach"

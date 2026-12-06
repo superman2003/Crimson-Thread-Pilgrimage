@@ -134,16 +134,16 @@
       "floor_id": "middle",
       "floor_name": "树心与辐桥",
       "range": [
-        200,
+        40,
         600
       ],
       "depth": 3,
       "kind": "entry",
       "archetype": "entry",
       "layout_rect": [
-        200,
+        40,
         1418,
-        400,
+        560,
         466
       ],
       "map_rect": [
@@ -161,9 +161,9 @@
       "pacing_role": "arrival_and_orientation",
       "visit_rects": [
         [
-          200,
+          40,
           1418,
-          400,
+          560,
           466
         ]
       ],
@@ -179,9 +179,9 @@
         ]
       },
       "camera_bounds": [
-        160,
+        0,
         1170,
-        480,
+        640,
         930
       ]
     },
@@ -283,17 +283,17 @@
       "floor_id": "lower",
       "floor_name": "根须南廊",
       "range": [
-        4620,
+        4100,
         5200
       ],
       "depth": 4,
       "kind": "reward",
       "archetype": "reward",
       "layout_rect": [
-        4620,
-        2150,
-        580,
-        288
+        4100,
+        2000,
+        1100,
+        380
       ],
       "map_rect": [
         1120,
@@ -310,10 +310,10 @@
       "pacing_role": "supply_and_hidden_respite",
       "visit_rects": [
         [
-          4620,
-          2150,
-          580,
-          288
+          4100,
+          2000,
+          1100,
+          380
         ]
       ],
       "landmark_art": {
@@ -328,9 +328,9 @@
         ]
       },
       "camera_bounds": [
-        4580,
+        4060,
         1820,
-        660,
+        1180,
         850
       ]
     },
@@ -664,7 +664,7 @@
       "floor_name": "树心与辐桥",
       "range": [
         2640,
-        3240
+        4140
       ],
       "depth": 2,
       "kind": "hub",
@@ -672,7 +672,7 @@
       "layout_rect": [
         2640,
         1452,
-        600,
+        1500,
         256
       ],
       "map_rect": [
@@ -692,7 +692,7 @@
         [
           2640,
           1452,
-          600,
+          1500,
           256
         ]
       ],
@@ -716,7 +716,7 @@
       "camera_bounds": [
         2600,
         1130,
-        680,
+        1580,
         850
       ]
     },
@@ -727,7 +727,7 @@
       "floor_name": "贯层通道",
       "range": [
         2320,
-        2850
+        3380
       ],
       "depth": 3,
       "kind": "reward",
@@ -735,7 +735,7 @@
       "layout_rect": [
         2320,
         1582,
-        530,
+        1060,
         504
       ],
       "map_rect": [
@@ -755,7 +755,7 @@
         [
           2320,
           1582,
-          530,
+          1060,
           504
         ]
       ],
@@ -773,7 +773,7 @@
       "camera_bounds": [
         2280,
         1320,
-        610,
+        1140,
         940
       ]
     },
@@ -841,16 +841,16 @@
       "floor_id": "upper",
       "floor_name": "树冠与穹顶",
       "range": [
-        4720,
-        5570
+        4600,
+        5600
       ],
       "depth": 0,
       "kind": "preboss",
       "archetype": "preboss",
       "layout_rect": [
-        4720,
+        4600,
         612,
-        850,
+        1000,
         278
       ],
       "map_rect": [
@@ -868,22 +868,16 @@
       "pacing_role": "respite_then_threshold_guard",
       "visit_rects": [
         [
-          4720,
+          4600,
           612,
-          850,
+          1000,
           278
-        ],
-        [
-          5570,
-          682,
-          30,
-          208
         ]
       ],
       "camera_bounds": [
-        4680,
+        4560,
         310,
-        930,
+        1080,
         750
       ]
     },
@@ -1477,9 +1471,9 @@
     {
       "id": "gate_floor",
       "rect": [
-        240,
+        80,
         1780,
-        320,
+        480,
         44
       ],
       "color": "1d2e1c",
@@ -1500,16 +1494,16 @@
       },
       "terrain_id": "terrain_entry_root_0_0",
       "terrain_flat_span": [
-        240,
+        80,
         560
       ]
     },
     {
       "id": "gate_upper_landing",
       "rect": [
-        300,
+        80,
         1568,
-        240,
+        210,
         28
       ],
       "color": "1d2e1c",
@@ -1869,9 +1863,9 @@
     {
       "id": "south_run_i",
       "rect": [
-        4320,
+        4260,
         2432,
-        240,
+        300,
         32
       ],
       "color": "1d2e1c",
@@ -1892,7 +1886,7 @@
       },
       "terrain_id": "terrain_garden_floor_0_0",
       "terrain_flat_span": [
-        4320,
+        4260,
         4560
       ]
     },
@@ -2723,7 +2717,7 @@
       "rect": [
         2680,
         1602,
-        520,
+        680,
         46
       ],
       "color": "1d2e1c",
@@ -2745,7 +2739,7 @@
       "terrain_id": "terrain_garden_heart_0_0",
       "terrain_flat_span": [
         2680,
-        3200
+        3360
       ]
     },
     {
@@ -2803,7 +2797,7 @@
       "rect": [
         2360,
         1982,
-        340,
+        960,
         44
       ],
       "color": "1d2e1c",
@@ -2825,7 +2819,7 @@
       "terrain_id": "terrain_root_vault_0_0",
       "terrain_flat_span": [
         2360,
-        2700
+        3320
       ]
     },
     {
@@ -2897,9 +2891,9 @@
     {
       "id": "spoke_run_a",
       "rect": [
-        1730,
+        1680,
         1562,
-        300,
+        350,
         30
       ],
       "color": "1d2e1c",
@@ -2917,7 +2911,7 @@
       },
       "terrain_id": "terrain_broken_spoke_0_0",
       "terrain_flat_span": [
-        1730,
+        1680,
         2030
       ]
     },
@@ -3020,9 +3014,9 @@
     {
       "id": "dome_deck",
       "rect": [
-        4980,
+        4950,
         762,
-        260,
+        290,
         30
       ],
       "color": "1d2e1c",
@@ -3047,7 +3041,7 @@
       "rect": [
         5330,
         794,
-        200,
+        240,
         28
       ],
       "color": "1d2e1c",
@@ -3069,7 +3063,7 @@
       "terrain_id": "terrain_bishop_approach_1_0",
       "terrain_flat_span": [
         5330,
-        5530
+        5570
       ]
     },
     {
@@ -3202,6 +3196,58 @@
       "material": "glassvine_bridge",
       "collision_role": "floor",
       "route_role": "branch"
+    },
+    {
+      "id": "gate_east_perch",
+      "rect": [
+        440,
+        1568,
+        140,
+        28
+      ],
+      "color": "1d2e1c",
+      "material": "greenhouse_loam",
+      "collision_role": "floor",
+      "route_role": "branch"
+    },
+    {
+      "id": "bw_west_gallery",
+      "rect": [
+        4140,
+        2168,
+        480,
+        32
+      ],
+      "color": "1d2e1c",
+      "material": "greenhouse_loam",
+      "collision_role": "floor",
+      "route_role": "branch"
+    },
+    {
+      "id": "bw_upper_landing",
+      "rect": [
+        4710,
+        2216,
+        160,
+        22
+      ],
+      "color": "3f5e3a",
+      "material": "glassvine_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "heart_east_bough",
+      "rect": [
+        3420,
+        1552,
+        700,
+        40
+      ],
+      "color": "1d2e1c",
+      "material": "greenhouse_loam",
+      "collision_role": "floor",
+      "route_role": "branch"
     }
   ],
   "locked_gates": [],
@@ -3213,8 +3259,8 @@
       "room_id": "tree_heart",
       "item_id": "testimony_04",
       "position": [
-        2760,
-        1562
+        2930,
+        1556
       ],
       "ability_name": "证词其四",
       "label": "证词·其四",
@@ -3226,11 +3272,11 @@
       "item_id": "pollen_wax",
       "amount": 5,
       "position": [
-        5020,
-        2254
+        4365,
+        2122
       ],
       "room_id": "beeswax_nook",
-      "platform_id": "bw_floor",
+      "platform_id": "bw_west_gallery",
       "reward_role": "optional_exploration"
     },
     {
@@ -3239,7 +3285,7 @@
       "item_id": "pollen_wax",
       "amount": 5,
       "position": [
-        2530,
+        2830,
         1936
       ],
       "room_id": "root_vault",
@@ -3252,7 +3298,7 @@
       "id": "ch04_broken_string_greenhouse_shortcut_lever",
       "kind": "lever",
       "position": [
-        2620,
+        3270,
         1942
       ],
       "requires_keys": 0,
@@ -3289,7 +3335,7 @@
       "id": "npc_old_gardener",
       "name": "老园丁弦伯",
       "position": [
-        490,
+        520,
         1740
       ],
       "role": "main_witness",
@@ -3336,8 +3382,8 @@
       "id": "npc_beeswax_vendor",
       "name": "蜂蜡商人蜜岚",
       "position": [
-        4950,
-        2260
+        4560,
+        2128
       ],
       "role": "vendor_sidequest",
       "dialogue": [
@@ -3394,7 +3440,7 @@
       "id": "npc_broken_singer",
       "name": "断弦歌者",
       "position": [
-        3090,
+        3110,
         1562
       ],
       "role": "keeper_truth",
@@ -3444,7 +3490,7 @@
       "id": "npc_root_prisoner",
       "name": "根笼囚徒",
       "position": [
-        2440,
+        3045,
         1942
       ],
       "role": "gate_hint",
@@ -3585,7 +3631,7 @@
       "id": "E04",
       "kind": "thorn_sentinel",
       "position": [
-        4030,
+        3990,
         2446
       ],
       "platform_id": "south_bed_h",
@@ -3614,7 +3660,7 @@
       "id": "E05",
       "kind": "thorn_bloom_mote",
       "position": [
-        4470,
+        4340,
         2392
       ],
       "platform_id": "south_run_i",
@@ -3792,10 +3838,10 @@
       "id": "E11",
       "kind": "root_cage_hunter",
       "position": [
-        2930,
-        1562
+        3070,
+        1122
       ],
-      "platform_id": "heart_floor",
+      "platform_id": "crown_top",
       "hp": 2,
       "damage": 1,
       "patrol": 30,
@@ -3875,10 +3921,10 @@
       "id": "E12",
       "kind": "root_cage_hunter",
       "position": [
-        2650,
-        1942
+        1820,
+        1522
       ],
-      "platform_id": "vault_floor",
+      "platform_id": "spoke_run_a",
       "hp": 2,
       "damage": 1,
       "patrol": 15,
@@ -3892,7 +3938,7 @@
       "visual_source": "original_hand_drawn",
       "visual_role": "dark_fantasy_enemy",
       "source_sprite": "res://assets/sprites/original_creatures/root_cage_hunter/motion_redraw_00.png",
-      "leash_radius": 55,
+      "leash_radius": 75,
       "sprite_faces_left": false,
       "spawn_half_width": 24,
       "spawn_visual_height": 64,
@@ -3908,10 +3954,10 @@
       "id": "E13",
       "kind": "pollen_lutist",
       "position": [
-        1450,
-        1564
+        1060,
+        1516
       ],
-      "platform_id": "spoke_run_b",
+      "platform_id": "spoke_gap_c",
       "hp": 2,
       "damage": 1,
       "patrol": 80,
@@ -3925,7 +3971,7 @@
       "visual_source": "original_hand_drawn",
       "visual_role": "dark_fantasy_enemy",
       "source_sprite": "res://assets/sprites/original_creatures/pollen_lutist/combat_motion_v7.png",
-      "leash_radius": 220,
+      "leash_radius": 75,
       "sprite_faces_left": false,
       "spawn_half_width": 24,
       "spawn_visual_height": 56,
@@ -3937,7 +3983,7 @@
       "id": "E14",
       "kind": "thorn_sentinel",
       "position": [
-        5430,
+        5520,
         754
       ],
       "platform_id": "boss_threshold",
@@ -4102,7 +4148,7 @@
       "id": "save_late_runback",
       "label": "穹顶前暖灯",
       "position": [
-        5110,
+        5030,
         722
       ],
       "hidden": false,
@@ -5028,7 +5074,7 @@
       "kind": "soil",
       "surface": [
         [
-          240,
+          80,
           1780
         ],
         [
@@ -5112,11 +5158,11 @@
           2486
         ],
         [
-          4190,
+          4130,
           2486
         ],
         [
-          4320,
+          4260,
           2432
         ],
         [
@@ -5257,7 +5303,7 @@
           1602
         ],
         [
-          3200,
+          3360,
           1602
         ]
       ],
@@ -5281,7 +5327,7 @@
           1982
         ],
         [
-          2700,
+          3320,
           1982
         ]
       ],
@@ -5308,7 +5354,7 @@
           1604
         ],
         [
-          1730,
+          1680,
           1562
         ],
         [
@@ -5359,7 +5405,7 @@
           794
         ],
         [
-          5530,
+          5570,
           794
         ]
       ],
@@ -5494,11 +5540,11 @@
       "kind": "cave_road",
       "surface": [
         [
-          5494,
+          5534,
           794
         ],
         [
-          5530,
+          5570,
           794
         ],
         [
@@ -5729,7 +5775,13 @@
         7296,
         512,
         544,
-        288
+        228
+      ],
+      [
+        7296,
+        740,
+        94,
+        60
       ],
       [
         -256,
@@ -5782,7 +5834,7 @@
       [
         7232,
         800,
-        608,
+        158,
         32
       ],
       [
@@ -5794,7 +5846,7 @@
       [
         6400,
         832,
-        1440,
+        990,
         32
       ],
       [
@@ -5806,7 +5858,7 @@
       [
         6368,
         864,
-        1472,
+        1022,
         64
       ],
       [
@@ -5824,7 +5876,7 @@
       [
         6304,
         928,
-        1536,
+        1086,
         32
       ],
       [
@@ -5848,7 +5900,7 @@
       [
         6272,
         960,
-        1568,
+        1118,
         32
       ],
       [
@@ -5889,9 +5941,15 @@
       ],
       [
         5856,
-        992,
+        1260,
         1984,
-        1408
+        1140
+      ],
+      [
+        5856,
+        992,
+        1534,
+        268
       ],
       [
         -256,
@@ -6035,18 +6093,30 @@
         3936,
         1376,
         1216,
-        64
+        54
+      ],
+      [
+        4140,
+        1430,
+        1012,
+        10
       ],
       [
         -256,
         1408,
         384,
-        384
+        12
       ],
       [
-        3936,
+        -256,
+        1420,
+        316,
+        370
+      ],
+      [
+        4140,
         1440,
-        1184,
+        980,
         192
       ],
       [
@@ -6068,9 +6138,9 @@
         32
       ],
       [
-        3328,
+        4140,
         1632,
-        1792,
+        980,
         32
       ],
       [
@@ -6081,9 +6151,15 @@
       ],
       [
         3264,
-        1664,
+        1690,
         1856,
-        32
+        6
+      ],
+      [
+        4140,
+        1664,
+        980,
+        26
       ],
       [
         960,
@@ -6098,10 +6174,10 @@
         32
       ],
       [
-        2848,
-        1728,
-        2272,
-        128
+        3360,
+        1730,
+        1760,
+        126
       ],
       [
         960,
@@ -6140,9 +6216,9 @@
         32
       ],
       [
-        2848,
+        3360,
         1856,
-        2304,
+        1792,
         32
       ],
       [
@@ -6158,9 +6234,9 @@
         32
       ],
       [
-        2752,
+        3360,
         1888,
-        2368,
+        1760,
         64
       ],
       [
@@ -6176,16 +6252,22 @@
         64
       ],
       [
-        2752,
+        3360,
         1952,
-        2336,
+        1728,
         32
       ],
       [
-        2752,
+        3360,
         1984,
-        2080,
-        32
+        1472,
+        26
+      ],
+      [
+        3360,
+        2010,
+        760,
+        6
       ],
       [
         992,
@@ -6195,14 +6277,26 @@
       ],
       [
         2560,
+        2040,
+        1560,
+        8
+      ],
+      [
+        2560,
         2016,
-        2112,
-        32
+        140,
+        24
+      ],
+      [
+        3360,
+        2016,
+        760,
+        24
       ],
       [
         1024,
         2048,
-        3520,
+        3096,
         32
       ],
       [
@@ -6220,7 +6314,7 @@
       [
         2784,
         2080,
-        1632,
+        1336,
         32
       ],
       [
@@ -6244,7 +6338,7 @@
       [
         3872,
         2112,
-        320,
+        248,
         32
       ],
       [
@@ -7718,8 +7812,8 @@
       "shrine": {
         "id": "challenge_shrine_ch04_beeswax",
         "position": [
-          4920,
-          2265
+          4745,
+          2314
         ],
         "label": "余响钟 · 蜂蜡试炼"
       },
@@ -7825,13 +7919,13 @@
       "shrine": {
         "id": "challenge_shrine_ch04_root_hunt",
         "position": [
-          2480,
+          2615,
           1942
         ],
         "label": "余响钟 · 根笼猎物"
       },
       "lock_rect": [
-        2688,
+        2760,
         1860,
         42,
         220

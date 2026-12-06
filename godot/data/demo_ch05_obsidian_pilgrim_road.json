@@ -129,16 +129,16 @@
       "floor_id": "lower",
       "floor_name": "山根与灰坑",
       "range": [
-        160,
+        40,
         860
       ],
       "depth": 5,
       "kind": "entry",
       "archetype": "entry",
       "layout_rect": [
-        160,
+        40,
         2562,
-        700,
+        820,
         302
       ],
       "map_rect": [
@@ -156,9 +156,9 @@
       "pacing_role": "explore_and_loop",
       "visit_rects": [
         [
-          160,
+          40,
           2562,
-          700,
+          820,
           302
         ]
       ],
@@ -174,9 +174,9 @@
         ]
       },
       "camera_bounds": [
-        80,
+        0,
         2150,
-        860,
+        980,
         930
       ]
     },
@@ -233,7 +233,7 @@
       "floor_name": "山根与灰坑",
       "range": [
         2990,
-        3730
+        4130
       ],
       "depth": 5,
       "kind": "reward",
@@ -241,7 +241,7 @@
       "layout_rect": [
         2990,
         2680,
-        740,
+        1140,
         320
       ],
       "map_rect": [
@@ -261,7 +261,7 @@
         [
           2990,
           2680,
-          740,
+          1140,
           320
         ]
       ],
@@ -279,7 +279,7 @@
       "camera_bounds": [
         2910,
         2180,
-        900,
+        1300,
         1000
       ]
     },
@@ -405,17 +405,17 @@
       "floor_id": "middle",
       "floor_name": "砌道与营地",
       "range": [
-        80,
-        1060
+        0,
+        1290
       ],
       "depth": 3,
       "kind": "hub",
       "archetype": "hub",
       "layout_rect": [
-        80,
-        1728,
-        980,
-        288
+        0,
+        1550,
+        1290,
+        466
       ],
       "map_rect": [
         0,
@@ -432,16 +432,16 @@
       "pacing_role": "hub",
       "visit_rects": [
         [
-          80,
-          1728,
-          980,
-          288
+          0,
+          1688,
+          1290,
+          328
         ],
         [
-          340,
-          1688,
-          700,
-          40
+          0,
+          1550,
+          240,
+          138
         ]
       ],
       "landmark_art": {
@@ -458,7 +458,7 @@
       "camera_bounds": [
         0,
         1300,
-        1140,
+        1370,
         950
       ]
     },
@@ -636,16 +636,16 @@
       "floor_name": "砌道与营地",
       "range": [
         0,
-        390
+        800
       ],
       "depth": 2,
       "kind": "reward",
       "archetype": "reward",
       "layout_rect": [
         0,
-        1242,
-        390,
-        340
+        820,
+        800,
+        720
       ],
       "map_rect": [
         0,
@@ -663,9 +663,15 @@
       "visit_rects": [
         [
           0,
-          1242,
+          1240,
           390,
-          340
+          300
+        ],
+        [
+          0,
+          820,
+          800,
+          420
         ]
       ],
       "landmark_art": {
@@ -681,9 +687,9 @@
       },
       "camera_bounds": [
         0,
-        790,
-        510,
-        1000
+        720,
+        920,
+        1020
       ]
     },
     {
@@ -1427,9 +1433,9 @@
     {
       "id": "gate_floor",
       "rect": [
-        200,
+        80,
         2760,
-        340,
+        480,
         44
       ],
       "color": "241f26",
@@ -1450,8 +1456,8 @@
       },
       "terrain_id": "terrain_pilgrim_street_0_0",
       "terrain_flat_span": [
-        200,
-        540
+        80,
+        560
       ]
     },
     {
@@ -1669,7 +1675,7 @@
       "rect": [
         3330,
         2896,
-        360,
+        760,
         44
       ],
       "color": "241f26",
@@ -1691,7 +1697,7 @@
       "terrain_id": "terrain_ash_basin_0_0",
       "terrain_flat_span": [
         3342.81,
-        3690
+        4090
       ]
     },
     {
@@ -1949,7 +1955,7 @@
       "rect": [
         2050,
         2496,
-        160,
+        200,
         24
       ],
       "color": "241f26",
@@ -1970,8 +1976,8 @@
       },
       "terrain_id": "terrain_lower_scree_0_2",
       "terrain_flat_span": [
-        2080.0,
-        2210
+        2050.0,
+        2250.0
       ]
     },
     {
@@ -2127,9 +2133,9 @@
     {
       "id": "camp_floor",
       "rect": [
-        120,
+        10,
         1910,
-        460,
+        560,
         46
       ],
       "color": "241f26",
@@ -2150,16 +2156,16 @@
       },
       "terrain_id": "terrain_rest_camp_0_0",
       "terrain_flat_span": [
-        120,
+        10,
         580
       ]
     },
     {
       "id": "camp_east_dock",
       "rect": [
-        820,
+        780,
         1878,
-        200,
+        330,
         28
       ],
       "color": "241f26",
@@ -2182,9 +2188,9 @@
     {
       "id": "usw_rise_a",
       "rect": [
-        1080,
+        1160,
         1798,
-        175,
+        180,
         26
       ],
       "color": "241f26",
@@ -2205,8 +2211,8 @@
       },
       "terrain_id": "terrain_upper_scree_0_0",
       "terrain_flat_span": [
-        1080,
-        1234.68
+        1160,
+        1340
       ]
     },
     {
@@ -2214,7 +2220,7 @@
       "rect": [
         1400,
         1682,
-        145,
+        185,
         24
       ],
       "color": "241f26",
@@ -2236,7 +2242,7 @@
       "terrain_id": "terrain_upper_scree_0_0",
       "terrain_flat_span": [
         1420.32,
-        1545
+        1585
       ]
     },
     {
@@ -2710,9 +2716,9 @@
     {
       "id": "graves_floor",
       "rect": [
-        40,
+        0,
         1392,
-        260,
+        300,
         30
       ],
       "color": "2a2430",
@@ -2734,7 +2740,7 @@
       "rect": [
         3620,
         662,
-        300,
+        340,
         30
       ],
       "color": "241f26",
@@ -2756,7 +2762,7 @@
       "terrain_id": "terrain_mirror_approach_0_0",
       "terrain_flat_span": [
         3620,
-        3920
+        3960
       ]
     },
     {
@@ -3173,6 +3179,110 @@
         130,
         24
       ]
+    },
+    {
+      "id": "graves_memorial_landing_a",
+      "rect": [
+        125,
+        1272,
+        90,
+        20
+      ],
+      "color": "5c3a30",
+      "material": "ember_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "graves_memorial_landing_b",
+      "rect": [
+        125,
+        1186,
+        90,
+        20
+      ],
+      "color": "5c3a30",
+      "material": "ember_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "graves_east_gallery",
+      "rect": [
+        230,
+        1140,
+        565,
+        34
+      ],
+      "color": "2a2430",
+      "material": "obsidian_basalt",
+      "collision_role": "floor",
+      "route_role": "branch"
+    },
+    {
+      "id": "graves_upper_landing",
+      "rect": [
+        615,
+        1048,
+        130,
+        20
+      ],
+      "color": "5c3a30",
+      "material": "ember_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "graves_upper_sanctum",
+      "rect": [
+        40,
+        960,
+        560,
+        32
+      ],
+      "color": "2a2430",
+      "material": "obsidian_basalt",
+      "collision_role": "floor",
+      "route_role": "branch"
+    },
+    {
+      "id": "camp_upper_terrace",
+      "rect": [
+        115,
+        1740,
+        650,
+        28
+      ],
+      "color": "241f26",
+      "material": "obsidian_basalt",
+      "collision_role": "floor",
+      "route_role": "branch"
+    },
+    {
+      "id": "camp_west_gallery",
+      "rect": [
+        35,
+        1636,
+        185,
+        28
+      ],
+      "color": "241f26",
+      "material": "obsidian_basalt",
+      "collision_role": "floor",
+      "route_role": "branch"
+    },
+    {
+      "id": "camp_west_landing",
+      "rect": [
+        10,
+        1824,
+        100,
+        22
+      ],
+      "color": "5c3a30",
+      "material": "ember_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
     }
   ],
   "locked_gates": [],
@@ -3184,12 +3294,13 @@
       "room_id": "war_graves",
       "item_id": "testimony_05",
       "position": [
-        275,
-        1458
+        180,
+        920
       ],
       "ability_name": "证词其五",
       "label": "证词·其五",
-      "note": "朝圣者冢碑列高台，真结局收集品；地图重做后迁至 lantern_phase 影门后。"
+      "note": "朝圣者冢碑列高台，真结局收集品；地图重做后迁至 lantern_phase 影门后。",
+      "platform_id": "graves_upper_sanctum"
     },
     {
       "id": "col_branch_ash_pit",
@@ -3197,7 +3308,7 @@
       "item_id": "obsidian_splinter",
       "amount": 5,
       "position": [
-        3510,
+        3680,
         2850
       ],
       "room_id": "ash_pit",
@@ -3210,11 +3321,11 @@
       "item_id": "obsidian_splinter",
       "amount": 5,
       "position": [
-        170,
-        1346
+        740,
+        1094
       ],
       "room_id": "war_graves",
-      "platform_id": "graves_floor",
+      "platform_id": "graves_east_gallery",
       "reward_role": "optional_exploration"
     },
     {
@@ -3223,11 +3334,11 @@
       "item_id": "silent_order",
       "amount": 1,
       "position": [
-        90,
-        1346
+        275,
+        1100
       ],
       "room_id": "war_graves",
-      "platform_id": "graves_floor",
+      "platform_id": "graves_east_gallery",
       "label": "沉默军令",
       "reward_role": "optional_exploration",
       "note": "朝圣者冢碑列平台上的旧军令，按 {key:interact} 收取后可交付逃旗手。"
@@ -3238,7 +3349,7 @@
       "id": "ch05_obsidian_pilgrim_road_shortcut_lever",
       "kind": "lever",
       "position": [
-        3610,
+        3960,
         2856
       ],
       "requires_keys": 0,
@@ -3275,7 +3386,7 @@
       "id": "npc_obsidian_guide",
       "name": "黑曜引路人",
       "position": [
-        460,
+        485,
         2720
       ],
       "role": "route_hint",
@@ -3323,7 +3434,7 @@
       "id": "npc_blind_bell_knight",
       "name": "盲钟骑士",
       "position": [
-        510,
+        470,
         1870
       ],
       "role": "combat_mark_witness",
@@ -3420,8 +3531,8 @@
       "id": "npc_deserter_flagbearer",
       "name": "逃旗手",
       "position": [
-        230,
-        1352
+        510,
+        1100
       ],
       "role": "sidequest_moral_choice",
       "dialogue": [
@@ -3572,10 +3683,10 @@
       "id": "E04",
       "kind": "ash_banner_imp",
       "position": [
-        3420,
-        2856
+        2165,
+        2456
       ],
-      "platform_id": "ash_floor",
+      "platform_id": "lsw_rise_b",
       "hp": 2,
       "damage": 1,
       "patrol": 80,
@@ -3589,7 +3700,7 @@
       "visual_source": "original_hand_drawn",
       "visual_role": "dark_fantasy_enemy",
       "source_sprite": "res://assets/sprites/original_creatures/ash_banner_imp/motion_redraw_00.png",
-      "leash_radius": 220,
+      "leash_radius": 65,
       "sprite_faces_left": false,
       "spawn_half_width": 24,
       "spawn_visual_height": 40,
@@ -3601,7 +3712,7 @@
       "id": "E05",
       "kind": "phase_censor",
       "position": [
-        1870,
+        1810,
         2350
       ],
       "platform_id": "lsw_flag_c",
@@ -3659,10 +3770,10 @@
       "id": "E07",
       "kind": "obsidian_bellwheel",
       "position": [
-        955,
-        1838
+        1480,
+        1642
       ],
-      "platform_id": "camp_east_dock",
+      "platform_id": "usw_rise_b",
       "hp": 2,
       "damage": 1,
       "patrol": 20,
@@ -4106,7 +4217,7 @@
       "id": "save_hidden_upper_respite",
       "label": "军墓暗灯",
       "position": [
-        120,
+        45,
         1352
       ],
       "hidden": true,
@@ -4116,8 +4227,8 @@
       "id": "save_ch05_lower_loop",
       "label": "营地灯影",
       "position": [
-        190,
-        1870
+        875,
+        1838
       ],
       "hidden": false,
       "note": "巡礼营地的常明灯，稳住山腰节奏。"
@@ -4126,8 +4237,8 @@
       "id": "save_late_runback",
       "label": "镜池前灯影",
       "position": [
-        4150,
-        578
+        3900,
+        622
       ],
       "hidden": false,
       "note": "镜池门前的检查点，死亡回跑很短。"
@@ -4987,11 +5098,11 @@
       "kind": "ruin",
       "surface": [
         [
-          200,
+          80,
           2760
         ],
         [
-          540,
+          560,
           2760
         ],
         [
@@ -5076,7 +5187,7 @@
           2896
         ],
         [
-          3690,
+          4090,
           2896
         ]
       ],
@@ -5097,7 +5208,7 @@
       "kind": "soil",
       "surface": [
         [
-          120,
+          10,
           1910
         ],
         [
@@ -5211,11 +5322,11 @@
       "kind": "soil",
       "surface": [
         [
-          2080.0,
+          2050.0,
           2496
         ],
         [
-          2210,
+          2250.0,
           2496
         ],
         [
@@ -5244,11 +5355,11 @@
       "kind": "soil",
       "surface": [
         [
-          1080,
+          1160,
           1798
         ],
         [
-          1234.68,
+          1340,
           1798
         ],
         [
@@ -5256,7 +5367,7 @@
           1682
         ],
         [
-          1545,
+          1585,
           1682
         ],
         [
@@ -5317,7 +5428,7 @@
           662
         ],
         [
-          3920,
+          3960,
           662
         ],
         [
@@ -5678,7 +5789,13 @@
         -256,
         512,
         544,
-        544
+        318
+      ],
+      [
+        -256,
+        830,
+        256,
+        226
       ],
       [
         5632,
@@ -5797,7 +5914,7 @@
       [
         -256,
         1056,
-        448,
+        256,
         32
       ],
       [
@@ -5892,9 +6009,9 @@
       ],
       [
         -256,
-        1408,
+        1410,
         352,
-        32
+        30
       ],
       [
         2688,
@@ -5930,7 +6047,13 @@
         -256,
         1472,
         416,
-        32
+        18
+      ],
+      [
+        -256,
+        1490,
+        256,
+        14
       ],
       [
         2592,
@@ -5953,7 +6076,7 @@
       [
         -256,
         1504,
-        448,
+        256,
         32
       ],
       [
@@ -5971,7 +6094,7 @@
       [
         -256,
         1536,
-        512,
+        256,
         32
       ],
       [
@@ -5995,7 +6118,7 @@
       [
         -256,
         1568,
-        544,
+        256,
         32
       ],
       [
@@ -6013,7 +6136,7 @@
       [
         -256,
         1600,
-        320,
+        256,
         320
       ],
       [
@@ -6350,7 +6473,13 @@
         -256,
         2400,
         352,
-        384
+        180
+      ],
+      [
+        -256,
+        2580,
+        316,
+        204
       ],
       [
         1472,
@@ -6389,10 +6518,10 @@
         32
       ],
       [
-        3904,
-        2688,
-        1696,
-        32
+        4130,
+        2690,
+        1470,
+        30
       ],
       [
         1472,
@@ -6407,9 +6536,9 @@
         64
       ],
       [
-        3904,
+        4130,
         2720,
-        1856,
+        1630,
         32
       ],
       [
@@ -6419,9 +6548,9 @@
         32
       ],
       [
-        3904,
+        4130,
         2752,
-        2048,
+        1822,
         32
       ],
       [
@@ -6438,9 +6567,21 @@
       ],
       [
         -256,
-        2784,
+        2804,
         544,
-        32
+        12
+      ],
+      [
+        -256,
+        2784,
+        316,
+        20
+      ],
+      [
+        220,
+        2784,
+        68,
+        20
       ],
       [
         480,
@@ -6462,9 +6603,15 @@
       ],
       [
         3904,
-        2784,
+        2950,
         3488,
-        224
+        58
+      ],
+      [
+        4130,
+        2784,
+        3262,
+        166
       ],
       [
         -256,
@@ -7947,7 +8094,7 @@
       "shrine": {
         "id": "challenge_shrine_ch05_war_graves",
         "position": [
-          200,
+          270,
           1352
         ],
         "label": "余响钟 · 军墓试炼"
@@ -8047,8 +8194,8 @@
           "flag": "hunt_track_ch05_ash_b",
           "room_id": "pilgrim_camp",
           "position": [
-            700,
-            1870
+            1045,
+            1838
           ],
           "label": "灰旗残迹 · 营地",
           "hint": "爪痕沉向缆井底的灰烬坑。"

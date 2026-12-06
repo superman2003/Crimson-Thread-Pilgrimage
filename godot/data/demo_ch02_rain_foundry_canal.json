@@ -288,17 +288,17 @@
       "floor_id": "upper",
       "floor_name": "高位渡槽",
       "range": [
-        1500,
-        2150
+        1460,
+        2420
       ],
       "depth": 2,
       "kind": "corridor",
       "archetype": "corridor",
       "layout_rect": [
-        1500,
+        1460,
         770,
-        650,
-        316
+        960,
+        410
       ],
       "map_rect": [
         840,
@@ -315,17 +315,17 @@
       "pacing_role": "conversation_then_artillery",
       "visit_rects": [
         [
-          1500,
+          1460,
           770,
-          650,
-          316
+          960,
+          410
         ]
       ],
       "camera_bounds": [
-        1480,
+        1420,
         470,
-        700,
-        700
+        1040,
+        780
       ],
       "landmark_art": {
         "position": [
@@ -450,17 +450,17 @@
       "floor_id": "upper",
       "floor_name": "高位渡槽",
       "range": [
-        2800,
+        2220,
         3180
       ],
       "depth": 2,
       "kind": "save",
       "archetype": "save",
       "layout_rect": [
-        2800,
+        2220,
         1090,
-        380,
-        250
+        960,
+        440
       ],
       "map_rect": [
         1400,
@@ -477,10 +477,10 @@
       "pacing_role": "recover_before_hub",
       "visit_rects": [
         [
-          2800,
+          2220,
           1090,
-          380,
-          250
+          960,
+          440
         ]
       ],
       "landmark_art": {
@@ -497,10 +497,10 @@
         "opacity": 0.39
       },
       "camera_bounds": [
-        2780,
+        2180,
         760,
-        420,
-        576
+        1040,
+        820
       ]
     },
     {
@@ -642,17 +642,17 @@
       "floor_id": "middle",
       "floor_name": "泵房与锤炉",
       "range": [
-        3000,
-        3360
+        2840,
+        3340
       ],
       "depth": 2,
       "kind": "vista",
       "archetype": "vista",
       "layout_rect": [
-        3000,
+        2840,
         1590,
-        360,
-        244
+        500,
+        210
       ],
       "map_rect": [
         1400,
@@ -669,16 +669,16 @@
       "pacing_role": "respite",
       "visit_rects": [
         [
-          3000,
+          2840,
           1590,
-          360,
-          244
+          500,
+          210
         ]
       ],
       "camera_bounds": [
-        2980,
-        1260,
-        400,
+        2800,
+        1340,
+        580,
         576
       ],
       "landmark_art": {
@@ -845,7 +845,7 @@
       "floor_name": "泵房与锤炉",
       "range": [
         1940,
-        2280
+        2420
       ],
       "depth": 3,
       "kind": "secret",
@@ -853,7 +853,7 @@
       "layout_rect": [
         1940,
         2010,
-        340,
+        480,
         244
       ],
       "map_rect": [
@@ -873,14 +873,14 @@
         [
           1940,
           2010,
-          340,
+          480,
           244
         ]
       ],
       "camera_bounds": [
-        1920,
+        1900,
         1680,
-        380,
+        560,
         576
       ]
     },
@@ -936,16 +936,16 @@
       "floor_id": "middle",
       "floor_name": "泵房与锤炉",
       "range": [
-        920,
+        460,
         1420
       ],
       "depth": 5,
       "kind": "arena",
       "archetype": "arena",
       "layout_rect": [
-        920,
+        460,
         3510,
-        500,
+        960,
         254
       ],
       "map_rect": [
@@ -963,16 +963,16 @@
       "pacing_role": "elite_then_wall_grip",
       "visit_rects": [
         [
-          920,
+          460,
           3510,
-          500,
+          960,
           254
         ]
       ],
       "camera_bounds": [
-        890,
+        420,
         3160,
-        560,
+        1040,
         700
       ]
     },
@@ -1041,7 +1041,7 @@
       "floor_name": "贯层通道",
       "range": [
         1360,
-        2010
+        2340
       ],
       "depth": 1,
       "kind": "save",
@@ -1049,7 +1049,7 @@
       "layout_rect": [
         1360,
         1390,
-        650,
+        980,
         1136
       ],
       "map_rect": [
@@ -1069,7 +1069,7 @@
         [
           1360,
           1390,
-          650,
+          980,
           1136
         ]
       ],
@@ -1091,9 +1091,9 @@
         400
       ],
       "camera_bounds": [
-        1340,
+        1320,
         1040,
-        710,
+        1060,
         1550
       ]
     },
@@ -1104,7 +1104,7 @@
       "floor_name": "高位渡槽",
       "range": [
         1370,
-        2100
+        2350
       ],
       "depth": 0,
       "kind": "gate",
@@ -1112,7 +1112,7 @@
       "layout_rect": [
         1370,
         520,
-        730,
+        980,
         430
       ],
       "map_rect": [
@@ -1132,15 +1132,15 @@
         [
           1370,
           520,
-          730,
+          980,
           430
         ]
       ],
       "camera_bounds": [
         1330,
-        500,
-        810,
-        480
+        480,
+        1060,
+        520
       ]
     },
     {
@@ -1293,16 +1293,16 @@
       "floor_id": "lower",
       "floor_name": "暗渠与水轮",
       "range": [
-        1360,
+        820,
         2000
       ],
       "depth": 8,
       "kind": "secret",
       "archetype": "secret",
       "layout_rect": [
-        1360,
+        820,
         4710,
-        640,
+        1180,
         342
       ],
       "map_rect": [
@@ -1320,16 +1320,16 @@
       "pacing_role": "reward",
       "visit_rects": [
         [
-          1360,
+          820,
           4710,
-          640,
+          1180,
           342
         ]
       ],
       "camera_bounds": [
-        1320,
+        780,
         4400,
-        720,
+        1260,
         760
       ]
     },
@@ -1448,16 +1448,16 @@
       "floor_id": "lower",
       "floor_name": "暗渠与水轮",
       "range": [
-        3160,
+        2860,
         3840
       ],
       "depth": 7,
       "kind": "gate",
       "archetype": "gate",
       "layout_rect": [
-        3160,
+        2860,
         4380,
-        680,
+        980,
         484
       ],
       "map_rect": [
@@ -1475,16 +1475,16 @@
       "pacing_role": "optional_challenge",
       "visit_rects": [
         [
-          3160,
+          2860,
           4380,
-          680,
+          980,
           484
         ]
       ],
       "camera_bounds": [
-        3120,
+        2820,
         4150,
-        760,
+        1060,
         850
       ],
       "optional_challenge": "ch02_canal_shadow_hunt"
@@ -1779,16 +1779,16 @@
       "floor_name": "泵房与锤炉",
       "range": [
         4780,
-        5180
+        5740
       ],
       "depth": 4,
       "kind": "save",
       "archetype": "save",
       "layout_rect": [
         4780,
-        3610,
-        400,
-        250
+        3260,
+        960,
+        600
       ],
       "map_rect": [
         2240,
@@ -1807,14 +1807,14 @@
         [
           4780,
           3610,
-          400,
+          440,
           250
         ],
         [
-          5180,
-          3670,
-          40,
-          190
+          4780,
+          3260,
+          960,
+          405
         ]
       ],
       "landmark_art": {
@@ -1829,10 +1829,10 @@
         ]
       },
       "camera_bounds": [
-        4760,
-        3280,
-        440,
-        576
+        4740,
+        3220,
+        1040,
+        680
       ]
     },
     {
@@ -2896,7 +2896,7 @@
       "rect": [
         1984,
         1000,
-        160,
+        180,
         30
       ],
       "color": "17262b",
@@ -2918,7 +2918,7 @@
       "terrain_id": "terrain_drainage_descent_0_0",
       "terrain_flat_span": [
         1984,
-        2144
+        2164
       ]
     },
     {
@@ -2926,7 +2926,7 @@
       "rect": [
         2296,
         1080,
-        176,
+        220,
         34
       ],
       "color": "17262b",
@@ -2948,7 +2948,7 @@
       "terrain_id": "terrain_drainage_descent_0_0",
       "terrain_flat_span": [
         2296,
-        2472
+        2516
       ]
     },
     {
@@ -3126,9 +3126,9 @@
     {
       "id": "wb_floor",
       "rect": [
-        3040,
+        2880,
         1740,
-        280,
+        440,
         34
       ],
       "color": "17262b",
@@ -3833,7 +3833,7 @@
       "rect": [
         1980,
         2160,
-        260,
+        420,
         34
       ],
       "color": "24303c",
@@ -3996,7 +3996,7 @@
       "rect": [
         1290,
         3520,
-        150,
+        260,
         26
       ],
       "color": "17262b",
@@ -4019,9 +4019,9 @@
     {
       "id": "gtc_floor",
       "rect": [
-        960,
+        520,
         3660,
-        420,
+        860,
         44
       ],
       "color": "17262b",
@@ -4530,7 +4530,7 @@
       "rect": [
         1400,
         1540,
-        280,
+        880,
         36
       ],
       "color": "2b3a45",
@@ -4777,7 +4777,7 @@
       "rect": [
         1620,
         4950,
-        340,
+        370,
         42
       ],
       "color": "121a24",
@@ -5133,9 +5133,9 @@
     {
       "id": "dap_floor",
       "rect": [
-        3200,
+        2920,
         4760,
-        380,
+        750,
         44
       ],
       "color": "1a2430",
@@ -5202,9 +5202,9 @@
     {
       "id": "ws_up2",
       "rect": [
-        5000,
+        4960,
         4350,
-        140,
+        190,
         26
       ],
       "color": "17262b",
@@ -6224,8 +6224,8 @@
       "rect": [
         1880,
         740,
-        120,
-        22
+        410,
+        28
       ],
       "color": "26333f",
       "material": "wet_metal",
@@ -6242,6 +6242,125 @@
           7
         ]
       }
+    },
+    {
+      "id": "tide_west_nave",
+      "rect": [
+        880,
+        4950,
+        540,
+        42
+      ],
+      "color": "17262b",
+      "material": "wet_metal",
+      "collision_role": "floor",
+      "route_role": "branch"
+    },
+    {
+      "id": "rd_shelter_hatch",
+      "rect": [
+        1720,
+        920,
+        130,
+        22
+      ],
+      "color": "2b3a45",
+      "material": "sluice_bridge",
+      "collision_role": "one_way",
+      "terrain_id": "terrain_drainage_descent_0_0",
+      "route_role": "branch"
+    },
+    {
+      "id": "rd_shelter_mid",
+      "rect": [
+        1730,
+        1018,
+        110,
+        22
+      ],
+      "color": "2b3a45",
+      "material": "sluice_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "rd_shelter_floor",
+      "rect": [
+        1520,
+        1116,
+        360,
+        36
+      ],
+      "color": "17262b",
+      "material": "wet_metal",
+      "collision_role": "floor",
+      "route_role": "branch"
+    },
+    {
+      "id": "shrine_manifold_hatch",
+      "rect": [
+        3020,
+        1240,
+        115,
+        22
+      ],
+      "color": "2b3a45",
+      "material": "sluice_bridge",
+      "collision_role": "one_way",
+      "terrain_id": "terrain_drainage_descent_0_0",
+      "route_role": "branch"
+    },
+    {
+      "id": "shrine_manifold_landing",
+      "rect": [
+        3025,
+        1332,
+        105,
+        22
+      ],
+      "color": "2b3a45",
+      "material": "sluice_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "shrine_manifold_floor",
+      "rect": [
+        2280,
+        1420,
+        860,
+        40
+      ],
+      "color": "17262b",
+      "material": "wet_metal",
+      "collision_role": "floor",
+      "route_role": "branch"
+    },
+    {
+      "id": "fs_belfry_landing",
+      "rect": [
+        5020,
+        3640,
+        140,
+        22
+      ],
+      "color": "2b3a45",
+      "material": "sluice_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "fs_chimney_gallery",
+      "rect": [
+        4960,
+        3520,
+        680,
+        28
+      ],
+      "color": "2b3a45",
+      "material": "sluice_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
     }
   ],
   "locked_gates": [
@@ -6370,7 +6489,7 @@
       "room_id": "grip_trial_cell",
       "item_id": "silk_wall_grip",
       "position": [
-        1300,
+        620,
         3620
       ],
       "ability_name": "丝壁攀附",
@@ -6396,7 +6515,7 @@
       "room_id": "drowned_archive_pod",
       "item_id": "testimony_02",
       "position": [
-        3310,
+        3000,
         4720
       ],
       "ability_name": "证词其二",
@@ -6422,7 +6541,7 @@
       "room_id": "atrium_west_vault",
       "item_id": "energy_spindle",
       "position": [
-        2110,
+        2100,
         2120
       ],
       "ability_name": "能量纺锤",
@@ -6448,7 +6567,7 @@
       "room_id": "counterweight_niche",
       "item_id": "map_fragment_02",
       "position": [
-        5590,
+        5675,
         4100
       ],
       "ability_name": "地图残页",
@@ -6474,7 +6593,7 @@
       "room_id": "tide_listening_cell",
       "item_id": "worker_badge",
       "position": [
-        1910,
+        1930,
         4910
       ],
       "ability_name": "工牌",
@@ -6500,11 +6619,11 @@
       "item_id": "wet_chitin",
       "amount": 5,
       "position": [
-        1780,
+        1280,
         4910
       ],
       "room_id": "tide_listening_cell",
-      "platform_id": "tide_floor",
+      "platform_id": "tide_west_nave",
       "reward_role": "optional_exploration",
       "label": "听潮湿壳束",
       "note": "听潮暗室潮线旁的湿壳，可选探索奖励。"
@@ -6553,7 +6672,7 @@
       "name": "管渠童子",
       "position": [
         1640,
-        880
+        1076
       ],
       "role": "canal_child",
       "dialogue": [
@@ -6660,7 +6779,7 @@
       "id": "npc_sluice_nun",
       "name": "锈泵修女",
       "position": [
-        2770,
+        2980,
         3280
       ],
       "role": "sluice_nun",
@@ -6707,7 +6826,7 @@
       "id": "npc_drowned_foreman",
       "name": "半沉工头",
       "position": [
-        4020,
+        3990,
         4430
       ],
       "role": "half_drowned_foreman",
@@ -6790,7 +6909,7 @@
       "id": "E02",
       "kind": "pipe_thrower",
       "position": [
-        2060,
+        2085,
         960
       ],
       "platform_id": "rd_step",
@@ -6874,7 +6993,7 @@
       "id": "E03",
       "kind": "valve_crawler",
       "position": [
-        2370,
+        2430,
         1040
       ],
       "platform_id": "sl_lock_a",
@@ -6901,10 +7020,10 @@
       "id": "E04",
       "kind": "bell_mote",
       "position": [
-        3345,
-        2168
+        3635,
+        2204
       ],
-      "platform_id": "gg_c1",
+      "platform_id": "gg_c2",
       "sprite": "res://assets/sprites/original_creatures/bell_mote/motion_redraw_manifest.json",
       "visual_scale": 0.27530364372469635,
       "visual_offset": [
@@ -7009,7 +7128,7 @@
       "id": "E08",
       "kind": "rust_diver",
       "position": [
-        3460,
+        3160,
         4510
       ],
       "platform_id": "oc_lower",
@@ -7066,7 +7185,7 @@
         "tactical_role": "patrol"
       },
       "position": [
-        4424,
+        4560,
         4490
       ],
       "platform_id": "sv_e",
@@ -7094,10 +7213,10 @@
       "id": "E11",
       "kind": "waterwheel_knight",
       "position": [
-        4900,
-        4530
+        5045,
+        4310
       ],
-      "platform_id": "ws_base",
+      "platform_id": "ws_up2",
       "sprite": "res://assets/sprites/original_creatures/waterwheel_knight/motion_redraw_manifest.json",
       "visual_scale": 0.36486486486486486,
       "visual_offset": [
@@ -7110,7 +7229,7 @@
       "visual_role": "dark_fantasy_enemy",
       "source_sprite": "res://assets/sprites/original_creatures/waterwheel_knight/combat_motion_v7.png",
       "patrol": 80,
-      "leash_radius": 220,
+      "leash_radius": 75,
       "spawn_half_width": 24,
       "spawn_visual_height": 68,
       "clearance": 40,
@@ -7149,10 +7268,10 @@
       "id": "E13",
       "kind": "rust_diver",
       "position": [
-        1620,
-        3340
+        1445,
+        3480
       ],
-      "platform_id": "wa_floor",
+      "platform_id": "wa_step",
       "sprite": "res://assets/sprites/original_creatures/rust_diver/motion_redraw_manifest.json",
       "visual_scale": 0.36823104693140796,
       "visual_offset": [
@@ -7180,7 +7299,7 @@
       "id": "E14",
       "kind": "waterwheel_knight",
       "position": [
-        1170,
+        860,
         3620
       ],
       "platform_id": "gtc_floor",
@@ -7196,7 +7315,7 @@
       "visual_role": "dark_fantasy_enemy",
       "source_sprite": "res://assets/sprites/original_creatures/waterwheel_knight/combat_motion_v7.png",
       "patrol": 45,
-      "leash_radius": 140,
+      "leash_radius": 120,
       "spawn_half_width": 24,
       "spawn_visual_height": 68,
       "clearance": 40,
@@ -9599,7 +9718,7 @@
           1000
         ],
         [
-          2144,
+          2164,
           1000
         ],
         [
@@ -9607,7 +9726,7 @@
           1080
         ],
         [
-          2472,
+          2516,
           1080
         ],
         [
@@ -9627,7 +9746,7 @@
           1240
         ]
       ],
-      "depth": 86,
+      "depth": 72,
       "texture_variants": [
         4,
         2,
@@ -10274,7 +10393,13 @@
         -256,
         -256,
         7712,
-        640
+        456
+      ],
+      [
+        -256,
+        200,
+        7236,
+        184
       ],
       [
         -256,
@@ -10285,7 +10410,7 @@
       [
         384,
         384,
-        7072,
+        6596,
         32
       ],
       [
@@ -10297,7 +10422,7 @@
       [
         1792,
         416,
-        5664,
+        5188,
         32
       ],
       [
@@ -10309,8 +10434,14 @@
       [
         1920,
         448,
-        5536,
-        192
+        5060,
+        112
+      ],
+      [
+        2320,
+        560,
+        4660,
+        80
       ],
       [
         1056,
@@ -10319,27 +10450,27 @@
         32
       ],
       [
-        2016,
+        2320,
         640,
-        5440,
+        4660,
         32
       ],
       [
-        2144,
+        2320,
         672,
-        5312,
+        4660,
         32
       ],
       [
-        2240,
+        2320,
         704,
-        5216,
+        4660,
         32
       ],
       [
         2368,
         736,
-        5088,
+        4612,
         32
       ],
       [
@@ -10351,7 +10482,7 @@
       [
         2496,
         768,
-        4960,
+        4484,
         32
       ],
       [
@@ -10363,7 +10494,7 @@
       [
         2624,
         800,
-        4832,
+        4356,
         32
       ],
       [
@@ -10375,13 +10506,13 @@
       [
         2752,
         832,
-        4704,
+        4228,
         32
       ],
       [
         2912,
         864,
-        4544,
+        4068,
         32
       ],
       [
@@ -10393,7 +10524,7 @@
       [
         3040,
         896,
-        4416,
+        3940,
         32
       ],
       [
@@ -10411,43 +10542,55 @@
       [
         1440,
         942,
-        96,
+        60,
         18
       ],
       [
         3232,
         928,
-        4224,
+        3748,
         32
       ],
       [
         1120,
         960,
-        576,
+        380,
         32
       ],
       [
         3264,
         960,
-        4192,
+        3716,
         96
       ],
       [
         1056,
         992,
-        768,
+        444,
         32
       ],
       [
         1056,
         1024,
-        896,
+        444,
+        32
+      ],
+      [
+        1920,
+        1024,
+        32,
         32
       ],
       [
         1056,
         1056,
-        1024,
+        444,
+        32
+      ],
+      [
+        1920,
+        1056,
+        160,
         32
       ],
       [
@@ -10459,31 +10602,49 @@
       [
         3712,
         1056,
-        3744,
+        3268,
         32
       ],
       [
         1056,
         1088,
-        1120,
+        444,
+        32
+      ],
+      [
+        1920,
+        1088,
+        256,
         32
       ],
       [
         3776,
         1088,
-        3680,
+        3204,
         32
       ],
       [
         1056,
-        1120,
+        1125,
         1248,
-        32
+        27
+      ],
+      [
+        1056,
+        1120,
+        444,
+        5
+      ],
+      [
+        1920,
+        1120,
+        384,
+        5
       ],
       [
         3840,
         1120,
-        3616,
+        3140,
         32
       ],
       [
@@ -10495,7 +10656,7 @@
       [
         3904,
         1152,
-        3552,
+        3076,
         32
       ],
       [
@@ -10507,7 +10668,7 @@
       [
         3968,
         1184,
-        3488,
+        3012,
         32
       ],
       [
@@ -10520,7 +10681,13 @@
         1568,
         1216,
         1120,
-        32
+        19
+      ],
+      [
+        1568,
+        1235,
+        682,
+        13
       ],
       [
         4000,
@@ -10531,7 +10698,7 @@
       [
         5408,
         1216,
-        2048,
+        1572,
         32
       ],
       [
@@ -10543,7 +10710,7 @@
       [
         1664,
         1248,
-        1184,
+        586,
         32
       ],
       [
@@ -10554,14 +10721,20 @@
       ],
       [
         5504,
-        1248,
+        1260,
         1952,
-        32
+        20
+      ],
+      [
+        5504,
+        1248,
+        1476,
+        12
       ],
       [
         1728,
         1280,
-        1248,
+        522,
         32
       ],
       [
@@ -10585,7 +10758,13 @@
       [
         1728,
         1312,
-        1440,
+        522,
+        32
+      ],
+      [
+        3160,
+        1312,
+        8,
         32
       ],
       [
@@ -10597,7 +10776,13 @@
       [
         1728,
         1344,
-        1632,
+        522,
+        32
+      ],
+      [
+        3160,
+        1344,
+        200,
         32
       ],
       [
@@ -10621,20 +10806,32 @@
       [
         1728,
         1376,
-        1568,
-        32
+        522,
+        19
       ],
       [
-        1728,
-        1408,
-        1408,
-        64
+        3160,
+        1376,
+        136,
+        32
       ],
       [
         -256,
         1440,
         992,
-        2336
+        2075
+      ],
+      [
+        -256,
+        3670,
+        992,
+        106
+      ],
+      [
+        -256,
+        3515,
+        746,
+        155
       ],
       [
         3264,
@@ -10643,9 +10840,9 @@
         32
       ],
       [
-        1728,
+        2300,
         1472,
-        1248,
+        676,
         32
       ],
       [
@@ -10673,9 +10870,9 @@
         320
       ],
       [
-        1824,
+        2300,
         1504,
-        1152,
+        676,
         32
       ],
       [
@@ -10692,9 +10889,15 @@
       ],
       [
         1984,
-        1536,
+        1550,
         384,
-        32
+        18
+      ],
+      [
+        2300,
+        1536,
+        68,
+        14
       ],
       [
         2464,
@@ -10718,12 +10921,18 @@
         2528,
         1568,
         448,
-        32
+        22
+      ],
+      [
+        2528,
+        1590,
+        322,
+        10
       ],
       [
         2752,
         1600,
-        224,
+        98,
         32
       ],
       [
@@ -10735,13 +10944,7 @@
       [
         2816,
         1632,
-        160,
-        32
-      ],
-      [
-        2848,
-        1664,
-        128,
+        34,
         32
       ],
       [
@@ -10790,7 +10993,13 @@
         2304,
         1888,
         64,
-        288
+        132
+      ],
+      [
+        2304,
+        2170,
+        64,
+        6
       ],
       [
         3872,
@@ -11174,12 +11383,18 @@
         5024,
         3296,
         1056,
-        32
+        4
       ],
       [
-        5056,
+        5680,
+        3300,
+        400,
+        28
+      ],
+      [
+        5680,
         3328,
-        1024,
+        400,
         96
       ],
       [
@@ -11207,9 +11422,9 @@
         64
       ],
       [
-        5120,
+        5680,
         3424,
-        992,
+        432,
         32
       ],
       [
@@ -11642,18 +11857,18 @@
         -256,
         4608,
         1568,
-        224
+        112
+      ],
+      [
+        -256,
+        4720,
+        1106,
+        112
       ],
       [
         3872,
         4608,
         1056,
-        32
-      ],
-      [
-        3072,
-        4640,
-        64,
         32
       ],
       [
@@ -11665,7 +11880,7 @@
       [
         2816,
         4672,
-        320,
+        84,
         32
       ],
       [
@@ -11677,7 +11892,7 @@
       [
         2592,
         4704,
-        544,
+        308,
         32
       ],
       [
@@ -11689,7 +11904,7 @@
       [
         2336,
         4736,
-        800,
+        564,
         32
       ],
       [
@@ -11706,9 +11921,9 @@
       ],
       [
         2080,
-        4768,
+        4770,
         1248,
-        32
+        30
       ],
       [
         3456,
@@ -11725,25 +11940,25 @@
       [
         -256,
         4832,
-        1600,
+        1106,
         32
       ],
       [
         -256,
         4864,
-        1664,
+        1106,
         32
       ],
       [
         -256,
         4896,
-        1760,
+        1106,
         32
       ],
       [
         -256,
         4928,
-        1824,
+        1106,
         32
       ],
       [

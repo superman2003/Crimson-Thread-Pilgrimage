@@ -632,7 +632,7 @@
           "target_config_id": "demo_ch01_moss_bell_court",
           "target_portal_id": "a01_court_sleeping_bell_home",
           "target_spawn": [
-            1400,
+            1440,
             3652
           ],
           "room_id": "root_vault",
@@ -647,7 +647,7 @@
           "id": "a01_court_sleeping_bell_home",
           "kind": "world_portal",
           "position": [
-            1400,
+            1440,
             3652
           ],
           "interaction_size": [
@@ -673,8 +673,8 @@
           "id": "upgrade_thread_dash_1_access_a",
           "kind": "world_portal",
           "position": [
-            1580,
-            3712
+            1180,
+            3924
           ],
           "interaction_size": [
             90,
@@ -683,7 +683,7 @@
           "target_config_id": "demo_ch01_moss_bell_court",
           "target_portal_id": "upgrade_thread_dash_1_access_b",
           "target_spawn": [
-            8010,
+            8085,
             530
           ],
           "label": "检修支线 → 排水计时闸",
@@ -694,7 +694,7 @@
           "id": "upgrade_thread_dash_1_access_b",
           "kind": "world_portal",
           "position": [
-            8010,
+            8085,
             530
           ],
           "interaction_size": [
@@ -704,8 +704,8 @@
           "target_config_id": "demo_ch01_moss_bell_court",
           "target_portal_id": "upgrade_thread_dash_1_access_a",
           "target_spawn": [
-            1580,
-            3712
+            1180,
+            3924
           ],
           "label": "检修设施 → 返回原通路",
           "requires_demo_complete": false,
@@ -725,7 +725,7 @@
           "target_config_id": "demo_ch01_moss_bell_court",
           "target_portal_id": "upgrade_silk_wall_grip_1_access_b",
           "target_spawn": [
-            8010,
+            8085,
             1070
           ],
           "label": "检修支线 → 纺线检修仓",
@@ -736,7 +736,7 @@
           "id": "upgrade_silk_wall_grip_1_access_b",
           "kind": "world_portal",
           "position": [
-            8010,
+            8085,
             1070
           ],
           "interaction_size": [
@@ -1103,7 +1103,7 @@
             5020,
             650,
             350,
-            250
+            46
           ],
           "collision_role": "floor",
           "material": "moss_stone",
@@ -1116,7 +1116,7 @@
             5370,
             280,
             36,
-            620
+            416
           ],
           "collision_role": "wall",
           "material": "moss_stone",
@@ -1178,9 +1178,9 @@
         {
           "id": "upgrade_thread_dash_1_roof",
           "rect": [
-            7900,
+            7480,
             240,
-            664,
+            1084,
             28
           ],
           "collision_role": "ceiling",
@@ -1191,9 +1191,9 @@
         {
           "id": "upgrade_thread_dash_1_foundation",
           "rect": [
-            7900,
+            7480,
             570,
-            664,
+            1084,
             100
           ],
           "collision_role": "floor",
@@ -1256,9 +1256,9 @@
         {
           "id": "upgrade_silk_wall_grip_1_roof",
           "rect": [
-            7900,
+            7480,
             780,
-            664,
+            1084,
             28
           ],
           "collision_role": "ceiling",
@@ -1269,9 +1269,9 @@
         {
           "id": "upgrade_silk_wall_grip_1_foundation",
           "rect": [
-            7900,
+            7480,
             1110,
-            664,
+            1084,
             100
           ],
           "collision_role": "floor",
@@ -1707,28 +1707,28 @@
           "id": "upgrade_thread_dash_1",
           "name": "排水计时闸",
           "range": [
-            7900,
+            7480,
             8564
           ],
           "depth": 0,
           "kind": "branch",
           "archetype": "ability_backtrack",
           "layout_rect": [
-            7900,
+            7480,
             220,
-            664,
+            1084,
             470
           ],
           "play_rect": [
-            7900,
+            7480,
             220,
-            664,
+            1084,
             470
           ],
           "camera_bounds": [
-            7882,
+            7462,
             190,
-            700,
+            1120,
             540
           ],
           "map_rect": [
@@ -1739,9 +1739,9 @@
           ],
           "visit_rects": [
             [
-              7900,
+              7480,
               220,
-              664,
+              1084,
               470
             ]
           ],
@@ -1753,7 +1753,7 @@
           "traversal_focus": "timing_service_loft → 高台双奖励 → 底层安全返程",
           "pacing_role": "optional_reward",
           "entry_point": [
-            8010,
+            8085,
             530
           ],
           "action_point": [
@@ -1809,7 +1809,7 @@
             "region_id": "demo_ch01_moss_bell_court",
             "room_id": "upgrade_thread_dash_1",
             "position": [
-              8045,
+              7590,
               540
             ],
             "label": "练习 · 绯线穿刺",
@@ -1823,28 +1823,28 @@
           "id": "upgrade_silk_wall_grip_1",
           "name": "纺线检修仓",
           "range": [
-            7900,
+            7480,
             8564
           ],
           "depth": 1,
           "kind": "branch",
           "archetype": "ability_backtrack",
           "layout_rect": [
-            7900,
+            7480,
             760,
-            664,
+            1084,
             470
           ],
           "play_rect": [
-            7900,
+            7480,
             760,
-            664,
+            1084,
             470
           ],
           "camera_bounds": [
-            7882,
+            7462,
             730,
-            700,
+            1120,
             540
           ],
           "map_rect": [
@@ -1855,9 +1855,9 @@
           ],
           "visit_rects": [
             [
-              7900,
+              7480,
               760,
-              664,
+              1084,
               470
             ]
           ],
@@ -1869,7 +1869,7 @@
           "traversal_focus": "thread_vertical_face → 高台双奖励 → 底层安全返程",
           "pacing_role": "optional_reward",
           "entry_point": [
-            8010,
+            8085,
             1070
           ],
           "action_point": [
@@ -1933,7 +1933,7 @@
             "region_id": "demo_ch01_moss_bell_court",
             "room_id": "upgrade_silk_wall_grip_1",
             "position": [
-              8045,
+              7680,
               1080
             ],
             "label": "练习 · 断弦回斩",
@@ -2933,7 +2933,7 @@
           "id": "upgrade_obsidian_rain_return_b",
           "kind": "world_portal",
           "position": [
-            3090,
+            2940,
             1700
           ],
           "interaction_size": [
@@ -2943,8 +2943,8 @@
           "target_config_id": "demo_ch05_obsidian_pilgrim_road",
           "target_portal_id": "upgrade_obsidian_rain_return_a",
           "target_spawn": [
-            220,
-            1870
+            680,
+            1700
           ],
           "label": "旧补给索道 → 黑曜巡礼路",
           "requires_demo_complete": false,
@@ -2957,7 +2957,7 @@
           "id": "upgrade_thread_dash_2_access_a",
           "kind": "world_portal",
           "position": [
-            4240,
+            4235,
             4430
           ],
           "interaction_size": [
@@ -2967,7 +2967,7 @@
           "target_config_id": "demo_ch02_rain_foundry_canal",
           "target_portal_id": "upgrade_thread_dash_2_access_b",
           "target_spawn": [
-            7550,
+            7625,
             530
           ],
           "label": "检修支线 → 淤泥排压室",
@@ -2978,7 +2978,7 @@
           "id": "upgrade_thread_dash_2_access_b",
           "kind": "world_portal",
           "position": [
-            7550,
+            7625,
             530
           ],
           "interaction_size": [
@@ -2988,7 +2988,7 @@
           "target_config_id": "demo_ch02_rain_foundry_canal",
           "target_portal_id": "upgrade_thread_dash_2_access_a",
           "target_spawn": [
-            4240,
+            4235,
             4430
           ],
           "label": "检修设施 → 返回原通路",
@@ -2999,7 +2999,7 @@
           "id": "upgrade_silk_wall_grip_2_access_a",
           "kind": "world_portal",
           "position": [
-            2870,
+            2740,
             3280
           ],
           "interaction_size": [
@@ -3009,7 +3009,7 @@
           "target_config_id": "demo_ch02_rain_foundry_canal",
           "target_portal_id": "upgrade_silk_wall_grip_2_access_b",
           "target_spawn": [
-            7550,
+            7625,
             1070
           ],
           "label": "检修支线 → 泵房上检修舱",
@@ -3020,7 +3020,7 @@
           "id": "upgrade_silk_wall_grip_2_access_b",
           "kind": "world_portal",
           "position": [
-            7550,
+            7625,
             1070
           ],
           "interaction_size": [
@@ -3030,7 +3030,7 @@
           "target_config_id": "demo_ch02_rain_foundry_canal",
           "target_portal_id": "upgrade_silk_wall_grip_2_access_a",
           "target_spawn": [
-            2870,
+            2740,
             3280
           ],
           "label": "检修设施 → 返回原通路",
@@ -3041,7 +3041,7 @@
           "id": "upgrade_double_thread_jump_2_access_a",
           "kind": "world_portal",
           "position": [
-            1470,
+            1920,
             1500
           ],
           "interaction_size": [
@@ -3072,7 +3072,7 @@
           "target_config_id": "demo_ch02_rain_foundry_canal",
           "target_portal_id": "upgrade_double_thread_jump_2_access_a",
           "target_spawn": [
-            1470,
+            1920,
             1500
           ],
           "label": "检修设施 → 返回原通路",
@@ -3083,7 +3083,7 @@
           "id": "upgrade_bell_guard_2_access_a",
           "kind": "world_portal",
           "position": [
-            2200,
+            2340,
             2120
           ],
           "interaction_size": [
@@ -3114,7 +3114,7 @@
           "target_config_id": "demo_ch02_rain_foundry_canal",
           "target_portal_id": "upgrade_bell_guard_2_access_a",
           "target_spawn": [
-            2200,
+            2340,
             2120
           ],
           "label": "检修设施 → 返回原通路",
@@ -3125,7 +3125,7 @@
           "id": "upgrade_lantern_phase_1_access_a",
           "kind": "world_portal",
           "position": [
-            1760,
+            980,
             4910
           ],
           "interaction_size": [
@@ -3156,7 +3156,7 @@
           "target_config_id": "demo_ch02_rain_foundry_canal",
           "target_portal_id": "upgrade_lantern_phase_1_access_a",
           "target_spawn": [
-            1760,
+            980,
             4910
           ],
           "label": "检修设施 → 返回原通路",
@@ -3304,9 +3304,9 @@
         {
           "id": "upgrade_thread_dash_2_roof",
           "rect": [
-            7440,
+            7020,
             240,
-            664,
+            1084,
             28
           ],
           "collision_role": "ceiling",
@@ -3317,9 +3317,9 @@
         {
           "id": "upgrade_thread_dash_2_foundation",
           "rect": [
-            7440,
+            7020,
             570,
-            664,
+            1084,
             100
           ],
           "collision_role": "floor",
@@ -3369,9 +3369,9 @@
         {
           "id": "upgrade_silk_wall_grip_2_roof",
           "rect": [
-            7440,
+            7020,
             780,
-            664,
+            1084,
             28
           ],
           "collision_role": "ceiling",
@@ -3382,9 +3382,9 @@
         {
           "id": "upgrade_silk_wall_grip_2_foundation",
           "rect": [
-            7440,
+            7020,
             1110,
-            664,
+            1084,
             100
           ],
           "collision_role": "floor",
@@ -3632,28 +3632,28 @@
           "id": "upgrade_thread_dash_2",
           "name": "淤泥排压室",
           "range": [
-            7440,
+            7020,
             8104
           ],
           "depth": 0,
           "kind": "branch",
           "archetype": "ability_backtrack",
           "layout_rect": [
-            7440,
+            7020,
             220,
-            664,
+            1084,
             470
           ],
           "play_rect": [
-            7440,
+            7020,
             220,
-            664,
+            1084,
             470
           ],
           "camera_bounds": [
-            7422,
+            7002,
             190,
-            700,
+            1120,
             540
           ],
           "map_rect": [
@@ -3664,9 +3664,9 @@
           ],
           "visit_rects": [
             [
-              7440,
+              7020,
               220,
-              664,
+              1084,
               470
             ]
           ],
@@ -3678,7 +3678,7 @@
           "traversal_focus": "pressure_offset_decks → 高台双奖励 → 底层安全返程",
           "pacing_role": "optional_reward",
           "entry_point": [
-            7550,
+            7625,
             530
           ],
           "action_point": [
@@ -3734,7 +3734,7 @@
             "region_id": "demo_ch02_rain_foundry_canal",
             "room_id": "upgrade_thread_dash_2",
             "position": [
-              7585,
+              7220,
               540
             ],
             "label": "练习 · 钟鸣震波",
@@ -3748,28 +3748,28 @@
           "id": "upgrade_silk_wall_grip_2",
           "name": "泵房上检修舱",
           "range": [
-            7440,
+            7020,
             8104
           ],
           "depth": 1,
           "kind": "branch",
           "archetype": "ability_backtrack",
           "layout_rect": [
-            7440,
+            7020,
             760,
-            664,
+            1084,
             470
           ],
           "play_rect": [
-            7440,
+            7020,
             760,
-            664,
+            1084,
             470
           ],
           "camera_bounds": [
-            7422,
+            7002,
             730,
-            700,
+            1120,
             540
           ],
           "map_rect": [
@@ -3780,9 +3780,9 @@
           ],
           "visit_rects": [
             [
-              7440,
+              7020,
               760,
-              664,
+              1084,
               470
             ]
           ],
@@ -3794,7 +3794,7 @@
           "traversal_focus": "pump_staggered_towers → 高台双奖励 → 底层安全返程",
           "pacing_role": "optional_reward",
           "entry_point": [
-            7550,
+            7625,
             1070
           ],
           "action_point": [
@@ -3858,7 +3858,7 @@
             "region_id": "demo_ch02_rain_foundry_canal",
             "room_id": "upgrade_silk_wall_grip_2",
             "position": [
-              7585,
+              7130,
               1080
             ],
             "label": "练习 · 守钟架势",
@@ -4301,11 +4301,11 @@
           "kind": "item",
           "item_id": "bell_guard",
           "position": [
-            4390,
-            2640
+            3960,
+            2420
           ],
           "room_id": "wax_seal_vault",
-          "platform_id": "vault_floor",
+          "platform_id": "vault_upper_gallery",
           "label": "钟壳格挡",
           "ability_name": "钟壳格挡",
           "note": "首次取得无需自身能力。在门前按 Q，钟壳震动拨开封蜡闩。"
@@ -4682,7 +4682,7 @@
           "target_config_id": "demo_ch04_broken_string_greenhouse",
           "target_portal_id": "world_4_3_back",
           "target_spawn": [
-            460,
+            130,
             1740
           ],
           "label": "温室天窗 → 下一城区",
@@ -4703,8 +4703,8 @@
           "target_config_id": "demo_ch03_saltwhite_archive",
           "target_portal_id": "a01_archive_hook_line_home",
           "target_spawn": [
-            2150,
-            2508
+            1430,
+            2516
           ],
           "room_id": "sealed_stacks",
           "label": "运书铜环索道 · 回程",
@@ -4718,8 +4718,8 @@
           "id": "a01_archive_hook_line_home",
           "kind": "world_portal",
           "position": [
-            2150,
-            2508
+            1430,
+            2516
           ],
           "interaction_size": [
             90,
@@ -4817,7 +4817,7 @@
           "id": "upgrade_echo_hook_2_access_a",
           "kind": "world_portal",
           "position": [
-            1990,
+            2280,
             1712
           ],
           "interaction_size": [
@@ -4827,7 +4827,7 @@
           "target_config_id": "demo_ch03_saltwhite_archive",
           "target_portal_id": "upgrade_echo_hook_2_access_b",
           "target_spawn": [
-            7930,
+            8005,
             530
           ],
           "label": "检修支线 → 运书吊篮仓",
@@ -4838,7 +4838,7 @@
           "id": "upgrade_echo_hook_2_access_b",
           "kind": "world_portal",
           "position": [
-            7930,
+            8005,
             530
           ],
           "interaction_size": [
@@ -4848,7 +4848,7 @@
           "target_config_id": "demo_ch03_saltwhite_archive",
           "target_portal_id": "upgrade_echo_hook_2_access_a",
           "target_spawn": [
-            1990,
+            2280,
             1712
           ],
           "label": "检修设施 → 返回原通路",
@@ -4859,8 +4859,8 @@
           "id": "upgrade_bell_guard_3_access_a",
           "kind": "world_portal",
           "position": [
-            4480,
-            2640
+            3730,
+            2420
           ],
           "interaction_size": [
             90,
@@ -4869,7 +4869,7 @@
           "target_config_id": "demo_ch03_saltwhite_archive",
           "target_portal_id": "upgrade_bell_guard_3_access_b",
           "target_spawn": [
-            7930,
+            8005,
             1070
           ],
           "label": "检修支线 → 钟壳格挡练习工房",
@@ -4880,7 +4880,7 @@
           "id": "upgrade_bell_guard_3_access_b",
           "kind": "world_portal",
           "position": [
-            7930,
+            8005,
             1070
           ],
           "interaction_size": [
@@ -4890,8 +4890,8 @@
           "target_config_id": "demo_ch03_saltwhite_archive",
           "target_portal_id": "upgrade_bell_guard_3_access_a",
           "target_spawn": [
-            4480,
-            2640
+            3730,
+            2420
           ],
           "label": "检修设施 → 返回原通路",
           "requires_demo_complete": false,
@@ -4901,7 +4901,7 @@
           "id": "upgrade_thorn_downstrike_2_access_a",
           "kind": "world_portal",
           "position": [
-            3250,
+            3180,
             2672
           ],
           "interaction_size": [
@@ -4932,7 +4932,7 @@
           "target_config_id": "demo_ch03_saltwhite_archive",
           "target_portal_id": "upgrade_thorn_downstrike_2_access_a",
           "target_spawn": [
-            3250,
+            3180,
             2672
           ],
           "label": "检修设施 → 返回原通路",
@@ -4988,7 +4988,7 @@
           "id": "upgrade_crown_resonance_2_access_a",
           "kind": "world_portal",
           "position": [
-            1310,
+            710,
             1358
           ],
           "interaction_size": [
@@ -5019,7 +5019,7 @@
           "target_config_id": "demo_ch03_saltwhite_archive",
           "target_portal_id": "upgrade_crown_resonance_2_access_a",
           "target_spawn": [
-            1310,
+            710,
             1358
           ],
           "label": "检修设施 → 返回原通路",
@@ -5296,9 +5296,9 @@
         {
           "id": "upgrade_echo_hook_2_roof",
           "rect": [
-            7820,
+            7400,
             240,
-            664,
+            1084,
             28
           ],
           "collision_role": "ceiling",
@@ -5309,9 +5309,9 @@
         {
           "id": "upgrade_echo_hook_2_foundation",
           "rect": [
-            7820,
+            7400,
             570,
-            664,
+            1084,
             100
           ],
           "collision_role": "floor",
@@ -5361,9 +5361,9 @@
         {
           "id": "upgrade_bell_guard_3_roof",
           "rect": [
-            7820,
+            7400,
             780,
-            664,
+            1084,
             28
           ],
           "collision_role": "ceiling",
@@ -5374,9 +5374,9 @@
         {
           "id": "upgrade_bell_guard_3_foundation",
           "rect": [
-            7820,
+            7400,
             1110,
-            664,
+            1084,
             100
           ],
           "collision_role": "floor",
@@ -5585,28 +5585,28 @@
           "id": "upgrade_echo_hook_2",
           "name": "运书吊篮仓",
           "range": [
-            7820,
+            7400,
             8484
           ],
           "depth": 0,
           "kind": "branch",
           "archetype": "ability_backtrack",
           "layout_rect": [
-            7820,
+            7400,
             220,
-            664,
+            1084,
             470
           ],
           "play_rect": [
-            7820,
+            7400,
             220,
-            664,
+            1084,
             470
           ],
           "camera_bounds": [
-            7802,
+            7382,
             190,
-            700,
+            1120,
             540
           ],
           "map_rect": [
@@ -5617,9 +5617,9 @@
           ],
           "visit_rects": [
             [
-              7820,
+              7400,
               220,
-              664,
+              1084,
               470
             ]
           ],
@@ -5631,7 +5631,7 @@
           "traversal_focus": "book_high_basket → 高台双奖励 → 底层安全返程",
           "pacing_role": "optional_reward",
           "entry_point": [
-            7930,
+            8005,
             530
           ],
           "action_point": [
@@ -5681,7 +5681,7 @@
             "region_id": "demo_ch03_saltwhite_archive",
             "room_id": "upgrade_echo_hook_2",
             "position": [
-              7965,
+              7510,
               540
             ],
             "label": "练习 · 回声针",
@@ -5695,28 +5695,28 @@
           "id": "upgrade_bell_guard_3",
           "name": "钟壳格挡练习工房",
           "range": [
-            7820,
+            7400,
             8484
           ],
           "depth": 1,
           "kind": "branch",
           "archetype": "ability_backtrack",
           "layout_rect": [
-            7820,
+            7400,
             760,
-            664,
+            1084,
             470
           ],
           "play_rect": [
-            7820,
+            7400,
             760,
-            664,
+            1084,
             470
           ],
           "camera_bounds": [
-            7802,
+            7382,
             730,
-            700,
+            1120,
             540
           ],
           "map_rect": [
@@ -5727,9 +5727,9 @@
           ],
           "visit_rects": [
             [
-              7820,
+              7400,
               760,
-              664,
+              1084,
               470
             ]
           ],
@@ -5741,7 +5741,7 @@
           "traversal_focus": "bell_training_loft → 高台奖励 → 底道返程",
           "pacing_role": "optional_reward",
           "entry_point": [
-            7930,
+            8005,
             1070
           ],
           "action_point": [
@@ -5797,7 +5797,7 @@
             "region_id": "demo_ch03_saltwhite_archive",
             "room_id": "upgrade_bell_guard_3",
             "position": [
-              7965,
+              7600,
               1080
             ],
             "label": "练习 · 盐印缚线",
@@ -6061,11 +6061,11 @@
           "kind": "item",
           "item_id": "thorn_downstrike",
           "position": [
-            2810,
-            1562
+            3855,
+            1512
           ],
           "room_id": "tree_heart",
-          "platform_id": "heart_floor",
+          "platform_id": "heart_east_bough",
           "label": "棘线下劈",
           "ability_name": "棘线下劈",
           "note": "首次取得无需自身能力。站上裂纹封板，跳起后按下方向 + 攻击，下劈破开。"
@@ -6153,8 +6153,8 @@
         {
           "id": "a01_greenhouse_hook_line_seal",
           "rect": [
-            4662,
-            732,
+            3766,
+            722,
             36,
             36
           ],
@@ -6221,7 +6221,7 @@
           "id": "world_4_3_back",
           "kind": "world_portal",
           "position": [
-            460,
+            130,
             1740
           ],
           "interaction_size": [
@@ -6252,7 +6252,7 @@
           "target_config_id": "demo_ch05_obsidian_pilgrim_road",
           "target_portal_id": "world_5_4_back",
           "target_spawn": [
-            430,
+            150,
             2720
           ],
           "label": "断根栈道 → 下一城区",
@@ -6263,8 +6263,8 @@
           "id": "a01_greenhouse_hook_line_far",
           "kind": "world_portal",
           "position": [
-            4680,
-            852
+            3784,
+            842
           ],
           "interaction_size": [
             90,
@@ -6273,7 +6273,7 @@
           "target_config_id": "demo_ch04_broken_string_greenhouse",
           "target_portal_id": "a01_greenhouse_hook_line_home",
           "target_spawn": [
-            340,
+            240,
             1528
           ],
           "room_id": "canopy_east",
@@ -6288,7 +6288,7 @@
           "id": "a01_greenhouse_hook_line_home",
           "kind": "world_portal",
           "position": [
-            340,
+            240,
             1528
           ],
           "interaction_size": [
@@ -6298,8 +6298,8 @@
           "target_config_id": "demo_ch04_broken_string_greenhouse",
           "target_portal_id": "a01_greenhouse_hook_line_far",
           "target_spawn": [
-            4680,
-            852
+            3784,
+            842
           ],
           "room_id": "west_gate",
           "label": "藤架铜环索道 · 返访",
@@ -6323,7 +6323,7 @@
           "target_config_id": "demo_ch06_silent_crown_core",
           "target_portal_id": "upgrade_greenhouse_crown_branch_b",
           "target_spawn": [
-            4615,
+            5030,
             1540
           ],
           "label": "根须影管 → 无声王冠",
@@ -6337,8 +6337,8 @@
           "id": "upgrade_thorn_downstrike_3_access_a",
           "kind": "world_portal",
           "position": [
-            2720,
-            1562
+            3655,
+            1512
           ],
           "interaction_size": [
             90,
@@ -6368,8 +6368,8 @@
           "target_config_id": "demo_ch04_broken_string_greenhouse",
           "target_portal_id": "upgrade_thorn_downstrike_3_access_a",
           "target_spawn": [
-            2720,
-            1562
+            3655,
+            1512
           ],
           "label": "检修设施 → 返回原通路",
           "requires_demo_complete": false,
@@ -6424,8 +6424,8 @@
           "id": "upgrade_lantern_phase_2_access_a",
           "kind": "world_portal",
           "position": [
-            5070,
-            2260
+            4195,
+            2128
           ],
           "interaction_size": [
             90,
@@ -6434,7 +6434,7 @@
           "target_config_id": "demo_ch04_broken_string_greenhouse",
           "target_portal_id": "upgrade_lantern_phase_2_access_b",
           "target_spawn": [
-            7960,
+            8035,
             1070
           ],
           "label": "检修支线 → 蜂蜡影闩室",
@@ -6445,7 +6445,7 @@
           "id": "upgrade_lantern_phase_2_access_b",
           "kind": "world_portal",
           "position": [
-            7960,
+            8035,
             1070
           ],
           "interaction_size": [
@@ -6455,8 +6455,8 @@
           "target_config_id": "demo_ch04_broken_string_greenhouse",
           "target_portal_id": "upgrade_lantern_phase_2_access_a",
           "target_spawn": [
-            5070,
-            2260
+            4195,
+            2128
           ],
           "label": "检修设施 → 返回原通路",
           "requires_demo_complete": false,
@@ -6561,9 +6561,9 @@
         {
           "id": "upgrade_lantern_phase_2_roof",
           "rect": [
-            7850,
+            7430,
             780,
-            664,
+            1084,
             28
           ],
           "collision_role": "ceiling",
@@ -6574,9 +6574,9 @@
         {
           "id": "upgrade_lantern_phase_2_foundation",
           "rect": [
-            7850,
+            7430,
             1110,
-            664,
+            1084,
             100
           ],
           "collision_role": "floor",
@@ -6725,28 +6725,28 @@
           "id": "upgrade_lantern_phase_2",
           "name": "蜂蜡影闩室",
           "range": [
-            7850,
+            7430,
             8514
           ],
           "depth": 1,
           "kind": "branch",
           "archetype": "ability_backtrack",
           "layout_rect": [
-            7850,
+            7430,
             760,
-            664,
+            1084,
             470
           ],
           "play_rect": [
-            7850,
+            7430,
             760,
-            664,
+            1084,
             470
           ],
           "camera_bounds": [
-            7832,
+            7412,
             730,
-            700,
+            1120,
             540
           ],
           "map_rect": [
@@ -6757,9 +6757,9 @@
           ],
           "visit_rects": [
             [
-              7850,
+              7430,
               760,
-              664,
+              1084,
               470
             ]
           ],
@@ -6771,7 +6771,7 @@
           "traversal_focus": "wax_shadow_balcony → 高台奖励 → 底道返程",
           "pacing_role": "optional_reward",
           "entry_point": [
-            7960,
+            8035,
             1070
           ],
           "action_point": [
@@ -6828,15 +6828,15 @@
         {
           "id": "a01_greenhouse_hook_line_ring",
           "position": [
-            4680,
-            787
+            3784,
+            777
           ],
           "room_id": "canopy_east",
           "label": "藤架铜环索道牵引环",
           "required_ability": "echo_hook",
           "test_from": [
-            4680,
-            852
+            3784,
+            842
           ]
         }
       ],
@@ -6915,11 +6915,11 @@
           "kind": "item",
           "item_id": "lantern_phase",
           "position": [
-            330,
-            1870
+            335,
+            1700
           ],
           "room_id": "pilgrim_camp",
-          "platform_id": "camp_floor",
+          "platform_id": "camp_upper_terrace",
           "label": "灯影相位",
           "ability_name": "灯影相位",
           "note": "首次取得无需自身能力。靠近门闩长按 E；消耗能量启动相位，拨开机械门闩。"
@@ -7016,7 +7016,7 @@
           "id": "world_5_4_back",
           "kind": "world_portal",
           "position": [
-            430,
+            150,
             2720
           ],
           "interaction_size": [
@@ -7071,8 +7071,8 @@
           "target_config_id": "demo_ch05_obsidian_pilgrim_road",
           "target_portal_id": "a01_obsidian_sleeping_bell_home",
           "target_spawn": [
-            680,
-            1938
+            1200,
+            1758
           ],
           "room_id": "silent_gate",
           "label": "黑曜沉睡钟 · 回程",
@@ -7086,8 +7086,8 @@
           "id": "a01_obsidian_sleeping_bell_home",
           "kind": "world_portal",
           "position": [
-            680,
-            1938
+            1200,
+            1758
           ],
           "interaction_size": [
             90,
@@ -7133,8 +7133,8 @@
           "id": "upgrade_obsidian_rain_return_a",
           "kind": "world_portal",
           "position": [
-            220,
-            1870
+            680,
+            1700
           ],
           "interaction_size": [
             90,
@@ -7143,7 +7143,7 @@
           "target_config_id": "demo_ch02_rain_foundry_canal",
           "target_portal_id": "upgrade_obsidian_rain_return_b",
           "target_spawn": [
-            3090,
+            2940,
             1700
           ],
           "label": "解锁旧补给索道 → 铸雨渠",
@@ -7455,11 +7455,11 @@
           "kind": "item",
           "item_id": "crown_resonance",
           "position": [
-            3050,
-            660
+            3660,
+            584
           ],
           "room_id": "crown_antechamber",
-          "platform_id": "ante_floor",
+          "platform_id": "ante_upper_dais",
           "label": "王冠共鸣",
           "ability_name": "王冠共鸣",
           "note": "首次取得无需自身能力。靠近旧钟门按 R，消耗能量重接契约锁。"
@@ -7557,7 +7557,7 @@
           "id": "upgrade_greenhouse_crown_branch_b",
           "kind": "world_portal",
           "position": [
-            4615,
+            5030,
             1540
           ],
           "interaction_size": [
@@ -7579,8 +7579,8 @@
           "id": "upgrade_crown_resonance_3_access_a",
           "kind": "world_portal",
           "position": [
-            2960,
-            660
+            3420,
+            584
           ],
           "interaction_size": [
             90,
@@ -7610,8 +7610,8 @@
           "target_config_id": "demo_ch06_silent_crown_core",
           "target_portal_id": "upgrade_crown_resonance_3_access_a",
           "target_spawn": [
-            2960,
-            660
+            3420,
+            584
           ],
           "label": "检修设施 → 返回原通路",
           "requires_demo_complete": false,
@@ -7842,8 +7842,8 @@
         "upgrade_thread_dash_1_resin"
       ],
       "source_position": [
-        1580,
-        3712
+        1180,
+        3924
       ],
       "reward_landing": [
         8420,
@@ -7874,7 +7874,7 @@
         "upgrade_thread_dash_2_resin"
       ],
       "source_position": [
-        4240,
+        4235,
         4430
       ],
       "reward_landing": [
@@ -7938,7 +7938,7 @@
         "upgrade_silk_wall_grip_2_resin"
       ],
       "source_position": [
-        2870,
+        2740,
         3280
       ],
       "reward_landing": [
@@ -8002,7 +8002,7 @@
         "upgrade_echo_hook_2_resin"
       ],
       "source_position": [
-        1990,
+        2280,
         1712
       ],
       "reward_landing": [
@@ -8066,7 +8066,7 @@
         "upgrade_double_thread_jump_2_resin"
       ],
       "source_position": [
-        1470,
+        1920,
         1500
       ],
       "reward_landing": [
@@ -8130,7 +8130,7 @@
         "upgrade_bell_guard_2_resin"
       ],
       "source_position": [
-        2200,
+        2340,
         2120
       ],
       "reward_landing": [
@@ -8162,8 +8162,8 @@
         "upgrade_bell_guard_3_resin"
       ],
       "source_position": [
-        4480,
-        2640
+        3730,
+        2420
       ],
       "reward_landing": [
         8340,
@@ -8226,7 +8226,7 @@
         "upgrade_thorn_downstrike_2_resin"
       ],
       "source_position": [
-        3250,
+        3180,
         2672
       ],
       "reward_landing": [
@@ -8258,8 +8258,8 @@
         "upgrade_thorn_downstrike_3_resin"
       ],
       "source_position": [
-        2720,
-        1562
+        3655,
+        1512
       ],
       "reward_landing": [
         8370,
@@ -8290,7 +8290,7 @@
         "upgrade_lantern_phase_1_resin"
       ],
       "source_position": [
-        1760,
+        980,
         4910
       ],
       "reward_landing": [
@@ -8322,8 +8322,8 @@
         "upgrade_lantern_phase_2_resin"
       ],
       "source_position": [
-        5070,
-        2260
+        4195,
+        2128
       ],
       "reward_landing": [
         8370,
@@ -8418,7 +8418,7 @@
         "upgrade_crown_resonance_2_resin"
       ],
       "source_position": [
-        1310,
+        710,
         1358
       ],
       "reward_landing": [
@@ -8450,8 +8450,8 @@
         "upgrade_crown_resonance_3_resin"
       ],
       "source_position": [
-        2960,
-        660
+        3420,
+        584
       ],
       "reward_landing": [
         6310,
@@ -8498,7 +8498,7 @@
       "region_id": "demo_ch01_moss_bell_court",
       "room_id": "upgrade_thread_dash_1",
       "position": [
-        8045,
+        7590,
         540
       ],
       "label": "练习 · 绯线穿刺",
@@ -8512,7 +8512,7 @@
       "region_id": "demo_ch01_moss_bell_court",
       "room_id": "upgrade_silk_wall_grip_1",
       "position": [
-        8045,
+        7680,
         1080
       ],
       "label": "练习 · 断弦回斩",
@@ -8526,7 +8526,7 @@
       "region_id": "demo_ch02_rain_foundry_canal",
       "room_id": "upgrade_silk_wall_grip_2",
       "position": [
-        7585,
+        7130,
         1080
       ],
       "label": "练习 · 守钟架势",
@@ -8540,7 +8540,7 @@
       "region_id": "demo_ch02_rain_foundry_canal",
       "room_id": "upgrade_thread_dash_2",
       "position": [
-        7585,
+        7220,
         540
       ],
       "label": "练习 · 钟鸣震波",
@@ -8554,7 +8554,7 @@
       "region_id": "demo_ch03_saltwhite_archive",
       "room_id": "upgrade_echo_hook_2",
       "position": [
-        7965,
+        7510,
         540
       ],
       "label": "练习 · 回声针",
@@ -8568,7 +8568,7 @@
       "region_id": "demo_ch03_saltwhite_archive",
       "room_id": "upgrade_bell_guard_3",
       "position": [
-        7965,
+        7600,
         1080
       ],
       "label": "练习 · 盐印缚线",
@@ -8628,7 +8628,7 @@
         {
           "id_suffix": "low_beam",
           "offset": [
-            332,
+            752,
             195
           ],
           "size": [
@@ -8640,7 +8640,7 @@
         {
           "id_suffix": "step",
           "offset": [
-            420,
+            840,
             265
           ],
           "size": [
@@ -8652,7 +8652,7 @@
         {
           "id_suffix": "gallery",
           "offset": [
-            470,
+            890,
             210
           ],
           "size": [
@@ -8664,28 +8664,28 @@
       ],
       "reward_platform": "upgrade_thread_dash_1_gallery",
       "reward_offset": [
-        520,
+        940,
         170
       ],
       "route_steps": [
         {
           "action": "walk",
           "offset": [
-            400,
+            820,
             330
           ]
         },
         {
           "action": "jump",
           "offset": [
-            450,
+            870,
             265
           ]
         },
         {
           "action": "jump",
           "offset": [
-            515,
+            935,
             210
           ]
         }
@@ -8704,7 +8704,7 @@
         {
           "id_suffix": "step",
           "offset": [
-            355,
+            775,
             270
           ],
           "size": [
@@ -8716,7 +8716,7 @@
         {
           "id_suffix": "gallery",
           "offset": [
-            470,
+            890,
             220
           ],
           "size": [
@@ -8728,28 +8728,28 @@
       ],
       "reward_platform": "upgrade_thread_dash_2_gallery",
       "reward_offset": [
-        520,
+        940,
         180
       ],
       "route_steps": [
         {
           "action": "walk",
           "offset": [
-            325,
+            745,
             330
           ]
         },
         {
           "action": "jump",
           "offset": [
-            405,
+            825,
             270
           ]
         },
         {
           "action": "jump",
           "offset": [
-            530,
+            950,
             220
           ]
         }
@@ -8768,7 +8768,7 @@
         {
           "id_suffix": "return_catch",
           "offset": [
-            325,
+            745,
             220
           ],
           "size": [
@@ -8780,7 +8780,7 @@
         {
           "id_suffix": "climb_face",
           "offset": [
-            420,
+            840,
             150
           ],
           "size": [
@@ -8792,7 +8792,7 @@
         {
           "id_suffix": "gallery",
           "offset": [
-            450,
+            870,
             150
           ],
           "size": [
@@ -8804,35 +8804,35 @@
       ],
       "reward_platform": "upgrade_silk_wall_grip_1_gallery",
       "reward_offset": [
-        520,
+        940,
         110
       ],
       "route_steps": [
         {
           "action": "walk",
           "offset": [
-            380,
+            800,
             330
           ]
         },
         {
           "action": "wall_jump",
           "offset": [
-            350,
+            770,
             220
           ]
         },
         {
           "action": "jump",
           "offset": [
-            435,
+            855,
             150
           ]
         },
         {
           "action": "walk",
           "offset": [
-            515,
+            935,
             150
           ]
         }
@@ -8851,7 +8851,7 @@
         {
           "id_suffix": "return_catch",
           "offset": [
-            325,
+            745,
             230
           ],
           "size": [
@@ -8863,7 +8863,7 @@
         {
           "id_suffix": "climb_face",
           "offset": [
-            390,
+            810,
             180
           ],
           "size": [
@@ -8875,7 +8875,7 @@
         {
           "id_suffix": "gallery",
           "offset": [
-            450,
+            870,
             130
           ],
           "size": [
@@ -8887,35 +8887,35 @@
       ],
       "reward_platform": "upgrade_silk_wall_grip_2_gallery",
       "reward_offset": [
-        520,
+        940,
         90
       ],
       "route_steps": [
         {
           "action": "walk",
           "offset": [
-            350,
+            770,
             330
           ]
         },
         {
           "action": "wall_jump",
           "offset": [
-            345,
+            765,
             230
           ]
         },
         {
           "action": "jump",
           "offset": [
-            405,
+            825,
             180
           ]
         },
         {
           "action": "jump",
           "offset": [
-            510,
+            930,
             130
           ]
         }
@@ -8992,7 +8992,7 @@
         {
           "id_suffix": "gallery",
           "offset": [
-            450,
+            870,
             200
           ],
           "size": [
@@ -9004,7 +9004,7 @@
         {
           "id_suffix": "basket_lip",
           "offset": [
-            600,
+            1020,
             150
           ],
           "size": [
@@ -9016,21 +9016,21 @@
       ],
       "reward_platform": "upgrade_echo_hook_2_gallery",
       "reward_offset": [
-        520,
+        940,
         160
       ],
       "route_steps": [
         {
           "action": "walk",
           "offset": [
-            375,
+            795,
             330
           ]
         },
         {
           "action": "hook",
           "offset": [
-            510,
+            930,
             200
           ]
         }
@@ -9043,11 +9043,11 @@
         {
           "id_suffix": "upper_ring",
           "offset": [
-            480,
+            900,
             112
           ],
           "test_from_offset": [
-            360,
+            780,
             290
           ]
         }
@@ -9280,7 +9280,7 @@
         {
           "id_suffix": "step",
           "offset": [
-            390,
+            810,
             245
           ],
           "size": [
@@ -9292,7 +9292,7 @@
         {
           "id_suffix": "gallery",
           "offset": [
-            476,
+            896,
             155
           ],
           "size": [
@@ -9304,28 +9304,28 @@
       ],
       "reward_platform": "upgrade_bell_guard_3_gallery",
       "reward_offset": [
-        520,
+        940,
         115
       ],
       "route_steps": [
         {
           "action": "walk",
           "offset": [
-            360,
+            780,
             330
           ]
         },
         {
           "action": "jump",
           "offset": [
-            420,
+            840,
             245
           ]
         },
         {
           "action": "jump",
           "offset": [
-            530,
+            950,
             155
           ]
         }
@@ -9579,7 +9579,7 @@
         {
           "id_suffix": "step",
           "offset": [
-            390,
+            810,
             255
           ],
           "size": [
@@ -9591,7 +9591,7 @@
         {
           "id_suffix": "gallery",
           "offset": [
-            476,
+            896,
             180
           ],
           "size": [
@@ -9603,28 +9603,28 @@
       ],
       "reward_platform": "upgrade_lantern_phase_2_gallery",
       "reward_offset": [
-        520,
+        940,
         140
       ],
       "route_steps": [
         {
           "action": "walk",
           "offset": [
-            360,
+            780,
             330
           ]
         },
         {
           "action": "jump",
           "offset": [
-            420,
+            840,
             255
           ]
         },
         {
           "action": "jump",
           "offset": [
-            530,
+            950,
             180
           ]
         }
@@ -9833,7 +9833,7 @@
       "region_id": "demo_ch01_moss_bell_court",
       "room_id": "upgrade_thread_dash_1",
       "position": [
-        8110,
+        7855,
         540
       ],
       "training_id": "tool_training_shard",
@@ -9849,7 +9849,7 @@
       "region_id": "demo_ch02_rain_foundry_canal",
       "room_id": "upgrade_silk_wall_grip_2",
       "position": [
-        7650,
+        7395,
         1080
       ],
       "training_id": "tool_training_mine",
@@ -9890,7 +9890,7 @@
       "region_id": "demo_ch03_saltwhite_archive",
       "room_id": "upgrade_echo_hook_2",
       "position": [
-        8060,
+        7775,
         540
       ],
       "training_id": "tool_training_fog",
@@ -9933,7 +9933,7 @@
       "region_id": "demo_ch04_broken_string_greenhouse",
       "room_id": "upgrade_lantern_phase_2",
       "position": [
-        8060,
+        7760,
         1080
       ],
       "training_id": "tool_training_lure",
@@ -10063,8 +10063,8 @@
       "hidden_room_id": "beeswax_nook",
       "clue": {
         "position": [
-          4570,
-          2330
+          4555,
+          2380
         ],
         "line": "南廊尽头的蜡壁缝里透出暖光。",
         "title": "蜂蜡照亮的根隙"
@@ -10091,8 +10091,8 @@
       "hidden_room_id": "echo_moss",
       "clue": {
         "position": [
-          1640,
-          1700
+          1520,
+          1650
         ],
         "line": "右上方苔丛里有一盏不该亮着的回声灯。",
         "title": "盐廊中的苔光"
@@ -10191,7 +10191,7 @@
       "entry_portal_id": "a01_archive_hook_line_far",
       "return_portal_id": "a01_archive_hook_line_home",
       "base_platform_id": "stacks_drop_e",
-      "return_platform_id": "spine_tall_shelf",
+      "return_platform_id": "spine_book_step",
       "record_id": ""
     },
     {
@@ -10203,7 +10203,7 @@
       "gate_id": "a01_greenhouse_hook_line_seal",
       "entry_portal_id": "a01_greenhouse_hook_line_far",
       "return_portal_id": "a01_greenhouse_hook_line_home",
-      "base_platform_id": "canopy_e_a",
+      "base_platform_id": "canopy_e_c",
       "return_platform_id": "gate_upper_landing",
       "record_id": ""
     },
@@ -10243,7 +10243,7 @@
       "entry_portal_id": "a01_obsidian_sleeping_bell_far",
       "return_portal_id": "a01_obsidian_sleeping_bell_home",
       "base_platform_id": "sg_walk",
-      "return_platform_id": "lsw_camp_step",
+      "return_platform_id": "usw_rise_a",
       "record_id": "a01_obsidian_sleeping_bell_record"
     }
   ]
