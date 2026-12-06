@@ -4,6 +4,7 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const PILGRIMAGE_UI_SCRIPT := preload("res://scripts/pilgrimage_interface.gd")
 const WORLD_NARRATIVE_SCRIPT := preload("res://scripts/world_narrative.gd")
+const FIELD_CONTRACTS := preload("res://scripts/field_contracts.gd")
 
 static func wish_board_entries(level: Node) -> Array:
     var entries: Array = []
@@ -15,6 +16,23 @@ static func wish_board_entries(level: Node) -> Array:
         var quest: Dictionary=topics.get("quest",{})
         if not quest.is_empty():
             entries.append({"id":"npc_"+String(npc.id),"title":level._npc_display_name(npc)+"的心愿","desc":topics.get("wish",""),"kind":"心愿","target_flag":quest.get("complete_flag",""),"reward_currency":0})
+    if level.get("world_mode") == true and FIELD_CONTRACTS.dynamic_unlocked(level):
+        var region_id := String(level.config.get("id", ""))
+        for dyn in FIELD_CONTRACTS.dynamic_wishes():
+            if String(dyn.get("region", "")) != region_id:
+                continue
+            var cid := String(dyn.get("id", ""))
+            var dkind := String(dyn.get("kind", ""))
+            var target_key := FIELD_CONTRACTS.flag(cid, "delivered" if dkind == "fragile_courier" else "hunted")
+            var tag := "速递" if dkind == "fragile_courier" else "大狩猎"
+            entries.append({
+                "id": "dyn_" + cid,
+                "title": String(dyn.get("title", cid)),
+                "desc": String(dyn.get("description", "")),
+                "kind": tag,
+                "target_flag": target_key,
+                "reward_currency": 0,
+            })
     return entries
 
 
@@ -55,6 +73,10 @@ static func wish_claim_flag(level: Node, wish: Dictionary) -> String:
 
 
 static func check_wish_board_rewards(level: Node, announce: bool = true) -> void:
+    if level.get("world_mode") == true and ResourceLoader.exists("res://scripts/optional_challenges.gd", "Script"):
+        var dyn_challenges: Variant = load("res://scripts/optional_challenges.gd")
+        if dyn_challenges != null and dyn_challenges.has_method("sync_dynamic_wishes"):
+            dyn_challenges.sync_dynamic_wishes(level)
     for wish_value in level._wish_board_entries():
         var wish: Dictionary = wish_value
         if not wish_completed(level, wish):

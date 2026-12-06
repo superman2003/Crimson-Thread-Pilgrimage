@@ -284,5 +284,207 @@
       "reward_name": "无声王冠巡礼印",
       "reward_amount": 1
     }
+  ],
+  "dynamic_wishes": [
+    {
+      "id": "courier_01",
+      "kind": "fragile_courier",
+      "region": "demo_ch01_moss_bell_court",
+      "title": "苔钟庭·易碎苔露速递",
+      "description": "自初鸣钟龛护送易碎苔露瓶徒步前往环庭回廊；受击扣血或跨区快速传送皆会震碎信物。",
+      "origin_room": "first_bell_shrine",
+      "target_region": "demo_ch01_moss_bell_court",
+      "target_room": "hub_gallery",
+      "target_position": [
+        3665,
+        2690
+      ],
+      "objectives": [
+        {
+          "kind": "fragile_courier",
+          "target": "hub_gallery",
+          "label": "无伤徒步送达环庭回廊"
+        }
+      ],
+      "reward_item": "pilgrim_permit_01",
+      "reward_name": "苔钟庭巡礼印",
+      "reward_amount": 1,
+      "reward_currency": 45
+    },
+    {
+      "id": "courier_02",
+      "kind": "fragile_courier",
+      "region": "demo_ch01_moss_bell_court",
+      "title": "铸雨渠·易碎灯蕊速递",
+      "description": "护送易碎灯蕊徒步跨区送抵雨栅长堤；途中受击扣血或启用跨区快速传送皆会震碎信物。",
+      "origin_room": "first_bell_shrine",
+      "target_region": "demo_ch02_rain_foundry_canal",
+      "target_room": "rain_deck",
+      "target_position": [
+        1680,
+        920
+      ],
+      "objectives": [
+        {
+          "kind": "fragile_courier",
+          "target": "rain_deck",
+          "label": "无伤徒步跨区送达雨栅长堤"
+        }
+      ],
+      "reward_item": "pilgrim_permit_02",
+      "reward_name": "铸雨渠巡礼印",
+      "reward_amount": 1,
+      "reward_currency": 65
+    },
+    {
+      "id": "grand_hunt_01",
+      "kind": "grand_hunt",
+      "region": "demo_ch01_moss_bell_court",
+      "title": "苔钟庭·跨房大狩猎",
+      "description": "追猎苔落走廊精英重卫；半血撤离后循地面绯红血丝追入中央钟庭巢穴完成二阶段狂暴猎杀。",
+      "encounter_room": "moss_descent",
+      "lair_room": "court_hub",
+      "lair_direction": 1,
+      "trail_points": [
+        [
+          1240,
+          3572
+        ],
+        [
+          1960,
+          3680
+        ],
+        [
+          2520,
+          3852
+        ]
+      ],
+      "quarry": {
+        "id": "GH_CH01_Q1",
+        "lair_id": "GH_CH01_Q2",
+        "kind": "corridor_heavy",
+        "hp": 16,
+        "lair_hp": 14,
+        "damage": 1,
+        "lair_damage": 2,
+        "position": [
+          1240,
+          3572
+        ],
+        "lair_position": [
+          2840,
+          3852
+        ],
+        "sprite": "res://assets/sprites/original_creatures/corridor_heavy/motion_redraw_manifest.json",
+        "visual_scale": 0.3959731543624161,
+        "visual_offset": [
+          0,
+          -13.275167785234899
+        ],
+        "visual_modulate": "ffffff",
+        "visual_source": "original_hand_drawn",
+        "visual_role": "dark_fantasy_enemy",
+        "source_sprite": "res://assets/sprites/original_creatures/corridor_heavy/combat_motion_v7.png",
+        "patrol": 80,
+        "leash_radius": 220,
+        "sprite_faces_left": false,
+        "spawn_half_width": 24,
+        "spawn_visual_height": 78,
+        "clearance": 40,
+        "locomotion": "ground",
+        "elite": true
+      },
+      "objectives": [
+        {
+          "kind": "grand_hunt_retreat",
+          "target": "grand_hunt_01",
+          "label": "重创精英猎物迫使其半血遁逃"
+        },
+        {
+          "kind": "grand_hunt_slay",
+          "target": "grand_hunt_01",
+          "label": "循绯红血丝追入巢穴讨伐狂暴猎物"
+        }
+      ],
+      "reward_item": "pilgrim_permit_01",
+      "reward_name": "苔钟庭巡礼印",
+      "reward_amount": 1,
+      "reward_currency": 60
+    },
+    {
+      "id": "grand_hunt_02",
+      "kind": "grand_hunt",
+      "region": "demo_ch04_broken_string_greenhouse",
+      "title": "断弦温室·跨房大狩猎",
+      "description": "追猎根须南廊狂根猎手；半血撤离后循地面绯红血丝追入蜂蜡暗屋巢穴完成二阶段狂暴猎杀。",
+      "encounter_room": "south_rootrun",
+      "lair_room": "beeswax_nook",
+      "lair_direction": 1,
+      "trail_points": [
+        [
+          2420,
+          2418
+        ],
+        [
+          3620,
+          2440
+        ],
+        [
+          4680,
+          2265
+        ]
+      ],
+      "quarry": {
+        "id": "GH_CH04_Q1",
+        "lair_id": "GH_CH04_Q2",
+        "kind": "root_cage_hunter",
+        "hp": 16,
+        "lair_hp": 14,
+        "damage": 1,
+        "lair_damage": 2,
+        "position": [
+          2420,
+          2418
+        ],
+        "lair_position": [
+          4980,
+          2265
+        ],
+        "sprite": "res://assets/sprites/original_creatures/root_cage_hunter/motion_redraw_manifest.json",
+        "visual_scale": 0.33226837060702874,
+        "visual_offset": [
+          0,
+          5.335463258785943
+        ],
+        "visual_modulate": "ffffff",
+        "visual_source": "original_hand_drawn",
+        "visual_role": "dark_fantasy_enemy",
+        "source_sprite": "res://assets/sprites/original_creatures/root_cage_hunter/motion_redraw_00.png",
+        "patrol": 80,
+        "leash_radius": 240,
+        "sprite_faces_left": false,
+        "spawn_half_width": 24,
+        "spawn_visual_height": 64,
+        "clearance": 40,
+        "locomotion": "ground",
+        "elite": true
+      },
+      "objectives": [
+        {
+          "kind": "grand_hunt_retreat",
+          "target": "grand_hunt_02",
+          "label": "重创狂根猎手迫使其半血遁逃"
+        },
+        {
+          "kind": "grand_hunt_slay",
+          "target": "grand_hunt_02",
+          "label": "循绯红血丝追入暗屋讨伐狂暴猎手"
+        }
+      ],
+      "reward_item": "pilgrim_permit_04",
+      "reward_name": "断弦温室巡礼印",
+      "reward_amount": 1,
+      "reward_currency": 75
+    }
   ]
 }
