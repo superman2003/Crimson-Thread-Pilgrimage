@@ -582,6 +582,7 @@ func _clear_hit_visuals(reset_sprite: bool = true) -> void:
     if reset_sprite and sprite != null and is_instance_valid(sprite):
         sprite.position = sprite_base_position
         sprite.scale = sprite_base_scale
+        sprite.reset_physics_interpolation()
     if not dying:
         set_process(false)
 
@@ -623,6 +624,7 @@ func _tick_wallclock_hit_visuals() -> bool:
         sprite.position = _foot_anchored_sprite_position(squash_mult) + shake_off
     else:
         sprite.position = sprite_base_position + shake_off
+    sprite.reset_physics_interpolation()
     return hit_shake_duration_usec > 0 or hit_squash_duration_usec > 0
 
 func _should_retire_dying_actor() -> bool:
