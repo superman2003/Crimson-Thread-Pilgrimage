@@ -102,7 +102,7 @@ static func replace_region(loader: RefCounted, host: Node, path: String, entry: 
     host._release_region_platforms()
     loader.phase = "unloading"
     for child in LEVEL_HOST.children(host):
-        if child == host.player or child == host.world_passage:
+        if child == host.player or child == host.world_passage or child == host.get("world_cinema_grade"):
             continue
         child.get_parent().remove_child(child)
         child.free()

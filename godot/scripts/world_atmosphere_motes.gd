@@ -125,6 +125,7 @@ var _host_has_map_room := false
 var _host_has_cave := false
 var _host_has_boss_actor := false
 var _host_has_boss_lock := false
+var _host_has_cinema_grade := false
 var _cached_player_id := 0
 var _player_has_hp := false
 var _player_has_flash := false
@@ -377,6 +378,7 @@ func _cache_host_caps(host: Node) -> void:
 	_host_has_cave = &"cave_world" in host
 	_host_has_boss_actor = &"boss_actor" in host
 	_host_has_boss_lock = &"boss_arena_lock_body" in host
+	_host_has_cinema_grade = &"world_cinema_grade" in host
 
 
 func _cache_player_caps(player: Node) -> void:
@@ -458,6 +460,8 @@ func _sync_player_rim_light(host: Node) -> void:
 	if not _host_has_player:
 		return
 	var h: Variant = host
+	if _host_has_cinema_grade and is_instance_valid(h.world_cinema_grade):
+		return
 	var player: Variant = h.player
 	if not is_instance_valid(player):
 		return

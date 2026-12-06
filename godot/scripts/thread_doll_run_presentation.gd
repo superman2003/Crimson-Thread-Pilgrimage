@@ -120,7 +120,23 @@ func _exit_tree() -> void:
         _saved_material.set_shader_parameter("hide_source", false)
 
 func _sync_materials() -> void:
+    if not (_saved_material is ShaderMaterial):
+        return
+    var src := _saved_material as ShaderMaterial
+    var base_rim_dir: Variant = src.get_shader_parameter("rim_dir")
+    var base_rim_strength: Variant = src.get_shader_parameter("rim_strength")
+    var rim_vec: Vector2 = base_rim_dir if base_rim_dir is Vector2 else Vector2(0.0, -1.0)
+    var rim_amt: float = float(base_rim_strength) if typeof(base_rim_strength) in [TYPE_FLOAT, TYPE_INT] else 0.0
     for material in _materials:
-        if _saved_material is ShaderMaterial:
-            for key in ["presentation_alpha", "flash_amount", "flash_color", "rim_strength", "rim_color"]:
-                material.set_shader_parameter(key, _saved_material.get_shader_parameter(key))
+        for key in ["presentation_alpha", "flash_amount", "flash_color", "ambient_tint", "rim_color", "foot_shade"]:
+            material.set_shader_parameter(key, src.get_shader_parameter(key))
+        material.set_shader_parameter("rim_dir", rim_vec)
+        material.set_shader_parameter("rim_strength", rim_amt)
+    for leg in legs:
+        var foot: Sprite2D = leg.foot
+        var leg_mat := foot.material as ShaderMaterial
+        if leg_mat == null:
+            continue
+        leg_mat.set_shader_parameter("rim_dir", rim_vec.rotated(-foot.rotation))
+        if leg.get("near") != true:
+            leg_mat.set_shader_parameter("rim_strength", rim_amt * 0.72)

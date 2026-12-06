@@ -240,7 +240,7 @@ static func evict_budgeted(loader: RefCounted, host: Node) -> bool:
             var child: Variant = children[cursor]
             cursor += 1
             # A destination waiting hidden for handover is not the departing region.
-            if not is_instance_valid(child) or child == host.player or child == host.world_passage or child.has_meta(LEVEL_HOST.META) or not LEVEL_HOST.owns(host, child):
+            if not is_instance_valid(child) or child == host.player or child == host.world_passage or child == host.get("world_cinema_grade") or child.has_meta(LEVEL_HOST.META) or not LEVEL_HOST.owns(host, child):
                 continue
             child.get_parent().remove_child(child)
             child.free()

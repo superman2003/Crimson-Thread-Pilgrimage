@@ -27,6 +27,7 @@ const AUDIO_RETIREMENT_SCRIPT := preload("res://scripts/audio_retirement.gd")
 const BUILD_SYSTEM_SCRIPT := preload("res://scripts/build_system.gd")
 const WORLD_STATE_SCRIPT := preload("res://scripts/world_state.gd")
 const WORLD_PASSAGE := preload("res://scripts/world_passage.gd")
+const WORLD_CINEMA_GRADE := preload("res://scripts/world_cinema_grade.gd")
 const WORLD_REGION_LOADER := preload("res://scripts/world_region_loader.gd")
 const PLATFORM_BODY := preload("res://scripts/world_platform_body.gd")
 const ABILITY_GATE_SIGN := preload("res://scripts/ability_gate_sign.gd")
@@ -504,6 +505,7 @@ var wish_text: Label
 @export var world_save_path := "user://pilgrimage_world.json"
 var world_state: WORLD_STATE_SCRIPT
 var world_passage: Node2D
+var world_cinema_grade: WorldEnvironment
 var world_loader: WORLD_REGION_LOADER
 var world_prefetch: WORLD_PREFETCH
 var region_tweens: Array[Tween] = []
@@ -601,6 +603,9 @@ func _ready() -> void:
         world_passage = WORLD_PASSAGE.new()
         add_child(world_passage)
         world_passage.bind(self)
+        world_cinema_grade = WORLD_CINEMA_GRADE.new()
+        add_child(world_cinema_grade)
+        world_cinema_grade.bind(self)
     # Region-owned nodes live under this container, ahead of the player in draw
     # order (as on first load), so eviction and passage freezing act on one node.
     region_root = Node2D.new()
