@@ -770,7 +770,7 @@
       "floor_name": "王座底环",
       "range": [
         2120,
-        3240
+        3200
       ],
       "depth": 6,
       "kind": "preboss",
@@ -778,7 +778,7 @@
       "layout_rect": [
         2120,
         2890,
-        1120,
+        1080,
         306
       ],
       "map_rect": [
@@ -804,14 +804,14 @@
         [
           2940,
           2888,
-          300,
+          260,
           308
         ]
       ],
       "camera_bounds": [
         2092,
         2866,
-        1176,
+        1136,
         354
       ]
     },
@@ -1698,9 +1698,9 @@
     {
       "id": "rain_wheel_stand",
       "rect": [
-        5040,
+        4990,
         1128,
-        380,
+        430,
         28
       ],
       "color": "232637",
@@ -1721,7 +1721,7 @@
       },
       "terrain_id": "terrain_echo_canal_1_0",
       "terrain_flat_span": [
-        5040,
+        4990,
         5420
       ]
     },
@@ -2661,7 +2661,7 @@
       "rect": [
         2940,
         3060,
-        290,
+        220,
         30
       ],
       "color": "232637",
@@ -2683,7 +2683,7 @@
       "terrain_id": "terrain_throne_approach_0_0",
       "terrain_flat_span": [
         2940,
-        3230
+        3160
       ]
     },
     {
@@ -2942,7 +2942,7 @@
       "item_id": "crown_echo_shard",
       "amount": 5,
       "position": [
-        2732,
+        2710,
         2854
       ],
       "room_id": "bell_tongue_vault",
@@ -2970,7 +2970,7 @@
       "id": "ch06_silent_crown_core_shortcut_lever",
       "kind": "lever",
       "position": [
-        3060,
+        3110,
         2780
       ],
       "requires_keys": 0,
@@ -3058,8 +3058,8 @@
       "id": "npc_crown_tongue",
       "name": "旧王钟舌",
       "position": [
-        3320,
-        2780
+        2540,
+        2860
       ],
       "role": "world_warning",
       "dialogue": [
@@ -3593,7 +3593,7 @@
       "id": "E14",
       "kind": "echo_waterwheel_knight",
       "position": [
-        3086,
+        3050,
         3020
       ],
       "platform_id": "boss_threshold",
@@ -3795,8 +3795,8 @@
       "id": "save_ch06_lower_loop",
       "label": "钟舌常明灯",
       "position": [
-        2570,
-        2860
+        3350,
+        2780
       ],
       "hidden": false,
       "note": "钟舌库的常明灯，下环与王座的支点。"
@@ -4872,7 +4872,7 @@
       "kind": "soil",
       "surface": [
         [
-          5040,
+          4990,
           1128
         ],
         [
@@ -5055,7 +5055,7 @@
           3060
         ],
         [
-          3230,
+          3160,
           3060
         ]
       ],
@@ -5140,11 +5140,11 @@
       "kind": "cave_road",
       "surface": [
         [
-          3194,
+          3124,
           3060
         ],
         [
-          3230,
+          3160,
           3060
         ],
         [

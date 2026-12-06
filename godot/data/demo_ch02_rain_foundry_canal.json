@@ -4528,9 +4528,9 @@
     {
       "id": "rs_floor",
       "rect": [
-        1400,
+        1340,
         1540,
-        880,
+        940,
         36
       ],
       "color": "2b3a45",
@@ -6176,28 +6176,6 @@
       ]
     },
     {
-      "color": "3f4a55",
-      "material": "sluice_bridge",
-      "collision_role": "floor",
-      "route_role": "branch",
-      "art": {
-        "variant": 7,
-        "flip_h": true,
-        "body_variants": [
-          7,
-          10,
-          10
-        ]
-      },
-      "id": "riser_east_dock",
-      "rect": [
-        1340,
-        1540,
-        60,
-        28
-      ]
-    },
-    {
       "id": "tower_side_step",
       "rect": [
         1520,
@@ -7020,10 +6998,10 @@
       "id": "E04",
       "kind": "bell_mote",
       "position": [
-        3635,
-        2204
+        3345,
+        2168
       ],
-      "platform_id": "gg_c2",
+      "platform_id": "gg_c1",
       "sprite": "res://assets/sprites/original_creatures/bell_mote/motion_redraw_manifest.json",
       "visual_scale": 0.27530364372469635,
       "visual_offset": [
@@ -7617,7 +7595,7 @@
       "id": "save_ch02_riser",
       "label": "立管苔灯",
       "position": [
-        1540,
+        1604,
         1500
       ],
       "hidden": false,
