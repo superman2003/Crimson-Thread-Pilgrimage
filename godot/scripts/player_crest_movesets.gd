@@ -1,5 +1,5 @@
 extends RefCounted
-## Crest-specific true movesets (Crimson Hunter, Bell Reaper, Salt Scholar/Wanderer)
+## Moved out of player_controller.gd: crest-specific true movesets (Crimson Hunter, Bell Reaper, Salt Scholar/Wanderer)
 ## and the 43° four-phase diagonal dive-slash + vault state machine.
 ## Kept in a dedicated helper so player_controller / player_traversal / build_catalog remain untouched.
 

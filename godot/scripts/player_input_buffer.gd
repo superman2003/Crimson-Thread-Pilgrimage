@@ -1,5 +1,5 @@
 extends RefCounted
-## Sampling and consuming buffered action input (100ms wall-clock via Time.get_ticks_usec()),
+## Moved out of player_controller.gd: sampling and consuming buffered action input (100ms wall-clock via Time.get_ticks_usec()),
 ## attack recovery cancels, dashing and thread balance.
 ## All newly accessed player properties use defensive player.get(...) guards for lightweight probes.
 
