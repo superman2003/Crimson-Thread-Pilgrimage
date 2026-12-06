@@ -20,6 +20,17 @@ const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 static var _shrine_presentation_script: Variant = null
 static var _shrine_presentation_loaded := false
 static var _fallback_warm_light: GradientTexture2D
+static var _additive_light_material: CanvasItemMaterial
+
+
+static func additive_light_material() -> CanvasItemMaterial:
+    var shrine_mod: Variant = _shrine_presentation()
+    if shrine_mod != null and shrine_mod.has_method("warm_light_material"):
+        return shrine_mod.warm_light_material()
+    if _additive_light_material == null:
+        _additive_light_material = CanvasItemMaterial.new()
+        _additive_light_material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+    return _additive_light_material
 
 
 static func _shrine_presentation() -> Variant:
@@ -69,6 +80,7 @@ static func add_route_art(backdrop: Node2D, chapter: Dictionary) -> void:
         var lamp := PathLamp.new()
         lamp.name = "BrambleLamp_" + id
         lamp.glow_texture = warm_light_texture()
+        lamp.glow_material = additive_light_material()
         lamp.position = Vector2(lerpf(float(span[0]), float(span[1]), float(LAMP_FRACTIONS[id])), float(rect[1]))
         lamp.z_index = -3
         cues.add_child(lamp)
@@ -123,6 +135,7 @@ static func configure_shrine(area: Area2D, theme_id: String = "moss_cavern", reg
         light.position = Vector2(0, -38)
         area.add_child(light)
     light.name = expected_name
+    light.material = additive_light_material()
     light.z_index = SHRINE_WARMTH_Z
     light.scale = Vector2(1.85, 1.42) if hidden else Vector2(2.1, 1.6)
     area.set_meta("shrine_warmth_theme", theme_id)
@@ -164,7 +177,9 @@ static func warm_light_texture() -> Texture2D:
 
 
 class PathLamp extends Node2D:
+    static var _lamp_additive_material: CanvasItemMaterial
     var glow_texture: Texture2D
+    var glow_material: CanvasItemMaterial
     var flame_lean := 0.0
     var _flame_vel := 0.0
     var _motion := DECORATIVE_MOTION.new()
@@ -172,6 +187,13 @@ class PathLamp extends Node2D:
     func _ready() -> void:
         var light := Sprite2D.new()
         light.texture = glow_texture
+        if glow_material != null:
+            light.material = glow_material
+        else:
+            if _lamp_additive_material == null:
+                _lamp_additive_material = CanvasItemMaterial.new()
+                _lamp_additive_material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+            light.material = _lamp_additive_material
         light.scale = Vector2(0.54, 0.45)
         light.position = Vector2(0, -20)
         light.z_index = -1
