@@ -24,6 +24,8 @@ const BINDING_SPECS := {
 }
 const PANTHEON_CLEAR_FLAG := "pantheon_clear"
 const PANTHEON_ALL_BINDINGS_FLAG := "pantheon_all_bindings"
+const GOLD := Color("e8c872")
+const IVORY := Color("e8d7b8")
 const STAGE_ABILITY_GRANTS: Array = [
 	["thread_dash"],
 	["silk_wall_grip"],
@@ -58,13 +60,13 @@ class MidRushShrineRoom extends Node2D:
 		title_label = Label.new()
 		title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title_label.add_theme_font_size_override("font_size", TYPE.TITLE)
-		title_label.add_theme_color_override("font_color", Color("e8c872"))
+		title_label.add_theme_color_override("font_color", GOLD)
 		title_label.text = "中场钟龛 · 喘息休整"
 		box.add_child(title_label)
 		status_label = Label.new()
 		status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		status_label.add_theme_font_size_override("font_size", TYPE.BODY)
-		status_label.add_theme_color_override("font_color", Color("e8d7b8"))
+		status_label.add_theme_color_override("font_color", IVORY)
 		status_label.text = "前三门守门者已破 · 生命与绯线已回满"
 		box.add_child(status_label)
 		continue_button = Button.new()
@@ -369,7 +371,7 @@ func begin(world: Node, options: Dictionary = {}) -> void:
 		binding_hint.offset_top = 148
 		binding_hint.offset_bottom = 170
 		binding_hint.add_theme_font_size_override("font_size", TYPE.CAPTION)
-		binding_hint.add_theme_color_override("font_color", Color("e8c872"))
+		binding_hint.add_theme_color_override("font_color", GOLD)
 		binding_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		binding_hint.text = _bindings_banner_text()
 		add_child(binding_hint)
