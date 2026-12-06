@@ -6,6 +6,8 @@ const ABILITY_ART := preload("res://scripts/player_ability_art.gd")
 const GUARD_ART := preload("res://scripts/player_guard_art.gd")
 const HEAL_ART := preload("res://scripts/player_heal_art.gd")
 const PLAYER_INPUT_BUFFER := preload("res://scripts/player_input_buffer.gd")
+const PLAYER_SEALS := preload("res://scripts/player_seals.gd")
+const HEAL_COMPLETE_FLASH_COLOR := Color(1.0, 0.96, 0.88, 1.0)
 
 static func get_cast_readiness(player: Node, skill_id: String = "") -> Dictionary:
     if player.hp <= 0 or player.death_timer > 0.0:
@@ -61,11 +63,14 @@ static func cast_selected_skill(player: Node, slot: int = -1) -> bool:
     if bool(player.active_skill.empowered):
         player.line_stacks = 0
         player.line_expiry = 0.0
+        PLAYER_SEALS.sync_aura(player, false, false)
     player.crosscut_refund_paid = false
     if player._crest() == "bell" and player._seal_mechanism_ready() and String(payload.get("id", "")) == "shockwave" and player.bell_pressure > 0:
         player.attack_damage += player.bell_pressure
         player.active_skill["stagger"] = float(player.active_skill.get("stagger", 0.0)) + player.bell_pressure * 0.3
+        player.active_skill["empowered"] = true
         player.bell_pressure = 0
+        PLAYER_SEALS.sync_aura(player, false, false)
     player.attack_range = float(payload.get("range", 126.0))
     var skill_id := String(payload.get("id", ""))
     var skill_kind := String(payload.get("kind", "melee"))
@@ -130,10 +135,16 @@ static func try_heal(player: Node) -> bool:
     player.heal_reserved_practice = mini(player.practice_energy, player.heal_reserved_cost)
     player.heal_timer = player.heal_duration
     player.velocity.x = 0.0
+    if player.has_meta(&"pending_hit_recoil_x"):
+        player.remove_meta(&"pending_hit_recoil_x")
+    if player.has_meta(&"pending_hit_recoil_gen"):
+        player.remove_meta(&"pending_hit_recoil_gen")
     player.gain_energy(-player.heal_reserved_cost)
     # A payment listener may cancel, change build, or begin a newer channel.
     if player.heal_reservation_generation != reservation_generation or player.heal_timer <= 0.0:
         return false
+    if not player.is_on_floor():
+        player.velocity.y = clampf(player.velocity.y * 0.15, 0.0, 28.0)
     HEAL_ART.start(player)
     player._seal_present(player._crest(), "prepare")
     player.heal_voice = player._play_sfx_voice("heal", -5.0)
@@ -145,6 +156,12 @@ static func try_heal(player: Node) -> bool:
 
 
 static func set_heal_audio_paused(player: Node, paused: bool) -> void:
+    if paused and is_instance_valid(player):
+        if player.has_meta(&"pending_hit_recoil_x"):
+            player.remove_meta(&"pending_hit_recoil_x")
+        if player.has_meta(&"pending_hit_recoil_gen"):
+            player.remove_meta(&"pending_hit_recoil_gen")
+    PLAYER_SEALS.set_aura_paused(player, paused)
     var should_pause: bool = paused and float(player.heal_timer) > 0.0
     if is_instance_valid(player.bind_channel_audio):
         player.bind_channel_audio.stream_paused = should_pause
@@ -157,6 +174,8 @@ static func update_heal(player: Node, delta: float) -> void:
         return
     if (not player.is_on_floor() and not player._heal_airborne()) or Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("dash") or absf(player._move_axis()) > 0.1:
         player._interrupt_heal()
+        if player.feel != null and player.hurt_timer <= 0.0 and player.death_timer <= 0.0:
+            player._add_trauma(0.08)
         return
     set_heal_audio_paused(player, false)
     player.heal_timer = maxf(0.0, player.heal_timer - delta)
@@ -176,6 +195,12 @@ static func update_heal(player: Node, delta: float) -> void:
         player.heal_cooldown = 0.4
         player._play_sfx("bind_tighten", -6.0)
         player._seal_hit(player._crest(), player.global_position)
+        if player.feel != null:
+            var heavy_heal: bool = player.heal_amount >= 2
+            player._add_trauma(0.14 if heavy_heal else 0.10)
+            player._flash_screen(HEAL_COMPLETE_FLASH_COLOR, 0.07, 1)
+            if player.feel.has_method("melee_rumble"):
+                player.feel.melee_rumble(&"heal", heavy_heal, Vector2.UP)
         # Settle the paid build before HP listeners can replace that build.
         player._seal_heal_completed()
         HEAL_ART.completed(player)
@@ -242,6 +267,10 @@ static func apply_build_stats(player: Node, stats: Dictionary) -> void:
     player.attack_timer = 0.0
     player.attack_cancel_lock = 0.0
     player.active_skill.clear()
+    if player.has_meta(&"pending_hit_recoil_x"):
+        player.remove_meta(&"pending_hit_recoil_x")
+    if player.has_meta(&"pending_hit_recoil_gen"):
+        player.remove_meta(&"pending_hit_recoil_gen")
     for enemy in player.get_tree().get_nodes_in_group("enemy"):
         if enemy.has_method("clear_salt_mark"):
             enemy.clear_salt_mark()
@@ -259,6 +288,7 @@ static func apply_build_stats(player: Node, stats: Dictionary) -> void:
     player.practice_energy=int(bounded.practice)
     player.guard_timer = 0.0
     player._stop_phase()
+    PLAYER_SEALS.sync_aura(player, false, false)
     player.hp_changed.emit(player.hp)
     player.energy_changed.emit(player.energy, player.max_energy)
 
@@ -279,6 +309,10 @@ static func try_guard(player: Node) -> bool:
         return false
     PLAYER_INPUT_BUFFER.cancel_attack_recovery(player)
     player._clear_action_buffer()
+    if player.has_meta(&"pending_hit_recoil_x"):
+        player.remove_meta(&"pending_hit_recoil_x")
+    if player.has_meta(&"pending_hit_recoil_gen"):
+        player.remove_meta(&"pending_hit_recoil_gen")
     player.gain_energy(-8)
     player.guard_timer = 0.42
     player.guard_initial_duration = player.guard_timer
@@ -310,17 +344,27 @@ static func try_resonance(player: Node) -> bool:
 static func apply_special_skill(player: Node) -> void:
     var kind := String(player.active_skill.get("kind", "melee"))
     var id := String(player.active_skill.get("id", ""))
+    var empowered := bool(player.active_skill.get("empowered", false))
     if kind == "ranged":
-        player.cast_tool({"kind": "projectile", "damage": player.attack_damage, "range": player.attack_range, "duration": 1.2, "pierce": 1, "salt_mark": player._crest() == "salt" and player._seal_mechanism_ready(), "skill_effect": true})
+        var proj_payload := {"kind": "projectile", "damage": player.attack_damage, "range": player.attack_range, "duration": 1.2, "pierce": 1, "salt_mark": player._crest() == "salt" and player._seal_mechanism_ready(), "skill_effect": true}
+        if empowered:
+            proj_payload["empowered"] = true
+        player.cast_tool(proj_payload)
     elif kind == "defense":
         player.guard_timer = minf(0.65, float(player.active_skill.get("duration", 0.5)))
         player.guard_initial_duration = player.guard_timer
         player.guard_refunded = false
         GUARD_ART.start(player)
     elif id == "shockwave" or kind == "shockwave":
-        player.cast_tool({"kind": "wave", "damage": player.attack_damage, "range": player.attack_range, "duration": 0.8, "stagger": player.active_skill.get("stagger", 0.0), "skill_effect": true})
+        var wave_payload := {"kind": "wave", "damage": player.attack_damage, "range": player.attack_range, "duration": 0.8, "stagger": player.active_skill.get("stagger", 0.0), "skill_effect": true}
+        if empowered:
+            wave_payload["empowered"] = true
+        player.cast_tool(wave_payload)
     elif kind == "control":
-        player.cast_tool({"kind":"snare_field", "damage":player.attack_damage, "range":10000.0, "duration":maxf(0.4, float(player.active_skill.get("duration",1.5))), "salt_consume":player._crest() == "salt" and player._seal_mechanism_ready(), "skill_effect":true})
+        var snare_payload := {"kind":"snare_field", "damage":player.attack_damage, "range":10000.0, "duration":maxf(0.4, float(player.active_skill.get("duration",1.5))), "salt_consume":player._crest() == "salt" and player._seal_mechanism_ready(), "skill_effect":true}
+        if empowered:
+            snare_payload["empowered"] = true
+        player.cast_tool(snare_payload)
     elif kind == "resonance":
         var radius := float(player.active_skill.get("range", 160.0))
         var resonance_hit := false

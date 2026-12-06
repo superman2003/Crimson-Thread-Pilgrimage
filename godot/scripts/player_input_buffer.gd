@@ -4,6 +4,7 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 
 const STREAM_SOURCE := preload("res://scripts/audio_stream_source.gd")
+const PLAYER_SEALS := preload("res://scripts/player_seals.gd")
 
 static func play_attack_swing_sfx(player: Node) -> void:
     var variant_keys := ["attack_v1", "attack_v2", "attack_v3"]
@@ -11,8 +12,11 @@ static func play_attack_swing_sfx(player: Node) -> void:
     player.attack_sample_index = (player.attack_sample_index + 1) % variant_keys.size()
     if not STREAM_SOURCE.exists(String(player.SFX.get(key, ""))):
         key = "attack"
-    var semitone_mult := pow(2.0, float(player.combo_step) / 12.0)
-    player.last_attack_pitch_mult = semitone_mult
+    var raw_step: Variant = player.get("combo_step")
+    var step: int = int(raw_step) if (raw_step is int or raw_step is float) else 0
+    var semitone_mult := pow(2.0, float(step) / 12.0)
+    if &"last_attack_pitch_mult" in player:
+        player.set(&"last_attack_pitch_mult", semitone_mult)
     player._play_sfx(key, -5.0, semitone_mult * randf_range(0.97, 1.03), "player_attack")
 
 
@@ -140,9 +144,9 @@ static func can_cancel_attack_for(player: Node, action: StringName) -> bool:
     if player._attack_recovery_cancelable():
         return action in [&"dash", &"bell_guard", &"jump"]
     if player.active_skill.is_empty() and player.current_attack in [&"attack_1", &"attack_2"]:
-        if player.attack_pogo_paid and action in [&"dash", &"jump"]:
+        if bool(player.get("attack_pogo_paid")) and action in [&"dash", &"jump"]:
             return true
-        if player.attack_hit_confirmed and action in [&"dash", &"bell_guard"]:
+        if bool(player.get("attack_hit_confirmed")) and action in [&"dash", &"bell_guard"]:
             return player.attack_duration - player.attack_timer >= player.attack_windup + player.attack_active_time * 0.65
     return false
 
@@ -162,6 +166,7 @@ static func cancel_attack_recovery(player: Node) -> void:
     if player.bell_pressure_hit_confirmed:
         player.bell_pressure = 0
         player.bell_pressure_hit_confirmed = false
+        PLAYER_SEALS.sync_aura(player, false)
     player.attack_bell_pressure_spent = 0
     player.attack_cancel_lock = player.attack_timer
     player.recovery_cancel_count += 1
@@ -171,21 +176,30 @@ static func cancel_attack_recovery(player: Node) -> void:
     player.skill_effect_started = false
     player.traversal_downstrike_active = false
     player.run_attack_pose = false
-    player.attack_pogo_paid = false
-    player.attack_hit_confirmed = false
+    if &"attack_pogo_paid" in player:
+        player.set(&"attack_pogo_paid", false)
+    if &"attack_hit_confirmed" in player:
+        player.set(&"attack_hit_confirmed", false)
 
 
 static func start_dash(player: Node) -> void:
     player._release_guard_contact_grace()
     player._clear_action_buffer()
     player._stop_grapple()
-    player.ledge_mantle_timer = 0.0
-    player.mantle_air_armed = true
-    player.min_air_feet_y = player.global_position.y
-    player.dash_started_grounded = player.is_on_floor()
-    player.swift_stepping = false
-    player.swift_step_air_grace = 0.0
-    player.swift_jump_active = false
+    if &"ledge_mantle_timer" in player:
+        player.set(&"ledge_mantle_timer", 0.0)
+    if &"mantle_air_armed" in player:
+        player.set(&"mantle_air_armed", true)
+    if &"min_air_feet_y" in player:
+        player.set(&"min_air_feet_y", player.global_position.y)
+    if &"dash_started_grounded" in player:
+        player.set(&"dash_started_grounded", player.is_on_floor())
+    if &"swift_stepping" in player:
+        player.set(&"swift_stepping", false)
+    if &"swift_step_air_grace" in player:
+        player.set(&"swift_step_air_grace", 0.0)
+    if &"swift_jump_active" in player:
+        player.set(&"swift_jump_active", false)
     player.dash_timer = player.dash_time
     player.dash_cooldown = player.dash_cooldown_time
     player.velocity.y = 0.0
@@ -201,13 +215,17 @@ static func start_dash(player: Node) -> void:
 
 
 static func can_start_action(player: Node, allow_grapple: bool = false, allow_recovery_cancel: bool = false, allow_guard_grace_cancel: bool = false, allow_early_hurt_recovery: bool = false, attack_open_override: bool = false) -> bool:
-    if player.get_parent().has_method("_walking_world_passage") and player.get_parent()._walking_world_passage():
+    if player.get_parent() != null and player.get_parent().has_method("_walking_world_passage") and player.get_parent()._walking_world_passage():
         return false
+    var raw_early_hurt: Variant = player.get("EARLY_HURT_RECOVERY_TIME")
+    var early_hurt_time: float = float(raw_early_hurt) if (raw_early_hurt is float or raw_early_hurt is int) else 0.15
+    var raw_mantle_t: Variant = player.get("ledge_mantle_timer")
+    var mantle_t: float = float(raw_mantle_t) if (raw_mantle_t is float or raw_mantle_t is int) else 0.0
     var hurt_clear: bool = player.hurt_timer <= 0.0 \
         or (allow_guard_grace_cancel and player.guard_contact_grace and player.guard_grace_cancelable) \
-        or (allow_early_hurt_recovery and player.hurt_timer <= player.EARLY_HURT_RECOVERY_TIME and not player.guard_contact_grace)
+        or (allow_early_hurt_recovery and player.hurt_timer <= early_hurt_time and not player.guard_contact_grace)
     var attack_clear: bool = player.attack_timer <= 0.0 or attack_open_override or (allow_recovery_cancel and player._attack_recovery_cancelable())
-    return player.death_timer <= 0.0 and hurt_clear and attack_clear and player.dash_timer <= 0.0 and player.ledge_mantle_timer <= 0.0 and (allow_grapple or player.grapple_timer <= 0.0) and player.heal_timer <= 0.0 and player.guard_timer <= 0.0 and not player.phase_active and not player.ui_input_locked
+    return player.death_timer <= 0.0 and hurt_clear and attack_clear and player.dash_timer <= 0.0 and mantle_t <= 0.0 and (allow_grapple or player.grapple_timer <= 0.0) and player.heal_timer <= 0.0 and player.guard_timer <= 0.0 and not player.phase_active and not player.ui_input_locked
 
 
 static func apply_thread_balance(player: Node, next_energy: int, next_practice: int) -> void:

@@ -53,7 +53,13 @@ class UiShell extends Control:
             item.visible=true
         settings.visible=false
 class World extends Node:
-    var audio_director:=Node.new()
+    const AUDIO_SETTINGS_ROWS := [
+        ["master", "主音量 Master"],
+        ["music", "音乐 Music"],
+        ["sfx", "音效 SFX"],
+        ["ambience", "环境 Ambience"],
+    ]
+    var audio_director:=MockAudioDirector.new()
     var ui_shell:=UiShell.new()
     var settings_panel: Control = ui_shell.settings
     var new_journey_dialog:=ConfirmationDialog.new()
@@ -70,6 +76,19 @@ class World extends Node:
     func _ready() -> void:
         add_child(audio_director);add_child(new_journey_dialog);add_child(ui_shell)
     func _sync_ui_input_lock() -> void:locks+=1
+    func _open_pause_menu() -> Node:
+        if ResourceLoader.exists("res://scripts/pause_menu.gd", "Script"):
+            return load("res://scripts/pause_menu.gd").open(self)
+        return null
+    func _toggle_backpack() -> void:
+        active_overlay = "" if active_overlay == "backpack" else "backpack"
+        _sync_ui_input_lock()
+    func _toggle_map() -> void:
+        active_overlay = "" if active_overlay == "map" else "map"
+        _sync_ui_input_lock()
+    func _toggle_build() -> void:
+        active_overlay = "" if active_overlay == "build" else "build"
+        _sync_ui_input_lock()
     func _toggle_audio_settings() -> void:
         if active_overlay=="settings":
             _close_overlays()
@@ -84,6 +103,12 @@ class World extends Node:
     func _save_world() -> bool:
         save_calls+=1
         return save_ok
+class MockAudioDirector extends Node:
+    var volumes := {"master": 85.0, "music": 75.0, "sfx": 90.0, "ambience": 80.0}
+    func get_user_volume(channel: String) -> float:
+        return float(volumes.get(channel, 100.0))
+    func set_user_volume(channel: String, value: float) -> void:
+        volumes[channel] = clampf(value, 0.0, 100.0)
 class MockCreditsReader extends Node:
     var window: AcceptDialog
     func _ready() -> void:
@@ -206,6 +231,48 @@ func run() -> void:
         check(paused,"pause menu holds pause before external removal")
         level.remove_child(pause_menu);pause_menu.queue_free();await process_frame
         check(not paused and level.audio_director.process_mode==Node.PROCESS_MODE_INHERIT,"external pause menu exit releases pause cleanly")
+        # 960x600 fit check with 2-column audio sliders + quick jump + save failure expanded: panel <= 556px and zero clipped buttons.
+        var prev_win_size := root.size
+        root.size = Vector2i(960, 600)
+        await process_frame
+        pause_menu = pause_script.open(level);await process_frame
+        level.save_ok = false
+        pause_menu.buttons["title"].pressed.emit();await process_frame;await process_frame
+        var pause_panel := pause_menu.find_child("PausePanel", true, false) as Control
+        var audio_box := pause_menu.find_child("PauseAudioBox", true, false) as GridContainer
+        check(audio_box != null and audio_box.columns == 2 and pause_menu.audio_sliders.size() == 4,
+            "pause menu arranges 4 volume sliders in a compact 2-column GridContainer")
+        var master_slider: Control = pause_menu.audio_sliders.get("master")
+        var music_slider: Control = pause_menu.audio_sliders.get("music")
+        check(master_slider != null and music_slider != null and master_slider.focus_neighbor_bottom == master_slider.get_path_to(music_slider),
+            "pause menu 2-column sliders chain vertical focus neighbors so D-pad Up/Down visits every channel")
+        check(pause_panel != null and pause_panel.size.y <= 556.0,
+            "960x600 pause menu with SaveStatus + DiscardLeaveButton expanded stays <= 556px (actual=%.1f)" % (pause_panel.size.y if pause_panel != null else 9999.0))
+        var compact_bounds := Rect2(Vector2.ZERO, Vector2(960, 600))
+        var buttons_inside := true
+        for btn_key in ["resume", "settings", "new_journey", "title", "quit", "backpack", "map", "build", "discard_leave"]:
+            var b: Control = pause_menu.buttons.get(btn_key)
+            if b == null or not b.is_visible_in_tree() or not compact_bounds.encloses(b.get_global_rect()):
+                buttons_inside = false
+        check(buttons_inside, "960x600 pause menu keeps every action, quick-jump, and discard button inside viewport")
+        level.save_ok = true
+        pause_menu.choose("resume");await process_frame
+        root.size = prev_win_size
+        await process_frame
+        # Pause hold & release while paused clears held_joy_buttons so modifier state never sticks.
+        if ResourceLoader.exists("res://scripts/input_prompt_bindings.gd", "Script"):
+            var pb: Variant = load("res://scripts/input_prompt_bindings.gd")
+            var l3_down := InputEventJoypadButton.new();l3_down.device = 4;l3_down.button_index = JOY_BUTTON_LEFT_STICK;l3_down.pressed = true
+            pb.observe(l3_down)
+            check(pb.is_joy_button_held(4, JOY_BUTTON_LEFT_STICK), "modifier press is tracked before pause")
+            pause_menu = pause_script.open(level);await process_frame
+            check(not pb.is_joy_button_held(4, JOY_BUTTON_LEFT_STICK), "PauseMenu.hold() clears held_joy_buttons immediately")
+            pb.observe(l3_down)
+            var l3_up := InputEventJoypadButton.new();l3_up.device = 4;l3_up.button_index = JOY_BUTTON_LEFT_STICK;l3_up.pressed = false
+            pause_menu._input(l3_up)
+            check(not pb.is_joy_button_held(4, JOY_BUTTON_LEFT_STICK), "PauseMenu._input() observes button release while tree is paused")
+            pause_menu.choose("resume");await process_frame
+            check(not pb.is_joy_button_held(4, JOY_BUTTON_LEFT_STICK), "resuming from PauseMenu leaves zero stuck joypad modifier state")
     # Title card slot summary uses play_seconds and compact 2-line layout.
     var probe_card: Node=CARD.new()
     var slot_text: String=probe_card._slot_summary({"slot":2,"exists":true,"valid":true,"region_id":"demo_ch02_rain_foundry_canal","completion":45,"play_seconds":3720},false)
@@ -372,6 +439,71 @@ func run() -> void:
         check(not win.visible and is_equal_approx(win.modulate.a, 1.0), "win banner hides after fade completes")
         level.win_label = null
         win.free()
+    # Full-project gamepad chord & disconnect auto-pause regression:
+    # releasing modifier while paused must never lock single Start out of opening backpack.
+    if ResourceLoader.exists("res://scripts/pilgrimage_interface.gd", "Script") and ResourceLoader.exists("res://scripts/pause_menu.gd", "Script"):
+        var ui_script: Variant = load("res://scripts/pilgrimage_interface.gd")
+        var pause_script2: Variant = load("res://scripts/pause_menu.gd")
+        var pb2: Variant = load("res://scripts/input_prompt_bindings.gd")
+        var pad_world := World.new();root.add_child(pad_world);await process_frame
+        var real_ui: Node = ui_script.new()
+        real_ui.level = pad_world
+        real_ui.settings = ColorRect.new();real_ui.add_child(real_ui.settings);real_ui.settings.hide()
+        real_ui.bag = ColorRect.new();real_ui.add_child(real_ui.bag);real_ui.bag.hide()
+        real_ui.build_panel = ColorRect.new();real_ui.add_child(real_ui.build_panel);real_ui.build_panel.hide()
+        real_ui.dialogue = ColorRect.new();real_ui.add_child(real_ui.dialogue);real_ui.dialogue.hide()
+        real_ui.remap_status = Label.new();real_ui.add_child(real_ui.remap_status)
+        root.add_child(real_ui)
+        real_ui.construction_complete = true
+        real_ui._bind_ui_navigation()
+        real_ui.set_process(false)
+        # 1) Hold L3 + press Start -> opens PauseMenu (tree paused).
+        var ev_l3_down := InputEventJoypadButton.new();ev_l3_down.device = 5;ev_l3_down.button_index = JOY_BUTTON_LEFT_STICK;ev_l3_down.pressed = true
+        var ev_start_down := InputEventJoypadButton.new();ev_start_down.device = 5;ev_start_down.button_index = JOY_BUTTON_START;ev_start_down.pressed = true
+        real_ui._input(ev_l3_down)
+        real_ui._input(ev_start_down)
+        check(paused and pause_script2.is_open(pad_world) and pad_world.active_overlay == "",
+            "L3+Start opens PauseMenu cleanly without leaving build/backpack overlay open")
+        await process_frame
+        # 2) Release L3 & Start WHILE paused (real_ui._input is NOT called because SceneTree is paused!).
+        var open_pm: Node = pad_world.get_node_or_null("PauseMenu")
+        var ev_l3_up := InputEventJoypadButton.new();ev_l3_up.device = 5;ev_l3_up.button_index = JOY_BUTTON_LEFT_STICK;ev_l3_up.pressed = false
+        var ev_start_up := InputEventJoypadButton.new();ev_start_up.device = 5;ev_start_up.button_index = JOY_BUTTON_START;ev_start_up.pressed = false
+        var ev_b_down := InputEventJoypadButton.new();ev_b_down.device = 5;ev_b_down.button_index = JOY_BUTTON_B;ev_b_down.pressed = true
+        if open_pm != null:
+            open_pm._input(ev_l3_up)
+            open_pm._input(ev_start_up)
+            open_pm._input(ev_b_down)
+        await process_frame
+        check(not paused and not pause_script2.is_open(pad_world), "pressing B in PauseMenu resumes game")
+        # 3) Single Start press after resuming must open backpack, NEVER misinterpret as L3+Start!
+        real_ui._input(ev_start_down)
+        if int(pad_world.get_meta("gamepad_chord_frame", -1)) != Engine.get_process_frames():
+            pad_world._toggle_backpack()
+        real_ui._input(ev_start_up)
+        check(not paused and not pause_script2.is_open(pad_world) and pad_world.active_overlay == "backpack",
+            "after releasing modifier while paused, single Start press opens backpack instead of locking into PauseMenu")
+        pad_world._close_overlays()
+        # 4) R3+Start opens settings without triggering combat actions.
+        var ev_r3_down := InputEventJoypadButton.new();ev_r3_down.device = 5;ev_r3_down.button_index = JOY_BUTTON_RIGHT_STICK;ev_r3_down.pressed = true
+        var ev_r3_up := InputEventJoypadButton.new();ev_r3_up.device = 5;ev_r3_up.button_index = JOY_BUTTON_RIGHT_STICK;ev_r3_up.pressed = false
+        real_ui._input(ev_r3_down)
+        real_ui._input(ev_start_down)
+        real_ui._input(ev_start_up)
+        real_ui._input(ev_r3_up)
+        check(not paused and pad_world.active_overlay == "settings", "R3+Start opens audio/settings overlay cleanly")
+        pad_world._close_overlays()
+        await process_frame
+        # 5) Active controller disconnect during unpaused exploration automatically opens PauseMenu.
+        real_ui._input(ev_start_down);real_ui._input(ev_start_up)
+        check(pb2.controller_device == 5 and pad_world.active_overlay == "", "device 5 is active controller during exploration")
+        real_ui._on_joy_connection_changed(5, false)
+        await process_frame
+        check(paused and pause_script2.is_open(pad_world), "active controller disconnect during exploration auto-opens PauseMenu")
+        var dc_pm: Node = pad_world.get_node_or_null("PauseMenu")
+        if dc_pm != null:
+            dc_pm.choose("resume");await process_frame
+        real_ui.queue_free();pad_world.queue_free();await process_frame
     level.queue_free();await process_frame
     print("TITLE_CARD checks=%d failures=%d" % [checks,failures])
     call_deferred("quit",1 if failures else 0)

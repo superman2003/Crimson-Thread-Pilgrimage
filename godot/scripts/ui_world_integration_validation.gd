@@ -89,6 +89,7 @@ func run() -> void:
     preload("res://scripts/combat_hud_readiness_validation.gd").new().run(main,check)
     preload("res://scripts/hud_occlusion_checks.gd").new().run(main,check)
     await compact_hud_and_settings_layout(main)
+    await r3_hud_vitality_and_banners(main)
     await boss_hud_retirement(main)
     main._toggle_audio_settings()
     await process_frame
@@ -146,16 +147,58 @@ func run() -> void:
 ## Component fixture: production Boss death and its normal dissolve, not a
 ## natural boss clear. Keep the freed reference until the HUD has used it.
 func boss_hud_retirement(main: Node) -> void:
+    const MOTION := preload("res://scripts/decorative_motion.gd")
+    var saved_motion := MOTION.enabled
+    MOTION.enabled = true
     main._close_overlays()
     main._spawn_boss()
     var actor: Node=main.boss_actor
     actor.set_physics_process(false)
     var ui: Control=main.ui_shell
-    ui._process(0.0)
+    ui._process(0.05)
     check(ui.boss_bar.visible and ui.boss_name.visible and ui.boss_bar.value==actor.hp,"Boss HUD reads the actual live actor")
+    check(ui.boss_bar_chrome.visible and ui.boss_bar_trail.visible,"Boss HUD mounts engraved copper frame and delayed trail bar")
+    check(ui.boss_intro_banner.visible and ui.boss_intro_banner.mouse_filter == Control.MOUSE_FILTER_IGNORE,"Boss entry triggers non-blocking carved nameplate")
+    main._toast("试炼开始 · 守门者已苏醒。")
+    ui._process(0.016)
+    check(ui.toast.visible and not ui.toast.get_rect().intersects(ui.boss_intro_banner.get_rect()) and ui.toast.position.y >= ui.boss_intro_banner.position.y + ui.boss_intro_banner.size.y,
+        "toast dynamically clears BossIntroBanner without overlapping it (toast_y=%.1f intro_end=%.1f)" % [ui.toast.position.y, ui.boss_intro_banner.position.y + ui.boss_intro_banner.size.y])
+    var had_phase_thresh: bool = actor.ai_profile.has("phase_threshold")
+    var saved_phase_thresh: Variant = actor.ai_profile.get("phase_threshold", 0.55)
+    actor.ai_profile["phase_threshold"] = 0.65
+    ui._process(0.016)
+    check(ui.boss_bar_chrome.phase_marks.size() == 1 and is_equal_approx(ui.boss_bar_chrome.phase_marks[0], 0.65),
+        "regular Boss bar notch reads actor.ai_profile.phase_threshold dynamically")
+    if had_phase_thresh:
+        actor.ai_profile["phase_threshold"] = saved_phase_thresh
+    else:
+        actor.ai_profile.erase("phase_threshold")
+    # Delayed gold damage trail catches up smoothly over ~350ms.
+    var saved_hp: int = int(actor.hp)
+    actor.hp = maxi(1, saved_hp - maxi(2, int(actor.max_hp / 5)))
+    ui._process(0.05)
+    check(ui.boss_bar_trail.trail_ratio > ui.boss_bar_trail.hp_ratio + 0.01,"Boss damage leaves a lagging gold trail behind the health bar")
+    ui._process(0.40)
+    check(is_equal_approx(ui.boss_bar_trail.trail_ratio, ui.boss_bar_trail.hp_ratio),"Boss damage trail settles to current health after 350ms")
+    # Final boss (silent_crown_core) aligns HUD movement label to 3 movements (2/3, 1/3) and double phase ticks.
+    var saved_kind: String = String(actor.kind)
+    actor.kind = "silent_crown_core"
+    actor.hp = int(actor.max_hp)
+    ui._process(0.016)
+    check(ui.boss_name.text.contains("第一乐章") and ui.boss_bar_chrome.phase_marks.size() == 2,"silent_crown_core full HP shows First Movement and two phase ticks")
+    actor.hp = int(round(float(actor.max_hp) * 0.5))
+    ui._process(0.016)
+    check(ui.boss_name.text.contains("第二乐章"),"silent_crown_core mid HP shows Second Movement")
+    actor.hp = maxi(1, int(round(float(actor.max_hp) * 0.2)))
+    ui._process(0.016)
+    check(ui.boss_name.text.contains("第三乐章"),"silent_crown_core low HP shows Third Movement")
+    actor.kind = saved_kind
+    actor.hp = saved_hp
+    ui._process(2.5)
+    check(not ui.boss_intro_banner.visible,"Boss intro nameplate fades away automatically after 2.2s")
     actor.take_hit(actor.hp,1)
     ui._process(0.0)
-    check(main.demo_complete and not ui.boss_bar.visible and not ui.boss_name.visible,"Boss defeat hides its HUD during the original dissolve")
+    check(main.demo_complete and not ui.boss_bar.visible and not ui.boss_name.visible and not ui.boss_bar_chrome.visible and not ui.boss_bar_trail.visible,"Boss defeat hides its HUD during the original dissolve")
     for frame in 120:
         await physics_frame
         await process_frame
@@ -167,6 +210,198 @@ func boss_hud_retirement(main: Node) -> void:
     ui._process(0.0)
     check(not ui.boss_bar.visible and not ui.boss_name.visible,"Boss HUD remains hidden after its actor is freed")
     check(ui.pinned.text=="旅记 · "+main._item_display_name(reward),"HUD continues to refresh the journal after Boss retirement")
+    MOTION.enabled = saved_motion
+
+
+func r3_hud_vitality_and_banners(main: Node) -> void:
+    const MOTION := preload("res://scripts/decorative_motion.gd")
+    const LANGUAGE := preload("res://scripts/ui_language.gd")
+    var ui: Control = main.ui_shell
+    var player: Node = main.player
+    var saved_motion := MOTION.enabled
+    var saved_hp: int = int(player.hp)
+    var saved_energy: int = int(player.energy)
+    var saved_currency: int = int(main.currency_count)
+    var saved_build: Dictionary = main.build_system.serialize()
+    var saved_locale := TranslationServer.get_locale()
+    var saved_catalogue: Translation = LANGUAGE.installed
+    var saved_window_size := root.size
+    var saved_window_title := root.title
+    main._close_overlays()
+    MOTION.enabled = true
+    # 1. Bone-needle health micro-motion & zero idle redraws.
+    player.hp = player.max_hp
+    player.energy = 0
+    for step in 6:
+        ui._process(0.08)
+    var idle_redraws: int = ui.health_glyphs._motion_redraws
+    ui._process(0.05)
+    check(not ui.health_glyphs.has_active_motion() and ui.health_glyphs._motion_redraws == idle_redraws,
+        "steady full HP incurs zero extra bone-needle redraws")
+    player.hp = maxi(1, player.max_hp - 1)
+    ui._process(0.016)
+    check(ui.health_glyphs.damage_flash_active(),"losing HP activates 0.28s bone-needle damage crack flash")
+    for step in 5:
+        ui._process(0.08)
+    check(not ui.health_glyphs.damage_flash_active(),"damage crack flash settles cleanly after 0.28s")
+    player.hp = player.max_hp
+    ui._process(0.016)
+    check(ui.health_glyphs.heal_flash_active(),"healing HP activates 0.35s BONE->GOLD ripple on restored needle")
+    for step in 6:
+        ui._process(0.08)
+    check(not ui.health_glyphs.heal_flash_active(),"heal ripple settles cleanly after 0.35s")
+    player.hp = 1
+    ui._process(0.016)
+    check(ui.health_glyphs.has_active_motion(),"HP==1 activates gentle 1.3Hz last-needle pulse")
+    var before_pulse_redraws: int = ui.health_glyphs._motion_redraws
+    ui._process(0.05)
+    check(ui.health_glyphs._motion_redraws > before_pulse_redraws,"HP==1 pulse redraws under 30Hz throttle")
+    MOTION.enabled = false
+    ui._process(0.05)
+    check(not ui.health_glyphs.has_active_motion(),"reduced motion freezes bone-needle micro-motion cleanly")
+    # 2. Thread threshold starburst, zero redraw at full HP + full thread, & injured ready-to-heal glow.
+    MOTION.enabled = true
+    player.hp = player.max_hp
+    player.energy = 0
+    ui._process(0.016)
+    player.energy = player.heal_energy_cost
+    ui._process(0.016)
+    check(ui.thread_thresholds.threshold_flash_active() and ui.thread_thresholds.has_active_motion(),
+        "crossing heal threshold triggers 0.4s starburst")
+    player.energy = player.max_energy
+    ui._process(0.016)
+    for step in 7:
+        ui._process(0.08)
+    check(not ui.thread_thresholds.threshold_flash_active() and not ui.thread_thresholds.has_active_motion(),
+        "at full HP and full thread, thread_thresholds settles to idle once starburst completes")
+    var steady_thread_redraws: int = ui.thread_thresholds._motion_redraws
+    for step in 6:
+        ui._process(0.08)
+    check(ui.thread_thresholds._motion_redraws == steady_thread_redraws,
+        "full HP + full thread exploration state incurs strictly zero extra thread_thresholds redraws")
+    player.hp = maxi(1, player.max_hp - 1)
+    player.energy = player.heal_energy_cost
+    ui._process(0.016)
+    check(ui.thread_thresholds.has_active_motion(),
+        "injured player with enough thread to heal activates gentle ready-to-heal breathing glow")
+    player.hp = player.max_hp
+    ui._process(0.016)
+    check(not ui.thread_thresholds.has_active_motion(),
+        "returning to full HP silences ready-to-heal breathing glow immediately")
+    # 3. Currency rolling counter & settled text format.
+    main.currency_count = saved_currency
+    ui._process(0.0)
+    main.currency_count = saved_currency + 120
+    ui._process(0.05)
+    var mid_val := int(ui.currency.text)
+    check(mid_val >= saved_currency and mid_val < saved_currency + 120,
+        "currency change rolls smoothly during the 0.22s transition (mid=%d)" % mid_val)
+    ui._process(0.25)
+    check(ui.currency.text == str(saved_currency + 120) and ui.currency.get_theme_color("font_color") == ui.GOLD,
+        "currency counter settles to exact integer string and GOLD palette")
+    # 4. Seal/skill HUD icon dictionary cache eliminates repeated mid-combat load().
+    main.build_system.state.crest = "bell"
+    main.build_system.state.skills = ["needle", "cleave"]
+    ui._process(0.0)
+    main.build_system.state.crest = "crimson"
+    main.build_system.state.skills = ["cleave", "needle"]
+    ui._process(0.0)
+    var loads_after_warm: int = ui.INTERFACE_HUD._seal_icon_loads
+    main.build_system.state.crest = "bell"
+    main.build_system.state.skills = ["needle", "cleave"]
+    ui._process(0.0)
+    main.build_system.state.crest = "crimson"
+    main.build_system.state.skills = ["cleave", "needle"]
+    ui._process(0.0)
+    check(ui.INTERFACE_HUD._seal_icon_loads == loads_after_warm and ui.hud_crest.texture != null,
+        "switching cached crest/skills performs zero extra synchronous load() calls")
+    # 5. Unobstructed Area Title Banner: waits behind TitleCard, obeys DecorativeMotion, never touches win_label, fits 960x600 English.
+    var mock_title := Node.new()
+    mock_title.name = "TitleCard"
+    main.add_child(mock_title)
+    ui.show_area_banner("断弦温室", "第四巡礼域  ·  断弦花穹")
+    ui._process(0.5)
+    check(ui.area_banner_phase() == "pending" and not ui.area_banner.visible and not main.win_label.visible,
+        "AreaBanner defers while TitleCard is active and never occupies win_label")
+    mock_title.free()
+    ui._process(0.15)
+    check(ui.area_banner.visible and ui.area_banner_phase() == "fade_in" and ui.area_banner.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+        "AreaBanner begins unobstructed fade-in as soon as TitleCard closes")
+    check(ui.area_banner.position.y > ui.AREA_BANNER_BASE_Y,"AreaBanner eases into place when DecorativeMotion is enabled")
+    MOTION.enabled = false
+    ui._process(0.05)
+    check(is_equal_approx(ui.area_banner.position.y, ui.AREA_BANNER_BASE_Y),"AreaBanner uses pure fade with zero vertical offset under reduced motion")
+    MOTION.enabled = true
+    ui._process(0.45)
+    check(ui.area_banner_phase() == "hold" and is_equal_approx(ui.area_banner.modulate.a, 1.0),"AreaBanner holds at full opacity")
+    # Check 960x600 English zero-clipping.
+    root.size = Vector2i(960, 600)
+    check(LANGUAGE.apply("en"),"AreaBanner switches cleanly to English for compact viewport fit check")
+    await process_frame
+    ui._fit_viewport()
+    var banner_title_en := String(ui.area_banner_title.atr(ui.area_banner_title.text))
+    var banner_sub_en := String(ui.area_banner_subtitle.atr(ui.area_banner_subtitle.text))
+    var title_w: float = ui.area_banner_title.get_theme_font("font").get_string_size(banner_title_en, HORIZONTAL_ALIGNMENT_LEFT, -1, ui.area_banner_title.get_theme_font_size("font_size")).x
+    var sub_w: float = ui.area_banner_subtitle.get_theme_font("font").get_string_size(banner_sub_en, HORIZONTAL_ALIGNMENT_LEFT, -1, ui.area_banner_subtitle.get_theme_font_size("font_size")).x
+    var vp_rect := Rect2(Vector2.ZERO, ui.get_viewport_rect().size)
+    check(title_w <= ui.area_banner_title.size.x and sub_w <= ui.area_banner_subtitle.size.x and vp_rect.encloses(ui.area_banner.get_global_rect()),
+        "AreaBanner fits 960x600 viewport in English with zero clipping (title_w=%.1f sub_w=%.1f)" % [title_w, sub_w])
+    ui._process(2.5)
+    check(ui.area_banner_phase() == "fade_out" and ui.area_banner.modulate.a < 1.0 and ui.area_banner.modulate.a > 0.0,"AreaBanner enters graceful fade-out")
+    ui._process(1.0)
+    check(ui.area_banner_phase() == "idle" and not ui.area_banner.visible,"AreaBanner hides cleanly after fade-out completes")
+    # 6. Top-center banner collision avoidance: boss_trial_mode skips AreaBanner; DangerCaptionPanel yields AreaBanner; toast avoids win_label.
+    const CATALOGUE := preload("res://scripts/level_catalogue.gd")
+    var saved_trial: bool = bool(main.boss_trial_mode)
+    main.boss_trial_mode = true
+    CATALOGUE.show_chapter_entry_message(main)
+    ui._process(0.1)
+    check(not ui.area_banner.visible and ui.area_banner_phase() == "idle",
+        "boss_trial_mode / BossRush skips AreaBanner so BossRush.Clock stays unobstructed")
+    main.boss_trial_mode = saved_trial
+    ui.show_area_banner("苔钟庭", "第一巡礼域  ·  静默钟庭")
+    ui._process(0.2)
+    check(ui.area_banner.visible, "AreaBanner shows normally outside boss_trial_mode")
+    var danger_panel := ui.get_node_or_null("DangerCaptionPanel") as Control
+    if danger_panel != null:
+        danger_panel.visible = true
+        main._toast("前方强敌蓄力")
+        ui._process(0.05)
+        check(not ui.area_banner.visible and ui.toast.position.y >= danger_panel.position.y + maxf(danger_panel.size.y, danger_panel.get_combined_minimum_size().y),
+            "DangerCaptionPanel visibility yields AreaBanner and pushes toast clear")
+        danger_panel.visible = false
+    ui._dismiss_area_banner()
+    main.win_label.text = "守门者已败"
+    main.win_label.visible = true
+    preload("res://scripts/level_hud.gd").tick_win_label(main, 0.0)
+    main._toast("旧路已开")
+    ui._process(0.016)
+    var win_backing := main.win_label.get_meta("win_backing") as Control
+    check(ui.toast.position.y >= win_backing.position.y + win_backing.size.y,
+        "toast dynamically clears WinLabelBacking when win_label is visible")
+    main.win_label.visible = false
+    preload("res://scripts/level_hud.gd").tick_win_label(main, 0.0)
+    main.toast_label.text = ""
+    ui._process(0.016)
+    # Restore fixture state.
+    LANGUAGE.uninstall()
+    LANGUAGE.installed = saved_catalogue
+    if saved_catalogue != null:
+        TranslationServer.add_translation(saved_catalogue)
+    if TranslationServer.get_locale() == saved_locale:
+        notification(MainLoop.NOTIFICATION_TRANSLATION_CHANGED)
+    else:
+        TranslationServer.set_locale(saved_locale)
+    root.title = saved_window_title
+    root.size = saved_window_size
+    await process_frame
+    ui._fit_viewport()
+    MOTION.enabled = saved_motion
+    main.build_system.restore(saved_build)
+    main.currency_count = saved_currency
+    player.hp = saved_hp
+    player.energy = saved_energy
+    ui._process(0.0)
 
 
 func compact_hud_and_settings_layout(main: Node) -> void:

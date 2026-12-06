@@ -2,6 +2,7 @@ extends Node
 ## One settings entry. Features own separate auxiliary files and production paths.
 const CONTEXT := preload("res://journey/core/context.gd")
 const UI := preload("res://journey/core/ui.gd")
+const TYPE := preload("res://scripts/ui_type_scale.gd")
 # export-discovery: res://journey/features/*.gd
 const FEATURE_PATH := "res://journey/features"
 # These record live input or world state from the first observation tick.
@@ -196,8 +197,13 @@ func _attach(owner: Node) -> void:
 
 func _attach_ui(owner: Node) -> void:
     bound_ui_ref = weakref(owner.ui_shell)
-    entry = owner.ui_shell._button(owner.ui_shell.settings, "旅途工作台", Vector2(650, 60), Vector2(320, 30), open)
+    entry = owner.ui_shell._button(owner.ui_shell.settings, "旅途工作台", Vector2(810, 573), Vector2(162, 30), open)
     entry.name = "JourneyWorkbenchEntry"
+    entry.add_theme_font_size_override("font_size", TYPE.CONTROL)
+    entry.clip_text = true
+    entry.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+    if owner.ui_shell.get("MUTED") is Color:
+        entry.add_theme_color_override("font_color", owner.ui_shell.get("MUTED"))
     entry.tooltip_text = "旅途记录、规划与只读分析；辅助记录按存档槽隔离。"
     # The entry can be rebuilt on the same shell; connect its settings once.
     if not owner.ui_shell.settings.visibility_changed.is_connected(_settings_visibility):

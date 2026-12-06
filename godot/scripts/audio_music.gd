@@ -335,7 +335,7 @@ static func _retire_boss_fadeout_node(node: AudioStreamPlayer) -> void:
         node.queue_free()
 
 
-static func stop_boss_music(director: Node) -> void:
+static func stop_boss_music(director: Node, resume_delay_s: float = 0.0) -> void:
     _retire_boss_fadeout(director)
     if not director.boss_active and director.active_boss_id.is_empty() and director.boss_phase == 0:
         return
@@ -353,8 +353,32 @@ static func stop_boss_music(director: Node) -> void:
         else:
             director._finish_boss_stop()
     if director.autoplay_enabled and not director.lullaby_active:
-        # 探索曲从 -12dB 1.2s 淡入恢复。
-        resume_region_music(director, director.BOSS_EXIT_EXPLORE_FADE_S)
+        if resume_delay_s > 0.0 and director.is_inside_tree():
+            # 先对齐探索曲暂停态与基准电平（防 <0.6s 速杀残留半淡出音量），再将延时恢复统一挂到
+            # director.explore_tween，使后续任意音乐状态切换调用 kill_explore_tween 时自动干净取消。
+            kill_explore_tween(director)
+            finish_explore_pause(director)
+            director.explore_tween = director.create_tween()
+            director.explore_tween.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+            var director_ref: WeakRef = weakref(director)
+            director.explore_tween.tween_interval(resume_delay_s)
+            director.explore_tween.tween_callback(func() -> void:
+                var audio := director_ref.get_ref() as Node
+                if not is_instance_valid(audio) or not audio.is_inside_tree() or audio.is_queued_for_deletion():
+                    return
+                if bool(audio.region_audio_released) or not bool(audio.autoplay_enabled):
+                    return
+                var script_obj := audio.get_script() as Script
+                var active_singleton: Variant = script_obj.get("instance") if script_obj != null else null
+                if active_singleton != null and active_singleton != audio:
+                    return
+                if bool(audio.boss_active) or bool(audio.combat_active) or bool(audio.lullaby_active):
+                    return
+                resume_region_music(audio, audio.BOSS_EXIT_EXPLORE_FADE_S)
+            )
+        else:
+            # 探索曲从 -12dB 1.2s 淡入恢复。
+            resume_region_music(director, director.BOSS_EXIT_EXPLORE_FADE_S)
 
 
 static func kill_boss_tween(director: Node) -> void:

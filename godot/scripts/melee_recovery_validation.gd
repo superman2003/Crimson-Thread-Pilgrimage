@@ -141,9 +141,15 @@ func _run() -> void:
 	var retirement := preload("res://scripts/audio_retirement.gd")
 	var audio := preload("res://scripts/audio_director.gd")
 	retirement.retire_tree(root)
-	player.queue_free()
-	floor.queue_free()
-	await _frames(2)
+	for cached_stream in audio._stream_cache.values():
+		if cached_stream is Object:
+			retirement._track(cached_stream, "stream")
+	for cached_voice in audio._npc_voice_cache.values():
+		if cached_voice is Object:
+			retirement._track(cached_voice, "stream")
+	for child in root.get_children():
+		child.queue_free()
+	await _frames(3)
 	audio._stream_cache.clear()
 	audio._npc_voice_cache.clear()
 	await retirement.drain(self)

@@ -300,8 +300,13 @@ const THREAD_T3_GLOW := Color(0.902, 0.224, 0.314, 0.35)
 @export var speed: float = 285.0
 @export var jump_velocity: float = -710.0
 @export var gravity: float = GROUND_MOTION.GRAVITY
+@export var apex_velocity_threshold: float = 120.0
+@export var apex_gravity_mult: float = 0.55
+@export var fall_gravity_mult: float = 1.25
+@export var apex_air_accel_mult: float = 1.12
 @export var dash_speed: float = 780.0
 @export var coyote_time: float = 0.12
+@export var wall_coyote_time: float = 0.09
 @export var jump_buffer_time: float = 0.12
 ## One pending combat command; seconds of simulation time, independent of FPS.
 @export_range(0.0, 0.25, 0.01) var action_buffer_time: float = 0.10
@@ -423,7 +428,20 @@ var feel: Node = null
 var flash_material: ShaderMaterial = null
 var self_flash_timer: float = 0.0
 var sprite_base_scale: Vector2 = Vector2.ONE
+var sprite_base_position: Vector2 = Vector2.ZERO
+var sprite_base_initialized: bool = false
 var pogo_squash_tween: Tween = null
+var land_squash_timer: float = 0.0
+var land_squash_duration: float = 0.0
+var land_squash_peak: Vector2 = Vector2.ONE
+var land_squash_rebound: bool = false
+var land_squash_tier: int = 0
+var land_duration: float = 0.14
+var run_body_lean: float = 0.0
+var skid_dust_cooldown: float = 0.0
+var jump_apex_eligible: bool = false
+var wall_coyote_timer: float = 0.0
+var wall_coyote_dir: int = 0
 var pogo_chain: int = 0
 var dash_ghost_tick: int = 0
 var dash_start_position: Vector2 = Vector2.ZERO
@@ -433,6 +451,7 @@ var was_wall_sliding: bool = false
 var air_jump_available: bool = true
 var grapple_anchor: Node2D = null
 var grapple_timer: float = 0.0
+var grapple_pull_dir: Vector2 = Vector2.ZERO
 var grapple_recovery_timer := 0.0
 const GRAPPLE_RECOVERY_TIME := 0.10
 var grapple_line: Line2D = null
@@ -480,13 +499,15 @@ func _ready() -> void:
     spawn_position = global_position
     _ensure_input_actions()
     PLAYER_SPRITES.load_sprite_frames(self)
+    sprite_base_scale = sprite.scale
+    sprite_base_position = sprite.position
+    sprite_base_initialized = true
     sprite.frame_changed.connect(_sync_sprite_pose_anchor)
     sprite.animation_changed.connect(_sync_sprite_pose_anchor)
     _sync_sprite_pose_anchor()
     attack_shape.disabled = true
     _sync_attack_hitbox()
     feel = get_node_or_null("/root/FeelKit")
-    sprite_base_scale = sprite.scale
     flash_material = ShaderMaterial.new()
     flash_material.shader = HIT_FLASH_SHADER
     sprite.material = flash_material
@@ -522,7 +543,7 @@ func _physics_process(delta: float) -> void:
     var input_axis := _move_axis()
     _sample_action_input(delta)
     var new_jump := Input.is_action_just_pressed("jump") or jump_buffer_timer > 0.0
-    _update_wall_slide_and_jumps(input_axis)
+    _update_wall_slide_and_jumps(input_axis, delta)
     _step_combat_and_horizontal_motion(delta, input_axis)
     _finish_physics_frame(delta, input_axis, was_on_floor)
     _record_damage_drift(delta, input_axis, new_jump)
@@ -615,6 +636,14 @@ func _just_resumed_from_pause() -> bool:
     return false
 
 
+func _is_in_jump_apex() -> bool:
+    if not jump_apex_eligible:
+        return false
+    if is_on_floor() or grapple_timer > 0.0 or dash_timer > 0.0 or heal_timer > 0.0 or hurt_timer > 0.0 or wall_sliding or traversal_downstrike_active:
+        return false
+    return velocity.y > -25.0 and velocity.y < apex_velocity_threshold
+
+
 func _tick_movement_timers_and_gravity(delta: float) -> void:
     if hurt_timer > 0.0:
         hurt_timer = maxf(0.0, hurt_timer - delta)
@@ -637,11 +666,39 @@ func _tick_movement_timers_and_gravity(delta: float) -> void:
         if dash_timer <= 0.0:
             mantle_air_armed = false
             min_air_feet_y = global_position.y
+        jump_apex_eligible = false
+        wall_coyote_timer = 0.0
+        wall_coyote_dir = 0
     else:
         min_air_feet_y = minf(min_air_feet_y, global_position.y)
         coyote_timer = maxf(0.0, coyote_timer - delta)
+        if velocity.y >= apex_velocity_threshold or wall_sliding or traversal_downstrike_active or dash_timer > 0.0 or grapple_timer > 0.0 or ledge_mantle_timer > 0.0 or heal_timer > 0.0 or hurt_timer > 0.0:
+            jump_apex_eligible = false
+        if wall_grip_unlocked and dash_timer <= 0.0 and grapple_timer <= 0.0 and ledge_mantle_timer <= 0.0 and hurt_timer <= 0.0:
+            if is_on_wall():
+                if PLAYER_TRAVERSAL.can_grip_current_wall(self):
+                    wall_coyote_timer = wall_coyote_time
+                    wall_coyote_dir = signi(-get_wall_normal().x)
+                else:
+                    wall_coyote_timer = 0.0
+                    wall_coyote_dir = 0
+            else:
+                wall_coyote_timer = maxf(0.0, wall_coyote_timer - delta)
+                if wall_coyote_timer <= 0.0:
+                    wall_coyote_dir = 0
+        else:
+            wall_coyote_timer = 0.0
+            wall_coyote_dir = 0
         if grapple_timer <= 0.0 and ledge_mantle_timer <= 0.0:
-            velocity.y += gravity * delta
+            if heal_timer > 0.0 and _heal_airborne():
+                velocity.y = clampf(maxf(0.0, velocity.y) + gravity * 0.05 * delta, 0.0, 36.0)
+            elif _is_in_jump_apex():
+                velocity.y += gravity * apex_gravity_mult * delta
+            elif velocity.y > 260.0 and not wall_sliding and not traversal_downstrike_active:
+                var fall_blend := smoothstep(260.0, 420.0, velocity.y)
+                velocity.y += gravity * lerpf(1.0, fall_gravity_mult, fall_blend) * delta
+            else:
+                velocity.y += gravity * delta
     dash_cooldown = maxf(0.0, dash_cooldown - delta)
     ledge_mantle_cooldown = maxf(0.0, ledge_mantle_cooldown - delta)
     swift_step_air_grace = maxf(0.0, swift_step_air_grace - delta)
@@ -653,6 +710,11 @@ func _tick_movement_timers_and_gravity(delta: float) -> void:
         if hurt_timer > EARLY_HURT_RECOVERY_TIME or death_timer > 0.0 or snare_timer > 0.0 or grapple_timer > 0.0:
             swift_jump_active = false
     land_timer = maxf(0.0, land_timer - delta)
+    if land_squash_timer > 0.0:
+        land_squash_timer = maxf(0.0, land_squash_timer - delta)
+        if not is_on_floor() or hurt_timer > 0.0 or death_timer > 0.0:
+            land_squash_timer = 0.0
+    skid_dust_cooldown = maxf(0.0, skid_dust_cooldown - delta)
     grapple_recovery_timer = maxf(0.0, grapple_recovery_timer - delta)
     skill_cooldown = maxf(0.0, skill_cooldown - delta)
     attack_cancel_lock = maxf(0.0, attack_cancel_lock - delta)
@@ -661,7 +723,7 @@ func _tick_movement_timers_and_gravity(delta: float) -> void:
     hazard_pogo_guard_timer = maxf(0.0, hazard_pogo_guard_timer - delta)
 
 
-func _update_wall_slide_and_jumps(input_axis: float) -> void:
+func _update_wall_slide_and_jumps(input_axis: float, delta: float = 1.0 / 60.0) -> void:
     if ledge_mantle_timer > 0.0:
         return
     if input_axis != 0.0 and dash_timer <= 0.0 and heal_timer <= 0.0 and guard_timer <= 0.0:
@@ -692,6 +754,9 @@ func _update_wall_slide_and_jumps(input_axis: float) -> void:
     var recovery_open := attack_timer <= 0.0 or _attack_recovery_cancelable() or (attack_pogo_paid and active_skill.is_empty())
     var jump_hurt_open := hurt_timer <= 0.0 or (hurt_timer <= EARLY_HURT_RECOVERY_TIME and not guard_contact_grace) or (guard_contact_grace and guard_grace_cancelable)
     var air_jump_requested := jump_buffer_timer > 0.0 or (not _just_resumed_from_pause() and Input.is_action_just_pressed("jump"))
+    var on_grippable_wall := is_on_wall() and PLAYER_TRAVERSAL.can_grip_current_wall(self)
+    var can_wall_coyote := not is_on_wall() and wall_coyote_timer > 0.0 and wall_coyote_dir != 0
+    var step_dt := clampf(delta, 1.0 / 240.0, 1.0 / 20.0) if is_finite(delta) and delta > 0.0 else 1.0 / 60.0
     var dash_jump_open := dash_timer <= 0.0 or (dash_started_grounded and is_on_floor() and dash_timer <= 0.05)
     if jump_buffer_timer > 0.0 and coyote_timer > 0.0 and dash_jump_open and heal_timer <= 0.0 and guard_timer <= 0.0 and recovery_open and jump_hurt_open:
         _release_guard_contact_grace()
@@ -699,6 +764,8 @@ func _update_wall_slide_and_jumps(input_axis: float) -> void:
         var from_dash_jump := dash_timer > 0.0
         if from_dash_jump:
             dash_timer = 0.0
+            was_dashing = false
+            dash_started_grounded = false
             _spawn_dash_trail()
         if swift_stepping or from_dash_jump:
             swift_stepping = false
@@ -706,20 +773,26 @@ func _update_wall_slide_and_jumps(input_axis: float) -> void:
             swift_jump_dir = facing
             var move_mult := 0.58 if snare_timer > 0.0 else 1.0
             velocity.x = float(swift_jump_dir) * maxf(absf(velocity.x), speed * SWIFT_STEP_SPEED_MULT * move_mult)
-        velocity.y = jump_velocity
+        velocity.y = jump_velocity + 0.5 * gravity * (step_dt - 1.0 / 60.0)
         jumped_this_frame = true
         mantle_air_armed = true
         min_air_feet_y = global_position.y
         coyote_timer = 0.0
         jump_buffer_timer = 0.0
+        jump_apex_eligible = true
+        land_squash_timer = 0.0
         _play(&"jump_start")
         _play_sfx("jump", -6.0)
-    elif jump_buffer_timer > 0.0 and dash_timer <= 0.0 and wall_grip_unlocked and not is_on_floor() and is_on_wall() and PLAYER_TRAVERSAL.can_grip_current_wall(self) and heal_timer <= 0.0 and recovery_open and jump_hurt_open:
+    elif jump_buffer_timer > 0.0 and dash_timer <= 0.0 and wall_grip_unlocked and not is_on_floor() and (on_grippable_wall or can_wall_coyote) and heal_timer <= 0.0 and recovery_open and jump_hurt_open:
         # 蹬墙跳：离墙水平 420 / 垂直 -640，播 wall_slide 帧。
         _release_guard_contact_grace()
         PLAYER_INPUT_BUFFER.cancel_attack_recovery(self)
-        var jump_wall_dir := signi(-get_wall_normal().x)
+        var jump_wall_dir := signi(-get_wall_normal().x) if on_grippable_wall else wall_coyote_dir
         wall_jump_lock = 0.16
+        wall_coyote_timer = 0.0
+        wall_coyote_dir = 0
+        jump_apex_eligible = true
+        land_squash_timer = 0.0
         ability_action.emit("silk_wall_grip", global_position, Vector2(-jump_wall_dir, -1))
         velocity.x = -float(jump_wall_dir) * wall_jump_horizontal
         velocity.y = wall_jump_vertical
@@ -749,11 +822,15 @@ func _update_wall_slide_and_jumps(input_axis: float) -> void:
         jumped_this_frame = true
         mantle_air_armed = true
         min_air_feet_y = global_position.y
+        jump_apex_eligible = true
+        land_squash_timer = 0.0
         _play(&"jump_start")
         _play_sfx("double_jump", -6.0)
         MOVEMENT_ART.double_jump(self)
 
     if Input.is_action_just_released("jump") and velocity.y < 0.0:
+        if velocity.y <= -25.0:
+            jump_apex_eligible = false
         velocity.y *= jump_cut_multiplier
 
 
@@ -796,11 +873,13 @@ func _step_combat_and_horizontal_motion(delta: float, input_axis: float) -> void
         swift_jump_active = false
 
     var motion_hurt_clear := hurt_timer <= 0.0 or (hurt_timer <= EARLY_HURT_RECOVERY_TIME and not guard_contact_grace and absf(input_axis) > 0.1) or (guard_contact_grace and guard_grace_cancelable)
+    was_dashing = false
     if heal_timer > 0.0 or (guard_timer > 0.0 and wall_jump_lock <= 0.0):
         velocity.x = move_toward(velocity.x, 0.0, speed * 12.0 * delta)
     elif grapple_timer > 0.0:
         _update_grapple(delta)
     elif dash_timer > 0.0:
+        was_dashing = true
         dash_timer -= delta
         velocity.x = dash_speed * facing
         velocity.y = 0.0
@@ -809,9 +888,94 @@ func _step_combat_and_horizontal_motion(delta: float, input_axis: float) -> void
         dash_ghost_tick += 1
         if dash_timer <= 0.0:
             _spawn_dash_trail()
-            if dash_unlocked and absf(input_axis) > 0.1 and signi(input_axis) == facing:
+    elif attack_timer <= 0.0 and motion_hurt_clear:
+        var move_mult := (1.12 if heal_speed_timer > 0.0 and is_on_floor() else 1.0) * (0.58 if snare_timer > 0.0 else 1.0)
+        if is_on_floor() and swift_stepping:
+            move_mult = minf(move_mult * SWIFT_STEP_SPEED_MULT, 1.30)
+        elif not is_on_floor() and swift_jump_active and absf(input_axis) > 0.1 and signi(input_axis) == swift_jump_dir:
+            move_mult *= SWIFT_STEP_SPEED_MULT
+        if wall_jump_lock <= 0.0:
+            velocity.x = GROUND_MOTION.approach_player_speed(velocity.x, input_axis * speed * move_mult, speed, delta, is_on_floor(), _is_in_jump_apex(), apex_air_accel_mult)
+        elif wall_jump_lock <= 0.10 and absf(input_axis) > 0.1:
+            var steer_weight := clampf((0.10 - wall_jump_lock) / 0.10, 0.0, 1.0)
+            velocity.x = GROUND_MOTION.approach_player_speed(velocity.x, input_axis * speed * move_mult, speed, delta * steer_weight, is_on_floor(), _is_in_jump_apex(), apex_air_accel_mult)
+    elif motion_hurt_clear:
+        var movement_speed := speed * (1.12 if heal_speed_timer > 0.0 and is_on_floor() else 1.0) * (0.58 if snare_timer > 0.0 else 1.0)
+        var steer_weight := 1.0
+        var can_steer := wall_jump_lock <= 0.0
+        if not can_steer and wall_jump_lock <= 0.10 and absf(input_axis) > 0.1:
+            can_steer = true
+            steer_weight = clampf((0.10 - wall_jump_lock) / 0.10, 0.0, 1.0)
+        if can_steer:
+            var eff_delta := delta * steer_weight
+            if not active_skill.is_empty() or current_attack == &"hook_throw":
+                velocity.x = move_toward(velocity.x, input_axis * movement_speed * 0.45, speed * 5.0 * eff_delta)
+            elif not is_on_floor():
+                if current_attack == &"attack_2":
+                    velocity.x = GROUND_MOTION.approach_player_speed(velocity.x, input_axis * movement_speed * 0.82, speed, eff_delta, false, _is_in_jump_apex(), apex_air_accel_mult)
+                elif current_attack_direction.y > 0.5 and absf(current_attack_direction.x) > 0.1 and input_axis * current_attack_direction.x >= -0.1:
+                    var dive_speed := maxf(absf(velocity.x), movement_speed * 1.18) if attack_vfx_started else maxf(absf(velocity.x), movement_speed)
+                    velocity.x = GROUND_MOTION.approach_player_speed(velocity.x, signf(current_attack_direction.x) * dive_speed, speed, eff_delta, false, false, apex_air_accel_mult)
+                else:
+                    var air_mult := SWIFT_STEP_SPEED_MULT if (swift_jump_active and absf(input_axis) > 0.1 and signi(input_axis) == swift_jump_dir) else 1.0
+                    velocity.x = GROUND_MOTION.approach_player_speed(velocity.x, input_axis * movement_speed * air_mult, speed, eff_delta, false, _is_in_jump_apex(), apex_air_accel_mult)
+            else:
+                if current_attack == &"attack_2":
+                    if absf(input_axis) <= 0.1 and velocity.x != 0.0 and not PLAYER_ATTACK.has_floor_ahead(self, signi(velocity.x), 14.0):
+                        velocity.x = 0.0
+                    else:
+                        velocity.x = move_toward(velocity.x, input_axis * movement_speed * 0.55, speed * 6.0 * eff_delta)
+                else:
+                    if absf(input_axis) > 0.1:
+                        var slash_mult := (SWIFT_STEP_SPEED_MULT * 0.88) if swift_stepping else 0.88
+                        velocity.x = GROUND_MOTION.approach_player_speed(velocity.x, input_axis * movement_speed * slash_mult, speed, eff_delta, true)
+                    elif velocity.x != 0.0 and not PLAYER_ATTACK.has_floor_ahead(self, signi(velocity.x), 14.0):
+                        velocity.x = 0.0
+                    else:
+                        velocity.x = move_toward(velocity.x, 0.0, speed * 9.5 * eff_delta)
+
+
+func _start_landing_weight(fall_speed: float, was_downstrike: bool) -> void:
+    if fall_speed >= 1050.0 or was_downstrike:
+        land_squash_tier = 3
+        land_squash_peak = Vector2(1.20, 0.80)
+        land_squash_duration = 0.16
+        land_squash_rebound = true
+        land_squash_timer = land_squash_duration
+        if feel != null:
+            _add_trauma(0.16)
+            if feel.has_method("melee_rumble"):
+                feel.melee_rumble(&"down_attack", false, Vector2.DOWN)
+    elif fall_speed >= 620.0:
+        land_squash_tier = 2
+        land_squash_peak = Vector2(1.12, 0.88)
+        land_squash_duration = 0.12
+        land_squash_rebound = false
+        land_squash_timer = land_squash_duration
+    else:
+        land_squash_tier = 1
+        land_squash_peak = Vector2(1.06, 0.94)
+        land_squash_duration = 0.09
+        land_squash_rebound = false
+        land_squash_timer = land_squash_duration
+
+
+func _finish_physics_frame(delta: float, input_axis: float, was_on_floor: bool) -> void:
+    _update_attack(delta)
+    var fall_speed := velocity.y
+    var was_downstrike := traversal_downstrike_active and attack_timer > 0.0
+    var platform_motion := get_platform_velocity() * delta if was_on_floor else Vector2.ZERO
+    PLAYER_TRAVERSAL.apply_corner_correction(self, delta)
+    move_and_slide()
+    if was_dashing and dash_timer <= 0.0:
+        was_dashing = false
+        if hurt_timer <= 0.0 and death_timer <= 0.0:
+            var holding_same := absf(input_axis) > 0.1 and signi(input_axis) == facing
+            if dash_unlocked and holding_same:
                 var dash_exit_mult := (1.12 if heal_speed_timer > 0.0 and is_on_floor() else 1.0) * (0.58 if snare_timer > 0.0 else 1.0)
-                velocity.x = float(facing) * speed * minf(1.25, SWIFT_STEP_SPEED_MULT * dash_exit_mult)
+                var exit_speed := speed * minf(1.25, SWIFT_STEP_SPEED_MULT * dash_exit_mult)
+                if absf(velocity.x) > exit_speed and signf(velocity.x) == float(facing):
+                    velocity.x = float(facing) * exit_speed
                 if is_on_floor():
                     swift_stepping = true
                     swift_step_air_grace = 0.0
@@ -821,51 +985,17 @@ func _step_combat_and_horizontal_motion(delta: float, input_axis: float) -> void
             else:
                 swift_stepping = false
                 swift_step_air_grace = 0.0
-                velocity.x = float(facing) * speed * 0.55
-    elif attack_timer <= 0.0 and wall_jump_lock <= 0.0 and motion_hurt_clear:
-        var move_mult := (1.12 if heal_speed_timer > 0.0 and is_on_floor() else 1.0) * (0.58 if snare_timer > 0.0 else 1.0)
-        if is_on_floor() and swift_stepping:
-            move_mult = minf(move_mult * SWIFT_STEP_SPEED_MULT, 1.30)
-        elif not is_on_floor() and swift_jump_active and absf(input_axis) > 0.1 and signi(input_axis) == swift_jump_dir:
-            move_mult *= SWIFT_STEP_SPEED_MULT
-        velocity.x = GROUND_MOTION.approach_player_speed(velocity.x, input_axis * speed * move_mult, speed, delta, is_on_floor())
-    elif wall_jump_lock <= 0.0 and motion_hurt_clear:
-        var movement_speed := speed * (1.12 if heal_speed_timer > 0.0 and is_on_floor() else 1.0) * (0.58 if snare_timer > 0.0 else 1.0)
-        if not active_skill.is_empty() or current_attack == &"hook_throw":
-            velocity.x = move_toward(velocity.x, input_axis * movement_speed * 0.45, speed * 5.0 * delta)
-        elif not is_on_floor():
-            if current_attack == &"attack_2":
-                velocity.x = GROUND_MOTION.approach_player_speed(velocity.x, input_axis * movement_speed * 0.82, speed, delta, false)
-            elif current_attack_direction.y > 0.5 and absf(current_attack_direction.x) > 0.1 and input_axis * current_attack_direction.x >= -0.1:
-                var dive_speed := maxf(absf(velocity.x), movement_speed * 1.18) if attack_vfx_started else maxf(absf(velocity.x), movement_speed)
-                velocity.x = GROUND_MOTION.approach_player_speed(velocity.x, signf(current_attack_direction.x) * dive_speed, speed, delta, false)
-            else:
-                var air_mult := SWIFT_STEP_SPEED_MULT if (swift_jump_active and absf(input_axis) > 0.1 and signi(input_axis) == swift_jump_dir) else 1.0
-                velocity.x = GROUND_MOTION.approach_player_speed(velocity.x, input_axis * movement_speed * air_mult, speed, delta, false)
-        else:
-            if current_attack == &"attack_2":
-                if absf(input_axis) <= 0.1 and velocity.x != 0.0 and not PLAYER_ATTACK.has_floor_ahead(self, signi(velocity.x), 14.0):
-                    velocity.x = 0.0
-                else:
-                    velocity.x = move_toward(velocity.x, input_axis * movement_speed * 0.55, speed * 6.0 * delta)
-            else:
-                if absf(input_axis) > 0.1:
-                    var slash_mult := (SWIFT_STEP_SPEED_MULT * 0.88) if swift_stepping else 0.88
-                    velocity.x = GROUND_MOTION.approach_player_speed(velocity.x, input_axis * movement_speed * slash_mult, speed, delta, true)
-                elif velocity.x != 0.0 and not PLAYER_ATTACK.has_floor_ahead(self, signi(velocity.x), 14.0):
-                    velocity.x = 0.0
-                else:
-                    velocity.x = move_toward(velocity.x, 0.0, speed * 9.5 * delta)
-
-
-func _finish_physics_frame(delta: float, input_axis: float, was_on_floor: bool) -> void:
-    _update_attack(delta)
-    var fall_speed := velocity.y
-    var platform_motion := get_platform_velocity() * delta if was_on_floor else Vector2.ZERO
-    move_and_slide()
-    PLAYER_ANIMATION.update_ground_motion(self, delta, platform_motion)
+                var exit_speed := speed * 0.55
+                if absf(velocity.x) > exit_speed and signf(velocity.x) == float(facing):
+                    velocity.x = float(facing) * exit_speed
+            if dash_started_grounded and not is_on_floor():
+                coyote_timer = maxf(coyote_timer, 0.06)
+        dash_started_grounded = false
+    PLAYER_ANIMATION.update_ground_motion(self, delta, platform_motion, input_axis)
     if not was_on_floor and is_on_floor():
-        land_timer = 0.14
+        var tier3 := fall_speed >= 1050.0 or was_downstrike
+        land_duration = 0.16 if tier3 else 0.14
+        land_timer = land_duration
         pogo_chain = 0
         air_jump_available = true
         if (swift_step_air_grace > 0.0 or swift_jump_active) and dash_unlocked and absf(input_axis) > 0.1 and signi(input_axis) == facing:
@@ -873,8 +1003,12 @@ func _finish_physics_frame(delta: float, input_axis: float, was_on_floor: bool) 
             swift_step_air_grace = 0.0
             swift_step_release_grace = 0.06
         swift_jump_active = false
+        jump_apex_eligible = false
+        wall_coyote_timer = 0.0
+        wall_coyote_dir = 0
+        _start_landing_weight(fall_speed, was_downstrike)
         _play_land_sfx(fall_speed)
-        MOVEMENT_ART.land(self, fall_speed)
+        MOVEMENT_ART.land(self, fall_speed, was_downstrike)
         ABILITY_ART.downstrike(self)
     _update_wall_slide_audio()
     MOVEMENT_ART.wall_state(self)
@@ -937,6 +1071,11 @@ func _attack_recovery_cancelable() -> bool:
 
 
 func _start_dash() -> void:
+    dash_started_grounded = is_on_floor()
+    wall_coyote_timer = 0.0
+    wall_coyote_dir = 0
+    jump_apex_eligible = false
+    land_squash_timer = 0.0
     PLAYER_INPUT_BUFFER.start_dash(self)
 
 
@@ -1082,6 +1221,8 @@ func _attack_center_offset() -> Vector2:
 
 func _apply_downslash_bounce(_target_position: Vector2) -> void:
     PLAYER_ATTACK.apply_downslash_bounce(self, _target_position)
+    if current_attack != &"hook_throw" and current_attack_direction.y > 0.5 and velocity.y < 0.0:
+        jump_apex_eligible = true
 
 
 ## pogo 压缩–弹射形变（规格 §2.2）：压缩 → 拉伸 → 弹性回正。

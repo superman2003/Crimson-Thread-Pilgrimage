@@ -4,6 +4,49 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const WORLD_STATE_SCRIPT := preload("res://scripts/world_state.gd")
+const LEVEL_AUDIO := preload("res://scripts/level_audio.gd")
+const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
+const DEATH_CACHE_HALO_DURATION := 0.42
+const DEATH_CACHE_HALO_GOLD := Color(0.949, 0.757, 0.306, 1.0)
+const DEATH_CACHE_HALO_CRIMSON := Color(0.902, 0.224, 0.314, 1.0)
+const DEATH_CACHE_HALO_IVORY := Color(1.0, 0.957, 0.902, 1.0)
+
+
+class DeathCacheRecoveryHalo extends Node2D:
+    var age := 0.0
+    var duration := DEATH_CACHE_HALO_DURATION
+    var reduced_flash := false
+
+    func _process(delta: float) -> void:
+        age += maxf(delta, 0.0)
+        if age >= duration:
+            queue_free()
+            return
+        queue_redraw()
+
+    func _draw() -> void:
+        var t := clampf(age / maxf(duration, 0.001), 0.0, 1.0)
+        var ease_out := 1.0 - pow(1.0 - t, 3.0)
+        var fade_in := clampf(t / 0.14, 0.0, 1.0)
+        var fade_out := 1.0 - clampf((t - 0.42) / 0.58, 0.0, 1.0)
+        var alpha := fade_in * fade_out * (0.45 if reduced_flash else 0.95)
+        if alpha <= 0.005:
+            return
+        var center := Vector2(0.0, -32.0)
+        var outer_radius := lerpf(50.0, 14.0, ease_out)
+        var inner_radius := lerpf(16.0, 34.0, ease_out)
+        draw_arc(center, outer_radius, 0.0, TAU, 32, Color(DEATH_CACHE_HALO_CRIMSON, alpha * 0.9), 2.2 if reduced_flash else 3.0, true)
+        draw_arc(center, inner_radius, 0.0, TAU, 32, Color(DEATH_CACHE_HALO_GOLD, alpha * 0.95), 2.0 if reduced_flash else 2.6, true)
+        var thread_outer := lerpf(54.0, 16.0, ease_out)
+        var thread_inner := lerpf(32.0, 6.0, ease_out)
+        for index in 6:
+            var angle := TAU * float(index) / 6.0 + ease_out * 0.45
+            var dir := Vector2(cos(angle), sin(angle))
+            var strand_color := DEATH_CACHE_HALO_GOLD if index % 2 == 0 else DEATH_CACHE_HALO_CRIMSON
+            draw_line(center + dir * thread_outer, center + dir * thread_inner, Color(strand_color, alpha * 0.85), 1.8 if reduced_flash else 2.2, true)
+        if not reduced_flash and t < 0.38:
+            var core_t := t / 0.38
+            draw_circle(center, lerpf(11.0, 2.5, core_t), Color(DEATH_CACHE_HALO_IVORY, alpha * (1.0 - core_t) * 0.65))
 
 static func update_safe_ground(level: Node) -> void:
     if level.player == null or not is_instance_valid(level.player):
@@ -100,9 +143,31 @@ static func recover_death_cache(level: Node, area: Area2D) -> void:
     if not result.ok:level._toast("归途结尚未写入；碎钱与结保持原状，可再次找回。");return
     level.world_state.data=result.candidate
     level.currency_count=int(result.candidate.currency)
+    var knot_position := area.global_position
     area.queue_free();level.death_cache_area=null
+    LEVEL_AUDIO.play_sfx(level, "ui_pickup_key_item", -7.5)
+    LEVEL_AUDIO.play_sfx(level, "pickup_coins_2", -9.0, "", 1.12)
+    level._spawn_pickup_effect(knot_position)
+    spawn_death_cache_recovery_halo(level, knot_position)
     level._toast("归途结已收回")
     level._refresh_hud()
+
+
+static func spawn_death_cache_recovery_halo(level: Node, world_position: Vector2) -> Node2D:
+    var flash_enabled := true
+    if is_instance_valid(level.player):
+        flash_enabled = bool(level.player.get_meta("accessibility", {}).get("flash_enabled", true))
+    var halo := DeathCacheRecoveryHalo.new()
+    halo.name = "DeathCacheRecoveryHalo"
+    halo.z_index = 74
+    halo.reduced_flash = not flash_enabled
+    halo.set_meta("reduced_flash", not flash_enabled)
+    halo.set_meta("duration", DEATH_CACHE_HALO_DURATION)
+    if not VISUAL_POLICY.attach_secondary(LEVEL_HOST.region_parent(level), halo, &"environment", level):
+        return null
+    halo.global_position = world_position
+    halo.queue_redraw()
+    return halo
 
 
 static func hold_actor_support(level: Node, platform_id: String) -> void:

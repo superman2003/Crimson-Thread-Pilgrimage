@@ -75,6 +75,7 @@ static func location(region_id: String, local_position: Vector2) -> Dictionary:
 static func valid_location(value: Variant, region_id: String, local_position: Vector2) -> bool:
     if not value is Dictionary or not local_position.is_finite():return false
     if not has_region(region_id):return value.is_empty()
+    if value.size() != 3:return false
     var version: Variant = value.get("layout_version")
     if not _number(version) or version != layout_version() or value.get("region_id") != region_id:return false
     var position: Variant = value.get("position")

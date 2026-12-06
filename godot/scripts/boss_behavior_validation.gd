@@ -239,6 +239,7 @@ func run() -> void:
     check_boss_stagger_and_guard_counter(stage,target)
     check_phase_transition_protection(stage,target)
     check_unblockable_presentation_cleanup(stage)
+    check_phase_two_tempo_and_cues(stage,target)
     check_bishop_arena_bounds(stage,target)
     check_crown_gate_fallback()
     await check_bride_mirror_blink(stage,target)
@@ -1019,6 +1020,93 @@ func check_unblockable_presentation_cleanup(stage: Stage) -> void:
         check(boss.combat_tweens.is_empty(), "reset_for_respawn clears tracked unblockable tween")
     RETIRE.retire_tree(boss)
     boss.queue_free()
+
+func check_phase_two_tempo_and_cues(stage: Stage, target: Target) -> void:
+    const POLICY = preload("res://scripts/combat_visual_policy.gd")
+    # 1. All 6 bosses scale movement speed (1.14x), cooldown decay (1.15x), neutral Beehave stances (0.78x),
+    # and Ch4/Ch6 reaction latency (0.85x) strictly in Phase 2 without mutating authored JSON move values.
+    for kind: String in BRAIN.catalog.bosses:
+        var boss := NativeSoundBoss.new()
+        boss.configure({"id": "tempo_p2_" + kind, "kind": kind, "hp": 28}, "", true)
+        boss.position = Vector2(500.0, 300.0)
+        stage.add_child(boss)
+        boss.set_physics_process(false)
+        boss.arena_min_x = 100.0
+        boss.arena_max_x = 1100.0
+        var p1_speed: float = boss._movement_speed()
+        boss.battle_phase = 2
+        var p2_speed: float = boss._movement_speed()
+        check(is_equal_approx(p2_speed, p1_speed * 1.14), kind + " Phase 2 boosts movement speed by 1.14x")
+        var move_id := String(boss.ai_commands[0].id)
+        boss.battle_phase = 1
+        boss.cooldowns[move_id] = 4.0
+        boss._tick_timers(1.0)
+        var after_p1: float = float(boss.cooldowns[move_id])
+        boss.battle_phase = 2
+        boss.cooldowns[move_id] = 4.0
+        boss._tick_timers(1.0)
+        var after_p2: float = float(boss.cooldowns[move_id])
+        check(is_equal_approx(after_p1, 3.0) and is_equal_approx(after_p2, 2.85),
+            kind + " Phase 2 accelerates cooldown decay by 1.15x while Phase 1 stays 1.0x")
+        var brain: Node = boss.boss_brain
+        boss.battle_phase = 1
+        var r1: float = brain.effective_reaction_seconds()
+        boss.battle_phase = 2
+        var r2: float = brain.effective_reaction_seconds()
+        var tightened: bool = kind in ["broken_string_gardener", "silent_crown_core"]
+        check(is_equal_approx(r2, r1 * (0.85 if tightened else 1.0)),
+            kind + " Phase 2 reaction latency matches policy (0.85x for Ch4/Ch6)")
+        brain.target = target
+        brain.sensed = {"position": target.position, "action": "idle"}
+        var stance := ACTION.new()
+        stance.task = "settle"
+        stance.specification = {"task": "settle", "duration": 0.40}
+        boss.battle_phase = 1
+        stance.before_run(boss, brain.tree.blackboard)
+        brain.tree.blackboard.set_value("delta", 0.32)
+        var p1_status: int = stance.tick(boss, brain.tree.blackboard)
+        boss.battle_phase = 2
+        stance.before_run(boss, brain.tree.blackboard)
+        brain.tree.blackboard.set_value("delta", 0.32)
+        var p2_status: int = stance.tick(boss, brain.tree.blackboard)
+        check(p1_status == BeehaveNode.RUNNING and p2_status == BeehaveNode.SUCCESS,
+            kind + " Phase 2 scales neutral Beehave stance duration by 0.78x")
+        stance.free()
+        RETIRE.retire_tree(boss)
+        boss.queue_free()
+
+    # 2. Full-windup UnblockablePresentation lifetime == minf(1.25, windup) and cleans up on interrupt & death.
+    var crown := NativeSoundBoss.new()
+    crown.configure({"id": "tempo_unblockable_crown", "kind": "silent_crown_core", "hp": 28}, "", true)
+    crown.position = Vector2(500.0, 300.0)
+    stage.add_child(crown)
+    crown.set_physics_process(false)
+    var gate_cmd := {}
+    for cmd: Dictionary in crown.ai_commands:
+        if cmd.id == "boss_key_gate":
+            gate_cmd = cmd
+    check(not gate_cmd.is_empty(), "silent_crown_core exposes boss_key_gate for unblockable duration probe")
+    if not gate_cmd.is_empty():
+        crown._begin_attack(gate_cmd)
+        var cue: Node = crown.get_node_or_null("UnblockablePresentation")
+        var expected_life := minf(1.25, float(gate_cmd.get("windup", 0.5)))
+        var trace_life := float(cue._effects[0].lifetime) if cue != null and not cue._effects.is_empty() else 0.0
+        check(cue != null and is_equal_approx(trace_life, expected_life) and trace_life > 0.35,
+            "UnblockablePresentation aligns trace lifetime to minf(1.25, windup)")
+        crown.apply_stagger(1.0)
+        check(cue == null or cue.is_queued_for_deletion(),
+            "Boss stagger interrupt immediately clears UnblockablePresentation")
+        crown.boss_stagger_cooldown = 0.0
+        crown._begin_attack(gate_cmd)
+        var cue2: Node = crown.get_node_or_null("UnblockablePresentation")
+        crown.take_hit(999, 1)
+        check(cue2 == null or cue2.is_queued_for_deletion(),
+            "Boss death immediately clears UnblockablePresentation")
+        var boss_burst: Node = crown.get_node_or_null("BossDeathBurst")
+        check(boss_burst != null and bool(boss_burst.get("is_boss")) and is_equal_approx(float(boss_burst.get("lifetime")), 0.96) and boss_burst.is_in_group(POLICY.SECONDARY_GROUP) and not boss_burst.is_in_group(POLICY.CONTACT_GROUP),
+            "Boss death spawns 0.96s BossDeathBurst in SECONDARY_GROUP outside CONTACT_GROUP")
+    RETIRE.retire_tree(crown)
+    crown.queue_free()
 
 func check_crown_gate_fallback() -> void:
     var no_terrain := Node2D.new()

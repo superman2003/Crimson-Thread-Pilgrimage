@@ -1,7 +1,9 @@
 extends RefCounted
 ## Presentation reads the combat clock; it never moves an actor or applies damage.
 const POLICY := preload("res://scripts/combat_visual_policy.gd")
-static var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/vfx/boss_skills/manifest.json"))
+const ART := preload("res://scripts/hand_drawn_assets.gd")
+const MANIFEST := "res://assets/vfx/boss_skills/manifest.json"
+static var data: Dictionary = ART.manifest(MANIFEST)
 
 static func matches(actor: Node, command: Dictionary) -> bool:
     var entry: Dictionary = data.commands.get(String(command.get("id", "")), {})
@@ -9,7 +11,7 @@ static func matches(actor: Node, command: Dictionary) -> bool:
 
 static func texture_for(kind: String) -> Texture2D:
     var path := String(data.bosses.get(kind, {}).get("texture", ""))
-    return load(path) as Texture2D if not path.is_empty() else null
+    return ART.texture(path) if not path.is_empty() else null
 
 static func clear(actor: Node, warnings_only: bool = false) -> void:
     for child in actor.get_children():
@@ -114,6 +116,11 @@ static func draw_hazard_warning(host: Node2D) -> bool:
     return true
 
 class SkillVisual extends Node2D:
+    static var _reduced_flash_frame := -1
+    static var _reduced_flash_tree_id := 0
+    static var _reduced_flash_value := false
+    static var _cached_player_ref: WeakRef = null
+
     var actor_ref: WeakRef
     var command: Dictionary
     var mode := "warning"
@@ -123,6 +130,25 @@ class SkillVisual extends Node2D:
     var direction := 1
     var texture: Texture2D
     var paint: Callable
+
+    static func _is_reduced_flash(tree: SceneTree) -> bool:
+        if tree == null:
+            return false
+        var frame := Engine.get_physics_frames()
+        var tree_id := tree.get_instance_id()
+        var cached_player: Node = _cached_player_ref.get_ref() as Node if _cached_player_ref != null else null
+        var player_valid := is_instance_valid(cached_player) and not cached_player.is_queued_for_deletion() and cached_player.is_inside_tree() and cached_player.get_tree() == tree and cached_player.is_in_group("player")
+        if player_valid:
+            _reduced_flash_value = not bool(cached_player.get_meta("accessibility", {}).get("flash_enabled", true))
+            return _reduced_flash_value
+        if frame == _reduced_flash_frame and tree_id == _reduced_flash_tree_id and cached_player == null and tree.get_node_count_in_group("player") == 0:
+            return false
+        var player := tree.get_first_node_in_group("player")
+        _cached_player_ref = weakref(player) if player != null else null
+        _reduced_flash_value = not bool(player.get_meta("accessibility", {}).get("flash_enabled", true)) if player != null else false
+        _reduced_flash_frame = frame
+        _reduced_flash_tree_id = tree_id
+        return _reduced_flash_value
 
     func _valid(actor: Node) -> bool:
         if not is_instance_valid(actor) or actor.is_queued_for_deletion() or actor.dying or not actor.world_residency_active(): return false
@@ -174,8 +200,6 @@ class SkillVisual extends Node2D:
         if local_cue:
             footprint = Vector2(82,82) if mode == "phase" else Vector2(64,64)
             center = Vector2(direction*52,-42)
-        var reduced := false
-        var player := get_tree().get_first_node_in_group("player")
-        if player != null: reduced = not bool(player.get_meta("accessibility",{}).get("flash_enabled",true))
+        var reduced := _is_reduced_flash(get_tree())
         if reduced and mode == "warning": frame = 2
         paint.call(self,texture,entry,frame,center,footprint,direction,.8 if reduced else 1.0)

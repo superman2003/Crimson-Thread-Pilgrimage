@@ -365,9 +365,7 @@ class SkillVisual extends Node2D:
             var placement := source_warning_placement(actor)
             center = placement.origin
             angle = placement.get_rotation()
-        var reduced := false
-        var player := get_tree().get_first_node_in_group("player")
-        if player != null: reduced = not bool(player.get_meta("accessibility",{}).get("flash_enabled",true))
+        var reduced := _is_reduced_flash(get_tree())
         if reduced and mode == "warning": frame = mini(1,entry.frames.size()-1)
         var opacity := .8 if reduced else 1.0
         if mode == "warning" and String(command.get("id", "")) == "bailiff_elite_sweep":
@@ -378,6 +376,30 @@ class SkillVisual extends Node2D:
             _draw_bailiff_sweep_edges(strike, reduced, progress)
         paint.call(self,texture,entry,frame,center,footprint,direction,opacity,angle)
         _draw_fan_warning(actor, reduced)
+
+    static var _reduced_flash_frame := -1
+    static var _reduced_flash_tree_id := 0
+    static var _reduced_flash_value := false
+    static var _cached_player_ref: WeakRef = null
+
+    static func _is_reduced_flash(tree: SceneTree) -> bool:
+        if tree == null:
+            return false
+        var frame := Engine.get_physics_frames()
+        var tree_id := tree.get_instance_id()
+        var cached_player: Node = _cached_player_ref.get_ref() as Node if _cached_player_ref != null else null
+        var player_valid := is_instance_valid(cached_player) and not cached_player.is_queued_for_deletion() and cached_player.is_inside_tree() and cached_player.get_tree() == tree and cached_player.is_in_group("player")
+        if player_valid:
+            _reduced_flash_value = not bool(cached_player.get_meta("accessibility", {}).get("flash_enabled", true))
+            return _reduced_flash_value
+        if frame == _reduced_flash_frame and tree_id == _reduced_flash_tree_id and cached_player == null and tree.get_node_count_in_group("player") == 0:
+            return false
+        var player := tree.get_first_node_in_group("player")
+        _cached_player_ref = weakref(player) if player != null else null
+        _reduced_flash_value = not bool(player.get_meta("accessibility", {}).get("flash_enabled", true)) if player != null else false
+        _reduced_flash_frame = frame
+        _reduced_flash_tree_id = tree_id
+        return _reduced_flash_value
 
     func _draw_bailiff_sweep_edges(strike: Rect2, reduced: bool, progress: float) -> void:
         var alpha := .73 if reduced else lerpf(.52,.83,smoothstep(.12,.86,progress))
@@ -421,6 +443,7 @@ class SupportVisual extends Node2D:
 
 class SupportRelease extends Node2D:
     var ally_ref: WeakRef
+    var _player_ref: WeakRef = null
     var entry: Dictionary
     var texture: Texture2D
     var paint: Callable
@@ -428,13 +451,23 @@ class SupportRelease extends Node2D:
     var sampled := false
     const DURATION := .24
 
+    func _cached_player(tree: SceneTree) -> Node:
+        if tree == null:
+            return null
+        var cached: Node = _player_ref.get_ref() as Node if _player_ref != null else null
+        if is_instance_valid(cached) and not cached.is_queued_for_deletion() and cached.is_inside_tree() and cached.get_tree() == tree and cached.is_in_group("player"):
+            return cached
+        var found := tree.get_first_node_in_group("player")
+        _player_ref = weakref(found) if found != null else null
+        return found
+
     func _process(delta: float) -> void:
         var ally: Node = ally_ref.get_ref()
         if not is_instance_valid(ally) or ally.is_queued_for_deletion() or ally.dying or not ally.world_residency_active():
             visible = false
             queue_free()
             return
-        var player := get_tree().get_first_node_in_group("player")
+        var player := _cached_player(get_tree())
         if player != null and player.get("ui_input_locked") == true: return
         if sampled: age += maxf(0,delta)
         else: sampled = true

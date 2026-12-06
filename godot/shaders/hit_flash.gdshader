@@ -4,6 +4,8 @@ uniform float presentation_alpha : hint_range(0.0, 1.0) = 1.0;
 uniform bool hide_source = false;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 flash_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform float rim_strength : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 rim_color : source_color = vec4(0.92, 0.88, 0.80, 1.0);
 
 // Per-frame body size correction (frame_fit.json): scales the drawn frame about
 // the feet so a frame drawn slightly too large or small does not pulse. The
@@ -39,6 +41,10 @@ float wing_weight(float radius, float angle) {
         * smoothstep(wing_radius.x, wing_radius.y, radius);
 }
 
+bool rim_uv_owned(vec2 sample_uv, vec2 uv_low, vec2 uv_high) {
+    return sample_uv.x >= uv_low.x && sample_uv.y >= uv_low.y && sample_uv.x <= uv_high.x && sample_uv.y <= uv_high.y;
+}
+
 void fragment() {
     vec4 tex = texture(TEXTURE, UV);
     if (wing_swing != 0.0) {
@@ -62,5 +68,26 @@ void fragment() {
         vec3 colour = alpha > 0.0001 ? (wing.rgb * wing.a + tex.rgb * body_alpha * (1.0 - wing.a)) / alpha : tex.rgb;
         tex = vec4(colour, alpha);
     }
-    COLOR = vec4(mix(tex.rgb, flash_color.rgb, flash_amount), tex.a * presentation_alpha * (hide_source ? 0.0 : 1.0));
+    vec3 rgb = tex.rgb;
+    if (rim_strength > 0.0001 && tex.a > 0.05) {
+        vec2 px = TEXTURE_PIXEL_SIZE * 1.5;
+        vec2 uv_low = TEXTURE_PIXEL_SIZE * 0.5;
+        vec2 uv_high = vec2(1.0) - TEXTURE_PIXEL_SIZE * 0.5;
+        if (frame_region.z > 0.0 && frame_region.w > 0.0) {
+            uv_low = (frame_region.xy + vec2(0.5)) * TEXTURE_PIXEL_SIZE;
+            uv_high = (frame_region.xy + frame_region.zw - vec2(0.5)) * TEXTURE_PIXEL_SIZE;
+        }
+        vec2 u_pos_x = UV + vec2(px.x, 0.0);
+        vec2 u_neg_x = UV - vec2(px.x, 0.0);
+        vec2 u_pos_y = UV + vec2(0.0, px.y);
+        vec2 u_neg_y = UV - vec2(0.0, px.y);
+        float a_pos_x = rim_uv_owned(u_pos_x, uv_low, uv_high) ? texture(TEXTURE, u_pos_x).a : 0.0;
+        float a_neg_x = rim_uv_owned(u_neg_x, uv_low, uv_high) ? texture(TEXTURE, u_neg_x).a : 0.0;
+        float a_pos_y = rim_uv_owned(u_pos_y, uv_low, uv_high) ? texture(TEXTURE, u_pos_y).a : 0.0;
+        float a_neg_y = rim_uv_owned(u_neg_y, uv_low, uv_high) ? texture(TEXTURE, u_neg_y).a : 0.0;
+        float min_neighbor = min(min(a_pos_x, a_neg_x), min(a_pos_y, a_neg_y));
+        float edge = clamp((tex.a - min_neighbor) * 1.6, 0.0, 1.0);
+        rgb = mix(rgb, rim_color.rgb, edge * rim_strength * (1.0 - flash_amount));
+    }
+    COLOR = vec4(mix(rgb, flash_color.rgb, flash_amount), tex.a * presentation_alpha * (hide_source ? 0.0 : 1.0));
 }
