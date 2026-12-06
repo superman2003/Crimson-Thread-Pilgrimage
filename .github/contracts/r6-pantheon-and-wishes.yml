@@ -1,0 +1,90 @@
+name: R6 Pantheon Boss Rush, three-tier statues, and dynamic wishes
+
+on:
+  pull_request:
+    paths:
+      - 'godot/scripts/boss_rush.gd'
+      - 'godot/scripts/boss_rush_validation.gd'
+      - 'godot/scripts/sparring_arena.gd'
+      - 'godot/scripts/sparring_desk.gd'
+      - 'godot/data/sparring_bouts.json'
+      - 'godot/scripts/optional_challenges.gd'
+      - 'godot/scripts/field_contracts.gd'
+      - 'godot/data/field_contracts.json'
+      - 'godot/scripts/wish_topics.gd'
+      - 'godot/scripts/pantheon_and_dynamic_wishes_validation.gd'
+      - 'tools/run_boss_rush_contract.py'
+      - 'tools/run_field_contract_browser_contract.py'
+      - 'tools/run_known_wish_contract.py'
+      - '.github/contracts/r6-pantheon-and-wishes.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'godot/scripts/boss_rush.gd'
+      - 'godot/scripts/sparring_arena.gd'
+      - 'godot/scripts/sparring_desk.gd'
+      - 'godot/data/sparring_bouts.json'
+      - 'godot/scripts/optional_challenges.gd'
+      - 'godot/scripts/field_contracts.gd'
+      - 'godot/data/field_contracts.json'
+      - 'godot/scripts/wish_topics.gd'
+      - 'godot/scripts/pantheon_and_dynamic_wishes_validation.gd'
+      - '.github/contracts/r6-pantheon-and-wishes.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r6-pantheon-and-wishes-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          lfs: false
+      - name: Install Godot 4.6.1, software GL, and runtime LFS assets
+        run: |
+          git lfs install --skip-smudge
+          git lfs pull --include='godot/assets/**'
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+          GH_TOKEN="${{ github.token }}" gh release download 4.6.1-stable -R godotengine/godot -p "Godot_v4.6.1-stable_linux.x86_64.zip" -O "$RUNNER_TEMP/godot.zip" --clobber || curl --fail --location --retry 8 --retry-delay 15 --retry-all-errors --connect-timeout 30 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/4.6.1-stable/Godot_v4.6.1-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+      - name: Run isolated sandbox contracts and static audits
+        run: |
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          python3 tools/audit_ui_translations.py
+          python3 tools/audit_economy.py
+          python3 tools/run_boss_rush_contract.py --engine "$engine" --log-dir "$RUNNER_TEMP/pantheon-wishes-logs/boss_rush"
+          python3 tools/run_practice_review_contract.py --engine "$engine" --log-dir "$RUNNER_TEMP/pantheon-wishes-logs/practice_review"
+          python3 tools/run_field_contract_browser_contract.py --engine "$engine" --log-dir "$RUNNER_TEMP/pantheon-wishes-logs/field_browser"
+          python3 tools/run_known_wish_contract.py --engine "$engine" --log-dir "$RUNNER_TEMP/pantheon-wishes-logs/known_wish"
+          python3 tools/run_expedition_draft_contract.py --engine "$engine" --log-dir "$RUNNER_TEMP/pantheon-wishes-logs/expedition_draft"
+          python3 tools/run_expedition_defer_contract.py --engine "$engine" --log-dir "$RUNNER_TEMP/pantheon-wishes-logs/expedition_defer"
+      - name: Import project resources
+        run: |
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          python3 tools/run_godot_import.py --engine "$engine" --recovery-mode --timeout 600 --log-dir "$RUNNER_TEMP/pantheon-wishes-logs/import"
+      - name: Validate Pantheon Boss Rush, three-tier statues, dynamic wishes, and regressions
+        run: |
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          mkdir -p "$RUNNER_TEMP/pantheon-wishes-logs/suite"
+          "$engine" --headless --audio-driver Dummy --fixed-fps 60 --path godot --script res://scripts/pantheon_and_dynamic_wishes_validation.gd | tee "$RUNNER_TEMP/pantheon-wishes-logs/suite/pantheon_and_dynamic_wishes.log"
+          grep -qE '^PANTHEON_AND_DYNAMIC_WISHES checks=[1-9][0-9]* failures=0$' "$RUNNER_TEMP/pantheon-wishes-logs/suite/pantheon_and_dynamic_wishes.log"
+          ! grep -qE '^\s*(SCRIPT ERROR|ERROR|USER ERROR):|ObjectDB instances leaked|Resources still in use' "$RUNNER_TEMP/pantheon-wishes-logs/suite/pantheon_and_dynamic_wishes.log"
+          python3 tools/run_godot_regressions.py --engine "$engine" --software-gl \
+            --suite world_boss_rush_cache --suite sparring_tool_acceptance --suite sparring_hall \
+            --suite field_contracts --suite optional_challenges --suite achievements \
+            --suite save_product --suite world_save_candidate \
+            --log-dir "$RUNNER_TEMP/pantheon-wishes-logs/regressions"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: r6-pantheon-and-wishes-logs
+          path: ${{ runner.temp }}/pantheon-wishes-logs
+          if-no-files-found: ignore

@@ -25,7 +25,35 @@
           "boss_01"
         ]
       ],
-      "boss": true
+      "boss": true,
+      "statue_tiers": [
+        "attuned",
+        "ascended",
+        "radiant"
+      ],
+      "arena_theme": "moss",
+      "ascended_arena": {
+        "platforms": [
+          [
+            -350,
+            -136,
+            170,
+            18
+          ],
+          [
+            350,
+            -136,
+            170,
+            18
+          ]
+        ],
+        "pogo_nodes": [
+          [
+            0,
+            -168
+          ]
+        ]
+      }
     },
     {
       "id": "field_02",
@@ -51,7 +79,39 @@
           "C2_B01"
         ]
       ],
-      "boss": true
+      "boss": true,
+      "statue_tiers": [
+        "attuned",
+        "ascended",
+        "radiant"
+      ],
+      "arena_theme": "copper",
+      "ascended_arena": {
+        "platforms": [
+          [
+            -330,
+            -142,
+            190,
+            18
+          ],
+          [
+            210,
+            -194,
+            170,
+            18
+          ]
+        ],
+        "pogo_nodes": [
+          [
+            -30,
+            -148
+          ],
+          [
+            400,
+            -142
+          ]
+        ]
+      }
     },
     {
       "id": "field_03",
@@ -77,7 +137,45 @@
           "C3_B01"
         ]
       ],
-      "boss": true
+      "boss": true,
+      "statue_tiers": [
+        "attuned",
+        "ascended",
+        "radiant"
+      ],
+      "arena_theme": "salt",
+      "ascended_arena": {
+        "platforms": [
+          [
+            -380,
+            -134,
+            160,
+            18
+          ],
+          [
+            0,
+            -198,
+            200,
+            18
+          ],
+          [
+            380,
+            -134,
+            160,
+            18
+          ]
+        ],
+        "pogo_nodes": [
+          [
+            -190,
+            -158
+          ],
+          [
+            190,
+            -158
+          ]
+        ]
+      }
     },
     {
       "id": "field_04",
@@ -103,7 +201,43 @@
           "C4_B01"
         ]
       ],
-      "boss": true
+      "boss": true,
+      "statue_tiers": [
+        "attuned",
+        "ascended",
+        "radiant"
+      ],
+      "arena_theme": "fiber",
+      "ascended_arena": {
+        "platforms": [
+          [
+            -350,
+            -178,
+            165,
+            18
+          ],
+          [
+            350,
+            -178,
+            165,
+            18
+          ]
+        ],
+        "pogo_nodes": [
+          [
+            -140,
+            -138
+          ],
+          [
+            0,
+            -158
+          ],
+          [
+            140,
+            -138
+          ]
+        ]
+      }
     },
     {
       "id": "field_05",
@@ -129,7 +263,41 @@
           "C5_B01"
         ]
       ],
-      "boss": true
+      "boss": true,
+      "statue_tiers": [
+        "attuned",
+        "ascended",
+        "radiant"
+      ],
+      "arena_theme": "obsidian",
+      "ascended_arena": {
+        "platforms": [
+          [
+            -390,
+            -138,
+            155,
+            18
+          ],
+          [
+            -120,
+            -192,
+            155,
+            18
+          ],
+          [
+            290,
+            -148,
+            180,
+            18
+          ]
+        ],
+        "pogo_nodes": [
+          [
+            90,
+            -148
+          ]
+        ]
+      }
     },
     {
       "id": "field_06",
@@ -155,7 +323,45 @@
           "C6_B01"
         ]
       ],
-      "boss": true
+      "boss": true,
+      "statue_tiers": [
+        "attuned",
+        "ascended",
+        "radiant"
+      ],
+      "arena_theme": "crown",
+      "ascended_arena": {
+        "platforms": [
+          [
+            -350,
+            -146,
+            180,
+            18
+          ],
+          [
+            350,
+            -146,
+            180,
+            18
+          ],
+          [
+            0,
+            -212,
+            160,
+            18
+          ]
+        ],
+        "pogo_nodes": [
+          [
+            -165,
+            -168
+          ],
+          [
+            165,
+            -168
+          ]
+        ]
+      }
     }
   ]
 }
