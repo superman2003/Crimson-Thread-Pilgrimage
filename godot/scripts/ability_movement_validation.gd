@@ -3,6 +3,8 @@ extends SceneTree
 const PLAYER_SCENE := preload("res://scenes/Player.tscn")
 const GROUND_MOTION := preload("res://scripts/character_ground_motion.gd")
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
+const RETIREMENT := preload("res://scripts/audio_retirement.gd")
+const AUDIO := preload("res://scripts/audio_director.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -99,8 +101,20 @@ func _run() -> void:
 
     await _r3_locomotion_checks(player)
 
-    player.queue_free()
-    await _frames(2)
+    _release_all()
+    RETIREMENT.retire_tree(root)
+    for cached_stream in AUDIO._stream_cache.values():
+        if cached_stream is Object:
+            RETIREMENT._track(cached_stream, "stream")
+    for cached_voice in AUDIO._npc_voice_cache.values():
+        if cached_voice is Object:
+            RETIREMENT._track(cached_voice, "stream")
+    for child in root.get_children():
+        child.queue_free()
+    await _frames(3)
+    AUDIO._stream_cache.clear()
+    AUDIO._npc_voice_cache.clear()
+    _assert(await RETIREMENT.drain(self), "movement validation retires active audio before exit")
     print("ABILITY_MOVEMENT_VALIDATION failures=%d" % failures)
     quit(0 if failures == 0 else 1)
 
