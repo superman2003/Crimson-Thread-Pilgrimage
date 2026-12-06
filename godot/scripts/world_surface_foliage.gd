@@ -558,9 +558,11 @@ func refresh_view(explicit_world_bounds: Rect2 = Rect2()) -> void:
         raw = _compute_world_viewport()
     if not raw.has_area():
         return
-    var grown := raw.grow(CULL_MARGIN)
-    var start := (grown.position / CULL_QUANTUM).floor() * CULL_QUANTUM
-    var finish := (grown.end / CULL_QUANTUM).ceil() * CULL_QUANTUM
+    var margin := 384.0 if not _use_aa else CULL_MARGIN
+    var quantum := 512.0 if not _use_aa else CULL_QUANTUM
+    var grown := raw.grow(margin)
+    var start := (grown.position / quantum).floor() * quantum
+    var finish := (grown.end / quantum).ceil() * quantum
     var quantized := Rect2(start, finish - start)
     if quantized == _cull_bounds:
         return
