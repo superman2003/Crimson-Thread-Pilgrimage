@@ -20,6 +20,7 @@ static func toggle_backpack(level: Node) -> void:
         level._close_overlays()
         return
     level._play_sfx("ui_inventory_open", -2.0)
+    preload("res://scripts/level_build.gd").flush_dirty_tool_save(level)
     level._notify_dialogue_closed()
     level.active_overlay = "backpack"
     if level.map_panel != null:
@@ -48,6 +49,7 @@ static func toggle_audio_settings(level: Node) -> void:
         level._close_overlays()
         return
     level._play_sfx("ui_menu_confirm", -2.0)
+    preload("res://scripts/level_build.gd").flush_dirty_tool_save(level)
     level._notify_dialogue_closed()
     level.active_overlay = "settings"
     if level.backpack_panel != null:

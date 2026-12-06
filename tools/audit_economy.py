@@ -100,7 +100,7 @@ def audit(catalog_override: dict | None = None) -> tuple[dict, list[str]]:
     # Tools: the material is the drop of the region that grants the tool; refills stay cheap.
     first_region = ([c for c in order if c in rows] or regions)[0]
     for tool_id, tool in catalog["tools"].items():
-        region = tool_region.get(tool_id, first_region)
+        region = tool_region.get(tool_id, str(tool.get("origin_region", first_region)))
         materials = tool.get("resupply", {}).get("materials", {})
         for material in materials:
             if material != rows[region]["drop"]:

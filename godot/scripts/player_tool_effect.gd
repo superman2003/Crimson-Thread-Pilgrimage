@@ -25,6 +25,14 @@ var ballistic_velocity := Vector2.ZERO
 var landed := false
 var warning_timer := -1.0
 var landing_ray_origin := Vector2.INF
+var _custom_tool_art := ""
+var _fan_spawned := false
+var _pierce_hits := 0
+var _deploy_settled := false
+var _hover_elapsed := 0.0
+var _detonating := false
+var _detonate_elapsed := 0.0
+var _burst_index := 0
 
 func _ready() -> void:
     add_to_group("player_combat_effect")
@@ -35,11 +43,19 @@ func _ready() -> void:
         trap = true
     if trap:
         add_to_group("player_snare_field" if String(payload.get("kind", "")) == "snare_field" else "player_trap")
+    if id == "spike_sphere":
+        add_to_group("player_spike_sphere")
+        _prune_excess_spike_spheres()
+        _custom_tool_art = "spike_sphere"
+    elif id == "tri_pin":
+        _custom_tool_art = "tri_pin"
+        if not bool(payload.get("fan_subprojectile", false)):
+            call_deferred("_spawn_tri_pin_fan")
     if id == "shard":
         ballistic_velocity = Vector2(direction * 290.0, -270.0)
     art_family = SKILL_ART.family_for(payload)
     tool_art_family = TOOL_ART.family_for(payload)
-    if not art_family.is_empty() or not tool_art_family.is_empty():
+    if not art_family.is_empty() or not tool_art_family.is_empty() or not _custom_tool_art.is_empty():
         z_as_relative = false
         z_index = SKILL_ART.POLICY.BLADE_Z
         queue_redraw()
@@ -62,6 +78,14 @@ func _physics_process(delta: float) -> void:
     _boss_kill_feedback_paid_this_tick = false
     _elite_kill_feedback_paid_this_tick = false
     var id := String(payload.get("id", ""))
+    if id == "tri_pin":
+        if not bool(payload.get("fan_subprojectile", false)) and not _fan_spawned:
+            _spawn_tri_pin_fan()
+        _advance_tri_pin(delta)
+        return
+    if id == "spike_sphere":
+        _advance_spike_sphere(delta)
+        return
     if not trap and id not in ["shard", "fog", "lure"]:
         _advance_projectile(delta)
         return
@@ -171,6 +195,12 @@ func _physics_process(delta: float) -> void:
         _finish_skill("trigger", global_position)
 
 func _draw() -> void:
+    if _custom_tool_art == "tri_pin":
+        _draw_tri_pin()
+        return
+    if _custom_tool_art == "spike_sphere":
+        _draw_spike_sphere()
+        return
     if not tool_art_family.is_empty():
         TOOL_ART.draw_frame(self, tool_art_family, TOOL_ART.active_frame(tool_art_family, elapsed, landed, warning_timer), direction)
         return
@@ -285,12 +315,12 @@ func _emit_contact_feedback(enemy: Node2D, enemy_alive: bool, hit_pos: Vector2, 
     if not cue_id.is_empty() and owner_player.has_method("_seal_hit"):
         owner_player._seal_hit(cue_id, hit_pos)
     if owner_player.has_method("_spawn_hit_confirm_vfx"):
-        var anim := &"attack_2" if String(payload.get("kind", "")) == "wave" or String(payload.get("id", "")) in ["shard", "mine"] else &"attack_1"
+        var anim := &"attack_2" if String(payload.get("kind", "")) == "wave" or String(payload.get("id", "")) in ["shard", "mine", "spike_sphere"] else &"attack_1"
         owner_player._spawn_hit_confirm_vfx(hit_pos, anim, enemy if enemy_alive else null, contact_call)
     var feel: Node = owner_player.get("feel") if owner_player.get("feel") is Node else null
     if feel == null:
         return
-    var heavy := String(payload.get("kind", "")) == "wave" or String(payload.get("id", "")) in ["shard", "mine"]
+    var heavy := String(payload.get("kind", "")) == "wave" or String(payload.get("id", "")) in ["shard", "mine", "spike_sphere"]
     var base_stop := 35.0 if heavy else 25.0
     var kill_stop := 55.0 if heavy else 45.0
     var trauma := 0.14 if heavy else 0.10
@@ -422,3 +452,209 @@ func cancel() -> void:
     hide()
     set_physics_process(false)
     queue_free()
+
+
+func _tri_pin_flight_dir() -> Vector2:
+    var angle_deg := float(payload.get("fan_angle_deg", 0.0))
+    return Vector2(float(direction), 0.0).rotated(deg_to_rad(angle_deg * float(direction))).normalized()
+
+
+func _spawn_tri_pin_fan() -> void:
+    if _fan_spawned or cancelled or is_queued_for_deletion():
+        return
+    _fan_spawned = true
+    var host := get_parent()
+    if not is_instance_valid(host) or not is_instance_valid(owner_player):
+        return
+    if owner_player.has_method("_play_sfx"):
+        owner_player._play_sfx("attack_swing", -7.0, 1.42, "tool_tri_pin", 2)
+    for angle_deg in [-14.0, 14.0]:
+        var sub := Node2D.new()
+        sub.set_script(get_script())
+        var sub_payload := payload.duplicate(true)
+        sub_payload["fan_subprojectile"] = true
+        sub_payload["fan_angle_deg"] = angle_deg
+        sub.set("payload", sub_payload)
+        sub.set("direction", direction)
+        sub.set("owner_player", owner_player)
+        host.add_child(sub)
+        sub.global_position = global_position
+
+
+func _advance_tri_pin(delta: float) -> void:
+    if not is_instance_valid(owner_player) or not owner_player is CollisionObject2D:
+        queue_free()
+        return
+    var lifetime := maxf(0.0, float(payload.get("duration", 0.9)))
+    var reach := maxf(0.0, float(payload.get("range", 520.0)))
+    if not is_finite(lifetime) or not is_finite(reach):
+        queue_free()
+        return
+    var seconds := minf(delta, maxf(0.0, lifetime - elapsed))
+    var speed := 780.0
+    var distance := minf(speed * seconds, maxf(0.0, reach - travelled))
+    if distance <= 0.0:
+        _finish_skill("expiry", global_position)
+        return
+    var start := global_position
+    var dir_vec := _tri_pin_flight_dir()
+    var finish := start + dir_vec * distance
+    var wall := _terrain_contact(start, finish)
+    var wall_time := preload("res://scripts/attack_sweep.gd").fraction(start, finish, wall.position) if not wall.is_empty() else INF
+    var contacts: Array[Dictionary] = []
+    for enemy in get_tree().get_nodes_in_group("enemy"):
+        if not _eligible_target(enemy):
+            continue
+        var box: Rect2 = enemy.get_hurtbox_rect() if enemy.has_method("get_hurtbox_rect") else Rect2(enemy.global_position - Vector2(34, 38), Vector2(68, 76))
+        var time := preload("res://scripts/attack_sweep.gd").rect_time(start, finish, box.grow(10.0))
+        if time >= wall_time or time > 1.0:
+            continue
+        contacts.append({"actor": enemy, "time": time, "path": String(enemy.get_path())})
+    contacts.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+        return a.time < b.time if not is_equal_approx(a.time, b.time) else a.path < b.path)
+    var max_pierce := maxi(1, int(payload.get("pierce", 2)))
+    for contact in contacts:
+        var enemy: Node2D = contact.actor
+        if not _eligible_target(enemy):
+            continue
+        global_position = start.lerp(finish, contact.time)
+        _apply_contact(enemy)
+        _pierce_hits += 1
+        if is_queued_for_deletion():
+            return
+        if _pierce_hits >= max_pierce:
+            travelled += start.distance_to(global_position)
+            elapsed += seconds * contact.time
+            _finish_skill("hit", global_position)
+            return
+    global_position = wall.position if not wall.is_empty() else finish
+    travelled += start.distance_to(global_position)
+    elapsed += seconds
+    if not wall.is_empty():
+        _finish_skill("wall", global_position)
+    elif elapsed >= lifetime or travelled >= reach:
+        _finish_skill("expiry", global_position)
+    queue_redraw()
+
+
+func _prune_excess_spike_spheres() -> void:
+    if not is_inside_tree() or not is_instance_valid(owner_player):
+        return
+    var max_spheres := maxi(1, int(payload.get("max_instances", 2)))
+    var owned: Array[Node2D] = []
+    for node in get_tree().get_nodes_in_group("player_spike_sphere"):
+        if node is Node2D and is_instance_valid(node) and not node.is_queued_for_deletion() and node.get("owner_player") == owner_player:
+            owned.append(node)
+    while owned.size() > max_spheres:
+        var oldest: Node2D = owned.pop_front()
+        if oldest != self and is_instance_valid(oldest):
+            if oldest.has_method("cancel"):
+                oldest.cancel()
+            else:
+                oldest.queue_free()
+
+
+func _eligible_sphere_target(enemy: Node) -> bool:
+    return is_instance_valid(enemy) and enemy is Node2D and enemy.is_visible_in_tree() and not enemy.is_queued_for_deletion() and enemy.get("dying") != true and enemy.has_method("take_hit") and (not enemy.has_method("world_residency_active") or enemy.world_residency_active())
+
+
+func _advance_spike_sphere(delta: float) -> void:
+    if not is_instance_valid(owner_player) or not owner_player is CollisionObject2D:
+        queue_free()
+        return
+    elapsed += delta
+    if _detonating:
+        _detonate_elapsed += delta
+        if _burst_index == 1 and _detonate_elapsed >= 0.09:
+            _fire_spike_sphere_burst()
+        if _burst_index == 2 and _detonate_elapsed >= 0.18:
+            _fire_spike_sphere_burst()
+        queue_redraw()
+        if _detonate_elapsed >= 0.24:
+            _finish_skill("trigger", global_position)
+        return
+    var deploy_reach := maxf(24.0, float(payload.get("range", 96.0)))
+    if not _deploy_settled:
+        var step := minf(600.0 * delta, maxf(0.0, deploy_reach - travelled))
+        if step > 0.0:
+            var start := global_position
+            var finish := start + Vector2(float(direction) * step, 0.0)
+            var wall := _terrain_contact(start, finish)
+            if not wall.is_empty():
+                global_position = wall.position - Vector2(float(direction) * 8.0, 0.0)
+                _deploy_settled = true
+            else:
+                global_position = finish
+                travelled += step
+                if travelled >= deploy_reach:
+                    _deploy_settled = true
+        else:
+            _deploy_settled = true
+    else:
+        _hover_elapsed += delta
+    for enemy in get_tree().get_nodes_in_group("enemy"):
+        if not _eligible_sphere_target(enemy):
+            continue
+        var box: Rect2 = enemy.get_hurtbox_rect() if enemy.has_method("get_hurtbox_rect") else Rect2(enemy.global_position - Vector2(34, 38), Vector2(68, 76))
+        if not box.grow(46.0).has_point(global_position):
+            continue
+        if not _terrain_contact(global_position, box.get_center()).is_empty():
+            continue
+        _detonating = true
+        _detonate_elapsed = 0.0
+        _burst_index = 0
+        if owner_player.has_method("_play_sfx"):
+            owner_player._play_sfx("pogo", -7.0, 1.36, "tool_spike_sphere", 2)
+        _fire_spike_sphere_burst()
+        queue_redraw()
+        return
+    var hover_duration := maxf(0.5, float(payload.get("duration", 3.5)))
+    if _deploy_settled and _hover_elapsed >= hover_duration:
+        _finish_skill("expiry", global_position)
+        return
+    queue_redraw()
+
+
+func _fire_spike_sphere_burst() -> void:
+    _burst_index += 1
+    targets.clear()
+    for enemy in get_tree().get_nodes_in_group("enemy"):
+        if not _eligible_target(enemy):
+            continue
+        var box: Rect2 = enemy.get_hurtbox_rect() if enemy.has_method("get_hurtbox_rect") else Rect2(enemy.global_position - Vector2(34, 38), Vector2(68, 76))
+        if not box.grow(86.0).has_point(global_position):
+            continue
+        if not _terrain_contact(global_position, box.get_center()).is_empty():
+            continue
+        _apply_contact(enemy)
+        if cancelled or is_queued_for_deletion():
+            return
+
+
+func _draw_tri_pin() -> void:
+    var dir_vec := _tri_pin_flight_dir()
+    var normal := Vector2(-dir_vec.y, dir_vec.x)
+    var tip := dir_vec * 16.0
+    var shoulder_a := -dir_vec * 4.0 + normal * 3.2
+    var shoulder_b := -dir_vec * 4.0 - normal * 3.2
+    var tail := -dir_vec * 15.0
+    draw_line(tail - dir_vec * 10.0, shoulder_a.lerp(shoulder_b, 0.5), Color(0.84, 0.22, 0.28, 0.78), 2.0)
+    draw_colored_polygon(PackedVector2Array([tip, shoulder_a, tail, shoulder_b]), Color(0.92, 0.95, 0.99, 0.98))
+    draw_line(tail, tip, Color(1.0, 0.98, 0.88, 1.0), 1.6)
+
+
+func _draw_spike_sphere() -> void:
+    var pulse := 1.0 + 0.08 * sin(elapsed * 11.0)
+    var core_radius := (13.0 if _detonating else 10.5) * pulse
+    var ring_radius := (28.0 + float(_burst_index) * 16.0) if _detonating else 22.0 * pulse
+    draw_arc(Vector2.ZERO, ring_radius, 0.0, TAU, 24, Color(0.90, 0.26, 0.32, 0.72 if _detonating else 0.42), 2.0 if _detonating else 1.4)
+    var spike_len := (26.0 + float(_burst_index) * 14.0) if _detonating else 18.0
+    var rot_base := elapsed * (9.0 if _detonating else 2.2) * float(direction)
+    for i in range(8):
+        var ang := rot_base + float(i) * TAU / 8.0
+        var dir_i := Vector2(cos(ang), sin(ang))
+        var perp := Vector2(-dir_i.y, dir_i.x) * 2.8
+        var base_center := dir_i * (core_radius * 0.72)
+        draw_colored_polygon(PackedVector2Array([dir_i * spike_len, base_center + perp, base_center - perp]), Color(0.93, 0.95, 0.98, 0.96))
+    draw_circle(Vector2.ZERO, core_radius, Color(0.24, 0.19, 0.22, 0.96))
+    draw_arc(Vector2.ZERO, core_radius, 0.0, TAU, 20, Color(0.96, 0.84, 0.58, 0.95), 1.8)

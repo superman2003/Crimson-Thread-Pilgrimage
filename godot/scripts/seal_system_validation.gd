@@ -7,7 +7,7 @@ func _initialize() -> void:
     var legacy := {"version": 1, "crest": "bell", "skill": "needle", "tool": "mine", "passives": ["shell"], "unlocked_crests": ["crimson", "bell", "salt"], "unlocked_skills": ["cleave", "needle", "snare", "ward"], "unlocked_passives": ["stride", "shell"], "tool_counts": {"shard": 5, "mine": 1}, "skill_levels": {"cleave": 0, "needle": 2, "snare": 0, "ward": 0}, "loadouts": {"旧配装": {"crest": "bell", "skill": "needle", "tool": "mine", "passives": ["shell"]}}, "cooldowns": {"needle": 1.6}}
     _check(build.restore(legacy).ok, "valid legacy migration")
     _check(build.state.version == 3 and build.state.skills == ["needle", ""] and build.state.tools == ["mine", ""], "legacy slots migrated into family schema")
-    _check(build.state.tool_counts == {"shard": 3, "mine": 1, "fog": 0, "lure": 0}, "migration clamps downward no refill")
+    _check(build.state.tool_counts == {"shard": 3, "mine": 1, "fog": 0, "lure": 0, "tri_pin": 0, "spike_sphere": 0}, "migration clamps downward no refill")
     _check(build.cooldowns.needle == 1.6 and build.state.skill_levels.needle == 2 and build.state.mechanisms.is_empty(), "legacy preserves levels/CD without inventing narrative")
     _check(build.restore_loadout("旧配装").ok and not build.try_cast(100).ok, "legacy preset keeps cooldown")
     var before := build.serialize()

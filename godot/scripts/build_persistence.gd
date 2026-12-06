@@ -206,6 +206,15 @@ static func restore(system: RefCounted, snapshot: Dictionary) -> Dictionary:
         "passives": migrated.passives, "active_skill_slot": migrated.active_skill_slot, "active_tool_slot": migrated.active_tool_slot,
         "equipped_families": migrated.equipped_families})
     if not loadout_reason.is_empty(): return system._fail(loadout_reason)
+    var has_base_tools := true
+    for base_tool_id in ["shard", "mine", "fog", "lure"]:
+        if not migrated.tool_counts.has(base_tool_id):
+            has_base_tools = false
+            break
+    if has_base_tools:
+        for extra_tool_id in ["tri_pin", "spike_sphere"]:
+            if system.catalog.tools.has(extra_tool_id) and not migrated.tool_counts.has(extra_tool_id):
+                migrated.tool_counts[extra_tool_id] = 0
     if migrated.tool_counts.size() != system.catalog.tools.size() or migrated.skill_levels.size() != system.catalog.skills.size(): return system._fail("构筑计数条目数量无效")
     for id in system.catalog.tools:
         var stock_bonus: int = system.crafted_capacity(id, migrated.crafted) + (1 if id in ["shard", "mine"] and migrated.unlocked_passives.has("needlecase") else 0)

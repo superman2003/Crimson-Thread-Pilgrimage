@@ -4,6 +4,18 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const WORLD_STATE_SCRIPT := preload("res://scripts/world_state.gd")
+const SHARED_ECONOMY_ITEMS := {
+    "shell_shards": {
+        "name": "甲壳碎屑",
+        "category": "Materials",
+        "description": "坚硬虫壳崩落的通用碎屑。安坐钟龛时自动修整并补给已装备战具（每发消耗 3 枚，上限 400）。",
+    },
+    "sealed_resin_strand": {
+        "name": "封蜡松脂串",
+        "category": "Materials",
+        "description": "以蜂蜡封缄的松脂珠串，力竭倒下绝不遗落。可在兑换台或工坊将 120 枚碎钱封存为 1 串，随时拆封回 100 枚碎钱。",
+    },
+}
 const REGION_BANNER_SUBTITLES := {
     "demo_ch01_moss_bell_court": "第一巡礼域  ·  静默钟庭",
     "demo_ch02_rain_foundry_canal": "第二巡礼域  ·  沉雨铜渠",
@@ -204,6 +216,8 @@ static func item_data(level: Node, item_id: String) -> Dictionary:
     var catalog: Dictionary = inventory_config.get("catalog", {})
     if level.world_mode and not catalog.has(item_id) and level.world_catalog.has(item_id):
         return level.world_catalog[item_id]
+    if not catalog.has(item_id) and SHARED_ECONOMY_ITEMS.has(item_id):
+        return SHARED_ECONOMY_ITEMS[item_id].duplicate(true)
     return catalog.get(item_id, {"name": item_id, "category": "Materials", "description": ""})
 
 
@@ -221,6 +235,8 @@ static func item_display_name(level: Node, item_id: String) -> String:
         return String(level.world_catalog[item_id].get("name", item_id))
     if lore_entry.has("canon_name"):
         return String(lore_entry.get("canon_name", item_id))
+    if SHARED_ECONOMY_ITEMS.has(item_id):
+        return String(SHARED_ECONOMY_ITEMS[item_id].get("name", item_id))
     var display: Dictionary = level.ITEM_DISPLAY.get(item_id, {})
     return String(display.get("name", item_id.capitalize()))
 

@@ -1,0 +1,72 @@
+name: R6-4 universal shell shards, shrine auto-resupply, boss tools and physical drops
+on:
+  pull_request:
+    paths:
+      - 'godot/data/build_catalog.json'
+      - 'godot/data/material_exchange.json'
+      - 'godot/data/ui_en_game.json'
+      - 'godot/scripts/build_system.gd'
+      - 'godot/scripts/build_persistence.gd'
+      - 'godot/scripts/build_transactions.gd'
+      - 'godot/scripts/field_transaction.gd'
+      - 'godot/scripts/level_activation.gd'
+      - 'godot/scripts/level_build.gd'
+      - 'godot/scripts/level_catalogue.gd'
+      - 'godot/scripts/level_encounters.gd'
+      - 'godot/scripts/level_ground.gd'
+      - 'godot/scripts/level_overlays.gd'
+      - 'godot/scripts/level_pickups.gd'
+      - 'godot/scripts/level_rooms.gd'
+      - 'godot/scripts/level_world_start.gd'
+      - 'godot/scripts/material_exchange.gd'
+      - 'godot/scripts/material_exchange_desk.gd'
+      - 'godot/scripts/material_exchange_validation.gd'
+      - 'godot/scripts/physical_drop_pickup.gd'
+      - 'godot/scripts/player_tool_effect.gd'
+      - 'godot/scripts/shards_economy_validation.gd'
+      - 'tools/audit_economy.py'
+      - 'tools/audit_material_exchange.py'
+      - 'tools/test_material_exchange.py'
+      - 'tools/validate_seal_catalog.py'
+      - '.github/contracts/r6-shards-tools-economy.yml'
+permissions:
+  contents: read
+concurrency:
+  group: r6-shards-tools-economy-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: Hydrate runtime assets
+        run: git lfs pull --include='godot/assets/**'
+      - name: Install pinned Godot and rendering dependencies
+        run: |
+          GH_TOKEN="${{ github.token }}" gh release download 4.6.1-stable -R godotengine/godot -p "Godot_v4.6.1-stable_linux.x86_64.zip" -O "$RUNNER_TEMP/godot.zip" --clobber || curl --fail --location --retry 8 --retry-delay 15 --retry-all-errors --connect-timeout 30 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/4.6.1-stable/Godot_v4.6.1-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+      - name: Audit catalog, economy and import resources
+        run: |
+          python3 tools/validate_seal_catalog.py
+          python3 tools/audit_economy.py
+          python3 tools/audit_material_exchange.py
+          python3 tools/test_material_exchange.py
+          python3 tools/audit_ui_translations.py
+          python3 tools/run_godot_import.py --engine "$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64" --recovery-mode --timeout 600 --log-dir "$RUNNER_TEMP/r6-shards-logs/import"
+      - name: Verify shards economy, tool combat, physical drops and transaction contracts
+        run: |
+          mkdir -p "$RUNNER_TEMP/r6-shards-logs/runtime"
+          xvfb-run -a "$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64" --audio-driver Dummy --rendering-driver opengl3 --path godot --script res://scripts/shards_economy_validation.gd > "$RUNNER_TEMP/r6-shards-logs/runtime/shards_economy.log" 2>&1
+          cat "$RUNNER_TEMP/r6-shards-logs/runtime/shards_economy.log"
+          python3 -c 'import pathlib, re, sys; t = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"); ok = bool(re.search(r"^SHARDS_ECONOMY checks=[1-9][0-9]* failures=0$", t, re.M)) and not re.search(r"^\s*(?:ERROR:|SCRIPT ERROR:|USER ERROR:|WARNING: ObjectDB)", t, re.M); sys.exit(0 if ok else 1)' "$RUNNER_TEMP/r6-shards-logs/runtime/shards_economy.log"
+          python3 tools/run_resupply_budget_contract.py --engine "$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64" --log-dir "$RUNNER_TEMP/r6-shards-logs/resupply-budget"
+          python3 tools/run_material_exchange_maximum_contract.py --engine "$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64" --log-dir "$RUNNER_TEMP/r6-shards-logs/exchange-max"
+          python3 tools/run_godot_regressions.py --engine "$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64" --software-gl --suite build_system --suite build_transaction_runtime --suite material_exchange --suite combat_resource_cycle --suite save_product --suite world_save_candidate --suite save_recovery --timeout 240 --log-dir "$RUNNER_TEMP/r6-shards-logs/regressions"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: r6-shards-tools-economy-logs
+          path: ${{ runner.temp }}/r6-shards-logs

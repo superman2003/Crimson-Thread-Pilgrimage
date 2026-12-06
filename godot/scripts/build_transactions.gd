@@ -102,6 +102,48 @@ static func resupply_tools(system: RefCounted, wallet: Dictionary, at_bell: bool
     return quote
 
 
+static func auto_resupply_equipped_tools(system: RefCounted, inventory_counts: Dictionary) -> Dictionary:
+    var shard_key := String(system.SHELL_SHARDS_ITEM)
+    var shard_cost := maxi(1, int(system.SHARD_AUTO_RESUPPLY_COST))
+    if not inventory_counts is Dictionary or not system._counter(inventory_counts.get(shard_key, 0), 1000000):
+        return {"ok": false, "charges": {}, "total_charges": 0, "shards_spent": 0, "shards_remaining": 0}
+    var available := int(inventory_counts.get(shard_key, 0))
+    if available < shard_cost:
+        return {"ok": false, "charges": {}, "total_charges": 0, "shards_spent": 0, "shards_remaining": available}
+    var active_slot := clampi(int(system.state.get("active_tool_slot", 0)), 0, 1)
+    var slot_order: Array[int] = [active_slot, 1 - active_slot]
+    var charges: Dictionary = {}
+    var total_charges := 0
+    var spent := 0
+    for slot in slot_order:
+        if available < shard_cost:
+            break
+        if not system._slot_unlocked("tool", slot):
+            continue
+        var tools_arr: Array = system.state.get("tools", [])
+        if slot < 0 or slot >= tools_arr.size():
+            continue
+        var id := String(tools_arr[slot])
+        if id.is_empty() or not system.catalog.tools.has(id) or not system.state.unlocked_tools.has(id) or not system._slot_accepts("tool", slot, id):
+            continue
+        var deficit := maxi(0, system.tool_capacity(id) - int(system.state.tool_counts.get(id, 0)))
+        if deficit <= 0:
+            continue
+        var bought := mini(deficit, int(available / shard_cost))
+        if bought <= 0:
+            continue
+        system.state.tool_counts[id] = int(system.state.tool_counts.get(id, 0)) + bought
+        var cost_now := bought * shard_cost
+        available -= cost_now
+        spent += cost_now
+        charges[id] = int(charges.get(id, 0)) + bought
+        total_charges += bought
+    if total_charges <= 0:
+        return {"ok": false, "charges": {}, "total_charges": 0, "shards_spent": 0, "shards_remaining": available}
+    inventory_counts[shard_key] = available
+    return {"ok": true, "charges": charges, "total_charges": total_charges, "shards_spent": spent, "shards_remaining": available}
+
+
 static func resupply_result(system: RefCounted, ok: bool, reason: String, wallet: Dictionary, charges: Dictionary, cost: Dictionary, remaining_wallet: Variant) -> Dictionary:
     var remaining: Dictionary = wallet if not remaining_wallet is Dictionary else remaining_wallet
     var deficits := {}

@@ -8,6 +8,7 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const CARTOGRAPHY := preload("res://scripts/pilgrimage_cartography.gd")
 const DEATH_RECALL := preload("res://scripts/death_recall.gd")
 const WORLD_ROUTES_SCRIPT := preload("res://scripts/world_routes.gd")
+const PHYSICAL_DROPS := preload("res://scripts/physical_drop_pickup.gd")
 
 static func activate_lever(level: Node, area: Area2D) -> void:
     if not level._can_interact_with_world() or area == null or not is_instance_valid(area):
@@ -104,8 +105,30 @@ static func activate_save_point(level: Node, area: Area2D) -> void:
     level._play_save_point_activation(area)
     if level.metsys_bridge != null:
         level.metsys_bridge.store_object(area)
-    level._save_world()
+    PHYSICAL_DROPS.absorb_all(level)
+    var auto_resupply: Dictionary = {"ok": false}
+    var build_before: Dictionary = {}
+    var counts_before: Dictionary = {}
+    var materials_before: Dictionary = {}
+    if level.build_system != null and not level.world_save_blocked and int(level.inventory_counts.get("shell_shards", 0)) >= int(level.build_system.SHARD_AUTO_RESUPPLY_COST):
+        build_before = level.build_system.serialize()
+        counts_before = level.inventory_counts.duplicate(true)
+        materials_before = level.inventory_materials.duplicate(true)
+        auto_resupply = level.build_system.auto_resupply_equipped_tools(level.inventory_counts)
+        if bool(auto_resupply.get("ok", false)):
+            level.inventory_materials["shell_shards"] = int(level.inventory_counts.get("shell_shards", 0))
+    var saved_ok: bool = level._save_world()
+    if bool(auto_resupply.get("ok", false)):
+        if level.world_mode and not saved_ok:
+            level.build_system.restore(build_before)
+            level.inventory_counts = counts_before
+            level.inventory_materials = materials_before
+            auto_resupply = {"ok": false}
+        else:
+            level._sync_player_build()
     var rest_message := "安坐钟龛 · 已记下归途，恢复生命与绯线。"
+    if bool(auto_resupply.get("ok", false)):
+        rest_message += "耗甲壳碎屑 %d 枚，自动补给战具 +%d。" % [int(auto_resupply.get("shards_spent", 0)), int(auto_resupply.get("total_charges", 0))]
     if level.world_mode and not CARTOGRAPHY.has_quill(level.story_flags) and CARTOGRAPHY.pending_count(level.story_flags) > 0:
         rest_message += "途中笔记已记下；要有盐墨绘针才能补绘进地图（地图商人有售）。"
     level._toast(rest_message)
@@ -136,6 +159,8 @@ static func activate_chapter_exit(level: Node, area: Area2D, explicit_interactio
         level._toast("前路尚未接通。")
         return
     level.chapter_transitioning = true
+    PHYSICAL_DROPS.absorb_all(level)
+    preload("res://scripts/level_build.gd").flush_dirty_tool_save(level)
     # 章节转场：BGM 总线 0.5s 淡出（新章 set_chapter 起播再从静音 0.8s 淡入）。
     if level.audio_director != null:
         level.audio_director.begin_chapter_transition()

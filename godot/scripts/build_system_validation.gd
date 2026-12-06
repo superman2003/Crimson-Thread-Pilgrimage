@@ -38,7 +38,7 @@ func _loadout_quotes() -> void:
 
 func _initialize() -> void:
     var build := BUILD.new()
-    _check(build.catalog.crests.size() == 3 and build.catalog.skills.size() == 6 and build.catalog.tools.size() == 4, "three seals, six skills and four tools")
+    _check(build.catalog.crests.size() == 3 and build.catalog.skills.size() == 6 and build.catalog.tools.size() == 6, "three seals, six skills and six tools")
     _check(build.state.skills == ["cleave", ""] and build.state.tools == ["shard", ""], "two slots with explicit empty slot")
     _check(not build.select_skill("needle").ok and not build.select_tool("fog").ok, "locked content rejected")
     var before := build.serialize()
@@ -166,7 +166,7 @@ func _initialize() -> void:
         before = restart.serialize()
         _check(not restart.restore(corrupt).ok and restart.serialize() == before, "transactional corruption rejection " + corrupt_kind)
     var snapshot := build.get_snapshot()
-    _check(snapshot.skills.size() == 6 and snapshot.tools.size() == 4 and snapshot.passive_options.size() == build.catalog.passives.size() and snapshot.recipes.size() == build.catalog.recipes.size(), "full UI catalog")
+    _check(snapshot.skills.size() == 6 and snapshot.tools.size() == 6 and snapshot.passive_options.size() == build.catalog.passives.size() and snapshot.recipes.size() == build.catalog.recipes.size(), "full UI catalog")
     _check(snapshot.skills_equipped == ["cleave", "needle"] and snapshot.skills[1].equipped_slots == [1], "UI equipped positions")
     _loadout_quotes()
     if failures.is_empty():

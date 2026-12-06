@@ -79,15 +79,21 @@ static func record_death_cache(level: Node) -> void:
         return
     var lost := int(level.currency_count / 2)
     if lost <= 0:
+        if bool(level.get_meta("build_tool_save_dirty", false)):
+            level._save_world()
         level.death_recorded = true
         return
     var recovery = level.last_safe_ground if level.last_safe_ground != Vector2.ZERO else level.active_spawn
     if level.boss_spawned:recovery=level.active_spawn
     var cache: Dictionary={"region_id":String(level.config.get("id","")),"position":[recovery.x,recovery.y],"currency":lost}
-    var result: Dictionary = level._persist_world_change({"currency":level.currency_count-lost,"death_cache":cache})
+    var changes: Dictionary={"currency":level.currency_count-lost,"death_cache":cache}
+    if level.build_system != null and bool(level.get_meta("build_tool_save_dirty", false)):
+        changes["build_state"] = level.build_system.serialize()
+    var result: Dictionary = level._persist_world_change(changes)
     if not result.has("candidate"):
         level._toast("这次失落未能记录，请检查归途记录。")
         return
+    level.set_meta("build_tool_save_dirty", false)
     # Death is already occurring: retain one coherent unsaved snapshot so the
     # ordinary respawn save can retry it. Claim/purchase paths never do this.
     level.world_state.data=result.candidate
