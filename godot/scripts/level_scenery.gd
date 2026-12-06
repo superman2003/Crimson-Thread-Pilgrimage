@@ -11,6 +11,7 @@ const PLATFORM_BODY := preload("res://scripts/world_platform_body.gd")
 const TERRAIN_SCRIPT := preload("res://scripts/chapter_terrain.gd")
 const FOUNDRY_SERVICE_ART := preload("res://scripts/rain_foundry_service_art.gd")
 const REACTIVE_FLORA_SCRIPT := preload("res://scripts/world_reactive_flora.gd")
+const SURFACE_FOLIAGE_SCRIPT := preload("res://scripts/world_surface_foliage.gd")
 const SURFACE_VFX_SCRIPT := preload("res://scripts/world_surface_vfx.gd")
 
 static func background(level: Node) -> void:
@@ -97,6 +98,15 @@ static func background_shade(level: Node) -> void:
         preload("res://scripts/obsidian_switchback_art.gd").attach(level.chapter_terrain, level.flat_map_art, level.config)
     var region_host := LEVEL_HOST.region_parent(level)
     var theme_id: String = level._art_theme_id()
+    var foliage_focus := Vector2.ZERO
+    var has_foliage_focus := false
+    if "entry_spawn_override_enabled" in level and bool(level.entry_spawn_override_enabled) and "entry_spawn_override" in level:
+        foliage_focus = level.entry_spawn_override
+        has_foliage_focus = true
+    elif "active_spawn" in level and level.active_spawn is Vector2:
+        foliage_focus = level.active_spawn
+        has_foliage_focus = true
+    SURFACE_FOLIAGE_SCRIPT.attach(region_host, level.config, theme_id, foliage_focus, has_foliage_focus)
     var surface_vfx := SURFACE_VFX_SCRIPT.new()
     surface_vfx.configure(theme_id, level.config)
     region_host.add_child(surface_vfx)

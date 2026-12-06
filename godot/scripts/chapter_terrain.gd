@@ -2,9 +2,7 @@ extends Node2D
 
 const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const GEOMETRY := preload("res://scripts/world_collision_geometry.gd")
-const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const PLATFORM_BODY := preload("res://scripts/world_platform_body.gd")
-const SURFACE_FOLIAGE := preload("res://scripts/world_surface_foliage.gd")
 const TERRAIN_SURFACE_BY_THEME := {
     "moss_cavern": {"ground": "moss_stone", "bridge": "bronze_bridge"},
     "rain_foundry": {"ground": "wet_metal", "bridge": "wet_metal"},
@@ -107,14 +105,10 @@ func prepare_config(config: Dictionary, theme: String, enable_streaming: bool = 
                 if not one_way_spans.has(terrain_id):
                     one_way_spans[terrain_id] = []
                 one_way_spans[terrain_id].append([float(rect[0]), float(rect[0]) + float(rect[2])])
-    SURFACE_FOLIAGE.attach(self, config, theme)
 
 func warm_focus(focus: Vector2) -> void:
     warm_collision_focus(focus)
     refresh_visual_chunks(Rect2(focus - Vector2(1280, 900), Vector2(2560, 1800)), true)
-    var foliage := get_node_or_null("SurfaceFoliageBack")
-    if foliage != null and foliage.has_method("refresh_view"):
-        foliage.refresh_view(Rect2(focus - Vector2(1280, 900), Vector2(2560, 1800)))
 
 func _build_landform(data: Dictionary) -> void:
     var surface: Array = data.get("surface", [])
@@ -132,7 +126,6 @@ func _build_landform(data: Dictionary) -> void:
     if collision_streaming:
         body.disable_mode = CollisionObject2D.DISABLE_MODE_KEEP_ACTIVE
     add_child(body)
-    SURFACE_FOLIAGE.keep_at_tail(self)
     var spans: Array = one_way_spans.get(String(body.name), [])
     if bool(all_one_way.get(String(body.name), false)):
         spans = [[float(surface[0][0]), float(surface[-1][0])]]
@@ -218,9 +211,6 @@ func refresh_visual_chunks(bounds: Rect2, eager: bool = false) -> void:
     if not streaming or not bounds.has_area():
         return
     view_bounds = bounds
-    var foliage := get_node_or_null("SurfaceFoliageBack")
-    if foliage != null and foliage.has_method("refresh_view"):
-        foliage.refresh_view(bounds)
     var load_bounds := bounds.grow(LOAD_MARGIN)
     var keep_bounds := bounds.grow(KEEP_MARGIN)
     for key in resident_chunks.keys():
@@ -413,11 +403,6 @@ func close_collisions() -> void:
     collision_holds.clear()
     collision_records.clear()
     support_rects.clear()
-
-func _enter_tree() -> void:
-    var parent := get_parent()
-    if parent != null and not parent.has_meta(LEVEL_HOST.META) and "player" in parent:
-        set_meta(LEVEL_HOST.META, parent)
 
 func _exit_tree() -> void:
     close_collisions()

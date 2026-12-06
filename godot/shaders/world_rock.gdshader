@@ -15,72 +15,65 @@ void vertex() {
 // ink_cave_edge.gdshader and passage_support.gdshader (world_material checks
 // this) so rims and passage pilasters join the body they sit on.
 // R5 stochastic ink-slate sampling: retires the 2-tile Rorschach mirror fold in
-// favour of domain-warped, non-mirrored dual-phase stochastic offsets on the
-// seamless ink mural, deepened with oblique bedding veins and crevice AO.
-float rock_lattice(vec2 cell) {
-    return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+// favour of trig-free algebraic cell-offset sampling with narrow Hermite seam
+// blending (single texture fetch across >77% cell interiors) and crevice AO.
+vec2 rock_hash2(vec2 cell) {
+    vec2 h = fract(cell * vec2(0.1031, 0.1030) + cell.yx * vec2(0.0973, 0.1379) + vec2(0.17, 0.53));
+    h += dot(h, h.yx + 33.33);
+    return fract((h.x + h.y) * h);
 }
-float rock_noise(vec2 point) {
-    vec2 cell = floor(point);
-    vec2 t = fract(point);
-    t = t * t * (3.0 - 2.0 * t);
-    float a = rock_lattice(cell);
-    float b = rock_lattice(cell + vec2(1.0, 0.0));
-    float c = rock_lattice(cell + vec2(0.0, 1.0));
-    float d = rock_lattice(cell + vec2(1.0, 1.0));
-    return mix(mix(a, b, t.x), mix(c, d, t.x), t.y);
-}
-vec2 rock_layer_offset(float level) {
-    return fract(sin(vec2(level * 12.9898 + 1.31, level * 78.233 + 4.17)) * 43758.5453);
-}
-vec2 rock_phase_uv(vec2 warped_uv, float level) {
-    // Small proper rotation (+/-8 deg, det = +1) breaks parallel repeats while
-    // keeping top-lit boulder highlights facing upward and never mirroring.
-    float angle = (rock_lattice(vec2(level * 3.73 + 0.71, 19.37)) - 0.5) * 0.28;
-    float cs = cos(angle);
-    float sn = sin(angle);
-    mat2 rot = mat2(vec2(cs, sn), vec2(-sn, cs));
-    return rot * warped_uv + rock_layer_offset(level);
+vec3 rock_cell_sample(sampler2D atlas, vec2 uv, vec2 cell) {
+    return textureLod(atlas, uv + rock_hash2(cell), 0.0).rgb;
 }
 vec3 rock_mirrored(sampler2D atlas, vec2 uv) {
     // Retained only for the legacy mirror_repeat && !break_repetition debug flag.
     uv = 1.0 - abs(mod(uv, 2.0) - 1.0);
     vec2 half_texel = 0.5 / vec2(textureSize(atlas, 0));
     uv = clamp(uv, half_texel, vec2(1.0) - half_texel);
-    return texture(atlas, uv).rgb;
+    return textureLod(atlas, uv, 0.0).rgb;
 }
 vec3 rock_stone(sampler2D atlas, vec2 world, vec2 tile) {
     vec2 uv = world / tile;
-    vec2 warp_lo = world / (tile * 1.18);
-    vec2 warp_hi = world / (tile * 0.46);
-    vec2 warp = (vec2(
-        rock_noise(warp_lo + vec2(3.17, 1.43)),
-        rock_noise(warp_lo + vec2(8.61, 5.29))
-    ) - 0.5) * 0.24 + (vec2(
-        rock_noise(warp_hi + vec2(11.3, 4.7)),
-        rock_noise(warp_hi + vec2(2.9, 13.1))
-    ) - 0.5) * 0.07;
-    vec2 warped_uv = uv + warp;
-    vec2 phase_p = uv * 1.34 + warp * 1.15;
-    float level = (rock_noise(phase_p) * 0.68 + rock_noise(phase_p * 2.17 + vec2(5.7, 9.2)) * 0.32) * 9.0;
-    float base = floor(level);
-    float frac = fract(level);
-    vec3 first = texture(atlas, rock_phase_uv(warped_uv, base)).rgb;
-    vec3 second = texture(atlas, rock_phase_uv(warped_uv, base + 1.0)).rgb;
-    // Envelope vanishes at 0 and 1 so integer level crossings stay C0 seamless,
-    // while luminance bias keeps dark ink crevices crisp instead of ghosting.
-    float envelope = 4.0 * frac * (1.0 - frac);
-    float bias = dot(first - second, vec3(0.3333)) * envelope;
-    float weight = smoothstep(0.18, 0.82, clamp(frac - 0.28 * bias, 0.0, 1.0));
-    vec3 stone = mix(first, second, weight);
+    vec2 tri = abs(fract(uv.yx * vec2(0.73, 0.59) + vec2(0.17, 0.41)) * 2.0 - 1.0) - 0.5;
+    vec2 warped_uv = uv + tri * 0.07;
+    vec2 q = warped_uv * 1.17 - 0.5;
+    vec2 base = floor(q);
+    vec2 f = fract(q);
+    bool bx = f.x > 0.44 && f.x < 0.56;
+    bool by = f.y > 0.44 && f.y < 0.56;
+    vec3 stone;
+    if (!bx && !by) {
+        stone = rock_cell_sample(atlas, warped_uv, base + step(vec2(0.5), f));
+    } else if (bx && !by) {
+        float cy = base.y + step(0.5, f.y);
+        float wx = smoothstep(0.44, 0.56, f.x);
+        vec3 s0 = rock_cell_sample(atlas, warped_uv, vec2(base.x, cy));
+        vec3 s1 = rock_cell_sample(atlas, warped_uv, vec2(base.x + 1.0, cy));
+        float bias = dot(s0 - s1, vec3(0.3333)) * (4.0 * wx * (1.0 - wx));
+        stone = mix(s0, s1, clamp(wx - 0.22 * bias, 0.0, 1.0));
+    } else if (!bx && by) {
+        float cx = base.x + step(0.5, f.x);
+        float wy = smoothstep(0.44, 0.56, f.y);
+        vec3 s0 = rock_cell_sample(atlas, warped_uv, vec2(cx, base.y));
+        vec3 s1 = rock_cell_sample(atlas, warped_uv, vec2(cx, base.y + 1.0));
+        float bias = dot(s0 - s1, vec3(0.3333)) * (4.0 * wy * (1.0 - wy));
+        stone = mix(s0, s1, clamp(wy - 0.22 * bias, 0.0, 1.0));
+    } else {
+        vec2 w = smoothstep(vec2(0.44), vec2(0.56), f);
+        vec3 s00 = rock_cell_sample(atlas, warped_uv, base);
+        vec3 s10 = rock_cell_sample(atlas, warped_uv, base + vec2(1.0, 0.0));
+        vec3 s01 = rock_cell_sample(atlas, warped_uv, base + vec2(0.0, 1.0));
+        vec3 s11 = rock_cell_sample(atlas, warped_uv, base + vec2(1.0, 1.0));
+        vec3 sx0 = mix(s00, s10, clamp(w.x - 0.22 * dot(s00 - s10, vec3(0.3333)) * (4.0 * w.x * (1.0 - w.x)), 0.0, 1.0));
+        vec3 sx1 = mix(s01, s11, clamp(w.x - 0.22 * dot(s01 - s11, vec3(0.3333)) * (4.0 * w.x * (1.0 - w.x)), 0.0, 1.0));
+        stone = mix(sx0, sx1, clamp(w.y - 0.22 * dot(sx0 - sx1, vec3(0.3333)) * (4.0 * w.y * (1.0 - w.y)), 0.0, 1.0));
+    }
     float luma = dot(stone, vec3(0.299, 0.587, 0.114));
-    float crevice_ao = mix(0.74, 1.05, smoothstep(0.045, 0.21, luma));
-    float strata_coord = dot(warped_uv, vec2(0.72, 1.48))
-        + (rock_noise(warped_uv * 2.35 + vec2(4.2, 1.9)) - 0.5) * 0.55;
-    float vein_wave = abs(fract(strata_coord * 2.55) * 2.0 - 1.0);
-    float dark_vein = mix(0.85, 1.0, smoothstep(0.06, 0.34, vein_wave));
-    float broad_bedding = mix(0.91, 1.06, rock_noise(vec2(strata_coord * 1.15, warped_uv.x * 0.65 + 3.4)));
-    return stone * (crevice_ao * dark_vein * broad_bedding);
+    float crevice_ao = mix(0.75, 1.05, smoothstep(0.045, 0.21, luma));
+    float strata = dot(warped_uv, vec2(0.72, 1.48)) + tri.x * 0.28;
+    float vein_wave = abs(fract(strata * 2.4) * 2.0 - 1.0);
+    float dark_vein = mix(0.87, 1.02, smoothstep(0.06, 0.36, vein_wave));
+    return stone * (crevice_ao * dark_vein);
 }
 // ROCK_SAMPLE_END
 void fragment() {
@@ -90,7 +83,7 @@ void fragment() {
     } else if (mirror_repeat) {
         stone = rock_mirrored(stone_atlas, world_position / tile_size);
     } else {
-        stone = texture(stone_atlas, world_position / tile_size).rgb;
+        stone = textureLod(stone_atlas, world_position / tile_size, 0.0).rgb;
     }
     // UVs never reset at collision or visible-draw subdivisions.
     COLOR = vec4(stone * stone_tint,1.0)*COLOR;

@@ -106,15 +106,16 @@ func _verify_stochastic_rock_shaders() -> void:
         var begin := code.find("// ROCK_SAMPLE_BEGIN")
         var end := code.find("// ROCK_SAMPLE_END")
         check(begin >= 0 and end > begin, path + " carries shared stochastic rock sampling block")
+        check(not code.contains("sin(") and not code.contains("cos("), path + " eliminates fragment trig functions for llvmpipe software GL")
         blocks.append(code.substr(begin, end - begin))
     check(blocks.size() == 3 and blocks[0] == blocks[1] and blocks[0] == blocks[2], "shared rock sampling block stays byte-identical across all three shaders")
     var stone_fn_idx := blocks[0].find("vec3 rock_stone(")
     var stone_fn := blocks[0].substr(stone_fn_idx) if stone_fn_idx >= 0 else ""
     check(not stone_fn.is_empty() and not stone_fn.contains("rock_mirrored("), "production rock_stone retires the 2-tile Rorschach mirror fold")
-    check(stone_fn.contains("rock_phase_uv(") and stone_fn.contains("crevice_ao") and stone_fn.contains("dark_vein"), "rock_stone applies non-mirrored phase blending, crevice AO and oblique slate veins")
+    check(stone_fn.contains("rock_cell_sample(") and stone_fn.contains("crevice_ao") and stone_fn.contains("dark_vein"), "rock_stone applies non-mirrored algebraic cell sampling, crevice AO and oblique slate veins")
     var edge_code: String = (load("res://shaders/ink_cave_edge.gdshader") as Shader).code
     var edge_frag := edge_code.substr(edge_code.find("// ROCK_SAMPLE_END"))
-    check(not edge_frag.contains("abs(mod(") and edge_frag.contains("cos("), "ink_cave_edge retires horizontal 1536px mirror folding via cosine dual-phase blend")
+    check(not edge_frag.contains("abs(mod(") and edge_frag.contains("rock_hash2("), "ink_cave_edge retires horizontal 1536px mirror folding via trig-free stochastic cell blend")
 
 func _count_polygons_recursive(node: Node) -> int:
     var total := 1 if node is Polygon2D else 0
@@ -131,9 +132,7 @@ func _count_colliders_recursive(node: Node) -> int:
 func _verify_surface_foliage_motion() -> void:
     var host := FoliageMotionHost.new()
     root.add_child(host)
-    var terrain := TERRAIN.new()
-    host.add_child(terrain)
-    terrain.configure({
+    var sample_cfg := {
         "player_start": [260, 260],
         "terrain": [
             {"id": "flat_test", "kind": "ground", "depth": 80, "surface": [[80, 280], [420, 280], [680, 220]]}
@@ -141,12 +140,21 @@ func _verify_surface_foliage_motion() -> void:
         "platforms": [
             {"id": "stone_shelf", "rect": [120, 180, 180, 28], "material": "moss_stone", "collision_role": "floor"}
         ],
-    }, "moss_cavern")
-    var back := terrain.get_node_or_null("SurfaceFoliageBack") as Node2D
-    var front := terrain.get_node_or_null("SurfaceFoliageFront") as Node2D
-    check(back != null and front != null, "ChapterTerrain attaches SurfaceFoliageBack and SurfaceFoliageFront")
+    }
+    var terrain := TERRAIN.new()
+    host.add_child(terrain)
+    terrain.configure(sample_cfg, "moss_cavern")
+    var terrain_only_bodies := true
+    for child in terrain.get_children():
+        if not (child is StaticBody2D):
+            terrain_only_bodies = false
+    check(terrain_only_bodies, "ChapterTerrain keeps exclusively StaticBody2D direct children")
+    FOLIAGE.attach(host, sample_cfg, "moss_cavern")
+    var back := host.get_node_or_null("SurfaceFoliageBack") as Node2D
+    var front := host.get_node_or_null("SurfaceFoliageFront") as Node2D
+    check(back != null and front != null, "WorldSurfaceFoliage attaches SurfaceFoliageBack and SurfaceFoliageFront on region host")
     if back != null and front != null:
-        check(back.z_index == -1 and front.z_index == 13 and not front.z_as_relative, "surface foliage layers occupy z=-1 and world z=13")
+        check(back.get_index() > terrain.get_index() and back.z_index == -1 and front.z_index == 13 and not front.z_as_relative, "surface foliage layers occupy z=-1 after ChapterTerrain and world z=13")
         check(back.get_child_count() == 0 and front.get_child_count() == 0, "surface foliage batch renderers spawn zero child nodes")
         check(_count_polygons_recursive(back) == 0 and _count_polygons_recursive(front) == 0, "surface foliage introduces zero Polygon2D nodes")
         check(_count_colliders_recursive(back) == 0 and _count_colliders_recursive(front) == 0, "surface foliage introduces zero collision shapes")
@@ -299,16 +307,14 @@ func run() -> void:
                 platform_count += 1
                 check(platform.has_node("AuthoredCeiling"),id+" stone ledge also has independent underside")
         check(platform_count>0,id+" stone platform rims installed")
-        var foliage_back := scene.chapter_terrain.get_node_or_null("SurfaceFoliageBack") as Node2D
-        var foliage_front := scene.chapter_terrain.get_node_or_null("SurfaceFoliageFront") as Node2D
+        var region_host := LEVEL_HOST.region_parent(scene)
+        var foliage_back := region_host.get_node_or_null("SurfaceFoliageBack") as Node2D
+        var foliage_front := region_host.get_node_or_null("SurfaceFoliageFront") as Node2D
         check(foliage_back != null and foliage_front != null, id + " surface foliage back and front layers attached")
         if foliage_back != null and foliage_front != null:
-            var last_body_idx := -1
-            for child_idx in range(scene.chapter_terrain.get_child_count()):
-                if scene.chapter_terrain.get_child(child_idx) is StaticBody2D:
-                    last_body_idx = child_idx
-            check(foliage_back.get_index() > last_body_idx and foliage_back.z_index == -1 and foliage_front.z_index == 13 and not foliage_front.z_as_relative,
-                id + " SurfaceFoliageBack overlays WalkableContour at z=-1 while SurfaceFoliageFront skims ankles at z=13")
+            var detached_from_terrain := scene.chapter_terrain.get_node_or_null("SurfaceFoliageBack") == null and scene.chapter_terrain.get_node_or_null("SurfaceFoliageFront") == null
+            check(detached_from_terrain and foliage_back.get_index() > scene.chapter_terrain.get_index() and foliage_back.z_index == -1 and foliage_front.z_index == 13 and not foliage_front.z_as_relative,
+                id + " SurfaceFoliageBack overlays WalkableContour at z=-1 on region container after ChapterTerrain while SurfaceFoliageFront skims ankles at z=13")
             check(_count_polygons_recursive(foliage_back) == 0 and _count_polygons_recursive(foliage_front) == 0 and _count_colliders_recursive(foliage_back) == 0 and _count_colliders_recursive(foliage_front) == 0,
                 id + " surface foliage keeps zero Polygon2D and zero collision nodes")
             var expected_min_kinds := 3 if String(scene._art_theme_id()) == "silent_crown" else 4

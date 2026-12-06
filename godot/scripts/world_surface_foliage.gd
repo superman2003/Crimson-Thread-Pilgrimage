@@ -14,6 +14,7 @@ const RUSH_RADIUS_X := 56.0
 const RUSH_RADIUS_Y := 52.0
 const SPRING_STIFFNESS := 48.0
 const SPRING_DAMPING := 7.0
+const BREEZE_REDRAW_INTERVAL := 1.0 / 12.0
 
 enum {
     KIND_MOSS_FERN = 0,
@@ -141,11 +142,15 @@ var coping_buckets: Dictionary = {}
 var clusters: Array[Dictionary] = []
 var back_buckets: Dictionary = {}
 var front_buckets: Dictionary = {}
+var _sway_buckets: Dictionary = {}
 var bend_angles := PackedFloat32Array()
 var bend_velocities := PackedFloat32Array()
 var _awake_indices: Array[int] = []
 var _prev_player_pos := Vector2.ZERO
 var _has_prev_player := false
+var _breeze_redraw_accum := 0.0
+var _has_visible_sway := false
+var _has_visible_front := false
 
 
 static func normalize_theme(raw_theme: String) -> String:
@@ -154,47 +159,41 @@ static func normalize_theme(raw_theme: String) -> String:
     return raw_theme if BIOME_PALETTES.has(raw_theme) else "moss_cavern"
 
 
-static func attach(terrain: Node2D, config: Dictionary, raw_theme: String) -> Node2D:
-    var back := terrain.get_node_or_null("SurfaceFoliageBack") as Node2D
-    if back == null or back.get_script() != load("res://scripts/world_surface_foliage.gd"):
+static func attach(parent: Node, config: Dictionary, raw_theme: String, initial_focus: Vector2 = Vector2.ZERO, has_initial_focus: bool = false) -> Node2D:
+    var back := parent.get_node_or_null("SurfaceFoliageBack") as Node2D
+    if back == null or not ("front_layer" in back):
         if back != null:
-            terrain.remove_child(back)
+            parent.remove_child(back)
             back.free()
         back = new()
         back.name = "SurfaceFoliageBack"
         back.z_index = -1
-        terrain.add_child(back)
-    var front := terrain.get_node_or_null("SurfaceFoliageFront") as FrontFoliageLayer
+        parent.add_child(back)
+    var front := parent.get_node_or_null("SurfaceFoliageFront") as FrontFoliageLayer
     if front == null:
-        var stale := terrain.get_node_or_null("SurfaceFoliageFront")
+        var stale := parent.get_node_or_null("SurfaceFoliageFront")
         if stale != null:
-            terrain.remove_child(stale)
+            parent.remove_child(stale)
             stale.free()
         front = FrontFoliageLayer.new()
         front.name = "SurfaceFoliageFront"
         front.z_as_relative = false
         front.z_index = 13
-        terrain.add_child(front)
+        front.set_process(false)
+        parent.add_child(front)
     front.controller = back
     back.front_layer = front
-    back.configure(config, raw_theme)
-    keep_at_tail(terrain)
+    back.configure(config, raw_theme, initial_focus, has_initial_focus)
     return back
 
 
-static func keep_at_tail(terrain: Node2D) -> void:
-    var back := terrain.get_node_or_null("SurfaceFoliageBack")
-    if back != null:
-        terrain.move_child(back, terrain.get_child_count() - 1)
-    var front := terrain.get_node_or_null("SurfaceFoliageFront")
-    if front != null:
-        terrain.move_child(front, terrain.get_child_count() - 1)
-
-
-func configure(config: Dictionary, raw_theme: String) -> void:
+func configure(config: Dictionary, raw_theme: String, initial_focus: Vector2 = Vector2.ZERO, has_initial_focus: bool = false) -> void:
     theme_id = normalize_theme(raw_theme)
     palette = BIOME_PALETTES[theme_id]
     elapsed = 0.0
+    _breeze_redraw_accum = 0.0
+    _has_visible_sway = false
+    _has_visible_front = false
     _cull_bounds = Rect2()
     _content_bounds = Rect2()
     _has_prev_player = false
@@ -203,6 +202,7 @@ func configure(config: Dictionary, raw_theme: String) -> void:
     clusters.clear()
     back_buckets.clear()
     front_buckets.clear()
+    _sway_buckets.clear()
     _awake_indices.clear()
     _index_cave_solids(config.get("cave_world", {}).get("solid_rects", []))
 
@@ -267,6 +267,9 @@ func configure(config: Dictionary, raw_theme: String) -> void:
     bend_angles.fill(0.0)
     bend_velocities.resize(clusters.size())
     bend_velocities.fill(0.0)
+    if has_initial_focus:
+        refresh_view(Rect2(initial_focus - Vector2(640, 360), Vector2(1280, 720)))
+        return
     var start: Array = config.get("player_start", [320, 320])
     if start.size() >= 2:
         var focus := Vector2(float(start[0]), float(start[1]))
@@ -398,6 +401,8 @@ func _populate_span(a: Vector2, b: Vector2, seed_base: float, include_coping: bo
             if not target_map.has(bucket_key):
                 target_map[bucket_key] = PackedInt32Array()
             target_map[bucket_key].append(cluster_idx)
+            if float(spec.sway_amp) > 0.0 or int(spec.kind) == KIND_OBSIDIAN_EMBER_ASH:
+                _sway_buckets[bucket_key] = true
             _expand_content_bounds(world_pt)
         pos_cursor += spacing * lerpf(0.68, 1.42, r1)
         idx += 1
@@ -514,21 +519,42 @@ func refresh_view(explicit_world_bounds: Rect2 = Rect2()) -> void:
     if quantized == _cull_bounds:
         return
     _cull_bounds = quantized
+    _refresh_bucket_flags(_cull_bounds)
     if _has_visible_content(_cull_bounds):
         position = _cull_bounds.get_center()
+    _breeze_redraw_accum = 0.0
     queue_redraw()
     if is_instance_valid(front_layer):
         front_layer.queue_redraw()
 
 
+func _refresh_bucket_flags(bounds: Rect2) -> void:
+    _has_visible_sway = false
+    _has_visible_front = false
+    if not bounds.has_area() or not _content_bounds.has_area() or not bounds.intersects(_content_bounds):
+        return
+    var b0 := floori(bounds.position.x / BUCKET_WIDTH)
+    var b1 := floori(bounds.end.x / BUCKET_WIDTH)
+    for b in range(b0, b1 + 1):
+        if _sway_buckets.has(b):
+            _has_visible_sway = true
+        if front_buckets.has(b):
+            _has_visible_front = true
+
+
 func _compute_world_viewport() -> Rect2:
+    if not is_inside_tree():
+        return Rect2()
     var vp := get_viewport()
     if vp == null:
         return Rect2()
-    var screen := vp.get_visible_rect()
+    var screen := get_viewport_rect()
     if not screen.has_area():
         return Rect2()
-    var inv := vp.get_canvas_transform().affine_inverse()
+    var xform := vp.get_canvas_transform()
+    if absf(xform.determinant()) <= 0.0001:
+        return Rect2()
+    var inv := xform.affine_inverse()
     var p0 := inv * screen.position
     var bounds := Rect2(p0, Vector2.ZERO)
     for corner in [Vector2(screen.end.x, screen.position.y), screen.end, Vector2(screen.position.x, screen.end.y)]:
@@ -553,9 +579,13 @@ func _has_visible_content(bounds: Rect2) -> bool:
 
 
 func _process(delta: float) -> void:
+    var host := LEVEL_HOST.of(self)
+    if is_instance_valid(host) and LEVEL_HOST.container(host) != null and not LEVEL_HOST.owns(host, self):
+        return
     refresh_view()
     if not _has_visible_content(_cull_bounds):
         clock.redraw_clock = 0.0
+        _breeze_redraw_accum = 0.0
         return
     var vp_rect := get_viewport_rect()
     if vp_rect.has_area():
@@ -568,9 +598,22 @@ func _process(delta: float) -> void:
     var step_dt := clampf(clock.elapsed - elapsed, 0.0, 0.1)
     elapsed = clock.elapsed
     _step_player_interaction(step_dt)
+    var had_awake := not _awake_indices.is_empty()
     _step_spring_bends(step_dt)
+    if had_awake or not _awake_indices.is_empty():
+        _breeze_redraw_accum = 0.0
+        queue_redraw()
+        if _has_visible_front and is_instance_valid(front_layer):
+            front_layer.queue_redraw()
+        return
+    if not _has_visible_sway:
+        return
+    _breeze_redraw_accum += step_dt
+    if _breeze_redraw_accum + 0.0001 < BREEZE_REDRAW_INTERVAL:
+        return
+    _breeze_redraw_accum = fmod(_breeze_redraw_accum, BREEZE_REDRAW_INTERVAL)
     queue_redraw()
-    if is_instance_valid(front_layer):
+    if _has_visible_front and is_instance_valid(front_layer):
         front_layer.queue_redraw()
 
 
@@ -583,6 +626,9 @@ func _step_player_interaction(step_dt: float) -> void:
         _has_prev_player = false
         return
     var player := player_var as Node2D
+    if player.get("ui_input_locked") == true:
+        _has_prev_player = false
+        return
     var ppos := player.global_position
     if not ppos.is_finite():
         return
@@ -765,10 +811,13 @@ func _pt(c: Dictionary, lx: float, ly: float, sway: float, local_origin: Vector2
     var n: Vector2 = c.normal
     var sc: float = c.scale
     var fl: float = c.flip
+    if absf(sway) <= 0.0005:
+        return origin + t * (lx * sc * fl) - n * (ly * sc)
     var h := maxf(0.0, -ly) * sc
     var flex := sway * (0.55 + 0.45 * clampf(h / 18.0, 0.0, 1.4))
-    var bx := lx * sc * fl + sin(flex) * h
-    var by := ly * sc * cos(flex * 0.62)
+    var f2 := flex * flex
+    var bx := lx * sc * fl + flex * (1.0 - 0.1666667 * f2) * h
+    var by := ly * sc * (1.0 - 0.1922 * f2)
     return origin + t * bx - n * by
 
 
