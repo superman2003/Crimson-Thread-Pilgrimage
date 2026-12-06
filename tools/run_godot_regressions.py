@@ -41,6 +41,7 @@ DEFAULT_TIMEOUT = 180
 # 130s against the 180s default, so a slightly slower runner failed them while
 # the suite itself passed (~100-135s locally). Twice the observed time instead.
 SUITE_TIMEOUTS = {'world_staged_build': 600, 'room_ambience_world': 300, 'world_neighbor_gameplay': 300, 'world_route_walk': 360, 'world_passage': 360,
+                  'six_region_route_redesign': 360,
                   'world_async_loading': 300, 'world_neighbor_gameplay_live': 300,
                   # 84 field-enemy moves sampled one by one (~80-130s locally).
                   'enemy_move_matrix': 300, 'enemy_move_matrix_mid': 300, 'enemy_move_matrix_late': 300, 'enemy_move_matrix_elite': 300,

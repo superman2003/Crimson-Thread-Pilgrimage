@@ -119,6 +119,14 @@ const BIOME_PALETTES := {
     },
 }
 
+class StaticBackLayer extends Node2D:
+    var controller: Node2D
+
+    func _draw() -> void:
+        if is_instance_valid(controller):
+            controller._draw_static_back_canvas(self)
+
+
 class FrontFoliageLayer extends Node2D:
     var controller: Node2D
 
@@ -127,9 +135,27 @@ class FrontFoliageLayer extends Node2D:
             controller._draw_front_canvas(self)
 
 
+static var _software_gl_cached := -1
+
+
+static func _is_software_gl() -> bool:
+    if _software_gl_cached < 0:
+        var adapter := RenderingServer.get_video_adapter_name().to_lower()
+        var sw := false
+        for token in ["llvmpipe", "lavapipe", "softpipe", "swiftshader", "d3d12 warp", "software"]:
+            if adapter.contains(token):
+                sw = true
+                break
+        _software_gl_cached = 1 if sw else 0
+    return _software_gl_cached == 1
+
+
 var theme_id := "moss_cavern"
 var palette: Dictionary = BIOME_PALETTES["moss_cavern"]
+var static_back_layer: StaticBackLayer
 var front_layer: FrontFoliageLayer
+var _use_aa := true
+var _spring_redraw_accum := 0.0
 var clock := MOTION.new()
 var elapsed := 0.0
 var _cull_bounds := Rect2()
@@ -140,6 +166,7 @@ var _cave_rects: Array[Rect2] = []
 var coping_pieces: Array[Dictionary] = []
 var coping_buckets: Dictionary = {}
 var clusters: Array[Dictionary] = []
+var static_back_buckets: Dictionary = {}
 var back_buckets: Dictionary = {}
 var front_buckets: Dictionary = {}
 var _sway_buckets: Dictionary = {}
@@ -160,6 +187,17 @@ static func normalize_theme(raw_theme: String) -> String:
 
 
 static func attach(parent: Node, config: Dictionary, raw_theme: String, initial_focus: Vector2 = Vector2.ZERO, has_initial_focus: bool = false) -> Node2D:
+    var static_back := parent.get_node_or_null("SurfaceCopingStatic") as StaticBackLayer
+    if static_back == null:
+        var stale_static := parent.get_node_or_null("SurfaceCopingStatic")
+        if stale_static != null:
+            parent.remove_child(stale_static)
+            stale_static.free()
+        static_back = StaticBackLayer.new()
+        static_back.name = "SurfaceCopingStatic"
+        static_back.z_index = -1
+        static_back.set_process(false)
+        parent.add_child(static_back)
     var back := parent.get_node_or_null("SurfaceFoliageBack") as Node2D
     if back == null or not ("front_layer" in back):
         if back != null:
@@ -169,6 +207,8 @@ static func attach(parent: Node, config: Dictionary, raw_theme: String, initial_
         back.name = "SurfaceFoliageBack"
         back.z_index = -1
         parent.add_child(back)
+    static_back.controller = back
+    back.static_back_layer = static_back
     var front := parent.get_node_or_null("SurfaceFoliageFront") as FrontFoliageLayer
     if front == null:
         var stale := parent.get_node_or_null("SurfaceFoliageFront")
@@ -190,8 +230,10 @@ static func attach(parent: Node, config: Dictionary, raw_theme: String, initial_
 func configure(config: Dictionary, raw_theme: String, initial_focus: Vector2 = Vector2.ZERO, has_initial_focus: bool = false) -> void:
     theme_id = normalize_theme(raw_theme)
     palette = BIOME_PALETTES[theme_id]
+    _use_aa = not _is_software_gl()
     elapsed = 0.0
     _breeze_redraw_accum = 0.0
+    _spring_redraw_accum = 0.0
     _has_visible_sway = false
     _has_visible_front = false
     _cull_bounds = Rect2()
@@ -200,6 +242,7 @@ func configure(config: Dictionary, raw_theme: String, initial_focus: Vector2 = V
     coping_pieces.clear()
     coping_buckets.clear()
     clusters.clear()
+    static_back_buckets.clear()
     back_buckets.clear()
     front_buckets.clear()
     _sway_buckets.clear()
@@ -276,6 +319,8 @@ func configure(config: Dictionary, raw_theme: String, initial_focus: Vector2 = V
         refresh_view(Rect2(focus - Vector2(640, 360), Vector2(1280, 720)))
     else:
         queue_redraw()
+        if is_instance_valid(static_back_layer):
+            static_back_layer.queue_redraw()
         if is_instance_valid(front_layer):
             front_layer.queue_redraw()
 
@@ -397,7 +442,8 @@ func _populate_span(a: Vector2, b: Vector2, seed_base: float, include_coping: bo
                 "seed": r0,
             })
             var bucket_key := floori(world_pt.x / BUCKET_WIDTH)
-            var target_map := front_buckets if is_front else back_buckets
+            var is_dynamic := float(spec.sway_amp) > 0.0 or bool(spec.reactive) or int(spec.kind) == KIND_OBSIDIAN_EMBER_ASH
+            var target_map := front_buckets if is_front else (back_buckets if is_dynamic else static_back_buckets)
             if not target_map.has(bucket_key):
                 target_map[bucket_key] = PackedInt32Array()
             target_map[bucket_key].append(cluster_idx)
@@ -524,6 +570,8 @@ func refresh_view(explicit_world_bounds: Rect2 = Rect2()) -> void:
         position = _cull_bounds.get_center()
     _breeze_redraw_accum = 0.0
     queue_redraw()
+    if is_instance_valid(static_back_layer):
+        static_back_layer.queue_redraw()
     if is_instance_valid(front_layer):
         front_layer.queue_redraw()
 
@@ -573,7 +621,7 @@ func _has_visible_content(bounds: Rect2) -> bool:
     var b0 := floori(bounds.position.x / BUCKET_WIDTH)
     var b1 := floori(bounds.end.x / BUCKET_WIDTH)
     for b in range(b0, b1 + 1):
-        if back_buckets.has(b) or front_buckets.has(b) or coping_buckets.has(b):
+        if back_buckets.has(b) or static_back_buckets.has(b) or front_buckets.has(b) or coping_buckets.has(b):
             return true
     return false
 
@@ -593,6 +641,8 @@ func _process(delta: float) -> void:
         if not canvas_pt.is_finite() or not vp_rect.grow(120.0).has_point(canvas_pt):
             position = _cull_bounds.get_center()
             queue_redraw()
+            if is_instance_valid(static_back_layer):
+                static_back_layer.queue_redraw()
     if not clock.step(self, delta):
         return
     var step_dt := clampf(clock.elapsed - elapsed, 0.0, 0.1)
@@ -600,18 +650,25 @@ func _process(delta: float) -> void:
     _step_player_interaction(step_dt)
     var had_awake := not _awake_indices.is_empty()
     _step_spring_bends(step_dt)
+    var sw_gl := not _use_aa
     if had_awake or not _awake_indices.is_empty():
         _breeze_redraw_accum = 0.0
+        if sw_gl:
+            _spring_redraw_accum += step_dt
+            if _spring_redraw_accum + 0.0001 < 0.25 and not _awake_indices.is_empty():
+                return
+            _spring_redraw_accum = 0.0
         queue_redraw()
         if _has_visible_front and is_instance_valid(front_layer):
             front_layer.queue_redraw()
         return
     if not _has_visible_sway:
         return
+    var breeze_interval := 0.45 if sw_gl else BREEZE_REDRAW_INTERVAL
     _breeze_redraw_accum += step_dt
-    if _breeze_redraw_accum + 0.0001 < BREEZE_REDRAW_INTERVAL:
+    if _breeze_redraw_accum + 0.0001 < breeze_interval:
         return
-    _breeze_redraw_accum = fmod(_breeze_redraw_accum, BREEZE_REDRAW_INTERVAL)
+    _breeze_redraw_accum = fmod(_breeze_redraw_accum, breeze_interval)
     queue_redraw()
     if _has_visible_front and is_instance_valid(front_layer):
         front_layer.queue_redraw()
@@ -725,6 +782,36 @@ func _fill_poly(canvas: CanvasItem, pts: PackedVector2Array, col: Color) -> void
     canvas.draw_colored_polygon(pts, col)
 
 
+func _draw_static_back_canvas(canvas: CanvasItem) -> void:
+    var bounds := _active_draw_bounds()
+    var b0 := floori(bounds.position.x / BUCKET_WIDTH)
+    var b1 := floori(bounds.end.x / BUCKET_WIDTH)
+    var min_y := bounds.position.y - 36.0
+    var max_y := bounds.end.y + 36.0
+    var ref_y := bounds.get_center().y
+
+    for b in range(b0, b1 + 1):
+        if not coping_buckets.has(b) and not static_back_buckets.has(b):
+            continue
+        var bucket_origin := Vector2(float(b) * BUCKET_WIDTH + BUCKET_WIDTH * 0.5, ref_y)
+        canvas.draw_set_transform(bucket_origin, 0.0, Vector2.ONE)
+        if coping_buckets.has(b):
+            var c_list: PackedInt32Array = coping_buckets[b]
+            for c_idx in c_list:
+                var piece: Dictionary = coping_pieces[c_idx]
+                var p: Vector2 = piece.pos
+                if p.y >= min_y and p.y <= max_y:
+                    _draw_coping_piece(canvas, piece, bucket_origin)
+        if static_back_buckets.has(b):
+            var s_list: PackedInt32Array = static_back_buckets[b]
+            for idx in s_list:
+                var c: Dictionary = clusters[idx]
+                var p: Vector2 = c.pos
+                if p.y >= min_y and p.y <= max_y:
+                    _draw_cluster(canvas, c, 0.0, bucket_origin)
+    canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 func _draw() -> void:
     var bounds := _active_draw_bounds()
     var b0 := floori(bounds.position.x / BUCKET_WIDTH)
@@ -734,22 +821,16 @@ func _draw() -> void:
     var ref_y := bounds.get_center().y
 
     for b in range(b0, b1 + 1):
+        if not back_buckets.has(b):
+            continue
         var bucket_origin := Vector2(float(b) * BUCKET_WIDTH + BUCKET_WIDTH * 0.5, ref_y)
         draw_set_transform(bucket_origin - position, 0.0, Vector2.ONE)
-        if coping_buckets.has(b):
-            var c_list: PackedInt32Array = coping_buckets[b]
-            for c_idx in c_list:
-                var piece: Dictionary = coping_pieces[c_idx]
-                var p: Vector2 = piece.pos
-                if p.y >= min_y and p.y <= max_y:
-                    _draw_coping_piece(self, piece, bucket_origin)
-        if back_buckets.has(b):
-            var list: PackedInt32Array = back_buckets[b]
-            for idx in list:
-                var c: Dictionary = clusters[idx]
-                var p: Vector2 = c.pos
-                if p.y >= min_y and p.y <= max_y:
-                    _draw_cluster(self, c, bend_angles[idx], bucket_origin)
+        var list: PackedInt32Array = back_buckets[b]
+        for idx in list:
+            var c: Dictionary = clusters[idx]
+            var p: Vector2 = c.pos
+            if p.y >= min_y and p.y <= max_y:
+                _draw_cluster(self, c, bend_angles[idx], bucket_origin)
     draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -796,13 +877,13 @@ func _draw_coping_piece(canvas: CanvasItem, piece: Dictionary, local_origin: Vec
     _fill_poly(canvas, poly, dark)
     var upper := PackedVector2Array([p0, p1, p2, p3, p + t * (hw * 0.82) - n * (sink * 0.28), p - t * (hw * 0.82) - n * (sink * 0.32)])
     _fill_poly(canvas, upper, mid)
-    canvas.draw_polyline(PackedVector2Array([p0, p1, p2, p3]), rim, 1.35, true)
-    canvas.draw_polyline(PackedVector2Array([p0, p1, p2, p3, p4, p5, p0]), ink, 1.55, true)
+    canvas.draw_polyline(PackedVector2Array([p0, p1, p2, p3]), rim, 1.35, _use_aa)
+    canvas.draw_polyline(PackedVector2Array([p0, p1, p2, p3, p4, p5, p0]), ink, 1.55, _use_aa)
     if theme_id == "rain_foundry" and s > 0.35:
         canvas.draw_circle(p - t * (hw * 0.58) - n * 0.8, 1.5, ink)
         canvas.draw_circle(p + t * (hw * 0.58) - n * 0.8, 1.5, ink)
     elif theme_id == "silent_crown" and s > 0.45:
-        canvas.draw_line(p - t * (hw * 0.5) - n * 1.2, p + t * (hw * 0.4) - n * 2.2, palette.accent_body, 1.2, true)
+        canvas.draw_line(p - t * (hw * 0.5) - n * 1.2, p + t * (hw * 0.4) - n * 2.2, palette.accent_body, 1.2, _use_aa)
 
 
 func _pt(c: Dictionary, lx: float, ly: float, sway: float, local_origin: Vector2) -> Vector2:
@@ -830,8 +911,8 @@ func _inked_blade(canvas: CanvasItem, c: Dictionary, sway: float, x0: float, tip
     var tip := _pt(c, tip_x, tip_y, sway, local_origin)
     var poly := PackedVector2Array([root_l, mid_l, tip, mid_r, root_r])
     _fill_poly(canvas, poly, fill)
-    canvas.draw_polyline(PackedVector2Array([root_l, mid_l, tip]), rim, 1.2, true)
-    canvas.draw_polyline(PackedVector2Array([root_l, mid_l, tip, mid_r, root_r]), ink, 1.45, true)
+    canvas.draw_polyline(PackedVector2Array([root_l, mid_l, tip]), rim, 1.2, _use_aa)
+    canvas.draw_polyline(PackedVector2Array([root_l, mid_l, tip, mid_r, root_r]), ink, 1.45, _use_aa)
 
 
 func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin: Vector2) -> void:
@@ -871,9 +952,9 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
                         var leaf_tip: Vector2 = stem_p + t_vec * (side * pin_len * fl_val) + n_vec * (pin_len * 0.45)
                         var leaf_base: Vector2 = stem_p - n_vec * 1.1
                         _fill_poly(canvas, PackedVector2Array([stem_p + n_vec * 1.1, leaf_tip, leaf_base]), col)
-                        canvas.draw_line(stem_p, leaf_tip, f_lit if side < 0.0 else ink, 1.15, true)
-                canvas.draw_polyline(PackedVector2Array([p0, p1, p2]), ink, 1.65, true)
-                canvas.draw_line(p1, p2, f_lit, 1.1, true)
+                        canvas.draw_line(stem_p, leaf_tip, f_lit if side < 0.0 else ink, 1.15, _use_aa)
+                canvas.draw_polyline(PackedVector2Array([p0, p1, p2]), ink, 1.65, _use_aa)
+                canvas.draw_line(p1, p2, f_lit, 1.1, _use_aa)
 
         KIND_MOSS_CLOVER:
             _inked_blade(canvas, c, sway * 0.9, -4.5, -9.5, -13.0 * front_scale, 1.9, f_dark, f_mid, local_origin)
@@ -881,7 +962,7 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
             for stalk in [[-1.5, -2.5, -14.5 * front_scale], [2.2, 4.8, -10.5 * front_scale]]:
                 var base := _pt(c, float(stalk[0]), 0.6, 0.0, local_origin)
                 var head := _pt(c, float(stalk[1]), float(stalk[2]), sway, local_origin)
-                canvas.draw_line(base, head, ink, 1.6, true)
+                canvas.draw_line(base, head, ink, 1.6, _use_aa)
                 var r := 2.5 * sc_val
                 for ang: float in [-0.85, 0.0, 0.85]:
                     var dir: Vector2 = (n_vec * cos(ang) + t_vec * sin(ang)) * r
@@ -904,8 +985,8 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
                     _pt(c, cx + rw, 1.0, 0.0, local_origin),
                 ])
                 _fill_poly(canvas, stone_poly, st_col)
-                canvas.draw_polyline(PackedVector2Array([stone_poly[1], stone_poly[2], stone_poly[3]]), f_lit, 1.35, true)
-                canvas.draw_polyline(PackedVector2Array([stone_poly[0], stone_poly[1], stone_poly[2], stone_poly[3], stone_poly[4]]), ink, 1.55, true)
+                canvas.draw_polyline(PackedVector2Array([stone_poly[1], stone_poly[2], stone_poly[3]]), f_lit, 1.35, _use_aa)
+                canvas.draw_polyline(PackedVector2Array([stone_poly[0], stone_poly[1], stone_poly[2], stone_poly[3], stone_poly[4]]), ink, 1.55, _use_aa)
 
         KIND_MOSS_BELL_SHARD:
             var bell := PackedVector2Array([
@@ -918,10 +999,10 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
                 _pt(c, -0.8, 1.2, 0.0, local_origin),
             ])
             _fill_poly(canvas, bell, a_body)
-            canvas.draw_polyline(PackedVector2Array([bell[1], bell[2], bell[3]]), a_lit, 1.45, true)
-            canvas.draw_polyline(PackedVector2Array([bell[0], bell[1], bell[2], bell[3], bell[4], bell[5], bell[6]]), ink, 1.6, true)
+            canvas.draw_polyline(PackedVector2Array([bell[1], bell[2], bell[3]]), a_lit, 1.45, _use_aa)
+            canvas.draw_polyline(PackedVector2Array([bell[0], bell[1], bell[2], bell[3], bell[4], bell[5], bell[6]]), ink, 1.6, _use_aa)
             var loop_c := _pt(c, 0.8, -10.8, 0.0, local_origin)
-            canvas.draw_arc(loop_c, 1.9 * sc_val, 0.0, TAU, 8, ink, 1.4, true)
+            canvas.draw_arc(loop_c, 1.9 * sc_val, 0.0, TAU, 8, ink, 1.4, _use_aa)
             _inked_blade(canvas, c, sway, -6.2, -9.4, -10.5, 1.5, f_mid, f_lit, local_origin)
 
         KIND_MOSS_MYCENA:
@@ -930,8 +1011,8 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
                 var st1 := _pt(c, lerpf(float(cap_spec[0]), float(cap_spec[1]), 0.5), float(cap_spec[2]) * 0.5, sway * 0.5, local_origin)
                 var top := _pt(c, float(cap_spec[1]), float(cap_spec[2]), sway, local_origin)
                 var cw := float(cap_spec[3])
-                canvas.draw_polyline(PackedVector2Array([st0, st1, top]), ink, 2.1, true)
-                canvas.draw_polyline(PackedVector2Array([st0, st1, top]), f_lit, 0.95, true)
+                canvas.draw_polyline(PackedVector2Array([st0, st1, top]), ink, 2.1, _use_aa)
+                canvas.draw_polyline(PackedVector2Array([st0, st1, top]), f_lit, 0.95, _use_aa)
                 var cap := PackedVector2Array([
                     _pt(c, float(cap_spec[1]) - cw, float(cap_spec[2]) + 1.2, sway, local_origin),
                     _pt(c, float(cap_spec[1]) - cw * 0.45, float(cap_spec[2]) - cw * 0.72, sway, local_origin),
@@ -940,8 +1021,8 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
                 ])
                 canvas.draw_circle(top, cw * sc_val * 1.35, Color(glow, 0.18))
                 _fill_poly(canvas, cap, f_dark)
-                canvas.draw_line(cap[0], cap[3], glow, 1.6, true)
-                canvas.draw_polyline(PackedVector2Array([cap[0], cap[1], cap[2], cap[3], cap[0]]), ink, 1.45, true)
+                canvas.draw_line(cap[0], cap[3], glow, 1.6, _use_aa)
+                canvas.draw_polyline(PackedVector2Array([cap[0], cap[1], cap[2], cap[3], cap[0]]), ink, 1.45, _use_aa)
 
         KIND_FOUNDRY_RIVET_PLATE:
             var h := -6.2 * front_scale
@@ -953,8 +1034,8 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
             ])
             _fill_poly(canvas, plate, f_dark)
             _fill_poly(canvas, PackedVector2Array([plate[1], plate[2], _pt(c, 8.8, h * 0.42, 0.0, local_origin), _pt(c, -8.8, h * 0.42, 0.0, local_origin)]), f_mid)
-            canvas.draw_line(plate[1], plate[2], f_lit, 1.4, true)
-            canvas.draw_polyline(PackedVector2Array([plate[0], plate[1], plate[2], plate[3], plate[0]]), ink, 1.6, true)
+            canvas.draw_line(plate[1], plate[2], f_lit, 1.4, _use_aa)
+            canvas.draw_polyline(PackedVector2Array([plate[0], plate[1], plate[2], plate[3], plate[0]]), ink, 1.6, _use_aa)
             for rx: float in [-6.4, 0.0, 6.4]:
                 var rc := _pt(c, rx, h * 0.5, 0.0, local_origin)
                 canvas.draw_circle(rc, 1.9 * sc_val, ink)
@@ -972,12 +1053,12 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
                     _pt(c, bx + 3.6, 1.0, 0.0, local_origin),
                 ])
                 _fill_poly(canvas, hex, f_mid)
-                canvas.draw_polyline(PackedVector2Array([hex[1], hex[2], hex[3], hex[4]]), f_lit, 1.3, true)
-                canvas.draw_polyline(PackedVector2Array([hex[0], hex[1], hex[2], hex[3], hex[4], hex[5]]), ink, 1.5, true)
+                canvas.draw_polyline(PackedVector2Array([hex[1], hex[2], hex[3], hex[4]]), f_lit, 1.3, _use_aa)
+                canvas.draw_polyline(PackedVector2Array([hex[0], hex[1], hex[2], hex[3], hex[4], hex[5]]), ink, 1.5, _use_aa)
                 var stud_a := _pt(c, bx - 1.1, bh, 0.0, local_origin)
                 var stud_b := _pt(c, bx + 1.1, bh - 2.8, 0.0, local_origin)
-                canvas.draw_line(stud_a, stud_b, ink, 2.2, true)
-                canvas.draw_line(stud_a, stud_b, a_body, 1.1, true)
+                canvas.draw_line(stud_a, stud_b, ink, 2.2, _use_aa)
+                canvas.draw_line(stud_a, stud_b, a_body, 1.1, _use_aa)
 
         KIND_FOUNDRY_GRATE_TEETH:
             var frame := PackedVector2Array([
@@ -995,8 +1076,8 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
                     _pt(c, gx + 1.3, 1.8, 0.0, local_origin),
                 ])
                 _fill_poly(canvas, tooth, f_mid)
-                canvas.draw_line(tooth[1], tooth[2], f_lit, 1.3, true)
-            canvas.draw_polyline(PackedVector2Array([frame[0], frame[1], frame[2], frame[3], frame[0]]), ink, 1.5, true)
+                canvas.draw_line(tooth[1], tooth[2], f_lit, 1.3, _use_aa)
+            canvas.draw_polyline(PackedVector2Array([frame[0], frame[1], frame[2], frame[3], frame[0]]), ink, 1.5, _use_aa)
 
         KIND_FOUNDRY_PIPE_STUB:
             var h := -12.5 * front_scale
@@ -1007,13 +1088,13 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
                 _pt(c, 4.8, 1.2, 0.0, local_origin),
             ])
             _fill_poly(canvas, pipe, a_body)
-            canvas.draw_line(pipe[0], pipe[1], a_lit, 1.5, true)
-            canvas.draw_polyline(PackedVector2Array([pipe[0], pipe[1], pipe[2], pipe[3]]), ink, 1.65, true)
-            canvas.draw_line(pipe[1], pipe[2], ink, 2.6, true)
+            canvas.draw_line(pipe[0], pipe[1], a_lit, 1.5, _use_aa)
+            canvas.draw_polyline(PackedVector2Array([pipe[0], pipe[1], pipe[2], pipe[3]]), ink, 1.65, _use_aa)
+            canvas.draw_line(pipe[1], pipe[2], ink, 2.6, _use_aa)
             var collar_l := _pt(c, -5.8, -2.6 * front_scale, 0.0, local_origin)
             var collar_r := _pt(c, 6.0, -2.6 * front_scale, 0.0, local_origin)
-            canvas.draw_line(collar_l, collar_r, ink, 3.2, true)
-            canvas.draw_line(collar_l, collar_r, f_lit, 1.3, true)
+            canvas.draw_line(collar_l, collar_r, ink, 3.2, _use_aa)
+            canvas.draw_line(collar_l, collar_r, f_lit, 1.3, _use_aa)
             _inked_blade(canvas, c, sway, 6.2, 9.5, -9.0 * front_scale, 1.3, f_dark, glow, local_origin)
 
         KIND_FOUNDRY_PUDDLE:
@@ -1027,9 +1108,9 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
                 _pt(c, -6.0, 1.8, 0.0, local_origin),
             ])
             _fill_poly(canvas, pud, Color(f_dark, 0.78))
-            canvas.draw_line(_pt(c, -9.5 + ripple, -0.6, 0.0, local_origin), _pt(c, 3.5 + ripple, -0.6, 0.0, local_origin), glow, 1.45, true)
-            canvas.draw_line(_pt(c, 5.5 + ripple * 0.6, -0.5, 0.0, local_origin), _pt(c, 10.5 + ripple * 0.6, -0.5, 0.0, local_origin), Color(f_lit, 0.72), 1.2, true)
-            canvas.draw_polyline(PackedVector2Array([pud[0], pud[1], pud[2], pud[3]]), Color(ink, 0.72), 1.2, true)
+            canvas.draw_line(_pt(c, -9.5 + ripple, -0.6, 0.0, local_origin), _pt(c, 3.5 + ripple, -0.6, 0.0, local_origin), glow, 1.45, _use_aa)
+            canvas.draw_line(_pt(c, 5.5 + ripple * 0.6, -0.5, 0.0, local_origin), _pt(c, 10.5 + ripple * 0.6, -0.5, 0.0, local_origin), Color(f_lit, 0.72), 1.2, _use_aa)
+            canvas.draw_polyline(PackedVector2Array([pud[0], pud[1], pud[2], pud[3]]), Color(ink, 0.72), 1.2, _use_aa)
 
         KIND_ARCHIVE_VELLUM_PAGE:
             var lift := -6.8 * front_scale - absf(sway) * 3.5
@@ -1042,15 +1123,15 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
             ])
             _fill_poly(canvas, page, f_mid)
             _fill_poly(canvas, PackedVector2Array([page[0], page[1], page[2], _pt(c, 0.0, lift * 0.25, sway * 0.4, local_origin)]), f_lit)
-            canvas.draw_line(_pt(c, -3.5, lift * 0.58, sway * 0.7, local_origin), _pt(c, 3.5, lift * 0.48, sway * 0.7, local_origin), Color(f_dark, 0.75), 1.0, true)
-            canvas.draw_polyline(PackedVector2Array([page[0], page[1], page[2], page[3], page[4], page[0]]), ink, 1.45, true)
+            canvas.draw_line(_pt(c, -3.5, lift * 0.58, sway * 0.7, local_origin), _pt(c, 3.5, lift * 0.48, sway * 0.7, local_origin), Color(f_dark, 0.75), 1.0, _use_aa)
+            canvas.draw_polyline(PackedVector2Array([page[0], page[1], page[2], page[3], page[4], page[0]]), ink, 1.45, _use_aa)
             canvas.draw_circle(_pt(c, 3.8, lift * 0.35, sway * 0.5, local_origin), 1.5 * sc_val, a_body)
 
         KIND_ARCHIVE_CANDLE_STUB:
             var saucer_l := _pt(c, -6.2, 0.8, 0.0, local_origin)
             var saucer_r := _pt(c, 6.2, 0.8, 0.0, local_origin)
-            canvas.draw_line(saucer_l, saucer_r, ink, 3.0, true)
-            canvas.draw_line(saucer_l, saucer_r, f_dark, 1.5, true)
+            canvas.draw_line(saucer_l, saucer_r, ink, 3.0, _use_aa)
+            canvas.draw_line(saucer_l, saucer_r, f_dark, 1.5, _use_aa)
             for cd in [[-2.4, -9.5, 2.2], [2.2, -6.2, 1.9]]:
                 var cx := float(cd[0])
                 var ch := float(cd[1])
@@ -1062,10 +1143,10 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
                     _pt(c, cx + cw, 0.6, 0.0, local_origin),
                 ])
                 _fill_poly(canvas, body, f_lit)
-                canvas.draw_line(body[2], body[3], f_mid, 1.3, true)
-                canvas.draw_polyline(PackedVector2Array([body[0], body[1], body[2], body[3]]), ink, 1.45, true)
+                canvas.draw_line(body[2], body[3], f_mid, 1.3, _use_aa)
+                canvas.draw_polyline(PackedVector2Array([body[0], body[1], body[2], body[3]]), ink, 1.45, _use_aa)
                 var wick := _pt(c, cx, ch - 2.0, sway * 0.6, local_origin)
-                canvas.draw_line(_pt(c, cx, ch + 0.4, 0.0, local_origin), wick, ink, 1.2, true)
+                canvas.draw_line(_pt(c, cx, ch + 0.4, 0.0, local_origin), wick, ink, 1.2, _use_aa)
             if float(c.seed) > 0.22:
                 var flame := _pt(c, -2.4, -12.6, sway * 1.2, local_origin)
                 canvas.draw_circle(flame, 3.4 * sc_val, Color(glow, 0.22))
@@ -1086,8 +1167,8 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
                 ])
                 _fill_poly(canvas, shard, a_lit)
                 _fill_poly(canvas, PackedVector2Array([shard[2], shard[3], shard[4], _pt(c, bx, 1.0, 0.0, local_origin)]), f_mid)
-                canvas.draw_line(_pt(c, bx, 0.8, 0.0, local_origin), shard[2], Color.WHITE, 1.1, true)
-                canvas.draw_polyline(PackedVector2Array([shard[0], shard[1], shard[2], shard[3], shard[4]]), ink, 1.45, true)
+                canvas.draw_line(_pt(c, bx, 0.8, 0.0, local_origin), shard[2], Color.WHITE, 1.1, _use_aa)
+                canvas.draw_polyline(PackedVector2Array([shard[0], shard[1], shard[2], shard[3], shard[4]]), ink, 1.45, _use_aa)
 
         KIND_ARCHIVE_MOLDING:
             var block := PackedVector2Array([
@@ -1099,9 +1180,9 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
                 _pt(c, 11.0, 2.0, 0.0, local_origin),
             ])
             _fill_poly(canvas, block, palette.coping_mid)
-            canvas.draw_polyline(PackedVector2Array([block[1], block[2], block[3], block[4]]), f_lit, 1.5, true)
-            canvas.draw_line(_pt(c, -7.5, -2.4, 0.0, local_origin), _pt(c, 7.5, -2.4, 0.0, local_origin), ink, 1.25, true)
-            canvas.draw_polyline(PackedVector2Array([block[0], block[1], block[2], block[3], block[4], block[5], block[0]]), ink, 1.55, true)
+            canvas.draw_polyline(PackedVector2Array([block[1], block[2], block[3], block[4]]), f_lit, 1.5, _use_aa)
+            canvas.draw_line(_pt(c, -7.5, -2.4, 0.0, local_origin), _pt(c, 7.5, -2.4, 0.0, local_origin), ink, 1.25, _use_aa)
+            canvas.draw_polyline(PackedVector2Array([block[0], block[1], block[2], block[3], block[4], block[5], block[0]]), ink, 1.55, _use_aa)
 
         KIND_GREENHOUSE_TENDRIL:
             _inked_blade(canvas, c, sway * 0.9, -4.0, -9.2, -13.5 * front_scale, 2.0, f_dark, f_mid, local_origin)
@@ -1112,9 +1193,9 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
             var p4 := _pt(c, 1.2, -17.2 * front_scale, sway * 1.05, local_origin)
             var p5 := _pt(c, 3.4, -15.4 * front_scale, sway * 1.05, local_origin)
             var vine := PackedVector2Array([p0, p1, p2, p3, p4, p5])
-            canvas.draw_polyline(vine, ink, 2.9, true)
-            canvas.draw_polyline(vine, f_mid, 1.5, true)
-            canvas.draw_polyline(PackedVector2Array([p2, p3, p4]), f_lit, 1.1, true)
+            canvas.draw_polyline(vine, ink, 2.9, _use_aa)
+            canvas.draw_polyline(vine, f_mid, 1.5, _use_aa)
+            canvas.draw_polyline(PackedVector2Array([p2, p3, p4]), f_lit, 1.1, _use_aa)
 
         KIND_GREENHOUSE_BELLFLOWER:
             _inked_blade(canvas, c, sway * 0.85, -3.8, -8.6, -12.0 * front_scale, 2.0, f_dark, f_lit, local_origin)
@@ -1122,8 +1203,8 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
             var s1 := _pt(c, 2.4, -10.5 * front_scale, sway * 0.55, local_origin)
             var s2 := _pt(c, 6.6, -17.5 * front_scale, sway, local_origin)
             var s3 := _pt(c, 8.8, -14.2 * front_scale, sway * 1.1, local_origin)
-            canvas.draw_polyline(PackedVector2Array([s0, s1, s2, s3]), ink, 2.2, true)
-            canvas.draw_polyline(PackedVector2Array([s0, s1, s2]), f_mid, 1.1, true)
+            canvas.draw_polyline(PackedVector2Array([s0, s1, s2, s3]), ink, 2.2, _use_aa)
+            canvas.draw_polyline(PackedVector2Array([s0, s1, s2]), f_mid, 1.1, _use_aa)
             var bell := PackedVector2Array([
                 s3,
                 s3 + t_vec * (-3.4 * sc_val * fl_val) - n_vec * (4.8 * sc_val),
@@ -1131,8 +1212,8 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
                 s3 + t_vec * (3.2 * sc_val * fl_val) - n_vec * (4.4 * sc_val),
             ])
             _fill_poly(canvas, bell, a_body)
-            canvas.draw_polyline(PackedVector2Array([bell[0], bell[1], bell[2]]), a_lit, 1.3, true)
-            canvas.draw_polyline(PackedVector2Array([bell[0], bell[1], bell[2], bell[3], bell[0]]), ink, 1.4, true)
+            canvas.draw_polyline(PackedVector2Array([bell[0], bell[1], bell[2]]), a_lit, 1.3, _use_aa)
+            canvas.draw_polyline(PackedVector2Array([bell[0], bell[1], bell[2], bell[3], bell[0]]), ink, 1.4, _use_aa)
             canvas.draw_circle(bell[2] - n_vec * 0.6, 1.2 * sc_val, glow)
 
         KIND_GREENHOUSE_PETAL_DRIFT:
@@ -1148,7 +1229,7 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
                     pc - n_vec * (pw * 0.45),
                 ])
                 _fill_poly(canvas, petal, pcol)
-                canvas.draw_polyline(PackedVector2Array([petal[0], petal[1], petal[2], petal[3], petal[0]]), ink, 1.25, true)
+                canvas.draw_polyline(PackedVector2Array([petal[0], petal[1], petal[2], petal[3], petal[0]]), ink, 1.25, _use_aa)
 
         KIND_GREENHOUSE_ROOT_KNOT:
             var arch := PackedVector2Array([
@@ -1161,8 +1242,8 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
                 _pt(c, -4.8, -2.0, 0.0, local_origin),
             ])
             _fill_poly(canvas, arch, palette.coping_mid)
-            canvas.draw_polyline(PackedVector2Array([arch[1], arch[2], arch[3]]), f_lit, 1.35, true)
-            canvas.draw_polyline(PackedVector2Array([arch[0], arch[1], arch[2], arch[3], arch[4], arch[5], arch[6], arch[0]]), ink, 1.6, true)
+            canvas.draw_polyline(PackedVector2Array([arch[1], arch[2], arch[3]]), f_lit, 1.35, _use_aa)
+            canvas.draw_polyline(PackedVector2Array([arch[0], arch[1], arch[2], arch[3], arch[4], arch[5], arch[6], arch[0]]), ink, 1.6, _use_aa)
             _inked_blade(canvas, c, sway, 1.0, 4.2, -14.5, 1.6, f_mid, f_lit, local_origin)
 
         KIND_OBSIDIAN_BASALT_TEETH:
@@ -1179,15 +1260,15 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
                     _pt(c, cx + hw, 1.2, 0.0, local_origin),
                 ])
                 _fill_poly(canvas, shard, scol)
-                canvas.draw_polyline(PackedVector2Array([shard[1], shard[2], shard[3]]), f_lit, 1.3, true)
-                canvas.draw_polyline(PackedVector2Array([shard[0], shard[1], shard[2], shard[3], shard[4]]), ink, 1.55, true)
+                canvas.draw_polyline(PackedVector2Array([shard[1], shard[2], shard[3]]), f_lit, 1.3, _use_aa)
+                canvas.draw_polyline(PackedVector2Array([shard[0], shard[1], shard[2], shard[3], shard[4]]), ink, 1.55, _use_aa)
 
         KIND_OBSIDIAN_BROKEN_HALBERD:
             var h := -21.0 * front_scale
             var base := _pt(c, -2.5, 1.4, 0.0, local_origin)
             var tip := _pt(c, 5.2, h, 0.0, local_origin)
-            canvas.draw_line(base, tip, ink, 2.8, true)
-            canvas.draw_line(base, tip, f_mid, 1.3, true)
+            canvas.draw_line(base, tip, ink, 2.8, _use_aa)
+            canvas.draw_line(base, tip, f_mid, 1.3, _use_aa)
             var blade := PackedVector2Array([
                 _pt(c, 2.8, h * 0.62, 0.0, local_origin),
                 _pt(c, -2.6, h * 0.78, 0.0, local_origin),
@@ -1195,13 +1276,13 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
                 _pt(c, 4.2, h * 0.56, 0.0, local_origin),
             ])
             _fill_poly(canvas, blade, f_lit)
-            canvas.draw_polyline(PackedVector2Array([blade[0], blade[1], blade[2], blade[3], blade[0]]), ink, 1.45, true)
+            canvas.draw_polyline(PackedVector2Array([blade[0], blade[1], blade[2], blade[3], blade[0]]), ink, 1.45, _use_aa)
             var knot := _pt(c, 3.0, h * 0.58, 0.0, local_origin)
             var r_mid: Vector2 = knot + t_vec * ((6.5 + sin(sway) * 6.0) * sc_val * fl_val) - n_vec * (3.2 * sc_val)
             var r_tip: Vector2 = knot + t_vec * ((12.5 + sin(sway) * 9.5) * sc_val * fl_val) - n_vec * ((6.8 - absf(sway) * 2.5) * sc_val)
             var ribbon := PackedVector2Array([knot, r_mid + n_vec * 1.8, r_tip, r_mid - n_vec * 1.6])
             _fill_poly(canvas, ribbon, a_body)
-            canvas.draw_polyline(PackedVector2Array([ribbon[0], ribbon[1], ribbon[2], ribbon[3], ribbon[0]]), ink, 1.35, true)
+            canvas.draw_polyline(PackedVector2Array([ribbon[0], ribbon[1], ribbon[2], ribbon[3], ribbon[0]]), ink, 1.35, _use_aa)
 
         KIND_OBSIDIAN_EMBER_ASH:
             var mound := PackedVector2Array([
@@ -1213,7 +1294,7 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
             ])
             _fill_poly(canvas, mound, f_dark)
             _fill_poly(canvas, PackedVector2Array([mound[1], mound[2], mound[3], _pt(c, 0.0, -1.2, 0.0, local_origin)]), f_mid)
-            canvas.draw_polyline(PackedVector2Array([mound[0], mound[1], mound[2], mound[3], mound[4]]), ink, 1.5, true)
+            canvas.draw_polyline(PackedVector2Array([mound[0], mound[1], mound[2], mound[3], mound[4]]), ink, 1.5, _use_aa)
             var pulse := 0.72 + 0.28 * sin(elapsed * 2.4 + float(c.phase))
             for em in [[-3.2, -2.2, 1.4], [2.6, -3.1, 1.7], [5.4, -1.5, 1.1]]:
                 var ep := _pt(c, float(em[0]), float(em[1]), 0.0, local_origin)
@@ -1230,9 +1311,9 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
             ])
             _fill_poly(canvas, post, f_dark)
             _fill_poly(canvas, PackedVector2Array([post[1], post[2], post[3], _pt(c, 1.5, -3.0, 0.0, local_origin)]), f_mid)
-            canvas.draw_polyline(PackedVector2Array([post[1], post[2], post[3]]), f_lit, 1.3, true)
-            canvas.draw_polyline(PackedVector2Array([post[0], post[1], post[2], post[3], post[4]]), ink, 1.6, true)
-            canvas.draw_line(_pt(c, -4.1, -8.2, 0.0, local_origin), _pt(c, 4.2, -7.4, 0.0, local_origin), a_body, 1.8, true)
+            canvas.draw_polyline(PackedVector2Array([post[1], post[2], post[3]]), f_lit, 1.3, _use_aa)
+            canvas.draw_polyline(PackedVector2Array([post[0], post[1], post[2], post[3], post[4]]), ink, 1.6, _use_aa)
+            canvas.draw_line(_pt(c, -4.1, -8.2, 0.0, local_origin), _pt(c, 4.2, -7.4, 0.0, local_origin), a_body, 1.8, _use_aa)
 
         KIND_CROWN_BONE_THORNS:
             _inked_blade(canvas, c, sway * 0.7, -5.2, -9.8, -14.5 * front_scale, 1.9, f_mid, f_lit, local_origin)
@@ -1243,8 +1324,8 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
             for nd in [[-4.0, -8.5, -16.0 * front_scale], [1.6, 6.8, -20.5 * front_scale], [5.2, 9.8, -11.5 * front_scale]]:
                 var bpt := _pt(c, float(nd[0]), 1.0, 0.0, local_origin)
                 var tpt := _pt(c, float(nd[1]), float(nd[2]), sway * 0.65, local_origin)
-                canvas.draw_line(bpt, tpt, ink, 2.5, true)
-                canvas.draw_line(bpt, tpt, f_lit, 1.2, true)
+                canvas.draw_line(bpt, tpt, ink, 2.5, _use_aa)
+                canvas.draw_line(bpt, tpt, f_lit, 1.2, _use_aa)
                 var eye := bpt.lerp(tpt, 0.76)
                 canvas.draw_circle(eye, 1.6 * sc_val, ink)
                 canvas.draw_circle(eye, 0.8 * sc_val, glow)
@@ -1255,8 +1336,8 @@ func _draw_cluster(canvas: CanvasItem, c: Dictionary, bend: float, local_origin:
             var l2 := _pt(c, 4.2, -1.2, sway * 0.3, local_origin)
             var l3 := _pt(c, 12.0, 0.6, 0.0, local_origin)
             var silk := PackedVector2Array([l0, l1, l2, l3])
-            canvas.draw_polyline(silk, ink, 2.6, true)
-            canvas.draw_polyline(silk, a_body, 1.5, true)
-            canvas.draw_line(l0, l1, a_lit, 0.95, true)
+            canvas.draw_polyline(silk, ink, 2.6, _use_aa)
+            canvas.draw_polyline(silk, a_body, 1.5, _use_aa)
+            canvas.draw_line(l0, l1, a_lit, 0.95, _use_aa)
             _inked_blade(canvas, c, sway * 1.15, -2.0, 3.6, -12.5 * front_scale, 1.2, a_body, a_lit, local_origin)
             _inked_blade(canvas, c, sway * 0.95, 4.5, 8.8, -9.5 * front_scale, 1.1, f_mid, f_lit, local_origin)
