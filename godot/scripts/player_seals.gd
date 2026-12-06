@@ -3,6 +3,7 @@ extends RefCounted
 ## Moved out of player_controller.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const SEAL_AURA := preload("res://scripts/player_seal_aura.gd")
+const CREST_MOVESETS := preload("res://scripts/player_crest_movesets.gd")
 const AURA_NODE_NAME := &"PlayerSealAura"
 const AURA_META := &"_seal_aura_node"
 
@@ -79,14 +80,23 @@ static func get_seal_mechanism_snapshot(player: Node) -> Dictionary:
             if enemy.get("salt_mark_timer") != null and float(enemy.get("salt_mark_timer")) > 0.0:
                 count += 1
         state = {"label":"盐记", "stacks":count, "max_stacks":0, "remaining":0.0}
+    var reaper_rem := CREST_MOVESETS.bell_reaper_thread_remaining(player)
     state["unlocked"] = player._seal_mechanism_ready()
-    state["heal_effect"] = "疾行" if player.heal_speed_timer > 0.0 else "抗击退" if player.heal_stability_timer > 0.0 else ""
-    state["heal_remaining"] = maxf(player.heal_speed_timer,player.heal_stability_timer)
+    state["heal_effect"] = "疾行" if player.heal_speed_timer > 0.0 else ("抗击退" if player.heal_stability_timer > 0.0 else ("回丝" if reaper_rem > 0.0 else ""))
+    state["heal_remaining"] = maxf(maxf(player.heal_speed_timer, player.heal_stability_timer), reaper_rem)
     return state
 
 
 static func get_seal_combat_state(player: Node) -> Dictionary:
-    return {"crest": String(player.build_profile.get("crest_id", "crimson")), "line_stacks": player.line_stacks, "bell_pressure": player.bell_pressure, "line_expiry": player.line_expiry, "heal_speed": player.heal_speed_timer, "heal_stability": player.heal_stability_timer}
+    return {
+        "crest": String(player.build_profile.get("crest_id", "crimson")),
+        "line_stacks": player.line_stacks,
+        "bell_pressure": player.bell_pressure,
+        "bell_reaper_thread": CREST_MOVESETS.bell_reaper_thread_remaining(player),
+        "line_expiry": player.line_expiry,
+        "heal_speed": player.heal_speed_timer,
+        "heal_stability": player.heal_stability_timer,
+    }
 
 
 static func seal_tick(player: Node, delta: float) -> void:
@@ -96,6 +106,7 @@ static func seal_tick(player: Node, delta: float) -> void:
     player.heal_speed_timer = maxf(0.0, player.heal_speed_timer - delta)
     player.heal_stability_timer = maxf(0.0, player.heal_stability_timer - delta)
     player.status_resist_timer = maxf(0.0, player.status_resist_timer - delta)
+    CREST_MOVESETS.tick_seal_effects(player, delta)
     player._settle_practice_energy()
     sync_aura(player, true, false)
 
@@ -131,15 +142,17 @@ static func basic_seal_hit(player: Node) -> void:
 
 static func seal_heal_completed(player: Node) -> void:
     if player._crest() == "crimson":
-        player.heal_speed_timer = maxf(0.0,float(player.build_profile.get("heal_move_duration",2.5)))
+        player.heal_speed_timer = maxf(0.0, float(player.build_profile.get("heal_move_duration", 2.5)))
     elif player._crest() == "bell":
-        player.heal_stability_timer = maxf(0.0,float(player.build_profile.get("heal_knockback_duration",4.0)))
+        player.heal_stability_timer = maxf(0.0, float(player.build_profile.get("heal_knockback_duration", 4.0)))
+        CREST_MOVESETS.activate_bell_reaper_afterglow(player)
     elif player._crest() == "salt":
         for enemy in player.get_tree().get_nodes_in_group("enemy"):
             if enemy.has_method("world_residency_active") and not enemy.world_residency_active():
                 continue
             if enemy is Node2D and enemy.global_position.distance_to(player.global_position) <= 240.0 and enemy.has_method("extend_salt_mark_once"):
-                enemy.extend_salt_mark_once(maxf(0.0,float(player.build_profile.get("heal_mark_extension",2.0))))
+                enemy.extend_salt_mark_once(maxf(0.0, float(player.build_profile.get("heal_mark_extension", 2.0))))
+        CREST_MOVESETS.detonate_salt_marks_on_heal(player)
     if float(player.build_profile.get("status_buildup_mult", 1.0)) < 1.0:
         player.status_resist_timer = 3.0
     sync_aura(player, false, false)
