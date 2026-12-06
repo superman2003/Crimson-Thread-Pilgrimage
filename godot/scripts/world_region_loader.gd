@@ -32,7 +32,7 @@ const LOADER_STAGING := preload("res://scripts/loader_staging.gd")
 const SESSION_FIELDS := ["player", "world_mode", "world_resume", "world_save_path",
     "world_startup_options_enabled", "world_save_blocked",
     "world_state", "world_slot", "world_loader", "journey_clock", "build_system", "applied_build_profile",
-    "world_catalog", "world_narrative", "world_write_error_shown", "world_prefetch", "world_passage",
+    "world_catalog", "world_narrative", "world_write_error_shown", "world_prefetch", "world_passage", "world_cinema_grade",
     "world_shared_metadata_cache", "world_shared_metadata_reads", "world_shared_metadata_probes",
     "world_shared_metadata_bytes", "world_shared_metadata_parses", "world_shared_metadata_failures",
     "region_root"]
@@ -267,7 +267,15 @@ func _measure_batch(operations: int, started: int, metric: String) -> void:
 
 
 func _evict_budgeted(host: Node) -> bool:
-    return await LOADER_BUDGETED_PREPARE.evict_budgeted(self, host)
+    var grade: Variant = host.get("world_cinema_grade") if is_instance_valid(host) else null
+    var tagged := false
+    if is_instance_valid(grade) and grade is Node and not (grade as Node).has_meta(LOADER_REGION_STATE.LEVEL_HOST.META):
+        (grade as Node).set_meta(LOADER_REGION_STATE.LEVEL_HOST.META, host)
+        tagged = true
+    var ok: bool = await LOADER_BUDGETED_PREPARE.evict_budgeted(self, host)
+    if tagged and is_instance_valid(grade) and grade is Node and (grade as Node).has_meta(LOADER_REGION_STATE.LEVEL_HOST.META):
+        (grade as Node).remove_meta(LOADER_REGION_STATE.LEVEL_HOST.META)
+    return ok
 
 
 ## Sequential cold-catalog reads share the loader's single ticket service.

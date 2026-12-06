@@ -8,8 +8,11 @@ uniform float shade = 1.0;
 uniform float presentation_alpha = 1.0;
 uniform float flash_amount = 0.0;
 uniform vec4 flash_color : source_color = vec4(1.0);
+uniform vec4 ambient_tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform float rim_strength : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 rim_color : source_color = vec4(0.92, 0.88, 0.80, 1.0);
+uniform vec2 rim_dir = vec2(0.0, -1.0);
+uniform float foot_shade : hint_range(0.0, 1.0) = 0.0;
 
 float tunic_hem_mask(vec2 sample_uv) {
     vec2 p = sample_uv * 384.0;
@@ -43,32 +46,53 @@ void fragment() {
         // Follow the tunic hem around the pelvis instead of a rectangular cut.
         tex.a *= tunic_hem_mask(uv);
     }
-    vec3 base_rgb = tex.rgb * shade;
-    if (rim_strength > 0.0001 && tex.a > 0.05) {
-        float seam_weight = 0.0;
-        if (upper_body) {
-            // Keep silhouette rim on hood/shoulders/cloak while fading to zero before
-            // the lower tunic hem where the body sprite overlaps separate leg parts.
-            seam_weight = 1.0 - smoothstep(232.0, 248.0, uv.y * 384.0);
-        } else if (!clean_caps) {
-            // Suppress internal ankle/cuff seam tucked under the tunic hem; keep only
-            // a subdued outer boot-tip catch on the foreground foot.
-            seam_weight = smoothstep(0.50, 0.74, cell.y) * (shade > 0.95 ? 0.35 : 0.0);
+    vec3 lit_rgb = tex.rgb * shade;
+    if (rim_strength > 0.0001 || foot_shade > 0.0001 || distance(ambient_tint.rgb, vec3(1.0)) > 0.0001) {
+        float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+        vec3 env_mul = mix(ambient_tint.rgb, mix(ambient_tint.rgb, vec3(1.0), 0.30), smoothstep(0.64, 0.96, luma));
+        lit_rgb *= env_mul;
+        if (foot_shade > 0.0001) {
+            float v_shade = upper_body
+                ? smoothstep(0.54, 0.78, uv.y) * 0.44
+                : mix(0.44, 1.0, smoothstep(0.12, 0.90, cell.y));
+            lit_rgb *= 1.0 - foot_shade * v_shade;
         }
-        if (seam_weight > 0.001) {
-            vec2 px = TEXTURE_PIXEL_SIZE * 1.5;
-            vec2 reg_low = region.xy + TEXTURE_PIXEL_SIZE * 0.5;
-            vec2 reg_high = region.xy + region.zw - TEXTURE_PIXEL_SIZE * 0.5;
-            vec2 u_left = uv - vec2(px.x, 0.0);
-            vec2 u_right = uv + vec2(px.x, 0.0);
-            vec2 u_ortho = upper_body ? (uv - vec2(0.0, px.y)) : (uv + vec2(0.0, px.y));
-            float n_left = part_uv_owned(u_left, reg_low, reg_high) ? texture(TEXTURE, u_left).a * (mask_hem ? tunic_hem_mask(u_left) : 1.0) : 0.0;
-            float n_right = part_uv_owned(u_right, reg_low, reg_high) ? texture(TEXTURE, u_right).a * (mask_hem ? tunic_hem_mask(u_right) : 1.0) : 0.0;
-            float n_ortho = part_uv_owned(u_ortho, reg_low, reg_high) ? texture(TEXTURE, u_ortho).a * (upper_body && mask_hem ? tunic_hem_mask(u_ortho) : 1.0) : 0.0;
-            float min_neighbor = min(min(n_left, n_right), n_ortho);
-            float edge = clamp((tex.a - min_neighbor) * 1.6, 0.0, 1.0) * seam_weight;
-            base_rgb = mix(base_rgb, rim_color.rgb, edge * rim_strength * (1.0 - flash_amount));
+        if (rim_strength > 0.0001 && tex.a > 0.05) {
+            float seam_weight = 0.0;
+            if (upper_body) {
+                // Keep silhouette rim on hood/shoulders/cloak while fading to zero before
+                // the lower tunic hem where the body sprite overlaps separate leg parts.
+                seam_weight = 1.0 - smoothstep(232.0, 248.0, uv.y * 384.0);
+            } else if (!clean_caps) {
+                // Suppress internal ankle/cuff seam tucked under the tunic hem; keep only
+                // an outer boot-tip catch weighted toward the foreground foot.
+                seam_weight = smoothstep(0.50, 0.74, cell.y) * (shade > 0.95 ? 0.52 : 0.20);
+            }
+            if (seam_weight > 0.001) {
+                vec2 reg_low = region.xy + TEXTURE_PIXEL_SIZE * 0.5;
+                vec2 reg_high = region.xy + region.zw - TEXTURE_PIXEL_SIZE * 0.5;
+                float dir_len = length(rim_dir);
+                vec2 dir = dir_len > 0.0001 ? (rim_dir / dir_len) : vec2(0.0, -1.0);
+                vec2 perp = vec2(-dir.y, dir.x);
+                vec2 u_near = uv + dir * 2.2 * TEXTURE_PIXEL_SIZE;
+                vec2 u_far_a = uv + (dir * 4.6 + perp * 1.2) * TEXTURE_PIXEL_SIZE;
+                vec2 u_far_b = uv + (dir * 4.6 - perp * 1.2) * TEXTURE_PIXEL_SIZE;
+                float a_near = part_uv_owned(u_near, reg_low, reg_high)
+                    ? texture(TEXTURE, u_near).a * (mask_hem ? tunic_hem_mask(u_near) : 1.0)
+                    : 0.0;
+                float a_far_a = part_uv_owned(u_far_a, reg_low, reg_high)
+                    ? texture(TEXTURE, u_far_a).a * (mask_hem ? tunic_hem_mask(u_far_a) : 1.0)
+                    : 0.0;
+                float a_far_b = part_uv_owned(u_far_b, reg_low, reg_high)
+                    ? texture(TEXTURE, u_far_b).a * (mask_hem ? tunic_hem_mask(u_far_b) : 1.0)
+                    : 0.0;
+                float a_far = 0.5 * (a_far_a + a_far_b);
+                float rim_mask = ((1.0 - a_near) * 0.60 + (1.0 - a_far) * 0.40) * seam_weight;
+                rim_mask = smoothstep(0.08, 0.88, rim_mask) * smoothstep(0.06, 0.45, tex.a);
+                vec3 rim_lift = rim_color.rgb * (rim_strength * rim_mask);
+                lit_rgb = lit_rgb + rim_lift * (1.0 - 0.32 * clamp(lit_rgb, vec3(0.0), vec3(1.0)));
+            }
         }
     }
-    COLOR = vec4(mix(base_rgb, flash_color.rgb, flash_amount), tex.a * presentation_alpha);
+    COLOR = vec4(mix(lit_rgb, flash_color.rgb, flash_amount), tex.a * presentation_alpha);
 }

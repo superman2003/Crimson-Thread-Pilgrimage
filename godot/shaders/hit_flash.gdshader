@@ -4,8 +4,14 @@ uniform float presentation_alpha : hint_range(0.0, 1.0) = 1.0;
 uniform bool hide_source = false;
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 flash_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+
+// Dynamic chapter ambient integration and directional rim-lighting.
+// Defaults are strictly identity so standalone/non-world pixel-lock suites stay bit-exact.
+uniform vec4 ambient_tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform float rim_strength : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 rim_color : source_color = vec4(0.92, 0.88, 0.80, 1.0);
+uniform vec2 rim_dir = vec2(0.0, -1.0);
+uniform float foot_shade : hint_range(0.0, 1.0) = 0.0;
 
 // Per-frame body size correction (frame_fit.json): scales the drawn frame about
 // the feet so a frame drawn slightly too large or small does not pulse. The
@@ -68,26 +74,40 @@ void fragment() {
         vec3 colour = alpha > 0.0001 ? (wing.rgb * wing.a + tex.rgb * body_alpha * (1.0 - wing.a)) / alpha : tex.rgb;
         tex = vec4(colour, alpha);
     }
-    vec3 rgb = tex.rgb;
-    if (rim_strength > 0.0001 && tex.a > 0.05) {
-        vec2 px = TEXTURE_PIXEL_SIZE * 1.5;
-        vec2 uv_low = TEXTURE_PIXEL_SIZE * 0.5;
-        vec2 uv_high = vec2(1.0) - TEXTURE_PIXEL_SIZE * 0.5;
-        if (frame_region.z > 0.0 && frame_region.w > 0.0) {
-            uv_low = (frame_region.xy + vec2(0.5)) * TEXTURE_PIXEL_SIZE;
-            uv_high = (frame_region.xy + frame_region.zw - vec2(0.5)) * TEXTURE_PIXEL_SIZE;
+    vec3 lit_rgb = tex.rgb;
+    if (rim_strength > 0.0001 || foot_shade > 0.0001 || distance(ambient_tint.rgb, vec3(1.0)) > 0.0001) {
+        float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+        vec3 env_mul = mix(ambient_tint.rgb, mix(ambient_tint.rgb, vec3(1.0), 0.30), smoothstep(0.64, 0.96, luma));
+        lit_rgb = tex.rgb * env_mul;
+        if (foot_shade > 0.0001) {
+            float local_v = (frame_region.z > 1.0 && frame_region.w > 1.0)
+                ? clamp((UV.y / TEXTURE_PIXEL_SIZE.y - frame_region.y) / frame_region.w, 0.0, 1.0)
+                : UV.y;
+            lit_rgb *= 1.0 - foot_shade * smoothstep(0.55, 0.86, local_v);
         }
-        vec2 u_pos_x = UV + vec2(px.x, 0.0);
-        vec2 u_neg_x = UV - vec2(px.x, 0.0);
-        vec2 u_pos_y = UV + vec2(0.0, px.y);
-        vec2 u_neg_y = UV - vec2(0.0, px.y);
-        float a_pos_x = rim_uv_owned(u_pos_x, uv_low, uv_high) ? texture(TEXTURE, u_pos_x).a : 0.0;
-        float a_neg_x = rim_uv_owned(u_neg_x, uv_low, uv_high) ? texture(TEXTURE, u_neg_x).a : 0.0;
-        float a_pos_y = rim_uv_owned(u_pos_y, uv_low, uv_high) ? texture(TEXTURE, u_pos_y).a : 0.0;
-        float a_neg_y = rim_uv_owned(u_neg_y, uv_low, uv_high) ? texture(TEXTURE, u_neg_y).a : 0.0;
-        float min_neighbor = min(min(a_pos_x, a_neg_x), min(a_pos_y, a_neg_y));
-        float edge = clamp((tex.a - min_neighbor) * 1.6, 0.0, 1.0);
-        rgb = mix(rgb, rim_color.rgb, edge * rim_strength * (1.0 - flash_amount));
+        if (rim_strength > 0.0001 && tex.a > 0.03) {
+            vec2 uv_low = TEXTURE_PIXEL_SIZE * 0.5;
+            vec2 uv_high = vec2(1.0) - TEXTURE_PIXEL_SIZE * 0.5;
+            if (frame_region.z > 1.0 && frame_region.w > 1.0) {
+                uv_low = (frame_region.xy + vec2(0.5)) * TEXTURE_PIXEL_SIZE;
+                uv_high = (frame_region.xy + frame_region.zw - vec2(0.5)) * TEXTURE_PIXEL_SIZE;
+            }
+            float dir_len = length(rim_dir);
+            vec2 dir = dir_len > 0.0001 ? (rim_dir / dir_len) : vec2(0.0, -1.0);
+            vec2 perp = vec2(-dir.y, dir.x);
+            vec2 u_near = UV + dir * 2.4 * TEXTURE_PIXEL_SIZE;
+            vec2 u_far_a = UV + (dir * 5.0 + perp * 1.2) * TEXTURE_PIXEL_SIZE;
+            vec2 u_far_b = UV + (dir * 5.0 - perp * 1.2) * TEXTURE_PIXEL_SIZE;
+            float a_near = rim_uv_owned(u_near, uv_low, uv_high) ? texture(TEXTURE, u_near).a : 0.0;
+            float a_far = 0.5 * (
+                (rim_uv_owned(u_far_a, uv_low, uv_high) ? texture(TEXTURE, u_far_a).a : 0.0) +
+                (rim_uv_owned(u_far_b, uv_low, uv_high) ? texture(TEXTURE, u_far_b).a : 0.0)
+            );
+            float rim_mask = (1.0 - a_near) * 0.60 + (1.0 - a_far) * 0.40;
+            rim_mask = smoothstep(0.08, 0.88, rim_mask) * smoothstep(0.06, 0.45, tex.a);
+            vec3 rim_lift = rim_color.rgb * (rim_strength * rim_mask);
+            lit_rgb = lit_rgb + rim_lift * (1.0 - 0.32 * clamp(lit_rgb, vec3(0.0), vec3(1.0)));
+        }
     }
-    COLOR = vec4(mix(rgb, flash_color.rgb, flash_amount), tex.a * presentation_alpha * (hide_source ? 0.0 : 1.0));
+    COLOR = vec4(mix(lit_rgb, flash_color.rgb, flash_amount), tex.a * presentation_alpha * (hide_source ? 0.0 : 1.0));
 }

@@ -107,7 +107,7 @@ func measure(host: Node, window: Rect2 = Rect2()) -> Dictionary:
 	var textures: Dictionary = {}
 	var stack: Array = []
 	for child in LEVEL_HOST.children(host):
-		if child == host.player or child == host.world_passage:
+		if child == host.player or child == host.world_passage or child == host.world_cinema_grade:
 			continue
 		out.top_level += 1
 		stack.append(child)
@@ -194,7 +194,7 @@ func run() -> void:
 		check(region.get_meta(LEVEL_HOST.META) == scene, id + " container names its host")
 		var direct := 0
 		for child in scene.get_children():
-			if child != region and child != scene.player and child != scene.world_passage: direct += 1
+			if child != region and child != scene.player and child != scene.world_passage and child != scene.world_cinema_grade: direct += 1
 		check(region.get_child_count() >= 60 and direct <= 8, "%s region nodes are in the container (%d inside, %d strays on the host)" % [id, region.get_child_count(), direct])
 		# Region travel must leave no node outside the host's region-owned children.
 		var root_names: Array[String] = []
@@ -207,7 +207,7 @@ func run() -> void:
 				var owner_child: Node = node
 				while owner_child != null and not LEVEL_HOST.owns(scene, owner_child):
 					owner_child = owner_child.get_parent()
-				check(owner_child != null and owner_child != scene.player and owner_child != scene.world_passage,
+				check(owner_child != null and owner_child != scene.player and owner_child != scene.world_passage and owner_child != scene.world_cinema_grade,
 					"%s %s %s lives under a region-owned host child" % [id, group, node.name])
 		# Stage 2 evidence: interface is rebuilt per region, progress only restored.
 		if previous_hud != null:
