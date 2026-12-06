@@ -33,16 +33,22 @@ func run() -> void:
         actor.position=Vector2(400,360)
         actor.reset_physics_interpolation()
         actor.set_physics_process(false)
-        var before_scale: Vector2=actor.sprite.scale
-        var before_position: Vector2=actor.sprite.position
-        var before_texture: Texture2D=actor.animated_sprite.sprite_frames.get_frame_texture(actor.animated_sprite.animation,actor.animated_sprite.frame)
         actor.take_hit(1,1)
         actor.animated_sprite.pause()
-        check(actor.sprite.scale==before_scale and actor.sprite.position==before_position,String(design.kind)+" hit never resizes or offsets the body")
-        check(actor.animated_sprite.sprite_frames.get_frame_texture(actor.animated_sprite.animation,actor.animated_sprite.frame)==before_texture,String(design.kind)+" flash overlays the exact receiving pose")
+        var hurt_base_scale: Vector2=actor.sprite_base_scale
+        var hurt_base_position: Vector2=actor.sprite_base_position
+        check(String(actor.animated_sprite.animation).begins_with("hurt"),String(design.kind)+" non-armored hit presents authored hurt pose")
+        if actor.locomotion=="stationary":
+            check(actor.sprite.scale==hurt_base_scale and actor.sprite.position==hurt_base_position,String(design.kind)+" stationary hit keeps rigid body transform")
+        else:
+            check(actor.sprite.scale.is_equal_approx(hurt_base_scale*actor.HIT_SQUASH_PEAK),String(design.kind)+" non-stationary hit starts 0.91x1.09 transient squash")
+            if actor.locomotion!="flight":
+                var foot:=Vector2(0.0,actor.ground_clearance)
+                var local_foot:=(foot-hurt_base_position)/hurt_base_scale
+                check((actor.sprite.position+local_foot*actor.sprite.scale).distance_to(foot)<.01,String(design.kind)+" hit squash keeps feet anchored on ground")
         actor._update_animation_motion(.03,actor.global_position,"active")
-        check(actor.sprite.scale==before_scale and actor.sprite.position==before_position,String(design.kind)+" recovery has no squash or stretch")
-        check(actor.hp==99 and actor.flash_timer>0 and actor.knockback_velocity>0,String(design.kind)+" actual damage starts flash and recoil")
+        var expects_recoil: bool = not bool(design.boss) and actor.locomotion != "stationary"
+        check(actor.hp==99 and actor.flash_timer>0 and (actor.knockback_velocity>0 if expects_recoil else is_zero_approx(actor.knockback_velocity)),String(design.kind)+" actual damage starts flash and weight-tiered recoil")
         # A stalled physics update before presentation must not swallow the hit.
         actor.knockback_velocity=0
         actor._tick_timers(.25)
@@ -63,6 +69,7 @@ func run() -> void:
                 if ink.get_pixel(x,y).a<.99 or ink.get_pixel(x-2,y).a<.99 or ink.get_pixel(x+2,y).a<.99 or ink.get_pixel(x,y-2).a<.99 or ink.get_pixel(x,y+2).a<.99:continue
                 var local:=texture.margin.position+Vector2(x+.5,y+.5)-texture.get_size()*.5+sprite.offset
                 if sprite.flip_h:local.x=-local.x
+                local=actor.frame_fit_pivot+(local-actor.frame_fit_pivot)*actor.frame_fit_scale
                 var point:=Vector2i(sprite.to_global(local).round())
                 if point.x<0 or point.y<0 or point.x>=image.get_width() or point.y>=image.get_height():continue
                 var pixel:=image.get_pixelv(point)
@@ -74,17 +81,22 @@ func run() -> void:
         check(amount>0 and amount<1,String(design.kind)+" white flash fades rather than staying on")
         actor._tick_timers(.08)
         check(actor.flash_timer==0 and float(actor.flash_materials[0].get_shader_parameter("flash_amount"))==0,String(design.kind)+" original body color restores")
-        check(actor.sprite.scale==before_scale,String(design.kind)+" fading flash never changes body size")
+        actor.hit_clock_override_usec = actor.hit_squash_start_usec + maxi(actor.hit_shake_duration_usec, actor.HIT_SQUASH_DURATION_USEC) + 20000
+        actor._process(0.016)
+        actor.hit_clock_override_usec = -1
+        check(actor.sprite.scale.is_equal_approx(actor.sprite_base_scale) and actor.sprite.position.is_equal_approx(actor.sprite_base_position) and not actor.is_processing(),String(design.kind)+" wall-clock squash/shake restores exact base transform and sleeps _process")
         if bool(design.boss):
             actor.take_hit(1,1)
             actor.phase_pause=.3
             await draw_frame();await draw_frame()
             actor._step_enemy(.2)
             check(actor.phase_pause>0 and actor.flash_timer==0,String(design.kind)+" phase pause does not freeze a white silhouette")
+            actor.phase_pause=0.0
         actor.take_hit(99999,1)
+        var death_base_scale: Vector2=actor.sprite_base_scale
         for tick in 4:
             await draw_frame()
-            check(is_instance_valid(actor) and actor.sprite.scale==before_scale,String(design.kind)+" fatal hit never shrinks the body")
+            check(is_instance_valid(actor) and actor.sprite.scale==death_base_scale,String(design.kind)+" fatal hit never shrinks the body")
         RETIRE.retire_tree(stage);actor.queue_free()
         await process_frame;await process_frame
         ART.frame_cache.clear();ART.textures.clear()
@@ -133,7 +145,7 @@ func check_reduced_flash(stage: Node2D) -> void:
         actor.position=Vector2(400,360)
         actor.set_physics_process(false)
         actor.take_hit(1,1)
-        check(actor.hp==99 and actor.flash_timer>0 and actor.knockback_velocity>0,kind+" reduced flash preserves accepted damage, timer and recoil")
+        check(actor.hp==99 and actor.flash_timer>0 and (is_zero_approx(actor.knockback_velocity) if bool(specimen.boss) else actor.knockback_velocity>0),kind+" reduced flash preserves accepted damage, timer and weight-tiered recoil")
         var receiver_contacts: Array = []
         for token in get_nodes_in_group(POLICY.CONTACT_GROUP):
             if int(token.get_meta("receiver_id",0))==actor.get_instance_id():
