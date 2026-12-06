@@ -28,6 +28,7 @@ const ENEMY_LIFECYCLE := preload("res://scripts/enemy_lifecycle.gd")
 const ENEMY_STATUS_CUES := preload("res://scripts/enemy_status_cues.gd")
 const ENEMY_COMMANDS := preload("res://scripts/enemy_commands.gd")
 const ENEMY_GROUND_BODY := preload("res://scripts/enemy_ground_body.gd")
+const BLADE_CLASH := preload("res://scripts/combat_blade_clash.gd")
 var ground_body: ENEMY_GROUND_BODY
 var ground_clearance := 40.0
 var ground_motion_planning := false
@@ -70,8 +71,25 @@ const BOSS_STAGGER_THRESHOLD := 1.0
 const BOSS_STAGGER_DURATION := 0.52
 const BOSS_STAGGER_COOLDOWN := 6.0
 const BOSS_STAGGER_DECAY_RATE := 0.12
+const BOSS_STAGGER_SLIDE_SPEED := 318.5
+const HIT_SQUASH_PEAK := Vector2(0.91, 1.09)
+const HIT_SQUASH_DURATION_USEC := 80000
+const HIT_SHAKE_DEFAULT_USEC := 65000
+const HIT_SHAKE_HEAVY_USEC := 80000
 var boss_stagger_meter := 0.0
 var boss_stagger_cooldown := 0.0
+var weight_class := "medium"
+var body_material := "flesh"
+var knockback_velocity_y := 0.0
+var last_hit_amount := 1
+var hurt_pose_timer := 0.0
+var hit_shake_start_usec := 0
+var hit_shake_duration_usec := 0
+var hit_shake_amplitude := 0.0
+var hit_shake_offset := Vector2.ZERO
+var hit_squash_start_usec := 0
+var hit_squash_duration_usec := 0
+var hit_clock_override_usec := -1
 
 func world_residency_active() -> bool:
     if not is_inside_tree() or not is_visible_in_tree():
@@ -109,6 +127,27 @@ func apply_stagger(seconds: float) -> void:
         trip_timer = maxf(trip_timer, minf(0.6, seconds))
         if trip_timer > 0.0 and status_cues != null and is_instance_valid(status_cues):
             status_cues.wake()
+        if weight_class == "heavy" and boss_stagger_cooldown <= 0.0:
+            boss_stagger_meter += minf(1.0, seconds)
+            if boss_stagger_meter >= BOSS_STAGGER_THRESHOLD:
+                boss_stagger_meter = 0.0
+                boss_stagger_cooldown = 4.0
+                _cancel_unarmed_attack_effects()
+                _clear_telegraph()
+                attack_recovery = false
+                recovery_velocity_x = 0.0
+                active_attack = {}
+                windup_elapsed = INF
+                pose_loop_animation = ""
+                pose_loop_role = ""
+                pose_loop_fit = 0.0
+                state = "recover"
+                state_timer = maxf(state_timer, 0.45)
+                _set_enemy_animation("hurt", true)
+                _pose_sprite("hurt")
+                _fit_animation_duration(0.45)
+                _apply_frame_fit()
+                _play_sfx("hit_armor", -5.0, 0.85, 0)
         return
     if phase_pause > 0.0 or boss_stagger_cooldown > 0.0:
         return
@@ -145,7 +184,19 @@ func apply_stagger(seconds: float) -> void:
     pose_loop_fit = 0.0
     state = "recover"
     state_timer = maxf(state_timer, BOSS_STAGGER_DURATION)
-    if original_visual and _has_enemy_animation("ready_settle"):
+    var slide_dir := last_hit_direction
+    var stagger_target := _target_player()
+    if stagger_target != null and absf(global_position.x - stagger_target.global_position.x) > 1.0:
+        slide_dir = 1 if global_position.x > stagger_target.global_position.x else -1
+    elif slide_dir == 0:
+        slide_dir = -direction if direction != 0 else 1
+    knockback_velocity = float(slide_dir) * BOSS_STAGGER_SLIDE_SPEED
+    if original_visual and _has_enemy_animation("hurt"):
+        _set_enemy_animation("hurt", true)
+        _pose_sprite("hurt")
+        _fit_animation_duration(BOSS_STAGGER_DURATION)
+        _apply_frame_fit()
+    elif original_visual and _has_enemy_animation("ready_settle"):
         _set_enemy_animation("ready_settle", true)
         _fit_animation_duration(BOSS_STAGGER_DURATION)
     elif not original_visual:
@@ -479,17 +530,100 @@ func _boss_behavior_enabled() -> bool:
 
 
 func _process(_delta: float) -> void:
-    if not dying or is_queued_for_deletion():
+    if is_queued_for_deletion():
         set_process(false)
         return
-    if _should_retire_dying_actor():
-        _retire_dying_actor()
+    if dying:
+        if _should_retire_dying_actor():
+            _retire_dying_actor()
+            return
+        if not world_residency_active():
+            _set_combat_visuals_paused(true)
+            return
+        var death_player := get_tree().get_first_node_in_group("player")
+        _set_combat_visuals_paused(death_player != null and (death_player.get("ui_input_locked") == true))
         return
-    if not world_residency_active():
-        _set_combat_visuals_paused(true)
+    if not _tick_wallclock_hit_visuals():
+        set_process(false)
+
+
+func _hit_now_usec() -> int:
+    if hit_clock_override_usec >= 0:
+        return hit_clock_override_usec
+    return Time.get_ticks_usec()
+
+
+func _foot_anchored_sprite_position(squash_mult: Vector2) -> Vector2:
+    if locomotion == "flight":
+        return sprite_base_position
+    var foot := Vector2(0.0, ground_clearance)
+    return foot - (foot - sprite_base_position) * squash_mult
+
+
+func _start_hit_visuals(amount: int, armored: bool) -> void:
+    if sprite == null or not is_instance_valid(sprite) or locomotion == "stationary" or dying:
         return
-    var death_player := get_tree().get_first_node_in_group("player")
-    _set_combat_visuals_paused(death_player != null and (death_player.get("ui_input_locked") == true))
+    var now := _hit_now_usec()
+    hit_shake_start_usec = now
+    hit_shake_duration_usec = HIT_SHAKE_HEAVY_USEC if amount >= 2 else HIT_SHAKE_DEFAULT_USEC
+    hit_shake_amplitude = BLADE_CLASH.shake_amplitude_for_actor(self)
+    if original_visual and not armored:
+        hit_squash_start_usec = now
+        hit_squash_duration_usec = HIT_SQUASH_DURATION_USEC
+        sprite.scale = sprite_base_scale * HIT_SQUASH_PEAK
+        sprite.position = _foot_anchored_sprite_position(HIT_SQUASH_PEAK)
+    set_process(true)
+
+
+func _clear_hit_visuals(reset_sprite: bool = true) -> void:
+    hit_shake_duration_usec = 0
+    hit_squash_duration_usec = 0
+    hit_shake_offset = Vector2.ZERO
+    if reset_sprite and sprite != null and is_instance_valid(sprite):
+        sprite.position = sprite_base_position
+        sprite.scale = sprite_base_scale
+    if not dying:
+        set_process(false)
+
+
+func _tick_wallclock_hit_visuals() -> bool:
+    if sprite == null or not is_instance_valid(sprite):
+        hit_shake_duration_usec = 0
+        hit_squash_duration_usec = 0
+        return false
+    if hit_shake_duration_usec <= 0 and hit_squash_duration_usec <= 0:
+        return false
+    if combat_visuals_paused or not world_residency_active() or (is_inside_tree() and get_tree().paused):
+        return true
+    var now := _hit_now_usec()
+    var squash_mult := Vector2.ONE
+    if hit_squash_duration_usec > 0:
+        var sq_elapsed := maxi(0, now - hit_squash_start_usec)
+        if sq_elapsed >= hit_squash_duration_usec:
+            hit_squash_duration_usec = 0
+        else:
+            var sq_t := clampf(float(sq_elapsed) / float(hit_squash_duration_usec), 0.0, 1.0)
+            squash_mult = HIT_SQUASH_PEAK.lerp(Vector2.ONE, 1.0 - pow(1.0 - sq_t, 2.0))
+    var shake_off := Vector2.ZERO
+    if hit_shake_duration_usec > 0:
+        var sh_elapsed := maxi(0, now - hit_shake_start_usec)
+        if sh_elapsed >= hit_shake_duration_usec:
+            hit_shake_duration_usec = 0
+            hit_shake_offset = Vector2.ZERO
+        else:
+            var sh_sec := float(sh_elapsed) / 1000000.0
+            var sh_t := clampf(float(sh_elapsed) / float(hit_shake_duration_usec), 0.0, 1.0)
+            var step_60hz := int(floor(sh_sec * 60.0))
+            var wave := 1.0 if (step_60hz % 2 == 0) else -1.0
+            var damp := 1.0 - sh_t * 0.72
+            shake_off = Vector2(wave * hit_shake_amplitude * damp * float(last_hit_direction), 0.0)
+            hit_shake_offset = shake_off
+    if original_visual:
+        sprite.scale = sprite_base_scale * squash_mult
+        sprite.position = _foot_anchored_sprite_position(squash_mult) + shake_off
+    else:
+        sprite.position = sprite_base_position + shake_off
+    return hit_shake_duration_usec > 0 or hit_squash_duration_usec > 0
 
 func _should_retire_dying_actor() -> bool:
     if not is_inside_tree():
@@ -637,6 +771,9 @@ func _check_boss_phase_transition() -> void:
     if ground_body != null:
         ground_body.reset_vault_landing()
     knockback_velocity = 0.0
+    knockback_velocity_y = 0.0
+    hurt_pose_timer = 0.0
+    _clear_hit_visuals(true)
     snare_timer = 0.0
     trip_timer = 0.0
     boss_stagger_meter = 0.0
@@ -720,10 +857,9 @@ func _update_animation_motion(delta: float, previous_position: Vector2, previous
         else:
             animated_sprite.speed_scale = clampf(rate / maxf(speed, .01), .6, 1.4)
             if not animated_sprite.is_playing(): animated_sprite.play()
-    # Authored poses supply the movement. Runtime squash/stretch made a hit
-    # restore a differently scaled sprite in one frame and looked like a pop.
-    sprite.position = sprite_base_position
-    sprite.scale = sprite_base_scale
+    if hit_shake_duration_usec <= 0 and hit_squash_duration_usec <= 0:
+        sprite.position = sprite_base_position
+        sprite.scale = sprite_base_scale
     sprite.rotation = 0.0
     pose_feedback_time = 0.0
     pose_feedback_was_active = false
@@ -753,26 +889,32 @@ func take_hit(amount: int, hit_direction: int) -> void:
         if state == "windup":
             state_timer = minf(state_timer, 0.08)
         return
-    # 受击分档（音频规格 §4.3）：致命一击独立，其余按敌人材质族走 soft/shell/armor 三档。
-    if hp - amount <= 0:
+    if BLADE_CLASH.try_clash_from_take_hit(self):
+        return
+    last_hit_amount = amount
+    last_hit_direction = -1 if hit_direction < 0 else 1
+    var lethal := hp - amount <= 0
+    # 受击分档（音频规格 §4.3）：致命一击独立，其余优先按物种 body_material 走 soft/shell/armor。
+    if lethal:
         _play_sfx("hit_kill", -5.0, 0.95, 0)
     else:
         _play_sfx(_hit_tier_key(), -6.0, combat_audio_rng.randf_range(0.94, 1.06))
-    last_hit_direction = -1 if hit_direction < 0 else 1
     ENEMY_EFFECTS.spawn_hit_spark(self, hit_direction, contact_call)
-    var armored := hp - amount > 0 and ((not is_boss and ENEMY_LIFECYCLE.hit_is_armored(self)) or (is_boss and _is_attack_state()))
-    if not armored:
+    var armored := not lethal and ((not is_boss and ENEMY_LIFECYCLE.hit_is_armored(self)) or (is_boss and _is_attack_state()))
+    if not lethal and not armored:
         pose_loop_animation = ""
-        # A hit overlays the pose already on screen. Swapping to an unrelated
-        # hurt cel at the white-flash boundary caused a visible size jump.
-        if not original_visual:
-            _set_enemy_animation("hurt")
-            _pose_sprite("hurt")
+        _set_enemy_animation("hurt", true)
+        _pose_sprite("hurt")
+        _fit_animation_duration(0.14 if is_boss else 0.16)
+        _apply_frame_fit()
+        if is_boss:
+            hurt_pose_timer = 0.14
     hp -= amount
-    var base_speed := 140.0 if is_boss else (460.0 if amount >= 2 else 320.0)
-    knockback_velocity = float(hit_direction) * base_speed * (1.4 if hp <= 0 else 1.0)
-    if hp > 0 and locomotion == "stationary":
-        ENEMY_EFFECTS.spawn_stationary_hit_chips(self, last_hit_direction)
+    knockback_velocity = BLADE_CLASH.compute_hit_knockback_x(self, amount, hit_direction, hp <= 0)
+    knockback_velocity_y = BLADE_CLASH.compute_flight_hit_knockback_y(self, amount, hp <= 0)
+    if hp > 0:
+        BLADE_CLASH.spawn_material_hit_chips(self, last_hit_direction)
+        _start_hit_visuals(amount, armored)
     _set_flash_amount(1.0)
     flash_timer = FLASH_TOTAL_TIME
     flash_started_process_frame = Engine.get_process_frames()
@@ -1114,12 +1256,15 @@ func _on_body_entered(body: Node) -> void:
                 body.set_meta(PLAYER_DAMAGE.GUARD_SOURCE_META, guard_source_pos)
             if travel_dir != 0:
                 body.set_meta(PLAYER_DAMAGE.INCOMING_DIRECTION_META, travel_dir)
+            body.set_meta(PLAYER_DAMAGE.INCOMING_ATTACKER_META, self)
             var accepted := DAMAGE_CONTACT.apply(body, damage, global_position, body_blockable)
             if is_instance_valid(body) and not body.is_queued_for_deletion():
                 if body.has_meta(PLAYER_DAMAGE.GUARD_SOURCE_META):
                     body.remove_meta(PLAYER_DAMAGE.GUARD_SOURCE_META)
                 if body.has_meta(PLAYER_DAMAGE.INCOMING_DIRECTION_META):
                     body.remove_meta(PLAYER_DAMAGE.INCOMING_DIRECTION_META)
+                if body.has_meta(PLAYER_DAMAGE.INCOMING_ATTACKER_META):
+                    body.remove_meta(PLAYER_DAMAGE.INCOMING_ATTACKER_META)
             var guard_after := float(body.get("guard_timer")) if is_instance_valid(body) and not body.is_queued_for_deletion() and body.get("guard_timer") != null else 0.0
             var blocked := guard_before > 0.0 and guard_after <= 0.0
             if accepted or blocked:
@@ -1180,6 +1325,8 @@ func _set_sprite_flip(flip_value: bool) -> void:
 func _set_enemy_animation(animation_name: String, restart: bool = false) -> void:
     if ground_motion_planning and state == "patrol" and not restart and animation_name in ["idle", "walk"]:
         return
+    if hurt_pose_timer > 0.0 and state == "patrol" and not restart and animation_name in ["idle", "walk"]:
+        return
     ENEMY_PRESENTATION.set_enemy_animation(self, animation_name, restart)
 
 
@@ -1216,6 +1363,9 @@ func _on_motion_animation_finished() -> void:
 
 
 func _pose_sprite(pose_name: String, command: Dictionary = {}) -> void:
+    if pose_name != "hurt":
+        hurt_pose_timer = 0.0
+        _clear_hit_visuals(false)
     ENEMY_PRESENTATION.pose_sprite(self, pose_name, command)
 
 
@@ -1266,7 +1416,7 @@ func _boss_sfx_key(piece: String) -> String:
 
 ## 受击材质档：Boss 一律重甲；普通敌按死亡材质族映射，未知材质回落软质。
 func _hit_tier_key() -> String:
-    return ENEMY_AUDIO.hit_tier_key(self)
+    return BLADE_CLASH.hit_sfx_for_actor(self)
 
 
 ## 首次进战宣告：Boss 开场吼 / 精英（encounter_role 含 elite）仪式起手；

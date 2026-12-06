@@ -113,7 +113,11 @@ func run() -> void:
             sprite.play(widest_animation); sprite.pause(); sprite.frame = widest_frame
             actor.take_hit(1, 1)
             actor._update_animation_motion(.03, actor.global_position, "active")
-            check(sprite.frame != widest_frame or is_equal_approx(float(material.get_shader_parameter("body_fit")), float(row[0])), kind + " hit keeps the frame's correction")
+            var hit_anim := String(sprite.animation)
+            var hit_rows: Array = table.get(hit_anim, [])
+            var expected_hit_fit := float(hit_rows[sprite.frame][0]) if sprite.frame < hit_rows.size() and hit_rows.size() == frames.get_frame_count(hit_anim) else 1.0
+            check(is_equal_approx(float(material.get_shader_parameter("body_fit")), expected_hit_fit), kind + " hit keeps the active animation frame's correction")
+            sprite.play(widest_animation); sprite.pause()
             # A frame without correction returns to the plain drawing.
             for index in table[widest_animation].size():
                 if float(table[widest_animation][index][0]) == 1.0:

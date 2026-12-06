@@ -43,6 +43,8 @@ static func update_locomotion(actor: Node, delta: float, target: CharacterBody2D
         if actor.state=="active" and String(actor.active_attack.get("type",""))=="dive":
             return
         actor.flight_clock+=delta
+        if absf(float(actor.knockback_velocity_y))>=12.0:
+            return
         var desired = actor.spawn_position.y+sin(actor.flight_clock*2.8+actor.start_x*.01)*11
         var aggro_range := float(actor.ai_profile.get("aggro_range", 220.0 if not actor.is_boss else 460.0))
         var target_engaged = target != null and actor._target_inside_leash(target) and actor._target_in_engage_window(target, aggro_range) and actor._has_line_of_sight(target)

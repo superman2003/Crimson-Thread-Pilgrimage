@@ -11,6 +11,7 @@ const BOSS_SKILL_ART := preload("res://scripts/boss_skill_art.gd")
 const SEAL_PRESENTATION := preload("res://scripts/seal_presentation.gd")
 const SWEEP := preload("res://scripts/enemy_motion_sweep.gd")
 const PLAYER_DAMAGE := preload("res://scripts/player_damage.gd")
+const BLADE_CLASH := preload("res://scripts/combat_blade_clash.gd")
 const RANGED_ATTACK_TYPES := ["projectile", "fan", "mortar", "beam", "pool", "rootline", "wave"]
 const OFFSCREEN_RANGED_MARGIN := 64.0
 
@@ -564,6 +565,8 @@ static func try_damage_player(actor: Node, command: Dictionary, previous_positio
     if target == null or target.is_queued_for_deletion() or (target.get("ui_input_locked") == true) or not actor._has_line_of_sight(target):
         return
     var attack_rect: Rect2 = actor.contact_attack_rect(command)
+    if BLADE_CLASH.try_clash_from_enemy(actor, target, command, attack_rect, previous_position):
+        return
     var player_rect := Rect2(target.global_position - Vector2(24.0, 84.0), Vector2(48.0, 88.0))
     var crossed = previous_position.is_finite() and SWEEP.contact(previous_position, actor.global_position, attack_rect, player_rect)
     if crossed or attack_rect.intersects(player_rect):
@@ -575,12 +578,15 @@ static func try_damage_player(actor: Node, command: Dictionary, previous_positio
             target.set_meta(PLAYER_DAMAGE.GUARD_SOURCE_META, guard_source_pos)
         if travel_dir != 0:
             target.set_meta(PLAYER_DAMAGE.INCOMING_DIRECTION_META, travel_dir)
+        target.set_meta(PLAYER_DAMAGE.INCOMING_ATTACKER_META, actor)
         var accepted = preload("res://scripts/damage_contact.gd").apply(target, int(command.get("damage", actor.damage)), actor.global_position, bool(command.get("blockable", true)))
         if is_instance_valid(target) and not target.is_queued_for_deletion():
             if target.has_meta(PLAYER_DAMAGE.GUARD_SOURCE_META):
                 target.remove_meta(PLAYER_DAMAGE.GUARD_SOURCE_META)
             if target.has_meta(PLAYER_DAMAGE.INCOMING_DIRECTION_META):
                 target.remove_meta(PLAYER_DAMAGE.INCOMING_DIRECTION_META)
+            if target.has_meta(PLAYER_DAMAGE.INCOMING_ATTACKER_META):
+                target.remove_meta(PLAYER_DAMAGE.INCOMING_ATTACKER_META)
         var guard_after := float(target.get("guard_timer")) if is_instance_valid(target) and not target.is_queued_for_deletion() and target.get("guard_timer") != null else 0.0
         var blocked := guard_before > 0.0 and guard_after <= 0.0
         if (accepted or blocked) and shares_contact:
