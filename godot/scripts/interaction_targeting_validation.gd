@@ -2,6 +2,9 @@ extends RefCounted
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 
 const MARKER := preload("res://scripts/world_wayfinding.gd")
+const GATE_SIGN := preload("res://scripts/ability_gate_sign.gd")
+const HISTORY_PROP := preload("res://scripts/scene_history_prop.gd")
+const ENEMY_PLACEMENT := preload("res://scripts/enemy_placement.gd")
 var checker: Callable
 var checks := 0
 var failures := 0
@@ -142,6 +145,70 @@ func run(world: Node, callback: Callable) -> void:
     lift.queue_free()
     player.global_position = origin
 
+    # R5-WP-2: Diegetic plaque heights, single-caption HistoryProp yield & AbilityGateSign mutex.
+    _check(z_marker._sign_center() == Vector2(0.0, -66.0), "non-portal wayfinding uses the single-line capsule anchor height")
+    var plaque_probe := MARKER.new()
+    plaque_probe.physical_sign = true
+    plaque_probe.mount = "stone"
+    var stone_y := plaque_probe._sign_center().y
+    plaque_probe.mount = "wall"
+    var wall_y := plaque_probe._sign_center().y
+    plaque_probe.mount = "lantern"
+    var lantern_y := plaque_probe._sign_center().y
+    plaque_probe.free()
+    _check(is_equal_approx(stone_y, -28.0) and is_equal_approx(wall_y, -36.0) and is_equal_approx(lantern_y, -44.0),
+        "grounded physical portal plaques sit at low plinth/bracket heights without sky chains")
+
+    z.global_position = origin + Vector2(600, 0)
+    a.global_position = origin + Vector2(600, 0)
+    var prop := HISTORY_PROP.new()
+    prop.entry = {"id": "targeting_history_fixture", "title": "旧钟模", "look": "bell_mold", "role": "daily"}
+    prop.set_meta("kind", "history")
+    prop.set_meta("label", "旧钟模")
+    world.add_child(prop)
+    prop.global_position = origin
+    prop.set_process(false)
+    var prop_marker := MARKER.new()
+    prop_marker.name = "Wayfinding"
+    prop_marker.host = world
+    prop_marker.area = prop
+    prop.add_child(prop_marker)
+    prop_marker.set_process(false)
+    await world.get_tree().physics_frame
+    prop._process(0.0)
+    prop_marker._process(0.0)
+    _check(world.interaction_target() == prop and prop.inspection_caption.visible and prop_marker._defers_to_parent_caption(),
+        "selected HistoryProp displays only InspectionCaption while Wayfinding/Caption yields")
+    prop.queue_free()
+    await world.get_tree().process_frame
+
+    var gate_sign := GATE_SIGN.new()
+    gate_sign.host = world
+    gate_sign.ability = "thread_dash"
+    gate_sign.ability_name = "绯线冲刺"
+    world.add_child(gate_sign)
+    gate_sign.global_position = origin
+    gate_sign.set_process(false)
+    _check(is_equal_approx(GATE_SIGN.NEAR, 112.0), "ability gate sign near radius is tightened to 112px")
+    player.global_position = origin + Vector2(130, 0)
+    gate_sign._process(0.0)
+    _check(not gate_sign.nearby, "ability gate sign stays in recessed distant seal state at 130px")
+    player.global_position = origin + Vector2(-90, 40)
+    gate_sign._process(0.0)
+    _check(gate_sign.nearby and not gate_sign.is_caption_suppressed(),
+        "ability gate sign shows its caption inside 112px when no interactable target is active")
+    z.global_position = origin + Vector2(-70, 40)
+    await world.get_tree().process_frame
+    z_marker._process(0.0)
+    gate_sign._process(0.0)
+    _check(world.interaction_target() == z and z_marker.nearby and gate_sign.nearby and gate_sign.is_caption_suppressed(),
+        "active interaction target suppresses nearby ability gate text box to prevent dual-prompt overlap")
+    gate_sign.queue_free()
+    player.global_position = origin
+
+    # R5-WP-2: Runtime Sanctuary Patrol Fence (260px shrine / 220px NPC / |dy|<110px / non-inverting close fixture).
+    _check_sanctuary_patrol_fence(world)
+
     a.queue_free()
     z.queue_free()
     await world.get_tree().process_frame
@@ -156,6 +223,42 @@ func run(world: Node, callback: Callable) -> void:
     world.story_flags = previous.flags
     world.set_physics_process(previous.physics)
     print("INTERACTION_TARGETING checks=%d failures=%d" % [checks, failures])
+
+func _check_sanctuary_patrol_fence(world: Node) -> void:
+    var platforms: Array = world.config.get("platforms", [])
+    var saves: Array = world.config.get("save_points", [])
+    var npcs: Array = world.config.get("npcs", [])
+    var old_platform_count := platforms.size()
+    var old_save_count := saves.size()
+    var old_npc_count := npcs.size()
+    platforms.append({"id": "sanctuary_fence_fixture_floor", "rect": [19200, -860, 1600, 32], "collision_role": "floor"})
+    saves.append({"id": "sanctuary_fixture_shrine", "position": [19500, -900]})
+    saves.append({"id": "sanctuary_fixture_upper_shrine", "position": [20000, -1060]})
+    npcs.append({"id": "sanctuary_fixture_npc", "position": [20500, -900]})
+    world.remove_meta(&"spawn_platform_cache")
+
+    var ground_bounds: Array = world._enemy_platform_movement_bounds("sanctuary_fence_fixture_floor", Vector2(20000, -900), {"id": "fence_ground", "kind": "moss_larva"})
+    _check(ground_bounds.size() == 2
+        and is_equal_approx(float(ground_bounds[0]), 19500.0 + ENEMY_PLACEMENT.SHRINE_SANCTUARY_RADIUS)
+        and is_equal_approx(float(ground_bounds[1]), 20500.0 - ENEMY_PLACEMENT.NPC_SANCTUARY_RADIUS),
+        "ground patrol bounds clip at 260px shrine fence and 220px NPC fence while ignoring |dy|>=110px shrines")
+
+    var flight_bounds: Array = world._enemy_platform_movement_bounds("sanctuary_fence_fixture_floor", Vector2(20000, -900), {"id": "fence_flight", "kind": "bronze_moth", "locomotion": "flight"})
+    _check(flight_bounds.size() == 2
+        and float(flight_bounds[0]) - 100.0 >= 19500.0 + ENEMY_PLACEMENT.SHRINE_SANCTUARY_RADIUS - 0.01
+        and float(flight_bounds[1]) + 100.0 <= 20500.0 - ENEMY_PLACEMENT.NPC_SANCTUARY_RADIUS + 0.01,
+        "flight patrol bounds account for +/-100px air margin so flyers also stop outside shrine/NPC fences")
+
+    for close_x in [19560.0, 19660.0, 20360.0]:
+        var close_bounds: Array = world._enemy_platform_movement_bounds("sanctuary_fence_fixture_floor", Vector2(close_x, -900), {"id": "fence_close", "kind": "moss_larva"})
+        _check(close_bounds.size() == 2 and float(close_bounds[0]) < float(close_bounds[1])
+            and float(close_bounds[0]) <= close_x + 0.06 and float(close_bounds[1]) >= close_x - 0.06,
+            "close-spawn fixture at %.0f degrades safely without inverting patrol interval" % close_x)
+
+    platforms.resize(old_platform_count)
+    saves.resize(old_save_count)
+    npcs.resize(old_npc_count)
+    world.remove_meta(&"spawn_platform_cache")
 
 func _area(world: Node, id: String, position: Vector2) -> Area2D:
     var area := Area2D.new()

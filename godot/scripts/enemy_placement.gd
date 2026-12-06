@@ -14,6 +14,16 @@ const PLATFORM_RECT := 1
 const PLATFORM_ALLOWED := 2
 const PLATFORM_TERRAIN := 3
 
+## Runtime Sanctuary Patrol Fence: field enemies stop before entering a same-tier
+## Bell Shrine (260px) or resident NPC (220px) zone, with safe non-inverting
+## degradation when a small test fixture spawns inside <220px.
+const SHRINE_SANCTUARY_RADIUS := 260.0
+const NPC_SANCTUARY_RADIUS := 220.0
+const SANCTUARY_SAME_TIER_DY := 110.0
+const FLIGHT_BOUNDS_PAD := 100.0
+const MIN_CLOSE_FIXTURE_X := 96.0
+
+
 static func platform_entries(level: Node) -> Array:
     var platforms: Variant = level.config.get("platforms", [])
     if not platforms is Array:
@@ -31,6 +41,138 @@ static func platform_entries(level: Node) -> Array:
         entries.append([platform_id, rect, level._enemy_spawn_platform_allowed(platform_id, rect), not String(platform_data.get("terrain_id", "")).is_empty()])
     level.set_meta(&"spawn_platform_cache", {"source": platforms, "size": platforms.size(), "entries": entries})
     return entries
+
+
+static func _sanctuary_fence_active(level: Node, data: Dictionary) -> bool:
+    if level == null or not is_instance_valid(level) or not level.is_inside_tree():
+        return false
+    var kind := String(data.get("kind", ""))
+    if kind in ["tool_training", "seal_training"]:
+        return false
+    if bool(data.get("is_boss", false)) or data.has("optional_challenge_id") or String(data.get("encounter_role", "")) == "challenge":
+        return false
+    var boss_cfg: Variant = level.config.get("boss")
+    if boss_cfg is Dictionary:
+        if is_same(data, boss_cfg):
+            return false
+        var bid := String(boss_cfg.get("id", ""))
+        if not bid.is_empty() and String(data.get("id", "")) == bid:
+            return false
+    return true
+
+
+static func _enemy_is_flight(level: Node, data: Dictionary) -> bool:
+    var kind := String(data.get("kind", ""))
+    var locomotion := String(data.get("locomotion", ""))
+    var profiles: Variant = level.config.get("ai_profiles", {})
+    if profiles is Dictionary and profiles.get(kind) is Dictionary:
+        locomotion = String(profiles[kind].get("locomotion", locomotion))
+    if not kind.is_empty():
+        var original_profile: Dictionary = ORIGINAL_ART.manifest("res://data/original_creature_combat.json").get(kind, {})
+        if original_profile.has("locomotion"):
+            locomotion = String(original_profile.get("locomotion", locomotion))
+    var encounter_profile: Variant = data.get("encounter_profile", {})
+    if encounter_profile is Dictionary and encounter_profile.has("locomotion"):
+        locomotion = String(encounter_profile.get("locomotion", locomotion))
+    return locomotion == "flight"
+
+
+static func _resolve_npc_region_position(level: Node, npc_data: Dictionary, out_active: Array) -> Vector2:
+    var fallback: Vector2 = level._vec2(npc_data.get("position", [0, 0]))
+    out_active[0] = true
+    if level.get("world_mode") != true:
+        return fallback
+    var narrative: Variant = level.get("world_narrative")
+    if narrative == null or not (narrative.get("entries") is Dictionary):
+        return fallback
+    var npc_id := String(npc_data.get("id", ""))
+    var entry: Variant = narrative.entries.get(npc_id)
+    if not (entry is Dictionary):
+        return fallback
+    var states: Variant = entry.get("world_states")
+    if not (states is Array) or states.is_empty():
+        return fallback
+    var state: Dictionary = narrative.npc_world_state(npc_id, level.story_flags)
+    if state.is_empty():
+        return fallback
+    var state_region := String(state.get("region", ""))
+    if not state_region.is_empty() and "demo_" + state_region != String(level.config.get("id", "")):
+        out_active[0] = false
+        return fallback
+    if state.has("position"):
+        return level._vec2(state.position)
+    return fallback
+
+
+static func collect_sanctuary_anchors(level: Node) -> Array:
+    var anchors: Array = []
+    if level == null or not is_instance_valid(level):
+        return anchors
+    var saves: Variant = level.config.get("save_points", [])
+    if saves is Array:
+        for point in saves:
+            if point is Dictionary and point.get("position") is Array and point.position.size() >= 2:
+                anchors.append([level._vec2(point.position), SHRINE_SANCTUARY_RADIUS])
+    var seen_npcs := {}
+    var npcs: Variant = level.config.get("npcs", [])
+    if npcs is Array:
+        for npc in npcs:
+            if not (npc is Dictionary) or not (npc.get("position") is Array) or npc.position.size() < 2:
+                continue
+            var active_flag := [true]
+            var npc_pos := _resolve_npc_region_position(level, npc, active_flag)
+            var npc_id := String(npc.get("id", ""))
+            if not npc_id.is_empty():
+                seen_npcs[npc_id] = true
+            if active_flag[0]:
+                anchors.append([npc_pos, NPC_SANCTUARY_RADIUS])
+    if level.get("world_mode") == true:
+        var narrative: Variant = level.get("world_narrative")
+        var region_id := String(level.config.get("id", ""))
+        if narrative != null and narrative.get("entries") is Dictionary and not region_id.is_empty():
+            for npc_id_key in narrative.entries:
+                var npc_id := String(npc_id_key)
+                if seen_npcs.has(npc_id):
+                    continue
+                var entry: Variant = narrative.entries[npc_id_key]
+                if not (entry is Dictionary) or not (entry.get("world_states") is Array) or entry.world_states.is_empty():
+                    continue
+                var state: Dictionary = narrative.npc_world_state(npc_id, level.story_flags)
+                if "demo_" + String(state.get("region", "")) == region_id and state.get("position") is Array and state.position.size() >= 2:
+                    anchors.append([level._vec2(state.position), NPC_SANCTUARY_RADIUS])
+    return anchors
+
+
+static func _inside_sanctuary_fence(anchors: Array, candidate: Vector2) -> bool:
+    for anchor in anchors:
+        var anchor_pos: Vector2 = anchor[0]
+        var radius: float = float(anchor[1])
+        if absf(candidate.y - anchor_pos.y) < SANCTUARY_SAME_TIER_DY and absf(candidate.x - anchor_pos.x) < radius:
+            return true
+    return false
+
+
+static func clip_patrol_bounds_to_sanctuary(level: Node, left: float, right: float, center_x: float, spawn_y: float, is_flight: bool = false) -> Vector2:
+    for anchor in collect_sanctuary_anchors(level):
+        var anchor_pos: Vector2 = anchor[0]
+        var radius: float = float(anchor[1])
+        if absf(anchor_pos.y - spawn_y) >= SANCTUARY_SAME_TIER_DY:
+            continue
+        var dx := center_x - anchor_pos.x
+        var dist_x := absf(dx)
+        if dist_x >= radius:
+            var pad := minf(radius + FLIGHT_BOUNDS_PAD, dist_x) if is_flight else radius
+            if dx >= 0.0:
+                left = maxf(left, anchor_pos.x + pad)
+            else:
+                right = minf(right, anchor_pos.x - pad)
+        elif not is_flight and dist_x >= MIN_CLOSE_FIXTURE_X:
+            var soft_pad := dist_x - 16.0
+            if dx >= 0.0:
+                left = maxf(left, anchor_pos.x + soft_pad)
+            else:
+                right = minf(right, anchor_pos.x - soft_pad)
+    return Vector2(left, right)
 
 
 static func resolve_enemy_spawn_position(level: Node, data: Dictionary) -> Vector2:
@@ -90,12 +232,15 @@ static func safe_enemy_spawn_on_platform(level: Node, data: Dictionary, requeste
         max_x,
         rect.position.x + rect.size.x * 0.5
     ]
+    var anchors: Array = collect_sanctuary_anchors(level) if _sanctuary_fence_active(level, data) else []
     var best_position := Vector2(requested_x, rect.position.y - clearance)
     var best_score := INF
     for candidate_value in candidate_xs:
         var x := clampf(float(candidate_value), min_x, max_x)
         var position_value := Vector2(x, rect.position.y - clearance)
         var score := absf(x - requested.x)
+        if not anchors.is_empty() and score >= 1.0 and _inside_sanctuary_fence(anchors, position_value):
+            score += 600.0
         # Clearance is pure geometry. A tied/worse candidate cannot replace
         # the first winner, so do not spend collision queries on that candidate.
         if score >= best_score:
@@ -114,6 +259,8 @@ static func fallback_enemy_spawn_position(level: Node, data: Dictionary, request
     var half_width := float(data.get("spawn_half_width", 36.0))
     var visual_height := float(data.get("spawn_visual_height", level._enemy_spawn_visual_height(data)))
     var requested_top := requested.y + clearance
+    var anchors: Array = collect_sanctuary_anchors(level) if _sanctuary_fence_active(level, data) else []
+    var requested_inside := not anchors.is_empty() and _inside_sanctuary_fence(anchors, requested)
     var best_position := requested
     var best_score := INF
     for entry in platform_entries(level):
@@ -142,6 +289,8 @@ static func fallback_enemy_spawn_position(level: Node, data: Dictionary, request
             var position_value := Vector2(x, rect.position.y - clearance)
             var platform_bias := 0.0 if platform_id == preferred_platform_id else 220.0
             var score := absf(rect.position.y - requested_top) * 1.8 + absf(x - requested.x) * 0.35 + platform_bias
+            if not anchors.is_empty() and not requested_inside and _inside_sanctuary_fence(anchors, position_value):
+                score += 600.0
             if score >= best_score:
                 continue
             if not level._enemy_spawn_rect_clear(position_value, half_width, visual_height, platform_id):
@@ -232,6 +381,10 @@ static func enemy_platform_movement_bounds(level: Node, platform_id: String, spa
         left -= step
     while right + step <= max_x and level._enemy_walk_clear(Vector2(right + step, spawn_position.y), half_width, visual_height, obstacles):
         right += step
+    if _sanctuary_fence_active(level, data):
+        var fenced := clip_patrol_bounds_to_sanctuary(level, left, right, center_x, spawn_position.y, _enemy_is_flight(level, data))
+        left = fenced.x
+        right = fenced.y
     if right - left < half_width:
         return [left-0.05, right+0.05]
     return [left, right]
