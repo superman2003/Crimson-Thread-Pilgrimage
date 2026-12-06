@@ -2975,7 +2975,7 @@
         130,
         3080,
         160,
-        26
+        76
       ],
       "color": "233a28",
       "material": "moss_stone",
@@ -4161,7 +4161,7 @@
         4990,
         2730,
         180,
-        28
+        84
       ],
       "color": "1c2b1f",
       "material": "moss_stone",
@@ -4186,7 +4186,7 @@
         5290,
         2670,
         180,
-        28
+        88
       ],
       "color": "1c2b1f",
       "material": "moss_stone",
@@ -4211,7 +4211,7 @@
         5590,
         2730,
         180,
-        28
+        86
       ],
       "color": "1c2b1f",
       "material": "moss_stone",
@@ -5643,7 +5643,7 @@
         1260,
         5332,
         150,
-        26
+        88
       ],
       "color": "402a2a",
       "material": "moss_stone",
@@ -6140,6 +6140,175 @@
           8
         ]
       }
+    },
+    {
+      "id": "eb_canopy_beam_a",
+      "rect": [
+        490,
+        3318,
+        170,
+        22
+      ],
+      "color": "6e5b3b",
+      "material": "bronze_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "eb_canopy_beam_b",
+      "rect": [
+        740,
+        3400,
+        165,
+        22
+      ],
+      "color": "6e5b3b",
+      "material": "bronze_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "md_loft_bough",
+      "rect": [
+        1295,
+        3490,
+        150,
+        22
+      ],
+      "color": "6e5b3b",
+      "material": "bronze_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "hg_rafter_w",
+      "rect": [
+        3090,
+        2566,
+        175,
+        22
+      ],
+      "color": "6e5b3b",
+      "material": "bronze_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "hg_rafter_c",
+      "rect": [
+        3450,
+        2496,
+        190,
+        22
+      ],
+      "color": "6e5b3b",
+      "material": "bronze_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "hg_rafter_e",
+      "rect": [
+        3860,
+        2556,
+        185,
+        22
+      ],
+      "color": "6e5b3b",
+      "material": "bronze_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "mo_perch_w",
+      "rect": [
+        5090,
+        2568,
+        130,
+        22
+      ],
+      "color": "6e5b3b",
+      "material": "bronze_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "mo_perch_e",
+      "rect": [
+        5490,
+        2568,
+        130,
+        22
+      ],
+      "color": "6e5b3b",
+      "material": "bronze_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "ra_gantry_w",
+      "rect": [
+        4075,
+        3772,
+        125,
+        22
+      ],
+      "color": "6e5b3b",
+      "material": "bronze_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "ra_gantry_mid",
+      "rect": [
+        4400,
+        3736,
+        170,
+        22
+      ],
+      "color": "6e5b3b",
+      "material": "bronze_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "ra_gantry_e",
+      "rect": [
+        4700,
+        3774,
+        150,
+        22
+      ],
+      "color": "6e5b3b",
+      "material": "bronze_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "ba_bough_w",
+      "rect": [
+        1015,
+        5290,
+        165,
+        22
+      ],
+      "color": "6e5b3b",
+      "material": "bronze_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "ba_bough_e",
+      "rect": [
+        1490,
+        5290,
+        175,
+        22
+      ],
+      "color": "6e5b3b",
+      "material": "bronze_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
     }
   ],
   "locked_gates": [
@@ -14986,6 +15155,64 @@
       },
       "knockback_return_seconds": 0.55,
       "knockback_drift_return": true
+    }
+  ],
+  "pogo_bells": [
+    {
+      "id": "bell_eb_clapper",
+      "position": [
+        1020,
+        3420
+      ],
+      "kind": "bell_clapper"
+    },
+    {
+      "id": "bell_md_clapper",
+      "position": [
+        1180,
+        3452
+      ],
+      "kind": "bell_clapper"
+    },
+    {
+      "id": "bell_hg_chime_a",
+      "position": [
+        3345,
+        2536
+      ],
+      "kind": "bell_clapper"
+    },
+    {
+      "id": "bell_hg_chime_b",
+      "position": [
+        3750,
+        2528
+      ],
+      "kind": "bell_clapper"
+    },
+    {
+      "id": "bell_mo_lantern_w",
+      "position": [
+        5265,
+        2555
+      ],
+      "kind": "bell_clapper"
+    },
+    {
+      "id": "bell_mo_lantern_e",
+      "position": [
+        5455,
+        2555
+      ],
+      "kind": "bell_clapper"
+    },
+    {
+      "id": "bell_ra_censer",
+      "position": [
+        4300,
+        3744
+      ],
+      "kind": "bell_clapper"
     }
   ]
 }

@@ -4,6 +4,7 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
 const CONTACT_ART := preload("res://scripts/player_contact_art.gd")
+const BLADE_ARC := preload("res://scripts/player_blade_arc.gd")
 static var _dash_ghost_material: CanvasItemMaterial = null
 
 static func _get_dash_ghost_material() -> CanvasItemMaterial:
@@ -94,6 +95,8 @@ static func spawn_attack_vfx(player: Node, animation: StringName) -> void:
         player._spawn_hook_trail_vfx()
     elif animation == &"attack_2":
         player._spawn_skill_slash_vfx()
+    elif animation == &"attack_1":
+        BLADE_ARC.trigger(player)
 
 
 static func spawn_skill_slash_vfx(player: Node) -> void:

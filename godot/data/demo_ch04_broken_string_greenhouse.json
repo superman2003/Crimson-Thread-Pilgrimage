@@ -3202,6 +3202,110 @@
       "material": "glassvine_bridge",
       "collision_role": "floor",
       "route_role": "branch"
+    },
+    {
+      "id": "sr_canopy_a",
+      "rect": [
+        1040,
+        2306,
+        210,
+        22
+      ],
+      "color": "3b5233",
+      "material": "glassvine_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "sr_canopy_b",
+      "rect": [
+        1450,
+        2274,
+        200,
+        22
+      ],
+      "color": "3b5233",
+      "material": "glassvine_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "sr_canopy_c",
+      "rect": [
+        1920,
+        2292,
+        220,
+        22
+      ],
+      "color": "3b5233",
+      "material": "glassvine_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "sr_canopy_d",
+      "rect": [
+        2360,
+        2318,
+        210,
+        22
+      ],
+      "color": "3b5233",
+      "material": "glassvine_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "sr_canopy_e",
+      "rect": [
+        2820,
+        2292,
+        220,
+        22
+      ],
+      "color": "3b5233",
+      "material": "glassvine_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "sr_canopy_f",
+      "rect": [
+        3260,
+        2276,
+        210,
+        22
+      ],
+      "color": "3b5233",
+      "material": "glassvine_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "sr_canopy_g",
+      "rect": [
+        3710,
+        2320,
+        200,
+        22
+      ],
+      "color": "3b5233",
+      "material": "glassvine_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "sr_canopy_h",
+      "rect": [
+        4110,
+        2310,
+        195,
+        22
+      ],
+      "color": "3b5233",
+      "material": "glassvine_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
     }
   ],
   "locked_gates": [],
@@ -7871,6 +7975,64 @@
         "item_amount": 1,
         "toast": "根网首清：取得根网爪痕证据，并得额外碎钱与花粉蜂蜡。"
       }
+    }
+  ],
+  "pogo_bells": [
+    {
+      "id": "bud_sr_1",
+      "position": [
+        1350,
+        2288
+      ],
+      "kind": "thorn_bud"
+    },
+    {
+      "id": "bud_sr_2",
+      "position": [
+        1785,
+        2280
+      ],
+      "kind": "thorn_bud"
+    },
+    {
+      "id": "bud_sr_3",
+      "position": [
+        2250,
+        2298
+      ],
+      "kind": "thorn_bud"
+    },
+    {
+      "id": "bud_sr_4",
+      "position": [
+        2695,
+        2298
+      ],
+      "kind": "thorn_bud"
+    },
+    {
+      "id": "bud_sr_5",
+      "position": [
+        3150,
+        2296
+      ],
+      "kind": "thorn_bud"
+    },
+    {
+      "id": "bud_sr_6",
+      "position": [
+        3590,
+        2302
+      ],
+      "kind": "thorn_bud"
+    },
+    {
+      "id": "bud_sr_7",
+      "position": [
+        4010,
+        2310
+      ],
+      "kind": "thorn_bud"
     }
   ]
 }

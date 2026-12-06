@@ -53,6 +53,116 @@
 | T04 | 第二新档已从原J前钟龛字节正常返程取得王冠共鸣，实际付费R接通工房、取得奖励与独立恢复通过；正式零死，校准与反向失败保留（[11-06共鸣报告](report/20261106_t04_crown_resonance_return.md)）；原西环校准1次死亡仍保留；尚未完成六区全流程 | 最终Boss与结局；当前版本完整双顺序、不同构筑与陌生玩家记录 |
 | T05 | 已有 Windows/Linux 打包、ZIP 校验、独立启动和读档写回门禁保留；发布引擎／模板增加官方 SHA512 校验重试与完整安装回执，17 项 HTTP／TLS／归档测试及摘要反向验证通过；入口场景与许可文件由 `build_release` 校验，说明里的键位与游戏默认绑定一致（`test_player_guide_bindings`）；玩家启动时先显示标题卡（继续旅途／新旅途／1–3 槽切换／设置与语言快捷入口／退出），期间世界暂停且隐藏游玩 HUD（`title_card`，11-13／11-26 `G-06`／12-03）；macOS 候选包（通用架构，未公证；已补齐 `Contents/Resources/legal/` 许可、ad-hoc `codesign` 与导出／存档合同烟测，11-15／11-26 `G-03`）；三端导出包已排除 ~682 MiB 废弃图集与 MetSys 编辑器插件（`audit_export_contents.py`，11-26 `G-02`）；设置 `config/version="1.0.0"` 与文件日志默认开启（11-26 `G-16`）；修复发行包 PCK `.remap` 六章局部环境音与普攻三音轮换（12-03／12-04）；CI 官方 action 升至 Node 24（11-15） | 最终三平台候选包的人工实机验收与签名公证（三平台候选包由 CI 自动重建）；结局说明待三结局人工验收后补写 |
 
+## 2026-12-06：《丝之歌》级精锻寒铁绯丝线轴纹章、尖拱/黄铜菱形战具镶座与极简呼吸微章 HUD 重铸（WP-R5-6 / U01·U03）
+
+- **左上角：双层八角铆钉寒铁契印护符座 + 旋转缠绕绯丝线轴鼓轮（Silk Spool）+ 浮雕骨针面具与捻丝导槽**：
+  - `godot/scripts/pilgrimage_chrome.gd`、`godot/scripts/interface_hud.gd`、`godot/scripts/pilgrimage_interface.gd`：重铸 `kind = "hud"` 为包覆 `hud_crest` 的双层八角铆钉寒铁银环护符底座、顶部与侧翼哥特尖刺、右向延伸的骨针挂架横梁，以及下方联动 `energy / max_energy` 缠绕 `0..6` 圈绯丝的**旋转精雕丝轴鼓轮（Silk Spool）**与黄铜导线眼（丝量增减时触发 `0.24s` 阻尼转轮动画，满血满丝稳态与减动效模式下严格 `has_active_motion() == false`、零额外重绘）。
+  - `kind = "health"` 为每枚生命骨针面具叠绘挂钩、立体投影、象牙斜切浮雕受光面、寒铁针眼镶圈与绯丝穿引高光暗影；`kind = "thresholds"` 与透明底 `thread_bar` 共同构成双层银铁导槽包裹的多股捻合绯丝亮芯与金属菱扣阈值刻度，`healing_status` 去除深灰底框改为无框精刻提示。
+- **左下角：拔除直角深灰 `StyleBoxFlat`，重铸哥特尖拱丝印座 & 45° 精锻黄铜菱形机械镶座 + 跑动隐退微字**：
+  - `godot/scripts/interface_hud.gd` & `godot/scripts/pilgrimage_chrome.gd`：将 `tactical_cards[0..3]` 的 `"panel"` 统一覆写并保持为全透明 `StyleBoxEmpty`，按槽位在 `kind = "tactical"` 中分化绘制手作金属镶座——主动丝技槽（`0..1`）为**哥特尖拱寒铁丝环纹章座**，战具槽（`2..3`）为 **45° 精锻黄铜菱形机械镶座（Rhombus Socket）**，激活且就绪时点亮双圈鎏金刻线与四向针芒，键位/余量嵌于右下斜切黄铜小铭牌，名称居中浮于柔和羽化暗影带之上。
+  - `tutorial_hint` 严格保持 `.visible` 与文本契约不变，在离开首庭前 3 个教学房后，于跑动、挥砍或交战期间通过 `modulate.a` 平滑退隐至 `0.12`，静立休憩时回升至 `0.48` 温润微字。
+- **右下角：拔除 4 枚巨型灰框工程按钮，化为《丝之歌》式 12px 极简呼吸金属微章**：
+  - `godot/scripts/pilgrimage_button.gd` & `godot/scripts/interface_hud.gd`：为 `quick_actions` 4 枚按钮启用 `hud_medallion` 模式（`TYPE.CAPTION = 12px`、全透明 `StyleBoxFlat`、左侧 12px 精雕菱形微章——骨针印/行囊扣/罗盘星/调音钟 + 纤细暗金微章托线），严格保留 `self_modulate.a` 紧凑契约（`0.70 / 1.0`）不变，在跑动与战斗中将 `quick_actions.modulate.a` 平滑呼吸收敛至 `0.26`，靠近钟龛/工匠休憩、悬停聚焦或刚关闭面板时平滑浮现至 `0.88`。
+- **门禁验证与实机回归**：
+  - `godot/scripts/ui_world_integration_validation.gd`：增补 `r5_filigree_spool_sockets_and_medallions` 校验丝轴缠丝圈数与稳态零重绘、`tactical_cards` 全透明 `StyleBoxEmpty` 去灰框与槽位就绪态、`tutorial_hint` 跑动 `0.12` / 静立 `0.48` 呼吸退隐，以及 `quick_actions` 12px 微章在跑动 `0.26` 与钟龛休憩 `0.88` 间的平滑切换。
+  - 本地通过 `test_ui_text_colors.py`、`test_ui_type_scale.py`、`test_ui_spacing_scale.py`、`audit_ui_translations.py`、`check_font_coverage.py`、`audit_export_contents.py`、`build_ledger.py --validate` 全部静态门禁及 Godot 4.6.1 `ui_world_integration`、`ui_redesign`、`page_type_scale`、`ui_text_order`、`input_prompt`、`first_court_experience`、`run_heal_hud_contract.py` 实机套件（`0` 报错）。
+
+## 2026-12-05：大黄蜂级凌厉攻移手感重塑——解放挥砍移速、24px 杂技台沿翻越、Swift-Step 疾奔远跳与快针斜冲下劈（WP-R4-6）
+
+- **分层解放挥砍移速与锐化主角加减速变向曲线（`godot/scripts/player_controller.gd`、`godot/scripts/character_ground_motion.gd`）**：
+  - 移除 `attack_timer > 0` 期间一刀切 `0.45x` 的全局强刹锁：空中普攻 `attack_1` 保持 `1.00x` 全速空中控向并完整继承 Swift-Step 远跳的 `1.22x` 水平惯性，空中重挥 `attack_2` 维持 `0.82x`；地面跑动普攻 `attack_1` 保持 `0.88x`（`250.8 px/s > 142.5`），彻底修复连续跑砍第 2 刀跌破 `run_attack` 速度阈值退回立定挥砍的断档问题；松开方向键挥砍时干脆收步并在台沿无支撑处自动止步防坠崖；地面 `attack_2` 维持 `0.55x`，主动丝技与 `hook_throw` 严守原 `0.45x` 位移契约。
+  - 在 `character_ground_motion.gd` 保留敌怪与旧契约共用的 `GRAVITY = 1850.0`、`ACCELERATION = 9.5` 与 `approach_speed` 不变；合入三期 `#856` 后以其已上线的主角曲线（地面 `ACCEL 11.5 / DECEL 9.6 / TURN 16.5`，空中 `10.5 / 9.8 / 13.5` 与顶点 `1.12x`）为唯一基线，R4 的 `PLAYER_*_START / STOP` 仅作同值别名（满足 `TURN > START > STOP` 偏序），挥砍、疾奔与斜冲分支统一走 `approach_player_speed`，六区路线 `six_region_route_redesign` 零擦阶回归。
+- **`4..24px` 零逃课杂技台沿自动翻越（Ledge Mantle）与翻台跳（Vault-Hop）（`godot/scripts/world_platform_body.gd`、`godot/scripts/player_traversal.gd`）**：
+  - 在 `world_platform_body.gd` 对 `collision_role in ["wall", "ungrippable_wall", "ceiling"]` 写入 `ledge_mantle_disabled = true`，与 `one_way`、`phase_gate`、能力封门及 `wall_sliding` 状态共同构成防逃课门禁隔离带，确保单跳峰值高度（`130.3px`）与全图能力门禁、爬墙工坊 100% 零逃课。
+  - 在 `player_traversal.gd` 实现 `try_ledge_mantle` 与 `update_ledge_mantle`：当主角在空中（`velocity.y >= -220.0`）朝合法实心台沿推方向键、脚底低于台顶 `4.0..24.0px` 且目标站位 `(x + dir * 14, ledge_top_y)` 通过完整碰撞盒 L 形扫掠与形状净空校验时，触发 `0.095s` 丝滑弧线翻越上台；翻越窗口内按 `jump` 立即衔接轻盈向前的 Vault-Hop 翻台跳。
+- **冲刺无缝转 `1.22x` 疾奔（Swift-Step）、惯性远跳与地面冲刺尾段纵跃（`godot/scripts/player_controller.gd`、`godot/scripts/player_animation.gd`）**：
+  - 当 `thread_dash` 解锁且冲刺收尾持续按住同向方向键并在地面（或 `0.10s` 着地宽限内触地）时，无缝进入 `1.22x`（`347.7 px/s`）`swift_stepping` 疾奔（不按冲刺裸跑严格保持 `285.0 px/s`，中性松键冲刺退出严格 `<= 0.55x`）；疾奔期间仅绕髋关节旋转分层节点 `grounded_run.body` 微前倾 `7.5°`，不触碰 `player.sprite` 变换与落地像素锁。
+  - 从 `swift_stepping` 起跳或在地面冲刺最后 `0.05s` 按跳取消冲刺尾段（Dash-Jump）时，垂直起跳初速严格保持 `-710.0`（零增垂直跳高），赋予并全程保持 `1.22x` 水平远跳动量（跨距提升约 `+22%`）；同步将 `dash_cooldown_time` 微缩至 `0.48s`。
+- **同帧跳砍修复、`0.28s` 快针三连、三大取消窗、斜下突刺下劈、`"pogo_bell"` 合流与受击早立回（`godot/scripts/player_attack.gd`、`godot/scripts/player_input_buffer.gd`、`godot/scripts/player_controller.gd`）**：
+  - 修复同帧 `Jump + Attack` 在 `move_and_slide()` 前误读旧 `is_on_floor() == true` 吞掉空中 `thorn_downstrike` 的隐性缺陷；将普攻 `attack_1` 提速至 `0.28s`（`windup = 0.035s, active = 0.125s, recovery = 0.120s`，保留 `hook_throw = 0.42s` 与 `action_buffer_time = 0.10s` 不变），新增 `combo_step (0/1/2)` 连斩半音阶音高爬升（伤害不变）。
+  - 在严守 C01 `attack_cancel_lock` 攻速锁的前提下打通三大取消窗：无缓存指令时后摇反方向立即转身取消、普攻真命中敌怪后 `windup + active * 0.65` 提前开放 `dash`/`bell_guard` Hit-Confirm 撤步取消、`attack_pogo_paid` 成立时立即开放 `dash`/`jump` 取消且不提前清零 `attack_timer` 保留单挥双杀；普通受击保持 `hurt_timer = 0.35s` 无敌契约不变，在最后 `0.15s` 提前向移动/跳/冲/普攻开放无敌立回（主动丝技与战具仍严守 `hurt_timer <= 0`）。
+  - 新增空中 `aim_down + move_left/right` 斜下突刺下劈（`Vector2(sign * 0.55, 0.835).normalized()`，单按 `aim_down` 保持正交 `Vector2.DOWN`，有效帧首帧赋予 `>= 1.15x` 斜冲动量并将判定中心前移 `+24px`），并在 `try_hazard_pogo` 后新增 `try_bell_pogo` 原生支持 `"pogo_bell"` 悬空钟舌/花苞零丝能弹跳。
+- **合入 `origin/main`（三期 `#856`/`#857`）冲突消解与轻量探针安全读取（`godot/scripts/player_input_buffer.gd`、`godot/scripts/player_attack.gd`、`godot/scripts/player_animation.gd`、`godot/scripts/player_traversal.gd`）**：
+  - 守住三期铁律：初始待机同步不覆盖 manifest `sprite_base_scale = (0.66, 0.66)` / `sprite_base_position.y = -58.08`；60Hz 满按单跳峰高 `142.24px`（`[140.5, 142.4]`）；空中缚丝起手抹平上升速度且回血不追加 `extend_hitstop`；平砍反冲保留 `guard_timer` / `wall_jump_lock` / `ui_input_locked` 守卫与 `200 px/s` 后退上限（翻越期间同样丢弃）；`ability_movement_validation.gd` 与 `melee_recovery_validation.gd` 末尾统一 `RETIREMENT.retire_tree(root)` + 流缓存追踪清理 + 释放 `root` 子节点 + `await RETIREMENT.drain(self)`。
+  - 冲刺尾速改由三期 `was_dashing` 收尾统一裁定（同向疾奔 `min(1.25x, 1.22x)`，中性 `0.55x`）；台沿翻越复用三期 `_is_excluded_gate_or_fragile` 门禁并在翻越期间暂停顶头/冲刺台阶修正与墙郊狼计时。
+  - `play_attack_swing_sfx`、`can_cancel_attack_for`、`cancel_attack_recovery`、`start_dash`、`can_start_action`、`start_attack` 等辅助函数对 `combo_step`、`last_attack_pitch_mult`、`attack_hit_confirmed`、`ledge_mantle_timer`、`EARLY_HURT_RECOVERY_TIME` 等 R4 新字段一律 `player.get(...)` / `in` 判空回退，修复 `player_action_sfx_sync` 中 `SwingSelectionProbe`（纯 `Node` 替身）触发的 `Invalid access to property 'combo_step'` 脚本崩溃。
+- **专项回归与全量门禁验证（`godot/scripts/ability_movement_validation.gd`、`godot/scripts/melee_recovery_validation.gd`）**：补充 R4 挥砍移速解放、连续 `run_attack`、台沿防坠、Ledge Mantle / Vault-Hop 与门禁防逃课、Swift-Step 疾奔远跳与冲刺尾段纵跃、同帧跳砍修复、`0.28s` 三连快针、三大取消窗、斜下突刺下劈 + `"pogo_bell"` 及受击无敌早立回实机物理断言，并跑通全部 20 项 Godot Headless / Real-GL / `--software-gl` 套件与 Python 静态审计门禁。
+
+## 2026-12-05：复活 6 帧手绘针姬普攻弧光、加色针锋拉丝残影与十字锐闪受击瞬态（WP-R4-5 / V04）
+
+- **复活尘封 Row 1 手绘普攻新月弧光与契印加色拉丝（`PlayerBladeArc` + `blade_arc.gdshader`）**：
+  - 新建 `godot/shaders/blade_arc.gdshader`（`render_mode blend_add, unshaded;`）与 `godot/scripts/player_blade_arc.gd`，在 `godot/scripts/player_effects.gd` 的 `spawn_attack_vfx(&"attack_1")` 中接线激活。
+  - 将 `PlayerBladeArc` 作为 `Player` 下唯一懒挂载常驻复用 `Node2D`（`z_as_relative = false, z_index = 60`），不挂入 `AnimatedSprite2D`（严守 `sprite.get_child_count() == 0`），不分配 `Line2D`，不进入 `ACTION_TRACE_GROUP`、`SECONDARY_GROUP` 或 `CONTACT_GROUP`，且在 `idle` / `settle` / `anticipation` 及遍历重置时立即归零隐藏，确保待机像素零污染。
+  - 直接采样 `res://assets/vfx/player_contact/player_contact.png` Row 1（`y = 192`，6 帧 `192×192` 手绘新月弧光），按 `player._attack_size()` 与攻击延伸距离自适应 `116~138px` 弧幅，支持左/右/上劈/下劈及空中斜下突刺任意角度对齐，并随连击奇偶拍交替翻转 `arc_sign`（`+1 / -1` 上撩与下斩交替）；叠加象牙白外刃（`#fffaf0`）向当前契印主色（绯线 `#ff3b56` / 铜钟 `#ffd275` / 盐白 `#dce8ff`）平滑过渡，内弧以预分配缓冲叠绘 `18ms` / `36ms` 双滞后拉丝残影与针尖寒芒星点，于 `0.15s` 内干脆收束；`reduced_flash` 开启时锁定静态 cel 3（`alpha <= 0.40`）并关闭高亮闪白。
+- **重铸 `paint_contact` 四层凌厉受击瞬态与 `SkillSlash` 加色核心锋刃（`player_contact_art.gd`）**：
+  - 在 100% 保持 `ReceiverContact` / `ContactNick` 的 `length = 11 / 17 / 20`、`z_index = 80`、`age < 0.16`、`CONTACT_GROUP` 预算与锚点方向契约不变的前提下，为 `paint_contact` 挂载共享静态 `BLEND_MODE_ADD` 材质并零数组 GC 叠绘四层瞬态：`0~35ms` 针锋十字闪裂（主光裂 `length * 3.4` 象牙白核 `#fffef2` + 绯红羽边 `#ff3e55`、垂直副芒 `length * 1.6`）、放大至 `length * 2.8`（小怪 `48px` / Boss `56px`）的 Row 2 手绘受击星爆、`0~75%` 寿命沿打击方向微压扁的弹性椭圆空气波纹（半径 `8px -> length * 2.4`，线宽 `2.2px -> 0.5px`）及 4 道解析飞溅针芒火星；`reduced_flash` 分支严格回退为无加色静态 Row 2 cel 3（`alpha <= 0.46`）。
+  - 在 `SkillSlash._draw()` 同步叠绘一层加色核心锋刃提亮，兼容三期强化重斩（`cleave` / `bell_pressure` `1.12x~1.22x` 暖金缩放）与 `crosscut` 对称前后双斩镜像，严格维持 `secondary_units == 2`、`z_index = 60` 及 `reduced_flash` 下 `region_rect.position.x == 576`、`modulate.a <= 0.35` 契约。
+- **验证门禁（Godot 4.6.1 Headless + Real-GL OpenGL3 + Python 静态检查）**：
+  - 扩充 `godot/scripts/player_basic_attack_vfx_validation.gd`，覆盖普攻 6 帧 Row 1 弧光推进、`0.15s` 收束、任意斜角对齐、连击奇偶 `arc_sign` 翻转、单节点常驻复用、`reduced_flash` 静态 cel 3 降闪锁、`idle` 零像素隐藏断言，以及退出前 `audio_retirement` 音频排空与静态材质缓存释放（OpenGL3 Verbose 0 资源/实例泄漏）。
+  - 本地通过 `player_basic_attack_vfx`、`player_contact_art`（Headless + Real-GL）、`player_melee_feedback`、`seal_combat`（Real-GL）、`melee_recovery`、`player_action_sfx_sync`、`combat`、`player_idle_motion`（Real-GL）、`player_layered_idle`（Real-GL `checks=214`）、`combat_visual_budget`（Real-GL）、`secondary_visual_budget`（Real-GL），以及 `audit_export_contents.py`、`build_ledger.py --validate`、`contracts.py lint` 全部 0 失败。
+
+## 2026-12-05：前景视差纯黑剪影画框、解析丝绒暗角、六章斜射体积光柱、加色通透光晕与动态脚底接触投影（WP-R4-4 光影与构图纵深升级）
+
+- **前景纯黑视差剪影画框与丝绒舞台暗角（`godot/scripts/world_foreground_frame.gd`、`godot/shaders/stage_vignette.gdshader`）**：在 `level_scenery.gd::background_shade()` 中为 `region_parent` 挂载非 `CanvasLayer`、非 `Parallax2D` 的普通 `Node2D` 前景构图节点 `WorldForegroundFrame`（保持 `FlatNearEdges` 与隐藏分帧构建契约零回归）：
+  - 在 `z_index = 18`（绝对 Z，低于 `z=20` 交互提示与 `z=100/110` 危险预警）按相机世界视口批绘六章主题纯黑视差剪影（顶边 `1.28x`、底边 `1.34x` 水平视差），采用 `#05070a`（`a=0.90`）深墨内核与 `#080c12`（`a->0.0`）外沿双层羽化消除生硬剪纸边；当角色距屏幕顶/底边缘小于 `135px` 时，该侧剪影透明度平滑退让至 `0.20`，保障低位落脚点与顶边跳跃视野清晰；
+  - 在子层 `StageVignette`（`z_index = 24`）使用无 `hint_screen_texture` 的纯解析着色器绘制四角丝绒舞台暗角，保持屏幕中心 `62%` 区域完全透明（`a=0.0`），四角柔和过渡至各章极暗丝绒色偏（`0.37~0.44`），并在降闪模式与无相机单测下安全自适应。
+- **六章斜射体积光柱、双层柔焦浮尘与受击瞬态环境光池（`godot/scripts/world_lighting_atmosphere.gd`、`godot/shaders/volumetric_god_ray.gdshader`）**：
+  - 按 `map_rooms[*].layout_rect` 确定性生成每房 `1~3` 道视口裁剪斜射体积光柱（`render_mode blend_add, unshaded`）：中景主光柱位于 `z_index = -6`（穿行于背景前、平台与角色后），前景穿光轻吻雾带位于 `z_index = 14`（`22%` 强度包裹穿过光束的角色），配置苔庭翡翠暖金（`+18°`）、铸雨冷青雨雾对撞炉火橙（`-14°`）、盐白高窗象牙书尘（`+22°`）、温室翠金透叶光（`+15°`）、黑曜风切赤烬裂隙（`-24°`）与王冠冷月银白顶光（`+6°`）六套色温；
+  - 集成双层 `32x32` 径向柔焦加色微尘光斑（远景 `z=-81`、近景 `z=14`）、环境点光池（钟龛与黑曜火盆暖晕）及 8 槽预分配零 GC 战斗受击瞬态光池（只读观察 `combat_contact_decoration` 命中点绽放 `90ms`、`96px` 半径加色柔闪，不占用二级/接触预算组）；全量动态相位统一受 `DecorativeMotion` 暂停/Overlay/读盘/死亡/低动效零漂移冻结管控，并在 `CaveSight` 暗房开启时自动将天光束衰减为 `0`。
+- **存量光源升级通透加色混合（`godot/scripts/shrine_presentation.gd`、`godot/scripts/first_court_presentation.gd`）**：为全六章 20 座钟龛的 `ShrineWarmth` / `FirstBellWarmth` 与开局路线 4 盏 `PathLamp` 的唯一 `Sprite2D` 子节点挂载共享静态 `CanvasItemMaterial`（`BLEND_MODE_ADD`），在严格保持节点名、`z_index`、子节点数（`PathLamp.get_child_count() == 1`）与落座前后亮度递进契约的同时，消除暗石底上的 Alpha 脏灰混色。
+- **零侵入动态脚底接触投影与门禁扩展（`godot/scripts/world_contact_shadows.gd`、`godot/scripts/level_scenery.gd`、`godot/scripts/parallax_layout_validation.gd`）**：不在 `Player.tscn` 或 `EnemyActor` 内挂子节点（保护 `160x160` 静立像素锁与独立受击舞台），统一在世界层 `z_index = -1` 批绘 `64x32` 柔边深墨接触椭圆影；主角着地贴合 `get_floor_normal()` 坡度，腾空通过 `220px` 向下射线定位下方落台并随高度平滑缩小淡出，同时对视口内敌怪/首领/NPC 按体型与悬空高度安全绘制地面接触投影；在 `parallax_layout_validation.gd` 增补六章前景画框视差比、贴边退让、体积光冻结与接触影高度衰减回归断言。
+
+## 2026-12-05：六章双轨跑酷箱庭重排、去机械之字梯、厚石墩锚定与零伤害悬空下劈交互件 pogo_bells（WP-R4-3）
+
+- **零伤害悬空下劈交互件 `pogo_bells` 与同步/异步零冲突挂载**：
+  - `godot/scripts/pogo_bell.gd`（新建）& `godot/scripts/level_props.gd`：死守无陷阱世界铁律（六章 `hazards` 保持严格 `[]`、不入 `"hazard"` 或 `"pogo_surface"` 组、零碰撞体、零接触伤害、下劈不产出丝能防刷回血），新增独立 `"pogo_bell"` 交互组与区域容器 `"PogoBells"`（`process_physics_priority = 10` 自包含下劈检测并置位 `player.attack_pogo_paid = true`）；手绘实现六章主题悬吊造型（Ch1 青铜断钟舌 `bell_clapper`、Ch2 蒸汽铜阀灯 `valve_lantern`、Ch3 羊皮金页提灯 `archive_censer`、Ch4 绯蕊弹力棘花苞 `thorn_bud`、Ch5 黑曜余烬吊盆 `ember_brazier`、Ch6 白骨银冠风铃 `crown_chime`）及受 `DecorativeMotion` 管控的物理钟摆摇曳与回响光环；在 `level_props.gd:save_point` 首行（`should_defer` 前）幂等挂载全六章共 33 枚跳点，确保常规加载与后台分帧预构建（`world_staged_build`）树签名 100% 一致。
+  - `godot/scripts/trap_free_world_validation.gd`：补齐六章 `Main.tscn` 与实机 `World.tscn` 下对全部 33 枚 `pogo_bells` 零陷阱归属、零碰撞体、重叠零接触伤害、上方无实心顶头遮挡（`>=144px` 净空）及实机下劈弹起刷新空中跳且零丝能产出的回归断言；同步合入三期 `141.4px` 单跳峰高收紧与 `chapter_terrain` 底面几何，校准各章双轨梁与跳点起跳/反弹净空。
+- **Priority 1 — Ch01 苔钟庭五大核心房群双轨与厚石墩重塑（`demo_ch01_moss_bell_court.json`）**：
+  - `entry_bell` + `moss_descent`：`pilgrim_stair_ledge` 向下加厚为 `76px` 古钟石台，架设 3 段 `one_way` 青铜钟梁（`eb_canopy_beam_a/b`、`md_loft_bough`）与 2 枚断钟舌跳点（`bell_eb_clapper`、`bell_md_clapper`），兑现开局断钟舌下劈连跃教学承诺且 100% 保留底部平走保底路线；
+  - `hub_gallery`：1500px 中庭回廊架设 3 段错落 `one_way` 钟廊横梁（`hg_rafter_w/c/e`）与 2 枚吊钟跳点；
+  - `moth_roost`：`mo_a/b/c` 保持顶面 `y` 不变向下加厚至 `84~88px` 石钟墩（兼顾 `>=64px` 深岩体体积与 `<=90px` `enemy_placement` 敌怪支撑台契约），上方增设 `mo_perch_w/e` 与双悬灯跳点；
+  - `rust_approach`：架设连通 `gear_terrace` 且避让重怪 `E13` 生成净空的高空 `one_way` 齿轮栈桥 `ra_gantry_w/mid/e` 与香炉跳点 `bell_ra_censer`；
+  - `broken_branch_altar`：`ba_pedestal` 向下加厚 `h:26 -> 88` 坐实 `ba_floor`，两侧增设 `ba_bough_w/e` 根架。
+- **Priority 2 — Ch02～Ch06 重点平廊双轨化与无锁机械梯井去脚本化**：
+  - `demo_ch02_rain_foundry_canal.json`：增设渡槽与水表回廊高空管桥猫道（`rd_overhead_beam`、`sl_overhead_beam`、`gg_pipe_catwalk_c/e`）及 8 枚阀灯跳点；将 `standpipe_shaft`（`sp01..sp20`，保留 `sp21..22` 契约段）与 `rain_curtain_gallery`（`rc01..rc09`，底端 `rc01` 避让 `tide_listening_cell` 出井跳线）重塑为“错宽单向猫道 + `66~78px` 厚检修石室台 + 井中连弹阀灯”四拍韵律；
+  - `demo_ch03_saltwhite_archive.json`：在 `white_spine_hall`（`wsh_loft_a/b/c`）与 `inverse_page_gallery`（`inv_loft_a/b/c`，避让飞行怪 `E08` 悬停包络）架设羊皮书阁高路与 4 枚金页提灯跳点；
+  - `demo_ch04_broken_string_greenhouse.json`：将 3780px 单层 `south_rootrun` 重塑为藤蔓空中高速路——8 段起伏 `one_way` `glassvine_bridge`（`sr_canopy_a..h`）串联 7 朵绯蕊棘花弹苞 `bud_sr_1..7`；
+  - `demo_ch05_obsidian_pilgrim_road.json`：`base_road` 增设 4 段 `one_way` 余烬栈桥 `br_trestle_a..d` 与火盆跳点；`funicular_shaft` `shaft_bridge_f1..f8` 重塑为 3 座交错厚石站台（`68~84px`）+ 5 段错宽单向跳板 + 井中火盆；
+  - `demo_ch06_silent_crown_core.json`：`echo_string` 3 块薄板向下加厚成 `80~88px` 纪念碑骨台；`ring_east` 与 `echo_rain` 架设虚空骨梁高路（`re_rafter_a/b`、`er_loft_a`）与 4 枚冠铃跳点；重塑 `crown_ribs` `rib_r1..r5` 宽厚韵律（保留 `rib_r6..r7` 不动）。
+- **本地实测门禁（Python / Node / Godot 4.6.1，全部 0 失败 / 0 引擎报错）**：
+  - Python & Node：`audit_platform_geometry`（1722 checks, 0 errors）、`audit_ability_ledges`（places=11, 0 errors）、`audit_map_uniqueness`（652 checks, 0 errors, 0 warnings）、`audit_stranding`（100 sets, 0 stranded）、`audit_shortcut_bypass`（256 subsets, 0 bypasses）、`test_trap_free_world`（7 tests OK）、`npm run test:map-quality`（PASS）、`npm run test:campaign`（PASS）、`audit_export_contents`（524 reachable, 0 errors）、`build_ledger.py --validate`（`LEDGER_FILES_OK`）、`ci/contracts.py lint`（180 contracts, 0 errors）；
+  - Godot 4.6.1：`trap_free_world`（365/365 PASS）、`six_region_route_redesign`（1213/1213 PASS）、`ability_ledges`（59/59 PASS）、`rest_point_safety`（398/398 PASS）、`shrine_exit_routes`（34/34 PASS）、`world_route_walk`（26/26 PASS）、`first_court_experience`（486/486 PASS）、`rain_foundry_experience`（366/366 PASS）、`salt_archive_experience`（185/185 PASS）、`greenhouse_experience`（202/202 PASS）、`obsidian_experience`（209/209 PASS）、`silent_crown_experience`（429/429 PASS）、`all_chapters_demo`（6/6 PASS）、`world_material`（3702/3702 PASS）、`world_staged_build`（198/198 PASS）。
+
+## 2026-12-05：R4 全图平台 100% 物理承重锚定、六区去绿苔岩壁、竖直封门/裂纹易碎地与滑轮配重升降笼精装（WP-R4-2）
+
+- **全图独立平台 100% 物理承重锚定系统（`PlatformStructuralSupports`）**：
+  - 新建 `godot/scripts/platform_structural_supports.gd`（`z_index = -7`，带 256px 视口量子裁剪与跨进场静态几何缓存，零碰撞体），在 `godot/scripts/level_region_build.gd:finish_region_geometry()` 统一挂载至 `LEVEL_HOST.region_parent(level)`，100% 兼容同步/异步分帧构建（`world_staged_build`）与平台流式驻留（`world_platform_streaming`）。
+  - 复用 `cave_rim_geometry.gd` 512px 空间网格对 `cave_world.solid_rects`、`terrain` 地面与下层平台确定性探测，将全部独立可站踏板分为四类六区专属承重语法：近侧壁 `<= 190px` 45° 重型牛腿斜撑（雕石拱托、铆接工字三角撑、哥特飞扶壁托臂、斜生盘根拱腋、锻铁尖刺托架、弯骨拱肋）、近地面/下层厚台 `<= 280px` 带柱础与柱头的双立柱石墩/栈桥排架、近穹顶 `<= 380px` 双股吊链/绞股藤索/黄铜悬杆/绯丝骨链、高空竖井心 `> 380px` 向上渐隐入顶雾悬索（alpha `0.78 -> 0.0`）配后壁暗影拱托，彻底消灭悬空反重力板。
+- **六区岩壁去绿苔材质转译、竖直岩壁收口与地形底裙羽化**：
+  - `godot/scripts/world_rock_material.gd`、`godot/shaders/world_rock.gdshader`、`godot/shaders/ink_cave_edge.gdshader`：严格保持 `// ROCK_SAMPLE_BEGIN .. // ROCK_SAMPLE_END` 采样块一字节不变且保留 `INK_ROCK`、`TINTS[theme]` 与原生 `tile_size`，在 `ROCK_SAMPLE_END` 之后新增纯算术哈希无超越函数的 `biome_noise()`、`uniform int biome_mode` 与 `remap_biome_stone()`（消除软件 GL 光栅化下的高频 `sin`/`pow` 瓶颈与透明边缘冗余采样），将共享底图烤死的绿苔通道平滑转译为铸雨青铜铁锈与竖雨湿光、盐白书库象牙石灰岩结晶、温室腐殖树皮与鲜苔、黑曜冷灰玄武与暗烬细脉、无声王冠骨瓷冷蓝暗脉，并在 `join_body` 处保持本体与边缘色值无缝衔接。
+  - 新建 `godot/scripts/cave_vertical_wall_dressing.gd`（`z_index = 13`，带 256px 视口量子裁剪与静态边缘缓存），提取 `cave_world.solid_rects` 暴露在空气侧的垂直切边，绘制六区块石叠涩、铆接护板、壁龛线脚、缠壁藤根、柱状玄武岩棱与浮雕骨柱及转角压石，在不触碰 `VisibleRockMass` 几何与 `rim_descriptors` 的前提下消除 `CaveWorld(12)` 90° 刀切竖边。
+  - `godot/scripts/chapter_terrain.gd`：新增带 256px 视口量子裁剪的 `Node2D` 子层 `TerrainUnderskirt`（`z_index = -6`，零 `Polygon2D` 子节点，仅在绑定 `region_id` 的关卡实例挂载以保持独立流式物理夹具纯净，完整保留 `CONTOUR_COLORS` / `FIRST_COURT.edge_color` 与 `WalkableContour`），羽化消除 `landforms` 底缘（`y + depth`）硬切直线。
+- **竖直能力封门、裂纹易碎地与六区滑轮配重升降笼精装**：
+  - `godot/scripts/level_region_build.gd:region_gate()`：对竖直能力封门（`rect.size.y > rect.size.x * 1.4`）隐藏被横向压扁的横桥贴图，挂载 `GateArchitecturalArt` 按 7 类能力绘制专属竖直封门建筑结构并与 `AbilityGateSign` 层级对齐；对 `thorn_downstrike` 易碎地板挂载 `FragileFloorCracks`（`position = Vector2.ZERO, z_index = 2`），绘制贯穿发光裂隙、塌陷松动石块与底部悬垂碎屑，随受击震颤实时加深裂纹并精准归位。
+  - `godot/scripts/cave_lift.gd`：100% 保留 `MovingBasket` `132×22` 碰撞体与全部呼叫/载具/受阻/快召逻辑，升级为六区精工升降轿厢（`LiftCabArt` 顶冠吊梁、提灯、双侧雕花护栏与铆接踏板底座）、顶梁双定滑轮组、绷紧双钢索/链条、随轿厢反向升降的铸铁配重块（`counterweight_y()`）、坑底缓冲底座与停靠指示铃柱。
+  - `godot/scripts/fragile_gate_crack_validation.gd`：补充 `PlatformStructuralSupports`、`CaveVerticalWallDressing`、`TerrainUnderskirt`、竖直封门 `GateArchitecturalArt`、易碎地 `FragileFloorCracks` 裂纹分级与震颤归位、以及升降笼配重反向联动断言。
+
+## 2026-12-05：抢救被活埋手绘平台贴图、双端盖等比防压扁、四层建筑工艺与 GL Compatibility 受光体积材质（WP-R4-1）
+
+- **拯救 206 块被活埋的实心手绘石台与降低厚石墩岩芯阈值（`godot/scripts/flat_map_art.gd`）**：
+  - 修复实心石台（`family_variant == 2`）图层倒挂事故：将 `RegionalStoneFace` 退至 `z_index = -5` 并改为 6/8 顶点内缩斜切多边形（消除左右 90° 刀切豆腐块直角）；将 `AuthoredFloor` 与 `AuthoredCeiling` 退至 `z_index = -4` 内缩梯形衬底；将手绘 `_slice` `Sprite2D` 提至 `z_index = -2`，使六大章节 `platform_atlas.png` 手绘雕饰完整呈现在最前表面。
+  - 将厚平台深腹岩芯阈值从 `dimensions.y > 140.0` 降至 `dimensions.y >= 64.0`，使 `64~120px` 厚石墩自动铺设带倒角的沉稳体积岩腹。
+- **双端盖等比裁切（Split-Cap Anti-Squash）与解锁六章闲置手绘格（`godot/scripts/flat_map_art.gd`）**：
+  - 核验全部 6 张 `1536×1024` `platform_atlas.png` 非空像素边界后，将每章 `LEDGE_FAMILIES` 扩容至 `[0, 1, 2, 3, 4, 5, 8, 9, 10]`（9 格），释放钟拱、格栅滴水槽、三联齿轮、叠册书台、哥特牛腿、巨叶花架、战旗石梁与肋骨拱台等闲置手绘格。
+  - 彻底消灭 `< 0.50×` 横向条形码压扁与宽台尾段畸变：窄/中平台采用左右双端盖等比裁切拼接，宽台采用双端盖加均分中段等比拼接，确保所有平台切片 `scale.x >= 0.50` 且纵横比稳定落在 `0.85..1.18` 自然区间，同时 100% 保持 `platform_choice()` 确定性签名、`flip_h` 一致性与流式驻留重建零差异。
+- **静态缓存六区体积受光着色器（`godot/shaders/platform_craft.gdshader`）**：
+  - 纯 GL Compatibility（零屏幕纹理采样）实现平台 `Sprite2D` 顶部 4~7px 冷暖天光边缘高光（Sky-Rim Highlight，保留深墨手绘勾线不被冲白）、中腹微对比笔触锐化、底部约 35% 体积环境光遮蔽压暗（Belly AO）及低频世界坐标明暗微差；按六区 `theme` 静态复用 6 份 `ShaderMaterial`，零每平台材质分配。
+- **四层平台建筑工艺与六区单向台镂空底架（`godot/scripts/platform_architectural_craft.gd`、`godot/scripts/flat_map_art.gd`）**：
+  - 新增零子节点、零 `Polygon2D` 的自定义 `_draw()` 节点 `PlatformArchitecturalCraft`（`z_index = -1`），按六区绘制可站顶面踩踏微浮雕（碎苔石牙、铆钉湿钢唇、鎏金书脊边、盘根嫩芽、黑曜碎刃、白骨金丝冠沿）、端头包角牛腿收口、拼接缝键石/铁箍以及严格限深（`<= 30px`）的牛腿腋下标志性小垂饰（铜铃栓、滴水阀栓、封印书签丝带、花苞卷须、焦黑铁环、绯红短穗）。
+  - 升级 `OneWayLedgeGrammar`（严守 `z_index = -2 < WalkableEdge(-1)`、零子节点、不重绘顶线、`one_way` 平台递归零 `Polygon2D` 及 `glassvine_bridge` `underside_depth < 0.55 * h` 避让 `TreeCrownBranchFlex`），赋予六章截然不同的镂空底架工艺（苔庭铜箍拱肋、铸雨铆接桁架、书库哥特镂空托架、温室有机双藤肋、黑曜锻铁斜撑、王冠镂空骨肋）。
+- **门禁回归与新契约（`godot/scripts/world_material_validation.gd`）**：
+  - 新增平台 `Sprite2D` 不被石核/石缘埋没 Z 序断言、`scale.x >= 0.50` 与 `0.85..1.18` 纵横比防压扁断言、静态 6 份 `ShaderMaterial` 缓存断言、`PlatformArchitecturalCraft` 零 `Polygon2D` 与垂饰限深断言、`>= 64px` 厚墩斜切岩腹断言及六区 `OneWayLedgeGrammar` 差异化工艺断言；本地实测 `world_material`、`world_rim`、`world_platform_streaming`、`parallax_layout`、`first_court_experience`、`greenhouse_experience`、`rain_foundry_experience`、`silent_crown_experience` 与 Python 导出/台账/合同静态门禁全部 0 失败通过。
+
 ## 2026-12-05：首领技能图集预热零卡顿、手柄一键暂停/音控闭环、原创章节首领门与回响试炼钟、存档区域白名单防篡改与卫生收口（WP-7 / G-01 / G-03 / G-04 / G-07 / G-08 / G-09 / G-11 / G-17 / G-19）
 
 - **首领技能图集异步预热与渲染热路径零分配（G-01）**：

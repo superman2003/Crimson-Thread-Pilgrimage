@@ -90,6 +90,7 @@ func run() -> void:
     preload("res://scripts/hud_occlusion_checks.gd").new().run(main,check)
     await compact_hud_and_settings_layout(main)
     await r3_hud_vitality_and_banners(main)
+    await r5_filigree_spool_sockets_and_medallions(main)
     await boss_hud_retirement(main)
     main._toggle_audio_settings()
     await process_frame
@@ -617,3 +618,118 @@ func compact_hud_and_settings_layout(main: Node) -> void:
     ui._process(0.0)
     for suffix in ["", ".bak", ".tmp", ".pending.tmp"]:
         DirAccess.remove_absolute(ProjectSettings.globalize_path(test_prefs + suffix))
+
+
+func r5_filigree_spool_sockets_and_medallions(main: Node) -> void:
+    const MOTION := preload("res://scripts/decorative_motion.gd")
+    var ui: Control = main.ui_shell
+    var player: Node = main.player
+    var saved_motion := MOTION.enabled
+    var saved_room: String = main.current_room_id
+    var saved_pos: Vector2 = player.global_position
+    var saved_vel: Vector2 = player.velocity
+    var saved_attack: float = player.attack_timer
+    var saved_hp: int = int(player.hp)
+    var saved_energy: int = int(player.energy)
+    var saved_compact: bool = bool(ui.accessibility.get("compact_hud", true))
+    main._close_overlays()
+    MOTION.enabled = true
+    ui.accessibility["compact_hud"] = true
+    ui.quick_action_recent_timers.assign([0.0, 0.0, 0.0, 0.0])
+    # 1. Top-left Silk Spool drum coils, wind transient, borderless heal readout & zero steady-state redraws.
+    check(ui.hud_backing != null and ui.hud_backing.kind == "hud", "top-left HUD mounts cold-iron crest & silk spool chrome")
+    check(ui.healing_status.get_theme_stylebox("normal") is StyleBoxEmpty, "healing_status removes dark grey StyleBoxFlat backing")
+    var thread_bg := ui.thread_bar.get_theme_stylebox("background") as StyleBoxFlat
+    check(thread_bg != null and is_equal_approx(thread_bg.bg_color.a, 0.0) and ui.thread_bar.size.y <= 8.0,
+        "thread_bar core uses transparent backing inside silver-iron conduit")
+    player.hp = player.max_hp
+    player.energy = 0
+    ui._process(0.016)
+    check(ui.hud_backing.spool_coils == 0, "empty thread unwinds silk spool to 0 coils")
+    for step in 6:
+        ui._process(0.08)
+    var angle_before: float = ui.hud_backing.spool_angle
+    player.energy = player.max_energy
+    ui._process(0.016)
+    check(ui.hud_backing.spool_coils == 6 and ui.hud_backing.spool_spin_active() and ui.hud_backing.has_active_motion(),
+        "filling thread winds 6 crimson silk coils and triggers brief drum rotation")
+    for step in 6:
+        ui._process(0.08)
+    check(ui.hud_backing.spool_angle > angle_before and not ui.hud_backing.spool_spin_active() and not ui.hud_backing.has_active_motion(),
+        "silk spool rotation settles cleanly to idle once wound")
+    var steady_spool_redraws: int = ui.hud_backing._motion_redraws
+    for step in 6:
+        ui._process(0.08)
+    check(ui.hud_backing._motion_redraws == steady_spool_redraws,
+        "full HP + full thread steady state incurs strictly zero extra silk spool redraws")
+    MOTION.enabled = false
+    player.energy = maxi(0, player.max_energy - 20)
+    ui._process(0.05)
+    check(not ui.hud_backing.has_active_motion() and not ui.hud_backing.spool_spin_active(),
+        "reduced motion freezes silk spool spin immediately")
+    MOTION.enabled = true
+    player.energy = player.max_energy
+    for step in 6:
+        ui._process(0.08)
+    # 2. Bottom-left Gothic arch & 45-degree brass rhombus sockets eradicate opaque grey StyleBoxFlat.
+    for index in ui.tactical_cards.size():
+        var card: Panel = ui.tactical_cards[index]
+        check(card.get_theme_stylebox("panel") is StyleBoxEmpty,
+            "tactical socket %d replaces dark grey StyleBoxFlat with transparent StyleBoxEmpty" % index)
+        check(int(card.get_meta("tactical_slot", -1)) == index,
+            "tactical socket %d carries slot metadata for Gothic arch vs brass rhombus filigree" % index)
+    check(bool(ui.tactical_cards[0].get_meta("slot_ready", false)),
+        "ready skill socket lights double gilded filigree state")
+    player.energy = 0
+    ui._process(0.0)
+    check(not bool(ui.tactical_cards[0].get_meta("slot_ready", true)),
+        "depleted thread dims gilded ready state on skill socket without adding a grey box")
+    check(ui.tactical_cards[0].get_theme_stylebox("panel") is StyleBoxEmpty,
+        "refresh_tactical_cards preserves StyleBoxEmpty across state transitions")
+    player.energy = player.max_energy
+    # 3. Tutorial hint & bottom-right minimalist medallions breathe down in motion/combat and surface at shrine rest.
+    main.current_room_id = "court_hub"
+    player.global_position = Vector2(-20000, -20000)
+    player.velocity = Vector2.ZERO
+    player.attack_timer = 0.0
+    ui._process(0.0)
+    check(ui.tutorial_hint.visible and is_equal_approx(ui.tutorial_hint.modulate.a, 0.48),
+        "outside opening rooms, tutorial_hint rests at gentle 0.48 opacity while standing still")
+    for index in ui.quick_actions.size():
+        var btn: Button = ui.quick_actions[index]
+        var normal_sb := btn.get_theme_stylebox("normal") as StyleBoxFlat
+        check(bool(btn.get_meta("hud_medallion", false)) and btn.get_theme_font_size("font_size") == 12 and normal_sb != null and is_equal_approx(normal_sb.bg_color.a, 0.0),
+            "quick_action %d uses 12px borderless hud_medallion filigree mode" % index)
+        check(is_equal_approx(btn.self_modulate.a, 0.70),
+            "quick_action %d preserves compact self_modulate.a == 0.70 contract" % index)
+    player.velocity = Vector2(210.0, 0.0)
+    for step in 8:
+        ui._process(0.1)
+    check(ui.tutorial_hint.visible and is_equal_approx(ui.tutorial_hint.modulate.a, 0.12),
+        "running smoothly converges tutorial_hint.modulate.a to 0.12 without hiding control")
+    for btn: Button in ui.quick_actions:
+        check(is_equal_approx(btn.modulate.a, 0.26) and is_equal_approx(btn.self_modulate.a, 0.70),
+            "running/combat converges quick_actions.modulate.a to 0.26 while preserving self_modulate.a")
+    player.velocity = Vector2.ZERO
+    var shrine: Area2D = null
+    for child in LEVEL_HOST.children(main):
+        if child is Area2D and String(child.get_meta("kind", "")) == "save_point":
+            shrine = child
+            break
+    if shrine != null:
+        player.global_position = shrine.global_position
+        for step in 8:
+            ui._process(0.1)
+        check(main.is_near_shrine() and is_equal_approx(ui.quick_actions[0].modulate.a, 0.88),
+            "resting near Bell Shrine smoothly surfaces quick_actions medallions to 0.88")
+    # Restore fixture state cleanly.
+    MOTION.enabled = saved_motion
+    main.current_room_id = saved_room
+    player.global_position = saved_pos
+    player.velocity = saved_vel
+    player.attack_timer = saved_attack
+    player.hp = saved_hp
+    player.energy = saved_energy
+    ui.accessibility["compact_hud"] = saved_compact
+    ui.quick_action_recent_timers.assign([0.0, 0.0, 0.0, 0.0])
+    ui._process(0.0)

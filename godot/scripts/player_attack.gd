@@ -9,6 +9,27 @@ const BOSS_KILL_FLASH_COLOR := Color(1.0, 0.94, 0.76, 1.0)
 const ELITE_KILL_FLASH_COLOR := Color(1.0, 0.96, 0.86, 1.0)
 const RECOIL_BACKSPEED_CAP := 200.0
 
+static func has_floor_ahead(player: Node, dir: int, ahead_px: float = 14.0) -> bool:
+    if not player.is_inside_tree():
+        return true
+    var world: World2D = player.get_world_2d()
+    if world == null or world.direct_space_state == null:
+        return true
+    var probe_x: float = player.global_position.x + float(dir) * ahead_px
+    var query := PhysicsRayQueryParameters2D.create(
+        Vector2(probe_x, player.global_position.y - 4.0),
+        Vector2(probe_x, player.global_position.y + 22.0),
+        player.collision_mask,
+        [player.get_rid()]
+    )
+    query.collide_with_areas = false
+    query.collide_with_bodies = true
+    var hit := world.direct_space_state.intersect_ray(query)
+    if hit.is_empty():
+        return false
+    return Vector2(hit.get("normal", Vector2.UP)).dot(player.up_direction) >= cos(player.floor_max_angle)
+
+
 static func start_attack(player: Node, animation: StringName, allow_traversal_action: bool = true, queued_direction: Vector2 = Vector2.ZERO) -> void:
     player._release_guard_contact_grace()
     player._clear_action_buffer()
@@ -18,12 +39,23 @@ static func start_attack(player: Node, animation: StringName, allow_traversal_ac
         animation = &"attack_2"
     player.active_skill.clear()
     player.current_attack = animation
-    player.current_attack_direction = player._read_attack_direction() if queued_direction == Vector2.ZERO else queued_direction
+    var jumped_now := bool(player.get("jumped_this_frame"))
+    var airborne_now: bool = not player.is_on_floor() or jumped_now or player.velocity.y < -100.0
+    if queued_direction == Vector2.ZERO or (jumped_now and queued_direction == Vector2.DOWN):
+        player.current_attack_direction = player._read_attack_direction()
+    else:
+        player.current_attack_direction = queued_direction
     if animation == &"hook_throw":
         player.current_attack_direction = Vector2(float(player.facing), 0.0)
-    player.attack_started_grounded = player.is_on_floor()
-    player.run_attack_pose = animation == &"attack_1" and player.is_on_floor() and absf(player.current_attack_direction.y) <= 0.5 \
+    player.attack_started_grounded = not airborne_now
+    player.run_attack_pose = animation == &"attack_1" and not airborne_now and absf(player.current_attack_direction.y) <= 0.5 \
         and absf(player.velocity.x) >= player.speed * player.RUN_ATTACK_MIN_SPEED_RATIO and player._has_pose(&"run_attack")
+    if &"combo_step" in player:
+        var raw_combo_win: Variant = player.get("combo_window_timer")
+        var combo_win: float = float(raw_combo_win) if (raw_combo_win is float or raw_combo_win is int) else 0.0
+        var prev_step: int = int(player.get("combo_step"))
+        player.set(&"combo_step", (prev_step + 1) % 3 if (animation == &"attack_1" and combo_win > 0.0) else 0)
+    var airborne_down_slash: bool = animation == &"attack_1" and airborne_now and player.current_attack_direction.y > 0.5
     if animation == &"hook_throw":
         player.attack_duration = 0.42
         player.attack_damage = 1
@@ -37,13 +69,30 @@ static func start_attack(player: Node, animation: StringName, allow_traversal_ac
         player.attack_height = 108.0
         player.attack_forward_offset = 54.0
     else:
-        player.attack_duration = 0.34
+        player.attack_duration = 0.34 if airborne_down_slash else 0.28
         player.attack_damage = 1
         player.attack_range = 86.0
         player.attack_height = 92.0
         player.attack_forward_offset = 48.0
-    if absf(player.current_attack_direction.x) > 0.1:
-        player.velocity.x += player.current_attack_direction.x * (player.attack_lunge if player.is_on_floor() else player.attack_lunge * 0.45)
+    if player.current_attack_direction.y > 0.5 and absf(player.current_attack_direction.x) > 0.1:
+        player.facing = player.signi(player.current_attack_direction.x)
+        player.sprite.flip_h = player.facing < 0
+    elif absf(player.current_attack_direction.x) > 0.1:
+        if not airborne_now:
+            var axis: float = player._move_axis()
+            var step_dir: int = player.signi(player.current_attack_direction.x)
+            if absf(axis) <= 0.1:
+                player.velocity.x = (player.velocity.x + player.current_attack_direction.x * player.attack_lunge) if has_floor_ahead(player, step_dir, 16.0) else 0.0
+            else:
+                if animation == &"attack_1":
+                    player.velocity.x = player.current_attack_direction.x * maxf(absf(player.velocity.x), player.speed * 0.88)
+                else:
+                    player.velocity.x += player.current_attack_direction.x * player.attack_lunge
+        else:
+            if absf(player._move_axis()) <= 0.1:
+                player.velocity.x += player.current_attack_direction.x * player.attack_lunge * 0.45
+            elif player.velocity.x * player.current_attack_direction.x < player.speed:
+                player.velocity.x = move_toward(player.velocity.x, signf(player.current_attack_direction.x) * player.speed, player.attack_lunge * 0.45)
     elif player.current_attack_direction.y < -0.5:
         player.velocity.y = minf(player.velocity.y, -110.0)
     player.attack_bell_pressure_spent = 0
@@ -56,10 +105,19 @@ static func start_attack(player: Node, animation: StringName, allow_traversal_ac
     player.attack_range *= reach
     player.attack_height *= reach
     player.attack_forward_offset *= reach
-    player.attack_duration /= maxf(0.25, float(player.build_profile.get("attack_speed_mult", 1.0)))
-    player.attack_windup = minf(0.10 if animation == &"attack_2" else 0.06, player.attack_duration * 0.25)
-    player.attack_active_time = player.attack_duration * 0.52
-    player.traversal_downstrike_active = allow_traversal_action and player.current_attack_direction.y > 0.5 and animation != &"hook_throw" and player.thorn_downstrike_unlocked and not player.is_on_floor()
+    var speed_mult := maxf(0.25, float(player.build_profile.get("attack_speed_mult", 1.0)))
+    player.attack_duration /= speed_mult
+    if animation == &"attack_1":
+        player.attack_windup = 0.035 / speed_mult
+        player.attack_active_time = (0.215 if airborne_down_slash else 0.125) / speed_mult
+        if &"combo_window_timer" in player:
+            var raw_cwt: Variant = player.get("COMBO_WINDOW_TIME")
+            var cwt: float = float(raw_cwt) if (raw_cwt is float or raw_cwt is int) else 0.45
+            player.set(&"combo_window_timer", player.attack_duration + cwt)
+    else:
+        player.attack_windup = minf(0.10 if animation == &"attack_2" else 0.06, player.attack_duration * 0.25)
+        player.attack_active_time = player.attack_duration * 0.52
+    player.traversal_downstrike_active = allow_traversal_action and player.current_attack_direction.y > 0.5 and animation != &"hook_throw" and player.thorn_downstrike_unlocked and airborne_now
     if player.traversal_downstrike_active:
         player.ability_action.emit("thorn_downstrike", player.global_position, Vector2.DOWN)
     player.attack_vfx_started = false
@@ -67,6 +125,8 @@ static func start_attack(player: Node, animation: StringName, allow_traversal_ac
     player.enemy_contact_guard_timer = maxf(player.enemy_contact_guard_timer, player.enemy_contact_guard_time)
     player.hit_targets.clear()
     player.confirmed_basic_wound = false
+    if &"attack_hit_confirmed" in player:
+        player.set(&"attack_hit_confirmed", false)
     player.attack_pogo_paid = false
     player.attack_primary_feedback_paid = false
     player.attack_kill_feedback_paid = false
@@ -111,9 +171,11 @@ static func update_attack(player: Node, delta: float) -> void:
         player.remove_meta(&"pending_hit_recoil_x")
         if player.has_meta(&"pending_hit_recoil_gen"):
             player.remove_meta(&"pending_hit_recoil_gen")
+        var raw_mantle_t: Variant = player.get("ledge_mantle_timer")
+        var mantle_clear: bool = not (raw_mantle_t is float or raw_mantle_t is int) or float(raw_mantle_t) <= 0.0
         if is_finite(recoil_x) and not is_zero_approx(recoil_x) \
                 and recoil_gen == int(player.combat_effect_generation) \
-                and not player.ui_input_locked \
+                and not player.ui_input_locked and mantle_clear \
                 and player.hurt_timer <= 0.0 and player.dash_timer <= 0.0 and player.grapple_timer <= 0.0 \
                 and player.guard_timer <= 0.0 and player.wall_jump_lock <= 0.0 \
                 and player.heal_timer <= 0.0 and player.death_timer <= 0.0:
@@ -144,6 +206,10 @@ static func update_attack(player: Node, delta: float) -> void:
         player.attack_vfx_started = true
         if player.traversal_downstrike_active:
             player.velocity.y = maxf(player.velocity.y, 760.0)
+        if player.active_skill.is_empty() and player.current_attack != &"hook_throw" and player.current_attack_direction.y > 0.5 and absf(player.current_attack_direction.x) > 0.1 and not player.is_on_floor():
+            var dive_dir := signf(player.current_attack_direction.x)
+            player.velocity.x = dive_dir * maxf(absf(player.velocity.x), player.speed * 1.18)
+            player.velocity.y = maxf(player.velocity.y, 760.0 if player.traversal_downstrike_active else 380.0)
         if not player.active_skill.is_empty():
             var explicit_skill_id := String(player.active_skill.get("id", ""))
             var skill_id := explicit_skill_id if not explicit_skill_id.is_empty() else "cleave"
@@ -256,6 +322,8 @@ static func apply_attack_hits(player: Node) -> void:
             if not player.attack_pogo_paid:
                 player._apply_downslash_bounce(node.global_position)
                 player.attack_pogo_paid = true
+            if &"attack_hit_confirmed" in player:
+                player.set(&"attack_hit_confirmed", true)
             frame_hit = true
             frame_killed = frame_killed or killed
             if killed and not practice_contact:
@@ -289,6 +357,7 @@ static func apply_attack_hits(player: Node) -> void:
         player._seal_hit(hit_cue, last_hit_pos)
     player._try_gate_strike(attack_rect)
     try_hazard_pogo(player, attack_rect)
+    try_bell_pogo(player, attack_rect)
 
 
 static func try_gate_strike(player: Node, attack_rect: Rect2) -> void:
@@ -325,6 +394,31 @@ static func try_hazard_pogo(player: Node, attack_rect: Rect2) -> void:
         player.attack_pogo_paid = true
         player.hazard_pogo_guard_timer = HAZARD_POGO.CONTACT_GRACE
         player._spawn_hit_confirm_vfx(contact, player.current_attack)
+        return
+
+
+static func try_bell_pogo(player: Node, attack_rect: Rect2) -> void:
+    if player.attack_pogo_paid or player.current_attack == &"hook_throw" or player.current_attack_direction.y <= 0.5:
+        return
+    for node in player.get_tree().get_nodes_in_group("pogo_bell"):
+        if not is_instance_valid(node) or not node is Node2D or not node.is_inside_tree() or not node.is_visible_in_tree():
+            continue
+        if not node.has_method("get_pogo_surface_rect"):
+            continue
+        var surface: Rect2 = node.get_pogo_surface_rect()
+        if surface.size == Vector2.ZERO or not attack_rect.intersects(surface):
+            continue
+        var contact := Vector2(
+            clampf(player.global_position.x, surface.position.x, surface.end.x),
+            clampf(attack_rect.get_center().y, surface.position.y, surface.end.y)
+        )
+        if not player._attack_line_clear(contact):
+            continue
+        player._apply_downslash_bounce(contact)
+        player.attack_pogo_paid = true
+        player._spawn_hit_confirm_vfx(contact, player.current_attack)
+        if node.has_method("on_pogo_struck"):
+            node.on_pogo_struck(player, contact)
         return
 
 
@@ -439,6 +533,11 @@ static func sync_attack_hitbox(player: Node) -> void:
 
 static func read_attack_direction(player: Node) -> Vector2:
     if not player.ui_input_locked and Input.is_action_pressed("aim_down"):
+        var down_axis: float = player._move_axis()
+        var jumped_now := bool(player.get("jumped_this_frame"))
+        var airborne_now: bool = not player.is_on_floor() or jumped_now or player.velocity.y < -100.0
+        if airborne_now and absf(down_axis) > 0.1:
+            return Vector2(signf(down_axis) * 0.55, 0.835).normalized()
         return Vector2.DOWN
     if not player.ui_input_locked and Input.is_action_pressed("aim_up"):
         return Vector2.UP
@@ -467,7 +566,8 @@ static func attack_center_offset(player: Node) -> Vector2:
     if player.current_attack != &"hook_throw" and absf(player.current_attack_direction.y) > 0.5:
         var reach := maxf(0.25, float(player.build_profile.get("attack_reach_mult", 1.0)))
         var vertical_offset := -60.0 * reach if player.current_attack_direction.y < -0.5 else 60.0 * reach
-        return Vector2(0.0, -42.0 + vertical_offset)
+        var forward_shift := 24.0 * signf(player.current_attack_direction.x) * reach if player.current_attack_direction.y > 0.5 and absf(player.current_attack_direction.x) > 0.1 else 0.0
+        return Vector2(forward_shift, -42.0 + vertical_offset)
     return Vector2(player.attack_forward_offset * player.facing, -42.0)
 
 
@@ -482,7 +582,17 @@ static func apply_downslash_bounce(player: Node, _target_position: Vector2) -> v
         return
     player.traversal_downstrike_active = false
     player.air_jump_available = true
+    if &"mantle_air_armed" in player:
+        player.set(&"mantle_air_armed", true)
+    if &"min_air_feet_y" in player:
+        player.set(&"min_air_feet_y", player.global_position.y)
     player.velocity.y = player.downslash_bounce_velocity * float(player.build_profile.get("downstrike_bounce_mult", 1.0))
+    if absf(player.current_attack_direction.x) > 0.1:
+        var bounce_axis: float = player._move_axis()
+        if absf(bounce_axis) > 0.1:
+            player.velocity.x = signf(bounce_axis) * player.speed * 0.92
+        else:
+            player.velocity.x = signf(player.current_attack_direction.x) * player.speed * 0.72
     player.dash_timer = 0.0
     player.dash_cooldown = minf(player.dash_cooldown, 0.12)
     player.coyote_timer = 0.0

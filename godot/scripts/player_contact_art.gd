@@ -3,114 +3,257 @@ extends RefCounted
 const POLICY:=preload("res://scripts/combat_visual_policy.gd")
 const ATLAS:=preload("res://assets/vfx/player_contact/player_contact.png")
 const CALL_META:=&"contact_art_call_serial"
+const FLASH_WINDOW:=0.035
+const IVORY_CORE:=Color("fffef2")
+const CRIMSON_FEATHER:=Color("ff3e55")
+const SPARK_ANGLES:=[-0.68,-0.26,0.29,0.72]
+const SPARK_SPEEDS:=[1.06,1.28,1.18,0.96]
+
+static var _add_material:CanvasItemMaterial
+static var _quad:=PackedVector2Array([Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO])
+
+static func _shared_add_material() -> CanvasItemMaterial:
+	if _add_material==null:
+		_add_material=CanvasItemMaterial.new()
+		_add_material.blend_mode=CanvasItemMaterial.BLEND_MODE_ADD
+	return _add_material
+
+static func _draw_diamond(host:Node2D,x0:float,x1:float,half_w:float,col:Color) -> void:
+	var mid:=(x0+x1)*0.5
+	_quad[0]=Vector2(x1,0.0)
+	_quad[1]=Vector2(mid,half_w)
+	_quad[2]=Vector2(x0,0.0)
+	_quad[3]=Vector2(mid,-half_w)
+	host.draw_colored_polygon(_quad,col)
+
 static func begin_receiver_call(receiver:Node) -> int:
-    var serial:=int(receiver.get_meta(CALL_META,0))+1
-    receiver.set_meta(CALL_META,serial)
-    return serial
+	var serial:=int(receiver.get_meta(CALL_META,0))+1
+	receiver.set_meta(CALL_META,serial)
+	return serial
+
 static func reduced_for(tree:SceneTree) -> bool:
-    var player:=tree.get_first_node_in_group("player")
-    return player!=null and not bool(player.get_meta("accessibility",{}).get("flash_enabled",true))
+	var player:=tree.get_first_node_in_group("player")
+	if player!=null:
+		if player.has_method("_reduced_flash_enabled") and bool(player.call("_reduced_flash_enabled")):
+			return true
+		if not bool(player.get_meta("accessibility",{}).get("flash_enabled",true)):
+			return true
+	var a11y:=tree.root.get_node_or_null("AccessibilityState") if tree!=null and tree.root!=null else null
+	if a11y!=null and (a11y.get("reduced_flash")==true or a11y.get("flash_enabled")==false):
+		return true
+	return false
+
 static func clear_player(player:Node) -> void:
-    if not player.is_inside_tree():return
-    for group in [POLICY.CONTACT_GROUP,POLICY.ACTION_TRACE_GROUP]:
-        for node in player.get_tree().get_nodes_in_group(group):
-            if int(node.get_meta("contact_player_id",0))==player.get_instance_id():node.visible=false;node.queue_free()
-    for node in player.get_tree().get_nodes_in_group(POLICY.SECONDARY_GROUP):
-        if node.has_meta("delivered_skill_art") and node.owner_ref.get_ref()==player:node.visible=false;node.queue_free()
+	if is_instance_valid(player):
+		var blade_arc:=player.get_node_or_null("PlayerBladeArc")
+		if blade_arc!=null and blade_arc.has_method("deactivate"):
+			blade_arc.deactivate()
+	if not player.is_inside_tree():return
+	for group in [POLICY.CONTACT_GROUP,POLICY.ACTION_TRACE_GROUP]:
+		for node in player.get_tree().get_nodes_in_group(group):
+			if int(node.get_meta("contact_player_id",0))==player.get_instance_id():node.visible=false;node.queue_free()
+	for node in player.get_tree().get_nodes_in_group(POLICY.SECONDARY_GROUP):
+		if node.has_meta("delivered_skill_art") and node.owner_ref.get_ref()==player:node.visible=false;node.queue_free()
+
 static func clear_receiver(receiver:Node) -> void:
-    if not receiver.is_inside_tree():return
-    for node in receiver.get_tree().get_nodes_in_group(POLICY.CONTACT_GROUP):
-        if node.has_meta("delivered_contact_art") and int(node.get_meta("receiver_id",0))==receiver.get_instance_id():node.visible=false;node.queue_free()
+	if not receiver.is_inside_tree():return
+	for node in receiver.get_tree().get_nodes_in_group(POLICY.CONTACT_GROUP):
+		if node.has_meta("delivered_contact_art") and int(node.get_meta("receiver_id",0))==receiver.get_instance_id():node.visible=false;node.queue_free()
+
 static func receiver_hit(receiver:Node2D,direction:int,serial:int) -> Node2D:
-    if not receiver.is_inside_tree():return null
-    var node:=ReceiverContact.new();node.name="HitSpark";node.owner_ref=weakref(receiver);node.paint=paint_contact;node.read_reduced=reduced_for;node.strike_direction=Vector2(direction,0);node.length=20 if receiver.is_boss else 17
-    node.reduced_flash=reduced_for(receiver.get_tree());node.set_meta("delivered_contact_art",true);node.set_meta("receiver_id",receiver.get_instance_id());node.set_meta("receiver_call",serial)
-    if not POLICY.attach_contact(receiver,node):return null
-    node.position=Vector2(-24*direction,-30)
-    return node
+	if not receiver.is_inside_tree():return null
+	var node:=ReceiverContact.new();node.name="HitSpark";node.owner_ref=weakref(receiver);node.paint=paint_contact;node.read_reduced=reduced_for;node.strike_direction=Vector2(direction,0);node.length=20 if receiver.is_boss else 17
+	node.reduced_flash=reduced_for(receiver.get_tree());node.material=null if node.reduced_flash else _shared_add_material()
+	node.set_meta("delivered_contact_art",true);node.set_meta("receiver_id",receiver.get_instance_id());node.set_meta("receiver_call",serial)
+	if not POLICY.attach_contact(receiver,node):return null
+	node.position=Vector2(-24*direction,-30)
+	return node
+
 static func refine_receiver(receiver:Node2D,serial:int,point:Vector2,direction:Vector2,_animation:StringName,_preferences:Dictionary) -> Node2D:
-    if not is_instance_valid(receiver) or not receiver.is_inside_tree():return null
-    for node in receiver.get_tree().get_nodes_in_group(POLICY.CONTACT_GROUP):
-        if node.has_meta("delivered_contact_art") and not node.is_queued_for_deletion() and int(node.get_meta("receiver_id",0))==receiver.get_instance_id() and int(node.get_meta("receiver_call",-1))==serial:
-            node.global_position=point;node.strike_direction=direction.normalized() if not direction.is_zero_approx() else Vector2.RIGHT
-            node.refined=true
-            return node
-    # A rejected/cancelled/budget-dropped receiver event must not become a new mark.
-    return null
-static func frame_index(age:float,lifetime:float,reduced:bool) -> int:return 3 if reduced else mini(5,int(maxf(0,age)*6/maxf(.001,lifetime)))
+	if not is_instance_valid(receiver) or not receiver.is_inside_tree():return null
+	for node in receiver.get_tree().get_nodes_in_group(POLICY.CONTACT_GROUP):
+		if node.has_meta("delivered_contact_art") and not node.is_queued_for_deletion() and int(node.get_meta("receiver_id",0))==receiver.get_instance_id() and int(node.get_meta("receiver_call",-1))==serial:
+			node.global_position=point;node.strike_direction=direction.normalized() if not direction.is_zero_approx() else Vector2.RIGHT
+			node.refined=true
+			return node
+	# A rejected/cancelled/budget-dropped receiver event must not become a new mark.
+	return null
+
+static func frame_index(age:float,lifetime:float,reduced:bool) -> int:
+	return 3 if reduced else mini(5,int(maxf(0,age)*6/maxf(.001,lifetime)))
+
 static func paint_contact(host:Node2D,age:float,lifetime:float,direction:Vector2,length:float,reduced:bool) -> void:
-    var alpha:float=(.46 if reduced else .76)*clampf(1-age/maxf(.001,lifetime),0,1);var size:=length*2
-    host.draw_set_transform(Vector2.ZERO,direction.angle());host.draw_texture_rect_region(ATLAS,Rect2(-size/2,-size/2,size,size),Rect2(frame_index(age,lifetime,reduced)*192,384,192,192),Color(1,1,1,alpha));host.draw_set_transform(Vector2.ZERO)
+	var life:=maxf(.001,lifetime)
+	var t:=clampf(age/life,0.0,1.0)
+	var safe_dir:=direction.normalized() if (direction.is_finite() and not direction.is_zero_approx()) else Vector2.RIGHT
+	var angle:=safe_dir.angle()
+	if reduced:
+		if host.material!=null:
+			host.material=null
+		var low_alpha:float=.46*clampf(1.0-t,0.0,1.0)
+		var low_size:=length*2.0
+		host.draw_set_transform(Vector2.ZERO,angle)
+		host.draw_texture_rect_region(ATLAS,Rect2(-low_size*0.5,-low_size*0.5,low_size,low_size),Rect2(3.0*192.0,384.0,192.0,192.0),Color(1.0,1.0,1.0,low_alpha))
+		host.draw_set_transform(Vector2.ZERO)
+		return
+
+	var add_mat:=_shared_add_material()
+	if host.material!=add_mat:
+		host.material=add_mat
+
+	# 1. Elastic elliptical impact air-shockwave ring (0..75% lifetime: 8px -> length * 2.4, width 2.2 -> 0.5).
+	if t<0.75:
+		var wt:=t/0.75
+		var ease_w:=1.0-pow(1.0-wt,2.6)
+		var ring_r:=lerpf(8.0,length*2.4,ease_w)
+		var ring_w:=lerpf(2.2,0.5,wt)
+		var ring_a:=0.34*pow(1.0-wt,1.85)
+		host.draw_set_transform(Vector2.ZERO,angle,Vector2(0.74,1.12))
+		host.draw_arc(Vector2.ZERO,ring_r,0.0,TAU,32,Color(1.0,0.72,0.76,ring_a),ring_w,false)
+
+	# 2. Enlarged & brightened hand-drawn starburst (Row 2 y=384, size = length * 2.8: 48px mob / 56px boss).
+	var burst_size:=length*2.8
+	var burst_alpha:=0.92*clampf(1.0-t*0.88,0.0,1.0)
+	host.draw_set_transform(Vector2.ZERO,angle,Vector2.ONE)
+	host.draw_texture_rect_region(
+		ATLAS,
+		Rect2(-burst_size*0.5,-burst_size*0.5,burst_size,burst_size),
+		Rect2(frame_index(age,life,false)*192.0,384.0,192.0,192.0),
+		Color(1.12,1.04,1.02,burst_alpha)
+	)
+
+	# 3. Four analytic flying needle sparks shooting outward and tapering to a point.
+	var spark_fade:=(1.0-t)*(1.0-t)
+	if spark_fade>0.01:
+		var sp:=1.0-pow(1.0-t,2.2)
+		for i in range(4):
+			var s_angle:float=angle+float(SPARK_ANGLES[i])
+			var s_speed:float=float(SPARK_SPEEDS[i])
+			var dist:=lerpf(length*0.32,length*2.65*s_speed,sp)
+			var s_len:=length*lerpf(0.86,0.18,t)
+			var s_w:=lerpf(1.65,0.42,t)
+			host.draw_set_transform(Vector2.ZERO,s_angle,Vector2.ONE)
+			_draw_diamond(host,dist-s_len*0.55,dist+s_len*0.45,s_w*1.45,Color(CRIMSON_FEATHER.r,CRIMSON_FEATHER.g,CRIMSON_FEATHER.b,0.72*spark_fade))
+			_draw_diamond(host,dist-s_len*0.35,dist+s_len*0.55,s_w*0.82,Color(IVORY_CORE.r,IVORY_CORE.g,IVORY_CORE.b,0.92*spark_fade))
+
+	# 4. 0..35ms razor cross flash-split: main lance (length * 3.4) + perpendicular cross glint (length * 1.6).
+	if age<FLASH_WINDOW:
+		var ft:=clampf(1.0-age/FLASH_WINDOW,0.0,1.0)
+		var main_span:=length*3.4*(0.80+0.20*ft)
+		var cross_span:=length*1.6*(0.76+0.24*ft)
+		host.draw_set_transform(Vector2.ZERO,angle,Vector2.ONE)
+		_draw_diamond(host,-main_span*0.44,main_span*0.56,maxf(2.8,length*0.26)*ft,Color(CRIMSON_FEATHER.r,CRIMSON_FEATHER.g,CRIMSON_FEATHER.b,0.90*ft))
+		_draw_diamond(host,-main_span*0.40,main_span*0.60,maxf(1.2,length*0.10)*ft,Color(IVORY_CORE.r,IVORY_CORE.g,IVORY_CORE.b,0.96*ft))
+		host.draw_set_transform(Vector2.ZERO,angle+PI*0.5,Vector2.ONE)
+		_draw_diamond(host,-cross_span*0.5,cross_span*0.5,maxf(2.0,length*0.16)*ft,Color(CRIMSON_FEATHER.r,CRIMSON_FEATHER.g,CRIMSON_FEATHER.b,0.80*ft))
+		_draw_diamond(host,-cross_span*0.46,cross_span*0.46,maxf(0.9,length*0.07)*ft,Color(IVORY_CORE.r,IVORY_CORE.g,IVORY_CORE.b,0.92*ft))
+
+	host.draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE)
+
 static func supported_slash(player:Node) -> bool:
-    return String(player.active_skill.get("id","")) in ["cleave","crosscut"] or String(player.active_skill.get("kind","")) == "crosscut" or (player.active_skill.is_empty() and player.current_attack==&"attack_2" and player._crest()=="bell")
+	return String(player.active_skill.get("id","")) in ["cleave","crosscut"] or String(player.active_skill.get("kind","")) == "crosscut" or (player.active_skill.is_empty() and player.current_attack==&"attack_2" and player._crest()=="bell")
+
 static func skill_slash(player:Node2D) -> Node2D:
-    if player.attack_timer<=0 or player.hp<=0 or not supported_slash(player):return null
-    var skill_id := String(player.active_skill.get("id",""))
-    var skill_kind := String(player.active_skill.get("kind",""))
-    var is_crosscut: bool = not player.active_skill.is_empty() and (skill_id=="crosscut" or skill_kind=="crosscut")
-    var bell_pressure_spent: int = int(player.attack_bell_pressure_spent) if player.active_skill.is_empty() and player.current_attack==&"attack_2" else 0
-    var is_empowered: bool = (not player.active_skill.is_empty() and bool(player.active_skill.get("empowered",false))) or bell_pressure_spent>0
-    var scale_mult:=1.0
-    if skill_id=="cleave" and is_empowered:
-        scale_mult=clampf(float(player.attack_range)/115.0,1.15,1.22)
-    elif bell_pressure_spent>0:
-        scale_mult=lerpf(1.12,1.22,clampf(float(bell_pressure_spent)/2.0,0.5,1.0))
-    elif is_crosscut and is_empowered:
-        scale_mult=1.15
-    var node:=SkillSlash.new();node.name="SkillSlashVfx";node.owner_ref=weakref(player);node.direction=player.current_attack_direction;node.position=player._attack_center_offset();node.z_index=60;node.reduced=not bool(player.get_meta("accessibility",{}).get("flash_enabled",true));node.empowered=is_empowered;node.mirror_rear=is_crosscut;node.slash_scale=scale_mult;node.set_meta("delivered_skill_art",true)
-    var sprite:=Sprite2D.new();sprite.name="DeliveredSlashCel";sprite.texture=ATLAS;sprite.region_enabled=true;sprite.scale=Vector2.ONE*(132.0/192.0)*scale_mult
-    if is_crosscut:
-        sprite.position=Vector2(24.0,0.0)
-    node.art=sprite;node.add_child(sprite);node.update_frame()
-    # Controller plus drawable retain the original two-unit secondary cost.
-    return node if POLICY.attach_secondary(player,node,&"state",player) else null
+	if player.attack_timer<=0 or player.hp<=0 or not supported_slash(player):return null
+	var skill_id := String(player.active_skill.get("id",""))
+	var skill_kind := String(player.active_skill.get("kind",""))
+	var is_crosscut: bool = not player.active_skill.is_empty() and (skill_id=="crosscut" or skill_kind=="crosscut")
+	var raw_bell_spent: Variant = player.get("attack_bell_pressure_spent")
+	var bell_pressure_spent: int = int(raw_bell_spent) if raw_bell_spent != null and player.active_skill.is_empty() and player.current_attack==&"attack_2" else 0
+	var is_empowered: bool = (not player.active_skill.is_empty() and bool(player.active_skill.get("empowered",false))) or bell_pressure_spent>0
+	var scale_mult:=1.0
+	if skill_id=="cleave" and is_empowered:
+		scale_mult=clampf(float(player.attack_range)/115.0,1.15,1.22)
+	elif bell_pressure_spent>0:
+		scale_mult=lerpf(1.12,1.22,clampf(float(bell_pressure_spent)/2.0,0.5,1.0))
+	elif is_crosscut and is_empowered:
+		scale_mult=1.15
+	var node:=SkillSlash.new();node.name="SkillSlashVfx";node.owner_ref=weakref(player);node.direction=player.current_attack_direction;node.position=player._attack_center_offset();node.z_index=60;node.add_material=_shared_add_material()
+	node.reduced=not bool(player.get_meta("accessibility",{}).get("flash_enabled",true))
+	if player.has_method("_reduced_flash_enabled") and bool(player.call("_reduced_flash_enabled")):
+		node.reduced=true
+	node.empowered=is_empowered;node.mirror_rear=is_crosscut;node.slash_scale=scale_mult
+	node.set_meta("delivered_skill_art",true)
+	var sprite:=Sprite2D.new();sprite.name="DeliveredSlashCel";sprite.texture=ATLAS;sprite.region_enabled=true;sprite.scale=Vector2.ONE*(132.0/192.0)*scale_mult;sprite.show_behind_parent=true
+	if is_crosscut:
+		sprite.position=Vector2(24.0,0.0)
+	node.art=sprite;node.add_child(sprite);node.update_frame()
+	# Controller plus drawable retain the original two-unit secondary cost.
+	return node if POLICY.attach_secondary(player,node,&"state",player) else null
+
 class ReceiverContact extends Node2D:
-    var owner_ref:WeakRef
-    var strike_direction:=Vector2.RIGHT
-    var length:=17.0
-    var reduced_flash:=false
-    var refined:=false
-    var age:=0.0
-    var sampled:=false
-    var paint:Callable
-    var read_reduced:Callable
-    func _process(delta:float) -> void:
-        if is_queued_for_deletion():return
-        var receiver:Node=owner_ref.get_ref()
-        if not is_instance_valid(receiver) or receiver.is_queued_for_deletion():visible=false;queue_free();return
-        if receiver.combat_visuals_paused:return
-        if sampled:age+=maxf(0,delta)
-        else:sampled=true
-        if age>=.16:visible=false;queue_free();return
-        reduced_flash=bool(read_reduced.call(get_tree()));queue_redraw()
-    func _draw() -> void:paint.call(self,age,.16,strike_direction,length,reduced_flash)
+	var owner_ref:WeakRef
+	var strike_direction:=Vector2.RIGHT
+	var length:=17.0
+	var reduced_flash:=false
+	var refined:=false
+	var age:=0.0
+	var sampled:=false
+	var paint:Callable
+	var read_reduced:Callable
+	func _process(delta:float) -> void:
+		if is_queued_for_deletion():return
+		var receiver:Node=owner_ref.get_ref()
+		if not is_instance_valid(receiver) or receiver.is_queued_for_deletion():visible=false;queue_free();return
+		if receiver.combat_visuals_paused:return
+		if sampled:age+=maxf(0,delta)
+		else:sampled=true
+		if age>=.16:visible=false;queue_free();return
+		reduced_flash=bool(read_reduced.call(get_tree()));queue_redraw()
+	func _draw() -> void:paint.call(self,age,.16,strike_direction,length,reduced_flash)
+
 class SkillSlash extends Node2D:
-    var owner_ref:WeakRef
-    var direction:=Vector2.RIGHT
-    var art:Sprite2D
-    var reduced:=false
-    var empowered:=false
-    var mirror_rear:=false
-    var slash_scale:=1.0
-    var age:=0.0
-    var sampled:=false
-    func update_frame() -> void:
-        var alpha:=(.35 if reduced else .8)*clampf((.22-age)/.05,0,1)
-        art.region_rect=Rect2((3 if reduced else mini(5,int(age*6/.22)))*192,0,192,192)
-        art.modulate=Color(1.0,0.86,0.62,alpha) if empowered else Color(1,1,1,alpha)
-        rotation=direction.angle()
-        if mirror_rear:
-            queue_redraw()
-    func _draw() -> void:
-        if not mirror_rear or art==null:return
-        var size:=132.0*slash_scale
-        draw_set_transform(Vector2(-24.0,0.0),0.0,Vector2(-1.0,-1.0))
-        draw_texture_rect_region(ATLAS,Rect2(-size*0.5,-size*0.5,size,size),art.region_rect,art.modulate)
-        draw_set_transform(Vector2.ZERO)
-    func _process(delta:float) -> void:
-        var player:Node=owner_ref.get_ref()
-        if not is_instance_valid(player) or player.is_queued_for_deletion() or player.hp<=0 or player.hurt_timer>0 or player.ui_input_locked or player.attack_timer<=0:visible=false;queue_free();return
-        if sampled:age+=maxf(0,delta)
-        else:sampled=true
-        if age>=.22:visible=false;queue_free();return
-        reduced=not bool(player.get_meta("accessibility",{}).get("flash_enabled",true));update_frame()
+	var owner_ref:WeakRef
+	var direction:=Vector2.RIGHT
+	var art:Sprite2D
+	var add_material:Material
+	var reduced:=false
+	var empowered:=false
+	var mirror_rear:=false
+	var slash_scale:=1.0
+	var age:=0.0
+	var sampled:=false
+	func update_frame() -> void:
+		var cel:=3 if reduced else mini(5,int(age*6/.22))
+		var fade:=clampf((.22-age)/.05,0,1)
+		var alpha:=(.35 if reduced else .8)*fade
+		art.region_rect=Rect2(cel*192,0,192,192)
+		art.modulate=Color(1.0,0.86,0.62,alpha) if empowered else Color(1,1,1,alpha)
+		rotation=direction.angle()
+		var target_mat:Material=null if reduced else add_material
+		if material!=target_mat:
+			material=target_mat
+		queue_redraw()
+	func _draw() -> void:
+		if art==null:
+			return
+		var size:=132.0*slash_scale
+		if reduced:
+			if mirror_rear:
+				draw_set_transform(Vector2(-24.0,0.0),0.0,Vector2(-1.0,-1.0))
+				draw_texture_rect_region(ATLAS,Rect2(-size*0.5,-size*0.5,size,size),art.region_rect,art.modulate)
+				draw_set_transform(Vector2.ZERO)
+			return
+		var cel:=mini(5,int(age*6/.22))
+		var fade:=clampf((.22-age)/.05,0,1)
+		if fade<=0.001:
+			return
+		var src:=Rect2(cel*192.0,0.0,192.0,192.0)
+		var core_col:=Color(1.0,0.92,0.76,0.44*fade) if empowered else Color(1.0,0.95,0.88,0.44*fade)
+		var front_pos:=Vector2(24.0,0.0) if mirror_rear else Vector2.ZERO
+		draw_texture_rect_region(ATLAS,Rect2(front_pos.x-size*0.5,front_pos.y-size*0.5,size,size),src,core_col)
+		if mirror_rear:
+			draw_set_transform(Vector2(-24.0,0.0),0.0,Vector2(-1.0,-1.0))
+			draw_texture_rect_region(ATLAS,Rect2(-size*0.5,-size*0.5,size,size),src,art.modulate)
+			draw_texture_rect_region(ATLAS,Rect2(-size*0.5,-size*0.5,size,size),src,core_col)
+			draw_set_transform(Vector2.ZERO)
+	func _process(delta:float) -> void:
+		var player:Node=owner_ref.get_ref()
+		if not is_instance_valid(player) or player.is_queued_for_deletion() or player.hp<=0 or player.hurt_timer>0 or player.ui_input_locked or player.attack_timer<=0:visible=false;queue_free();return
+		if sampled:age+=maxf(0,delta)
+		else:sampled=true
+		if age>=.22:visible=false;queue_free();return
+		reduced=not bool(player.get_meta("accessibility",{}).get("flash_enabled",true))
+		if player.has_method("_reduced_flash_enabled") and bool(player.call("_reduced_flash_enabled")):
+			reduced=true
+		update_frame()

@@ -27,6 +27,7 @@ const LOCKED_CONTROL_TINT := Color(1,1,1,0.72)
 const NORMAL_CONTROL_TINT := Color.WHITE
 var level: Node
 var hud_card: Control
+var hud_backing: Control
 var location_rule: Control
 var hearts: Label
 var hud_crest: TextureRect
@@ -905,6 +906,11 @@ func _refresh_player_vitals_hud(delta: float) -> void:
     if thread_thresholds.has_method("tick_motion") and hud_card.visible:
         thread_thresholds.tick_motion(delta)
     _refresh_combat_status(player)
+    var crest_id := String(hud_crest.get_meta("crest_id", "crimson")) if is_instance_valid(hud_crest) else "crimson"
+    if is_instance_valid(hud_backing) and hud_backing.has_method("sync_spool"):
+        hud_backing.sync_spool(energy, max_energy, crest_id)
+    if is_instance_valid(hud_backing) and hud_backing.has_method("tick_motion") and hud_card.visible:
+        hud_backing.tick_motion(delta)
     INTERFACE_HUD.apply_compact_hud(self, INTERFACE_HUD.compact_hud_enabled(self), delta)
     INTERFACE_HUD.refresh_hud_occlusion(self, delta)
 
@@ -1130,6 +1136,7 @@ func _refresh_location_and_toast(delta: float, bindings_changed: bool = true) ->
         var next_tutorial := "%s 跳跃   /   %s 普攻   /   %s 治疗" % [_short_binding("jump"), _short_binding("attack"), _short_binding("heal")]
         if tutorial_hint.text != next_tutorial:
             tutorial_hint.text = next_tutorial
+    INTERFACE_HUD.refresh_tutorial_hint_fade(self, delta)
     _refresh_currency_hud(delta)
     var room_key := "%s|%s" % [String(level.current_room_id), String(level.config.get("chapter_name", "绯线巡礼"))]
     if room_key != _last_hud_room_key or location.text.is_empty():
