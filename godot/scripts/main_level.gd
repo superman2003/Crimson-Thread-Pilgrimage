@@ -230,7 +230,6 @@ const SPRITES := {
     "bell_key": "res://assets/sprites/gothicvania/demo/pickup_bell_key.png",
     "pump_key": "res://assets/sprites/gothicvania/demo/pickup_bell_key.png",
     "lever": "res://assets/sprites/gothicvania/demo/shortcut_lever.png",
-    "boss_gate": "res://assets/sprites/gothicvania/demo/boss_gate.png",
     "save_point": "res://addons/MetroidvaniaSystem/Themes/Kenney/Symbols/Save.png",
     "map_background": "res://assets/sprites/gothicvania/demo/map_background_ch01.png",
     "hud_key": "res://assets/sprites/ui/kenney/hud_key_yellow.png",
@@ -846,12 +845,12 @@ func _poll_overlay_and_action_shortcuts() -> void:
             var rush_active := get_tree() != null and get_tree().root.get_node_or_null("BossRush") != null
             if not rush_active and frame != PAUSE_MENU.closed_frame and frame != int(get_meta("pause_suppress_frame", -1)):
                 _open_pause_menu()
-    elif Input.is_action_just_pressed("inventory"):
+    elif Input.is_action_just_pressed("inventory") and int(get_meta("gamepad_chord_frame", -1)) != Engine.get_process_frames():
         if world_mode and active_overlay == "map":
             MAP_OVERLAY.switch_world_view(self)
         else:
             _toggle_backpack()
-    elif Input.is_action_just_pressed("map"):
+    elif Input.is_action_just_pressed("map") and int(get_meta("gamepad_chord_frame", -1)) != Engine.get_process_frames():
         _toggle_map()
     elif Input.is_action_just_pressed("audio_settings"):
         _toggle_audio_settings()
@@ -867,12 +866,18 @@ func _poll_overlay_and_action_shortcuts() -> void:
     elif active_overlay == "settings":
         var focused: Control = get_viewport().gui_get_focus_owner() if get_viewport() != null else null
         var sliders_dict: Dictionary = ui_shell.get("settings_sliders") if ui_shell != null and ui_shell.get("settings_sliders") is Dictionary else {}
-        var audio_focused: bool = focused == null or sliders_dict.values().has(focused)
+        var audio_focused: bool = focused != null and sliders_dict.values().has(focused)
         if audio_focused:
             if Input.is_action_just_pressed("aim_up"):
                 _move_settings_selection(-1)
+                var prev_key := String(AUDIO_SETTINGS_ROWS[clampi(settings_selection, 0, AUDIO_SETTINGS_ROWS.size() - 1)][0])
+                if sliders_dict.has(prev_key) and sliders_dict[prev_key] is Control and is_instance_valid(sliders_dict[prev_key]):
+                    (sliders_dict[prev_key] as Control).grab_focus()
             elif Input.is_action_just_pressed("aim_down"):
                 _move_settings_selection(1)
+                var next_key := String(AUDIO_SETTINGS_ROWS[clampi(settings_selection, 0, AUDIO_SETTINGS_ROWS.size() - 1)][0])
+                if sliders_dict.has(next_key) and sliders_dict[next_key] is Control and is_instance_valid(sliders_dict[next_key]):
+                    (sliders_dict[next_key] as Control).grab_focus()
             if Input.is_action_just_pressed("move_left"):
                 _adjust_settings_volume(-5.0)
             elif Input.is_action_just_pressed("move_right"):

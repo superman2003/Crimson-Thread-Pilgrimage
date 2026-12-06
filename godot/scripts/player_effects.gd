@@ -4,6 +4,13 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
 const CONTACT_ART := preload("res://scripts/player_contact_art.gd")
+static var _dash_ghost_material: CanvasItemMaterial = null
+
+static func _get_dash_ghost_material() -> CanvasItemMaterial:
+    if _dash_ghost_material == null:
+        _dash_ghost_material = CanvasItemMaterial.new()
+        _dash_ghost_material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+    return _dash_ghost_material
 
 static func spawn_double_jump_vfx(player: Node) -> void:
     for index in range(2):
@@ -34,9 +41,7 @@ static func spawn_dash_ghost(player: Node) -> void:
     ghost.offset = player.sprite.offset
     ghost.self_modulate = Color(player.THREAD_T2_CORE.r, player.THREAD_T2_CORE.g, player.THREAD_T2_CORE.b, 0.55)
     ghost.z_index = 55
-    var ghost_material := CanvasItemMaterial.new()
-    ghost_material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-    ghost.material = ghost_material
+    ghost.material = _get_dash_ghost_material()
     if not VISUAL_POLICY.attach_secondary(parent_node, ghost, &"motion", player): return
     ghost.global_transform = player.sprite.global_transform
     var tween := ghost.create_tween()

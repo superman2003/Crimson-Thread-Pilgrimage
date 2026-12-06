@@ -7,6 +7,8 @@ const SELECTOR = preload("res://addons/beehave/nodes/composites/selector.gd")
 const SEQUENCE = preload("res://addons/beehave/nodes/composites/sequence.gd")
 const SWEEP = preload("res://scripts/enemy_motion_sweep.gd")
 const CATALOG_PATH = "res://data/boss_behavior_trees.json"
+const PHASE_TWO_REACTION_BOSSES := ["broken_string_gardener", "silent_crown_core"]
+const PHASE_TWO_REACTION_MULT := 0.85
 static var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CATALOG_PATH))
 var actor: Area2D
 var target: CharacterBody2D
@@ -75,10 +77,17 @@ func observe(delta: float, player: CharacterBody2D) -> void:
     # Only public, visible character actions; no pending inputs or future paths.
     samples.append({"at": clock, "position": player.global_position,
         "action": actor.last_player_command})
-    var latency := float(kit.get("reaction_seconds", .18))
+    var latency := effective_reaction_seconds()
     while not samples.is_empty() and clock - float(samples[0].at) >= latency:
         sensed = samples.pop_front()
     tree.blackboard.set_value("observation", sensed.duplicate())
+
+
+func effective_reaction_seconds() -> float:
+    var base := float(kit.get("reaction_seconds", .18))
+    if actor != null and actor.is_boss and actor.battle_phase >= 2 and actor.kind in PHASE_TWO_REACTION_BOSSES:
+        return base * PHASE_TWO_REACTION_MULT
+    return base
 
 func step(delta: float, player: CharacterBody2D) -> void:
     target = player

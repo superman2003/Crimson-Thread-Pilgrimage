@@ -63,19 +63,26 @@ class StageVignetteQuad extends Node2D:
 	var quad_alpha := 1.0
 
 	func _draw() -> void:
-		if not active or quad_texture == null or quad_rect.size.x <= 1.0 or quad_rect.size.y <= 1.0:
+		if not active or quad_texture == null:
 			return
-		var p0 := quad_rect.position
-		var p1 := Vector2(quad_rect.end.x, quad_rect.position.y)
-		var p2 := quad_rect.end
-		var p3 := Vector2(quad_rect.position.x, quad_rect.end.y)
+		if not is_finite(quad_rect.position.x) or not is_finite(quad_rect.position.y):
+			return
+		var w := quad_rect.size.x
+		var h := quad_rect.size.y
+		if not is_finite(w) or not is_finite(h) or w <= 2.0 or h <= 2.0:
+			return
+		var pts := PackedVector2Array([Vector2.ZERO, Vector2(w, 0.0), Vector2(w, h), Vector2(0.0, h)])
+		if Geometry2D.triangulate_polygon(pts).is_empty():
+			return
 		var col := Color(1.0, 1.0, 1.0, quad_alpha)
+		draw_set_transform(quad_rect.position, 0.0, Vector2.ONE)
 		draw_polygon(
-			PackedVector2Array([p0, p1, p2, p3]),
+			pts,
 			PackedColorArray([col, col, col, col]),
 			PackedVector2Array([Vector2(0.0, 0.0), Vector2(1.0, 0.0), Vector2(1.0, 1.0), Vector2(0.0, 1.0)]),
 			quad_texture
 		)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 static func white_quad_texture() -> Texture2D:
@@ -211,15 +218,51 @@ static func _retreat_alpha_for_distance(dist_px: float) -> float:
 	return lerpf(CORE_RETREAT_ALPHA, CORE_BASE_ALPHA, weight)
 
 
-func _draw() -> void:
-	if not _has_active_view or _view_world_rect.size.x <= 4.0 or _view_world_rect.size.y <= 4.0:
+static func _is_valid_polygon(pts: PackedVector2Array) -> bool:
+	var n := pts.size()
+	if n < 3:
+		return false
+	var area2 := 0.0
+	for i in n:
+		var a := pts[i]
+		var b := pts[(i + 1) % n]
+		if not is_finite(a.x) or not is_finite(a.y):
+			return false
+		if a.distance_squared_to(b) <= 0.04:
+			return false
+		area2 += a.x * b.y - b.x * a.y
+	if absf(area2) <= 0.5:
+		return false
+	return not Geometry2D.triangulate_polygon(pts).is_empty()
+
+
+func _draw_safe_polygon(pts: PackedVector2Array, cols: PackedColorArray) -> void:
+	if pts.size() != cols.size() or not _is_valid_polygon(pts):
 		return
-	var rect := _view_world_rect
-	_draw_top_band_and_silhouettes(rect, top_edge_alpha)
-	_draw_bottom_band_and_silhouettes(rect, bottom_edge_alpha)
+	draw_polygon(pts, cols)
 
 
-func _draw_top_band_and_silhouettes(rect: Rect2, core_alpha: float) -> void:
+func _draw() -> void:
+	if not _has_active_view:
+		return
+	if not is_finite(_view_world_rect.position.x) or not is_finite(_view_world_rect.position.y):
+		return
+	if not is_finite(_view_world_rect.size.x) or not is_finite(_view_world_rect.size.y):
+		return
+	if _view_world_rect.size.x <= 8.0 or _view_world_rect.size.y <= 8.0:
+		return
+	var world_rect := _view_world_rect
+	var origin := world_rect.position
+	var local_rect := Rect2(Vector2.ZERO, world_rect.size)
+	# Translate canvas origin to viewport top-left so all polygon vertices stay near (0, 0)
+	# and never suffer Float32 shoelace cancellation at large world coordinates (e.g. 1e6).
+	draw_set_transform(origin, 0.0, Vector2.ONE)
+	_draw_top_band_and_silhouettes(world_rect, local_rect, top_edge_alpha)
+	_draw_bottom_band_and_silhouettes(world_rect, local_rect, bottom_edge_alpha)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_top_band_and_silhouettes(world_rect: Rect2, rect: Rect2, core_alpha: float) -> void:
 	if core_alpha <= 0.01:
 		return
 	var left := rect.position.x - 16.0
@@ -230,11 +273,11 @@ func _draw_top_band_and_silhouettes(rect: Rect2, core_alpha: float) -> void:
 	var c_mid := Color(CORE_INK.r, CORE_INK.g, CORE_INK.b, core_alpha * 0.62)
 	var c_clear := Color(FEATHER_INK.r, FEATHER_INK.g, FEATHER_INK.b, 0.0)
 	# Soft continuous proscenium top lip (core + feathered skirt, zero hard horizontal cut).
-	draw_polygon(
+	_draw_safe_polygon(
 		PackedVector2Array([Vector2(left, top_y), Vector2(right, top_y), Vector2(right, top_y + lip_h), Vector2(left, top_y + lip_h)]),
 		PackedColorArray([c_solid, c_solid, c_mid, c_mid])
 	)
-	draw_polygon(
+	_draw_safe_polygon(
 		PackedVector2Array([Vector2(left, top_y + lip_h), Vector2(right, top_y + lip_h), Vector2(right, top_y + lip_h + 14.0), Vector2(left, top_y + lip_h + 14.0)]),
 		PackedColorArray([c_mid, c_mid, c_clear, c_clear])
 	)
@@ -242,28 +285,30 @@ func _draw_top_band_and_silhouettes(rect: Rect2, core_alpha: float) -> void:
 	_draw_corner_spandrel(rect, true, true, core_alpha)
 	_draw_corner_spandrel(rect, false, true, core_alpha)
 	# 1.28x X-parallax silhouette cells: x_world = cam_x + (cell_u - 1.28 * cam_x).
-	var cam_x := rect.get_center().x
-	var shift := cam_x * (TOP_PARALLAX_X - 1.0)
-	var u_min := (rect.position.x + shift) - TOP_CELL_STEP
-	var u_max := (rect.end.x + shift) + TOP_CELL_STEP
+	var world_left: float = world_rect.position.x
+	var cam_x: float = world_left + rect.size.x * 0.5
+	var shift: float = cam_x * (TOP_PARALLAX_X - 1.0)
+	var u_min: float = (world_left + shift) - TOP_CELL_STEP
+	var u_max: float = (world_left + rect.size.x + shift) + TOP_CELL_STEP
 	var first_cell := floori(u_min / TOP_CELL_STEP)
 	var last_cell := ceili(u_max / TOP_CELL_STEP)
 	var half_w := maxf(rect.size.x * 0.5, 1.0)
+	var local_center_x := rect.size.x * 0.5
 	for cell in range(first_cell, last_cell + 1):
 		var h0 := _cell_hash(cell, 101)
 		var h1 := _cell_hash(cell, 211)
 		var h2 := _cell_hash(cell, 307)
 		var cell_u := (float(cell) + 0.18 + h0 * 0.64) * TOP_CELL_STEP
-		var wx := cell_u - shift
-		if wx < rect.position.x - 130.0 or wx > rect.end.x + 130.0:
+		var lx := (cell_u - shift) - world_left
+		if lx < rect.position.x - 130.0 or lx > rect.end.x + 130.0:
 			continue
 		# Shallower near screen center so vertical jump headroom stays open; deeper near edges.
-		var edge_bias := clampf(absf(wx - cam_x) / half_w, 0.0, 1.0)
+		var edge_bias := clampf(absf(lx - local_center_x) / half_w, 0.0, 1.0)
 		var arch_scale := lerpf(0.76, 1.38, edge_bias * edge_bias)
-		_draw_top_theme_motif(wx, rect.position.y, arch_scale, h0, h1, h2, core_alpha)
+		_draw_top_theme_motif(lx, rect.position.y, arch_scale, h0, h1, h2, core_alpha)
 
 
-func _draw_bottom_band_and_silhouettes(rect: Rect2, core_alpha: float) -> void:
+func _draw_bottom_band_and_silhouettes(world_rect: Rect2, rect: Rect2, core_alpha: float) -> void:
 	if core_alpha <= 0.01:
 		return
 	var left := rect.position.x - 16.0
@@ -273,35 +318,37 @@ func _draw_bottom_band_and_silhouettes(rect: Rect2, core_alpha: float) -> void:
 	var c_solid := Color(CORE_INK.r, CORE_INK.g, CORE_INK.b, core_alpha)
 	var c_mid := Color(CORE_INK.r, CORE_INK.g, CORE_INK.b, core_alpha * 0.58)
 	var c_clear := Color(FEATHER_INK.r, FEATHER_INK.g, FEATHER_INK.b, 0.0)
-	draw_polygon(
+	_draw_safe_polygon(
 		PackedVector2Array([Vector2(left, bot_y - lip_h), Vector2(right, bot_y - lip_h), Vector2(right, bot_y), Vector2(left, bot_y)]),
 		PackedColorArray([c_mid, c_mid, c_solid, c_solid])
 	)
-	draw_polygon(
+	_draw_safe_polygon(
 		PackedVector2Array([Vector2(left, bot_y - lip_h - 12.0), Vector2(right, bot_y - lip_h - 12.0), Vector2(right, bot_y - lip_h), Vector2(left, bot_y - lip_h)]),
 		PackedColorArray([c_clear, c_clear, c_mid, c_mid])
 	)
 	_draw_corner_spandrel(rect, true, false, core_alpha)
 	_draw_corner_spandrel(rect, false, false, core_alpha)
 	# 1.34x X-parallax silhouette cells.
-	var cam_x := rect.get_center().x
-	var shift := cam_x * (BOTTOM_PARALLAX_X - 1.0)
-	var u_min := (rect.position.x + shift) - BOTTOM_CELL_STEP
-	var u_max := (rect.end.x + shift) + BOTTOM_CELL_STEP
+	var world_left: float = world_rect.position.x
+	var cam_x: float = world_left + rect.size.x * 0.5
+	var shift: float = cam_x * (BOTTOM_PARALLAX_X - 1.0)
+	var u_min: float = (world_left + shift) - BOTTOM_CELL_STEP
+	var u_max: float = (world_left + rect.size.x + shift) + BOTTOM_CELL_STEP
 	var first_cell := floori(u_min / BOTTOM_CELL_STEP)
 	var last_cell := ceili(u_max / BOTTOM_CELL_STEP)
 	var half_w := maxf(rect.size.x * 0.5, 1.0)
+	var local_center_x := rect.size.x * 0.5
 	for cell in range(first_cell, last_cell + 1):
 		var h0 := _cell_hash(cell, 409)
 		var h1 := _cell_hash(cell, 523)
 		var h2 := _cell_hash(cell, 617)
 		var cell_u := (float(cell) + 0.14 + h0 * 0.72) * BOTTOM_CELL_STEP
-		var wx := cell_u - shift
-		if wx < rect.position.x - 120.0 or wx > rect.end.x + 120.0:
+		var lx := (cell_u - shift) - world_left
+		if lx < rect.position.x - 120.0 or lx > rect.end.x + 120.0:
 			continue
-		var edge_bias := clampf(absf(wx - cam_x) / half_w, 0.0, 1.0)
+		var edge_bias := clampf(absf(lx - local_center_x) / half_w, 0.0, 1.0)
 		var depth_scale := lerpf(0.74, 1.36, edge_bias * edge_bias)
-		_draw_bottom_theme_motif(wx, rect.end.y, depth_scale, h0, h1, h2, core_alpha)
+		_draw_bottom_theme_motif(lx, rect.end.y, depth_scale, h0, h1, h2, core_alpha)
 
 
 func _draw_corner_spandrel(rect: Rect2, is_left: bool, is_top: bool, core_alpha: float) -> void:
@@ -311,27 +358,31 @@ func _draw_corner_spandrel(rect: Rect2, is_left: bool, is_top: bool, core_alpha:
 	var oy := (rect.position.y - 6.0) if is_top else (rect.end.y + 6.0)
 	var span_x := minf(rect.size.x * 0.20, 196.0)
 	var span_y := minf(rect.size.y * (0.22 if is_top else 0.17), 118.0 if is_top else 90.0)
-	var core := PackedVector2Array([
-		Vector2(ox, oy),
+	if span_x < 8.0 or span_y < 8.0:
+		return
+	var root_pt := Vector2(ox, oy)
+	var arc_in: Array[Vector2] = [
 		Vector2(ox + sx * span_x, oy),
 		Vector2(ox + sx * span_x * 0.46, oy + sy * span_y * 0.30),
 		Vector2(ox + sx * span_x * 0.18, oy + sy * span_y * 0.62),
 		Vector2(ox, oy + sy * span_y),
-	])
-	var feather := PackedVector2Array([
-		Vector2(ox + sx * span_x, oy),
-		Vector2(ox + sx * (span_x + 14.0), oy + sy * 8.0),
+	]
+	var arc_out: Array[Vector2] = [
+		Vector2(ox + sx * (span_x + 14.0), oy),
 		Vector2(ox + sx * (span_x * 0.46 + 11.0), oy + sy * (span_y * 0.30 + 9.0)),
 		Vector2(ox + sx * (span_x * 0.18 + 10.0), oy + sy * (span_y * 0.62 + 9.0)),
 		Vector2(ox, oy + sy * (span_y + 12.0)),
-	])
+	]
 	var c_root := Color(CORE_INK.r, CORE_INK.g, CORE_INK.b, core_alpha)
 	var c_edge := Color(CORE_INK.r, CORE_INK.g, CORE_INK.b, core_alpha * 0.72)
 	var c_zero := Color(FEATHER_INK.r, FEATHER_INK.g, FEATHER_INK.b, 0.0)
-	draw_polygon(core, PackedColorArray([c_root, c_edge, c_edge, c_edge, c_edge]))
-	for i in range(4):
-		draw_polygon(
-			PackedVector2Array([core[i + 1], core[mini(i + 2, 4)], feather[mini(i + 1, 4)], feather[i]]),
+	for i in range(3):
+		_draw_safe_polygon(
+			PackedVector2Array([root_pt, arc_in[i], arc_in[i + 1]]),
+			PackedColorArray([c_root, c_edge, c_edge])
+		)
+		_draw_safe_polygon(
+			PackedVector2Array([arc_in[i], arc_in[i + 1], arc_out[i + 1], arc_out[i]]),
 			PackedColorArray([c_edge, c_edge, c_zero, c_zero])
 		)
 
@@ -339,7 +390,7 @@ func _draw_corner_spandrel(rect: Rect2, is_left: bool, is_top: bool, core_alpha:
 func _draw_feathered_taper(base_pos: Vector2, tip_pos: Vector2, half_base: float, half_tip: float, feather_px: float, core_alpha: float) -> void:
 	var dir := tip_pos - base_pos
 	var len := dir.length()
-	if len <= 1.0:
+	if len <= 2.0 or half_base <= 0.4 or half_tip <= 0.2 or feather_px <= 0.5:
 		return
 	var n := Vector2(-dir.y, dir.x) / len
 	var tip_ext := dir / len * feather_px
@@ -355,7 +406,7 @@ func _draw_feathered_taper(base_pos: Vector2, tip_pos: Vector2, half_base: float
 	var fo_l1 := mid_pos - n * (half_mid + feather_px * 0.85)
 	var fo_r1 := mid_pos + n * (half_mid + feather_px * 0.85)
 	var fo_tip := tip_pos + tip_ext
-	draw_polygon(
+	_draw_safe_polygon(
 		PackedVector2Array([fo_l0, fo_r0, fo_r1, fo_tip, fo_l1]),
 		PackedColorArray([c_fbase, c_fbase, c_zero, c_zero, c_zero])
 	)
@@ -366,7 +417,7 @@ func _draw_feathered_taper(base_pos: Vector2, tip_pos: Vector2, half_base: float
 	var ci_r1 := mid_pos + n * half_mid
 	var ci_lt := tip_pos - n * half_tip
 	var ci_rt := tip_pos + n * half_tip
-	draw_polygon(
+	_draw_safe_polygon(
 		PackedVector2Array([ci_l0, ci_r0, ci_r1, ci_rt, ci_lt, ci_l1]),
 		PackedColorArray([c_base, c_base, c_base, c_tip, c_tip, c_base])
 	)
@@ -452,6 +503,8 @@ func _draw_bottom_theme_motif(wx: float, bot_y: float, scale_k: float, h0: float
 
 
 func _draw_feathered_arch_hump(cx: float, base_y: float, sign_y: float, half_w: float, height: float, feather_px: float, core_alpha: float) -> void:
+	if half_w <= 2.0 or height <= 2.0 or feather_px <= 0.5 or is_zero_approx(sign_y):
+		return
 	var c_base := Color(CORE_INK.r, CORE_INK.g, CORE_INK.b, core_alpha)
 	var c_crest := Color(CORE_INK.r, CORE_INK.g, CORE_INK.b, core_alpha * 0.80)
 	var c_zero := Color(FEATHER_INK.r, FEATHER_INK.g, FEATHER_INK.b, 0.0)
@@ -468,11 +521,11 @@ func _draw_feathered_arch_hump(cx: float, base_y: float, sign_y: float, half_w: 
 	var inner := [p0, p1, p2, p3, p4]
 	var outer := [f0, f1, f2, f3, f4]
 	for i in range(4):
-		draw_polygon(
+		_draw_safe_polygon(
 			PackedVector2Array([inner[i], inner[i + 1], outer[i + 1], outer[i]]),
 			PackedColorArray([c_crest, c_crest, c_zero, c_zero])
 		)
-	draw_polygon(
+	_draw_safe_polygon(
 		PackedVector2Array([p0, p1, p2, p3, p4]),
 		PackedColorArray([c_base, c_crest, c_crest, c_crest, c_base])
 	)

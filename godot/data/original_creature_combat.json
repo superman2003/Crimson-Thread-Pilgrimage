@@ -34,6 +34,7 @@
       {
         "id": "larva_curl",
         "recover_on_travel_block": true,
+        "face_after_plant": 0.32,
         "name": "蜷壳扑身",
         "type": "lunge",
         "range": 190,
@@ -243,6 +244,7 @@
         {
           "id": "gear_elite_spin",
           "recover_on_travel_block": true,
+          "face_after_plant": 0.32,
           "name": "齿轮旋矛",
           "type": "combo",
           "range": 220,
@@ -281,6 +283,7 @@
       {
         "id": "heavy_roll",
         "recover_on_travel_block": true,
+        "face_after_plant": 0.36,
         "share_body_and_strike_contact": true,
         "name": "钟壳滚撞",
         "type": "lunge",
@@ -610,6 +613,7 @@
         {
           "id": "wheel_elite_ride",
           "recover_on_travel_block": true,
+          "face_after_plant": 0.34,
           "name": "轮盾滚袭",
           "type": "lunge",
           "share_body_and_strike_contact": true,
@@ -900,6 +904,7 @@
       {
         "id": "book_burrow",
         "recover_on_travel_block": true,
+        "face_after_plant": 0.32,
         "name": "伏书钻咬",
         "type": "lunge",
         "range": 220,
@@ -1070,6 +1075,7 @@
         {
           "id": "page_elite_flurry",
           "recover_on_travel_block": true,
+          "face_after_plant": 0.32,
           "name": "千页连刺",
           "type": "combo",
           "range": 260,
@@ -1107,6 +1113,7 @@
     "attacks": [
       {
         "id": "wax_charge",
+        "face_after_plant": 0.34,
         "name": "熔蜡冲枪",
         "type": "lunge",
         "range": 330,
@@ -1879,6 +1886,7 @@
       {
         "id": "chariot_charge",
         "recover_on_travel_block": true,
+        "face_after_plant": 0.36,
         "name": "巡礼战车",
         "type": "lunge",
         "range": 380,
@@ -1933,6 +1941,7 @@
         {
           "id": "chariot_elite_drift",
           "recover_on_travel_block": true,
+          "face_after_plant": 0.36,
           "name": "回转战车",
           "type": "lunge",
           "range": 460,
@@ -2619,6 +2628,7 @@
       {
         "id": "minor_lances",
         "recover_on_travel_block": true,
+        "face_after_plant": 0.34,
         "name": "巡礼三枪",
         "type": "combo",
         "range": 260,

@@ -15,6 +15,7 @@ const ROUTE_EDGE := Color(0.88, 0.83, 0.60, 0.72)
 const SHRINE_PRESENTATION_PATH := "res://scripts/shrine_presentation.gd"
 const SHRINE_WARMTH_NODE := "ShrineWarmth"
 const SHRINE_WARMTH_Z := -1
+const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 
 static var _shrine_presentation_script: Variant = null
 static var _shrine_presentation_loaded := false
@@ -179,6 +180,9 @@ class PathLamp extends Node2D:
     static var _lamp_additive_material: CanvasItemMaterial
     var glow_texture: Texture2D
     var glow_material: CanvasItemMaterial
+    var flame_lean := 0.0
+    var _flame_vel := 0.0
+    var _motion := DECORATIVE_MOTION.new()
 
     func _ready() -> void:
         var light := Sprite2D.new()
@@ -195,6 +199,32 @@ class PathLamp extends Node2D:
         light.z_index = -1
         add_child(light)
 
+    func apply_wind_impulse(dir_x: float, strength: float) -> void:
+        if not DECORATIVE_MOTION.enabled:
+            return
+        _flame_vel = clampf(_flame_vel + dir_x * strength * 16.0, -32.0, 32.0)
+
+    func _process(delta: float) -> void:
+        if not DECORATIVE_MOTION.enabled:
+            if flame_lean != 0.0 or _flame_vel != 0.0:
+                flame_lean = 0.0
+                _flame_vel = 0.0
+                queue_redraw()
+            return
+        if absf(flame_lean) < 0.01 and absf(_flame_vel) < 0.01:
+            return
+        var prev_elapsed := _motion.elapsed
+        if not _motion.step(self, delta):
+            return
+        var dt := maxf(_motion.elapsed - prev_elapsed, 1.0 / 30.0)
+        var acc := -46.0 * flame_lean - 6.8 * _flame_vel
+        _flame_vel += acc * dt
+        flame_lean = clampf(flame_lean + _flame_vel * dt, -4.2, 4.2)
+        if absf(flame_lean) < 0.01 and absf(_flame_vel) < 0.01:
+            flame_lean = 0.0
+            _flame_vel = 0.0
+        queue_redraw()
+
     func _draw() -> void:
         var iron := Color(0.10, 0.10, 0.08)
         var bronze := Color(0.39, 0.31, 0.18)
@@ -203,5 +233,6 @@ class PathLamp extends Node2D:
         draw_colored_polygon(PackedVector2Array([Vector2(-7, -19), Vector2(-5, -29),
             Vector2(5, -29), Vector2(7, -19), Vector2(0, -16)]), iron)
         draw_line(Vector2(-6, -28), Vector2(6, -28), bronze, 2.0, true)
-        draw_colored_polygon(PackedVector2Array([Vector2(-3, -20), Vector2(0, -27),
+        var lean := flame_lean if DECORATIVE_MOTION.enabled else 0.0
+        draw_colored_polygon(PackedVector2Array([Vector2(-3, -20), Vector2(lean, -27 - absf(lean) * 0.25),
             Vector2(3, -20), Vector2(0, -18)]), Color(0.98, 0.77, 0.40))

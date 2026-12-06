@@ -82,9 +82,8 @@ func configure(chapter: Dictionary, theme: String, owner_scene: Node2D, stream_c
     if not defer_surface:
         surface.finish()
     z_index = 12 # Opaque painted rock covers distant backdrops and wall ornaments.
+    lights.clear()
     queue_redraw()
-    for point in chapter.get("save_points",[]):
-        lights.append(Vector2(float(point.position[0]),float(point.position[1])-65))
     _create_vision()
 
 func finish_surface() -> void:
@@ -98,10 +97,6 @@ func _draw() -> void:
         for p in value:points.append(Vector2(float(p[0]),float(p[1])))
         if points.size()<2:continue
         draw_polyline(points,rock_ink.darkened(.1),1.0,true)
-    for p in lights:
-        for radius in [54,36,20]:
-            draw_circle(p,float(radius),Color(.68,.89,.65,.035))
-        draw_circle(p,3,Color(.81,.97,.73,.9))
 
 func intersects_rect(rect: Rect2) -> bool:
     for solid in solid_rects:

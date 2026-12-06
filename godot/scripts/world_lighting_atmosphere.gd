@@ -499,6 +499,24 @@ func _belongs_to_host(host: Node, node: Node) -> bool:
 	return false
 
 
+static func _is_valid_polygon(pts: PackedVector2Array) -> bool:
+	var n := pts.size()
+	if n < 3:
+		return false
+	var area2 := 0.0
+	for i in n:
+		var a := pts[i]
+		var b := pts[(i + 1) % n]
+		if not is_finite(a.x) or not is_finite(a.y):
+			return false
+		if a.distance_squared_to(b) <= 0.04:
+			return false
+		area2 += a.x * b.y - b.x * a.y
+	if absf(area2) <= 0.5:
+		return false
+	return not Geometry2D.triangulate_polygon(pts).is_empty()
+
+
 func _draw_mid_god_rays(canvas: Node2D, quad_tex: Texture2D) -> void:
 	if dark_room_suppressed or not _has_view or quad_tex == null or shafts.is_empty():
 		return
@@ -514,15 +532,26 @@ func _draw_mid_god_rays(canvas: Node2D, quad_tex: Texture2D) -> void:
 		var bounds: Rect2 = shaft.bounds
 		if not cull.intersects(bounds):
 			continue
+		var origin: Vector2 = shaft.top_center
+		var pts := PackedVector2Array([
+			(shaft.p0 as Vector2) - origin,
+			(shaft.p1 as Vector2) - origin,
+			(shaft.p2 as Vector2) - origin,
+			(shaft.p3 as Vector2) - origin,
+		])
+		if not _is_valid_polygon(pts):
+			continue
 		var a := clampf(base_alpha * float(shaft.strength), 0.0, 0.36)
 		var c_top := Color(top_rgb.r, top_rgb.g, top_rgb.b, a)
 		var c_bot := Color(bot_rgb.r, bot_rgb.g, bot_rgb.b, a * 0.85)
+		canvas.draw_set_transform(origin, 0.0, Vector2.ONE)
 		canvas.draw_polygon(
-			PackedVector2Array([shaft.p0, shaft.p1, shaft.p2, shaft.p3]),
+			pts,
 			PackedColorArray([c_top, c_top, c_bot, c_bot]),
 			uvs,
 			quad_tex
 		)
+	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_fore_atmosphere(canvas: Node2D, glow_tex: Texture2D, bokeh_tex: Texture2D) -> void:

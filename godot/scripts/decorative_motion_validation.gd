@@ -9,6 +9,7 @@ var failures:=0
 class Player extends Node2D:
     var hp:=4
     var grounded:=false
+    var ui_input_locked:=false
     func is_on_floor() -> bool:return grounded
 class Host extends Node2D:
     var world_loading:=false
@@ -122,6 +123,152 @@ func run() -> void:
         branch_flex._process(0.08);gate_craft._process(0.08);wheel_ref._process(0.08)
         check(is_equal_approx(float(branch_flex.get("elapsed")),b_el) and is_equal_approx(float(gate_craft.get("elapsed")),g_el) and is_equal_approx(float(wheel_ref.get("elapsed")),w_el),"player death freezes all three nested decorations")
         host.player.hp=4;host.player.grounded=false
+        # R3 living-world modules: hidden_route_clue, reactive flora, surface VFX, atmosphere motes, and wind-reactive lamps/braziers.
+        if ResourceLoader.exists("res://scripts/hidden_route_clue.gd") and ResourceLoader.exists("res://scripts/world_reactive_flora.gd") and ResourceLoader.exists("res://scripts/world_surface_vfx.gd") and ResourceLoader.exists("res://scripts/world_atmosphere_motes.gd"):
+            var clue_script=load("res://scripts/hidden_route_clue.gd")
+            var flora_script=load("res://scripts/world_reactive_flora.gd")
+            var surface_script=load("res://scripts/world_surface_vfx.gd")
+            var motes_script=load("res://scripts/world_atmosphere_motes.gd")
+            var clue: Node2D=clue_script.new()
+            clue.clue_id="validation_clue";clue.position=Vector2(220,180)
+            region_root.add_child(clue);clue.set_process(false)
+            check(LEVEL_HOST.of(clue)==host and clue.crack.size()==6,"hidden route clue resolves host and keeps static crack geometry")
+            clue._process(0.05)
+            check(clue.elapsed>0.0,"hidden route clue advances decorative clock when clear")
+            var c_el: float=clue.elapsed
+            host.active_overlay="map";clue._process(0.08)
+            check(is_equal_approx(clue.elapsed,c_el),"map overlay freezes hidden route clue")
+            host.active_overlay="";host.world_loading=true;clue._process(0.08)
+            check(is_equal_approx(clue.elapsed,c_el),"world_loading freezes hidden route clue")
+            host.world_loading=false;host.player.hp=0;clue._process(0.08)
+            check(is_equal_approx(clue.elapsed,c_el),"player death freezes hidden route clue")
+            host.player.hp=4;MOTION.enabled=false;clue._process(0.08)
+            check(is_equal_approx(clue.elapsed,c_el) and clue.crack.size()==6,"reduced motion freezes hidden route clue while preserving static crack")
+            MOTION.enabled=true;clue._process(0.05)
+            check(clue.elapsed>c_el,"hidden route clue resumes cleanly when clear")
+            var sample_chapter: Dictionary={
+                "id":"demo_ch01_moss_bell_court",
+                "boss":{"room_id":"boss_chamber"},
+                "terrain":[{"id":"t0","surface":[[0,200],[420,200]]}],
+                "platforms":[{"id":"p0","rect":[80,140,240,28],"material":"moss_stone","collision_role":"floor"}],
+                "map_rooms":[{"id":"room_a"},{"id":"boss_chamber"}],
+            }
+            var surface_vfx: Node2D=surface_script.new()
+            surface_vfx.configure("rain_foundry",sample_chapter)
+            region_root.add_child(surface_vfx);surface_vfx.set_process(false)
+            check(surface_vfx.emit_contact("land_heavy",Vector2(180,200),"wet_metal",1.0,1.0,false)>=7 and surface_vfx.active_particle_count()>=7,"WorldSurfaceVfx emits wet splash droplets and ripple into ring buffer")
+            surface_vfx._process(0.05)
+            check(surface_vfx.elapsed>0.0,"WorldSurfaceVfx advances active particles when clear")
+            var sv_el: float=surface_vfx.elapsed
+            host.active_overlay="map";surface_vfx._process(0.08)
+            check(is_equal_approx(surface_vfx.elapsed,sv_el),"map overlay freezes WorldSurfaceVfx")
+            host.active_overlay=""
+            check(surface_vfx.emit_contact("footstep",Vector2(180,200),"wet_metal",1.0,1.0,true)==0,"reduced flash suppresses rapid continuous footstep spray")
+            check(surface_vfx.emit_contact("land_heavy",Vector2(180,200),"wet_metal",1.0,1.0,true)==1,"reduced flash downgrades heavy landing into a restrained contact mark")
+            var flora: Node2D=flora_script.new()
+            flora.configure("moss_cavern",sample_chapter)
+            region_root.add_child(flora);flora.set_process(false)
+            var motes: Node2D=motes_script.new()
+            motes.configure("rain_foundry",sample_chapter)
+            flat_stub.add_child(motes);motes.set_process(false)
+            flora.bind_peers(surface_vfx,motes,flat_stub)
+            check(flora.cluster_count>0,"WorldReactiveFoliage deterministically generates spring flora from terrain/platforms")
+            surface_vfx.clear_particles()
+            motes._process(0.05)
+            check(motes.elapsed>0.0 and motes.active_mote_count==48,"WorldAtmosphereMotes steps 48 motes in normal rooms")
+            var target_pt: Vector2=flora.cluster_position(0)
+            var affected: int=flora.apply_wind_impulse(target_pt,Vector2(720,0),120.0,true)
+            flora._process(0.05)
+            check(affected>0 and flora.max_abs_angle()>0.04 and flora.cluster_cut_ratio(0)<1.0,"blade wind sweeps reactive flora and trims struck stalks")
+            check(surface_vfx.active_particle_count()>=2,"blade wind injects cut foliage debris into WorldSurfaceVfx")
+            check(motes.apply_wind_impulse(Vector2(180,180),Vector2(720,0),600.0,true)>0 and motes.swirl_energy()>0.0,"blade wind perturbs atmospheric motes with vortex swirl")
+            host.current_room_id="boss_chamber";motes._process(0.05)
+            check(motes.active_mote_count==24,"boss room reduces atmospheric mote density by 50%")
+            host.current_room_id="room_a"
+            var f_el: float=flora.elapsed;var m_el: float=motes.elapsed
+            host.active_overlay="map";flora._process(0.08);motes._process(0.08)
+            check(is_equal_approx(flora.elapsed,f_el) and is_equal_approx(motes.elapsed,m_el),"map overlay freezes reactive flora and atmospheric motes")
+            host.active_overlay="";host.world_loading=true;flora._process(0.08);motes._process(0.08)
+            check(is_equal_approx(flora.elapsed,f_el) and is_equal_approx(motes.elapsed,m_el),"world_loading freezes reactive flora and atmospheric motes")
+            host.world_loading=false;host.player.hp=0;flora._process(0.08);motes._process(0.08)
+            check(is_equal_approx(flora.elapsed,f_el) and is_equal_approx(motes.elapsed,m_el),"player death freezes reactive flora and atmospheric motes")
+            host.player.hp=4;MOTION.enabled=false;flora._process(0.08);motes._process(0.08)
+            check(is_equal_approx(flora.elapsed,f_el) and is_equal_approx(flora.max_abs_angle(),0.0) and is_equal_approx(motes.elapsed,m_el),"reduced motion settles reactive flora to rest and freezes motes")
+            check(not motes.visible and not (motes.get_node("NearAtmosphereMotes") as Node2D).visible,"reduced motion explicitly hides atmospheric mote drawers including z=11 foreground")
+            MOTION.enabled=true;flora._process(0.05);motes._process(0.05)
+            check(motes.visible and (motes.get_node("NearAtmosphereMotes") as Node2D).visible,"re-enabling decorative motion restores atmospheric mote drawers")
+            var ui_lock_f_el: float=flora.elapsed;var ui_lock_m_el: float=motes.elapsed;var ui_lock_sv_el: float=surface_vfx.elapsed
+            host.player.ui_input_locked=true;flora._process(0.08);surface_vfx._process(0.08);motes._process(0.08)
+            check(is_equal_approx(flora.elapsed,ui_lock_f_el) and is_equal_approx(surface_vfx.elapsed,ui_lock_sv_el) and is_equal_approx(motes.elapsed,ui_lock_m_el),"player.ui_input_locked freezes flora, surface VFX, and motes even without active_overlay")
+            host.player.ui_input_locked=false
+            # Mid-run DECORATIVE_MOTION toggle + room/viewport pan + offscreen spring sleep regression.
+            var wide_chapter: Dictionary={
+                "id":"demo_ch05_obsidian_pilgrim_road",
+                "boss":{"room_id":"boss_chamber"},
+                "terrain":[{"id":"t_wide","surface":[[0,200],[12800,200]]}],
+                "platforms":[
+                    {"id":"p_near","rect":[120,140,360,32],"material":"obsidian_basalt","collision_role":"floor"},
+                    {"id":"p_far","rect":[11800,140,720,32],"material":"obsidian_basalt","collision_role":"floor"},
+                ],
+                "map_rooms":[{"id":"room_a"},{"id":"room_b"},{"id":"boss_chamber"}],
+            }
+            var saved_xform: Transform2D=root.canvas_transform
+            MOTION.enabled=false
+            root.canvas_transform=Transform2D(0.0,Vector2(-11600.0,0.0))
+            var flora_wide: Node2D=flora_script.new()
+            flora_wide.configure("obsidian_pilgrim",wide_chapter)
+            region_root.add_child(flora_wide);flora_wide.set_process(false)
+            var motes_wide: Node2D=motes_script.new()
+            motes_wide.configure("obsidian_pilgrim",wide_chapter)
+            flat_stub.add_child(motes_wide);motes_wide.set_process(false)
+            flora_wide._process(0.05)
+            check(flora_wide.cluster_count>90 and flora_wide.visible_cluster_count()>0 and is_equal_approx(flora_wide.max_abs_angle(),0.0),"entering far room with DECORATIVE_MOTION off still populates viewport clusters at zero angle")
+            check(not motes_wide.visible and not (motes_wide.get_node("NearAtmosphereMotes") as Node2D).visible,"entering region with DECORATIVE_MOTION off starts with motes hidden")
+            MOTION.enabled=true
+            root.canvas_transform=Transform2D.IDENTITY
+            flora_wide._process(0.05);motes_wide._process(0.05)
+            check(motes_wide.visible and (motes_wide.get_node("NearAtmosphereMotes") as Node2D).visible and flora_wide.max_abs_angle()>0.002,"enabling DECORATIVE_MOTION animates visible Room A flora and reveals motes")
+            # Pan viewport far right: previously-animated Room A clusters must damp to 0 without wind_bias/sin forcing and sleep.
+            root.canvas_transform=Transform2D(0.0,Vector2(-11600.0,0.0))
+            for _step_i in 45:
+                flora_wide._process(0.04)
+            check(flora_wide.active_spring_count==flora_wide.visible_cluster_count() and flora_wide.active_spring_count<flora_wide.cluster_count/2,"offscreen flora clusters skip breeze forcing and enter damped zero-velocity sleep")
+            # Emit flying droplets + 1 static mark, then disable DECORATIVE_MOTION mid-run and pan viewport to another room.
+            surface_vfx.clear_particles()
+            check(surface_vfx.emit_contact("land_heavy",Vector2(180,200),"wet_metal",1.0,1.0,false)>=7,"setup in-flight droplets before mid-run reduced-motion toggle")
+            check(surface_vfx.emit_contact("land_light",Vector2(180,200),"wet_metal",1.0,1.0,true)==1,"setup static contact mark alongside in-flight droplets")
+            MOTION.enabled=false
+            root.canvas_transform=Transform2D.IDENTITY
+            surface_vfx._process(0.05);flora_wide._process(0.05);motes_wide._process(0.05)
+            check(surface_vfx.active_particle_count()==1,"disabling DECORATIVE_MOTION immediately purges non-mark mid-air droplets while keeping static mark")
+            for _fade_i in 3:
+                surface_vfx._process(0.1)
+            check(surface_vfx.active_particle_count()==0,"remaining static contact mark expires cleanly to zero")
+            var first_vis_x: float=flora_wide.cluster_position(flora_wide._visible_ids[0]).x if flora_wide.visible_cluster_count()>0 else INF
+            check(flora_wide.visible_cluster_count()>0 and first_vis_x<1600.0 and is_equal_approx(flora_wide.max_abs_angle(),0.0),"changing rooms while DECORATIVE_MOTION is off updates visible static flora to the new room")
+            check(not motes_wide.visible and not (motes_wide.get_node("NearAtmosphereMotes") as Node2D).visible,"mid-run DECORATIVE_MOTION off hides foreground and midground motes across room travel")
+            root.canvas_transform=saved_xform
+            MOTION.enabled=true
+            flora_wide.free();motes_wide.free()
+        if ResourceLoader.exists("res://scripts/first_court_presentation.gd") and ResourceLoader.exists("res://scripts/obsidian_switchback_art.gd"):
+            var fc_script=load("res://scripts/first_court_presentation.gd")
+            var ob_script=load("res://scripts/obsidian_switchback_art.gd")
+            var lamp: Node2D=fc_script.PathLamp.new()
+            lamp.position=Vector2(180,180);flat_stub.add_child(lamp);lamp.set_process(false)
+            lamp.apply_wind_impulse(1.0,1.2);lamp._process(0.05)
+            check(lamp.get_child_count()==1 and absf(float(lamp.get("flame_lean")))>0.01,"PathLamp flame leans under blade wind without changing child count")
+            MOTION.enabled=false;lamp._process(0.05)
+            check(is_equal_approx(float(lamp.get("flame_lean")),0.0),"reduced motion zeroes PathLamp flame lean")
+            MOTION.enabled=true
+            var brazier: Node2D=ob_script.SwitchbackBrazierBack.new()
+            var brazier_items: Array[Dictionary]=[{"room":"upper_switchback","base":Vector2(200,220),"target_a":Vector2(300,180),"target_b":Vector2(380,180)}]
+            brazier.set("items",brazier_items)
+            flat_stub.add_child(brazier);brazier.set_process(false)
+            brazier.apply_wind_impulse(Vector2(200,186),1.0,120.0,1.3);brazier._process(0.05)
+            check(brazier.get_child_count()==0 and brazier.max_flame_lean()>0.01,"SwitchbackBrazierBack flame leans under blade wind with zero children")
+            MOTION.enabled=false;brazier._process(0.05)
+            check(is_equal_approx(brazier.max_flame_lean(),0.0),"reduced motion zeroes SwitchbackBrazierBack flame lean")
+            MOTION.enabled=true
     region_root.free()
     var ending:=ENDING.new();host.add_child(ending);ending.set_process(false);ending.position=Vector2(100,180)
     var prop:=PROP.new();prop.entry={"look":"pump_manifold","role":"artifact","title":"泵渠旧物"}
