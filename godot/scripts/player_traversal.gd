@@ -11,6 +11,154 @@ const MOVEMENT_ART := preload("res://scripts/player_movement_art.gd")
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
 const ABILITY_ART := preload("res://scripts/player_ability_art.gd")
 const HOOK_ART := preload("res://scripts/player_hook_art.gd")
+const LEVEL_HOST := preload("res://scripts/level_host.gd")
+const HEAD_CORNER_MAX := 8.0
+const HEAD_CORNER_STEP := 2.0
+const HEAD_CORNER_PROBE_Y := 6.0
+const DASH_LEDGE_MAX := 4.0
+const DASH_LEDGE_STEP := 2.0
+const DASH_LEDGE_PROBE_X := 12.0
+const BOSS_DUAL_FOCUS_WEIGHT := 0.22
+const BOSS_DUAL_FOCUS_MAX_X := 96.0
+const BOSS_DUAL_FOCUS_MAX_Y := 36.0
+
+
+static func _is_excluded_gate_or_fragile(player: Node, collider: Object) -> bool:
+    if not (collider is Node) or not is_instance_valid(collider):
+        return false
+    var node := collider as Node
+    if node.is_in_group("phase_gate") or node.is_in_group("fragile_terrain") or node.is_in_group("locked_gate"):
+        return true
+    if not String(node.get_meta("required_ability", "")).is_empty() or not String(node.get_meta("requires_action", "")).is_empty():
+        return true
+    var host := LEVEL_HOST.of(player)
+    if is_instance_valid(host) and host.get("locked_gate_bodies") is Dictionary:
+        if (host.locked_gate_bodies as Dictionary).values().has(node):
+            return true
+    return false
+
+
+static func _is_unsafe_nudge_area(player: Node, area: Area2D) -> bool:
+    if not is_instance_valid(area) or area == player.get("attack_hitbox") or player.is_ancestor_of(area):
+        return false
+    if area.is_in_group("pogo_surface") or area.is_in_group("hazard") or area.is_in_group("enemy") \
+            or area.is_in_group("enemy_projectile") or area.is_in_group("trap") \
+            or area.is_in_group("secret_room") or area.is_in_group("hidden_room") \
+            or area.is_in_group("room_trigger") or area.is_in_group("world_portal"):
+        return true
+    if area.has_meta("damage") and float(area.get_meta("damage", 0.0)) > 0.0:
+        return true
+    var dmg_prop: Variant = area.get("damage")
+    if (dmg_prop is int or dmg_prop is float) and float(dmg_prop) > 0.0:
+        return true
+    if area.get("boss_command_id") != null:
+        return true
+    if bool(area.get_meta("hidden", false)) or area.has_meta("hidden_route") or area.has_meta("secret_room"):
+        return true
+    var kind := String(area.get_meta("kind", ""))
+    if kind in ["hazard", "spikes", "trap", "secret", "hidden_room", "world_portal", "chapter_exit", "ending_exit", "ending_gate", "boss_gate"]:
+        return true
+    return false
+
+
+static func _nudge_destination_safe(player: CharacterBody2D, offset: Vector2) -> bool:
+    var world := player.get_world_2d()
+    if world == null or world.direct_space_state == null:
+        return true
+    var space := world.direct_space_state
+    var body_shape := player.get_node_or_null("CollisionShape2D") as CollisionShape2D
+    if body_shape != null and body_shape.shape != null:
+        var shape_query := PhysicsShapeQueryParameters2D.new()
+        shape_query.shape = body_shape.shape
+        shape_query.transform = body_shape.global_transform.translated(offset)
+        shape_query.collision_mask = 0x7FFFFFFF
+        shape_query.collide_with_areas = true
+        shape_query.collide_with_bodies = false
+        for hit in space.intersect_shape(shape_query, 16):
+            if hit.collider is Area2D and _is_unsafe_nudge_area(player, hit.collider as Area2D):
+                return false
+    var point_query := PhysicsPointQueryParameters2D.new()
+    point_query.collision_mask = 0x7FFFFFFF
+    point_query.collide_with_areas = true
+    point_query.collide_with_bodies = false
+    for sample in [Vector2(0.0, -4.0), Vector2(0.0, -42.0), Vector2(0.0, -80.0)]:
+        point_query.position = player.global_position + offset + sample
+        for hit in space.intersect_point(point_query, 16):
+            if hit.collider is Area2D and _is_unsafe_nudge_area(player, hit.collider as Area2D):
+                return false
+    var host := LEVEL_HOST.of(player)
+    if is_instance_valid(host) and host.has_method("_room_for_position") and host.has_method("_is_hidden_room"):
+        var cur_room: Dictionary = host._room_for_position(player.global_position)
+        var dst_room: Dictionary = host._room_for_position(player.global_position + offset)
+        var cur_id := String(cur_room.get("id", ""))
+        var dst_id := String(dst_room.get("id", ""))
+        if not dst_id.is_empty() and dst_id != cur_id and bool(host._is_hidden_room(dst_id)):
+            return false
+    return true
+
+
+static func apply_corner_correction(player: CharacterBody2D, delta: float) -> void:
+    if not is_finite(delta) or delta <= 0.0 or not player.is_inside_tree():
+        return
+    if player.death_timer > 0.0 or player.hurt_timer > 0.0:
+        return
+    if player.velocity.y < 0.0 and not player.is_on_floor() and player.dash_timer <= 0.0 and player.grapple_timer <= 0.0:
+        var rise_y := minf(player.velocity.y * delta, -HEAD_CORNER_PROBE_Y)
+        var rise_motion := Vector2(0.0, rise_y)
+        var head_hit := KinematicCollision2D.new()
+        var blocked := player.test_move(player.global_transform, rise_motion, head_hit)
+        if not blocked and not is_zero_approx(player.velocity.x):
+            var rise_x := clampf(player.velocity.x * delta, -HEAD_CORNER_MAX, HEAD_CORNER_MAX)
+            rise_motion = Vector2(rise_x, rise_y)
+            blocked = player.test_move(player.global_transform, rise_motion, head_hit)
+        if blocked and head_hit.get_normal().y > 0.7 and not _is_excluded_gate_or_fragile(player, head_hit.get_collider()):
+            var left_shift := 0.0
+            var right_shift := 0.0
+            var step := HEAD_CORNER_STEP
+            while step <= HEAD_CORNER_MAX + 0.01:
+                if left_shift <= 0.0:
+                    var shift_l := Vector2(-step, 0.0)
+                    if not player.test_move(player.global_transform, shift_l) and not player.test_move(player.global_transform.translated(shift_l), rise_motion):
+                        left_shift = step
+                if right_shift <= 0.0:
+                    var shift_r := Vector2(step, 0.0)
+                    if not player.test_move(player.global_transform, shift_r) and not player.test_move(player.global_transform.translated(shift_r), rise_motion):
+                        right_shift = step
+                step += HEAD_CORNER_STEP
+            if (left_shift > 0.0) != (right_shift > 0.0):
+                var nudge_dir := -1 if left_shift > 0.0 else 1
+                var nudge_amount := left_shift if left_shift > 0.0 else right_shift
+                var input_axis: float = player._move_axis()
+                if absf(input_axis) <= 0.1 or signf(input_axis) == float(nudge_dir):
+                    var shift := Vector2(float(nudge_dir) * nudge_amount, 0.0)
+                    if _nudge_destination_safe(player, shift) and _nudge_destination_safe(player, shift + rise_motion):
+                        player.global_position.x += shift.x
+        return
+    if player.dash_timer > 0.0 and player.velocity.y >= 0.0 and not is_zero_approx(player.velocity.x):
+        var dir_x := signf(player.velocity.x)
+        var horiz_probe := Vector2(dir_x * DASH_LEDGE_PROBE_X, 0.0)
+        var side_hit := KinematicCollision2D.new()
+        if not player.test_move(player.global_transform, horiz_probe, side_hit):
+            return
+        if absf(side_hit.get_normal().x) <= 0.7 or _is_excluded_gate_or_fragile(player, side_hit.get_collider()):
+            return
+        var wall_dist := absf(side_hit.get_travel().x)
+        var step_onto := Vector2(dir_x * (wall_dist + 4.0), 0.0)
+        var floor_dot := cos(player.floor_max_angle)
+        var lift := DASH_LEDGE_STEP
+        while lift <= DASH_LEDGE_MAX + 0.01:
+            if player.test_move(player.global_transform, Vector2(0.0, -lift)):
+                return
+            var lifted := player.global_transform.translated(Vector2(0.0, -lift))
+            if not player.test_move(lifted, step_onto):
+                var floor_hit := KinematicCollision2D.new()
+                if player.test_move(lifted.translated(step_onto), Vector2(0.0, lift + 4.0), floor_hit) \
+                        and floor_hit.get_normal().dot(player.up_direction) >= floor_dot \
+                        and not _is_excluded_gate_or_fragile(player, floor_hit.get_collider()):
+                    if _nudge_destination_safe(player, Vector2(0.0, -lift)) and _nudge_destination_safe(player, Vector2(step_onto.x, -lift)):
+                        player.global_position.y -= lift
+                    return
+            lift += DASH_LEDGE_STEP
 
 static func can_grip_current_wall(player: Node) -> bool:
     for index in range(player.get_slide_collision_count()):
@@ -54,8 +202,12 @@ static func try_start_grapple(player: Node) -> bool:
     player.ability_action.emit("echo_hook", player.global_position, (best.global_position - origin).normalized())
     player.grapple_anchor = best
     player.grapple_timer = player.grapple_timeout
+    player.grapple_pull_dir = (best.global_position - origin).normalized()
     player.grapple_recovery_timer = 0.0
     player.coyote_timer = 0.0
+    player.wall_coyote_timer = 0.0
+    player.wall_coyote_dir = 0
+    player.jump_apex_eligible = false
     player.jump_buffer_timer = 0.0
     player.wall_sliding = false
     player.grapple_line = Line2D.new()
@@ -76,11 +228,29 @@ static func update_grapple(player: Node, delta: float) -> void:
     if not preload("res://scripts/grapple_path.gd").available(player.grapple_anchor):
         player._stop_grapple()
         return
-    var offset = player.grapple_anchor.global_position - (player.global_position + Vector2(0.0, -42.0))
+    var anchor_pos: Vector2 = player.grapple_anchor.global_position
+    var offset: Vector2 = anchor_pos - (player.global_position + Vector2(0.0, -42.0))
+    if offset.length() > 4.0:
+        player.grapple_pull_dir = offset.normalized()
     player.grapple_timer = maxf(0.0, player.grapple_timer - delta)
-    if offset.length() <= 36.0 or player.grapple_timer <= 0.0:
+    var reached := offset.length() <= 36.0
+    if reached or player.grapple_timer <= 0.0:
+        var pull_dir: Vector2 = player.grapple_pull_dir
+        if pull_dir.length_squared() < 0.01:
+            pull_dir = offset.normalized() if offset.length() > 0.01 else Vector2(float(player.facing), 0.0)
         player._stop_grapple(true)
-        player.velocity *= 0.35
+        if reached:
+            var max_carry: float = player.speed * 1.2
+            player.velocity.x = clampf(pull_dir.x * 340.0, -max_carry, max_carry)
+            if anchor_pos.y <= player.global_position.y and pull_dir.y <= 0.2:
+                player.velocity.y = minf(player.velocity.y, -260.0)
+            else:
+                player.velocity.y *= 0.35
+            player.air_jump_available = true
+            player.dash_cooldown = minf(player.dash_cooldown, 0.12)
+            player.jump_apex_eligible = true
+        else:
+            player.velocity *= 0.35
         return
     # Sweep each physics tick instead of teleporting through solid terrain.
     if offset.length() > player.grapple_range * 1.15 or not preload("res://scripts/grapple_path.gd").clear(player, player.grapple_anchor):
@@ -105,6 +275,7 @@ static func stop_grapple(player: Node, recover: bool = false) -> void:
     player.grapple_timer = 0.0
     player.grapple_recovery_timer = player.GRAPPLE_RECOVERY_TIME if recover else 0.0
     player.grapple_anchor = null
+    player.grapple_pull_dir = Vector2.ZERO
     if is_instance_valid(player.grapple_line):
         player.grapple_line.queue_free()
     player.grapple_line = null
@@ -126,11 +297,25 @@ static func reset_traversal_state(player: Node) -> void:
     if is_instance_valid(player.pogo_squash_tween):
         player.pogo_squash_tween.kill()
         player.pogo_squash_tween = null
-        if player.sprite != null:
-            player.sprite.scale = player.sprite_base_scale
+    player.land_squash_timer = 0.0
+    player.land_squash_duration = 0.0
+    player.land_squash_peak = Vector2.ONE
+    player.land_squash_rebound = false
+    player.land_squash_tier = 0
+    player.land_duration = 0.14
+    player.run_body_lean = 0.0
+    player.skid_dust_cooldown = 0.0
+    if player.sprite != null and player.sprite_base_initialized:
+        player.sprite.scale = player.sprite_base_scale
+        player.sprite.position = player.sprite_base_position
+    if is_instance_valid(player.grounded_run) and is_instance_valid(player.grounded_run.body):
+        player.grounded_run.body.rotation = 0.0
+        player.grounded_run.body.scale = Vector2.ONE
+        player.grounded_run.body.offset = Vector2.ZERO
     player.respawn_reveal_timer = 0.0
     player._set_death_visibility(1.0)
     player.camera_focus.clear_look()
+    player.camera_focus.reset_horizontal_look(player.global_position.x)
     player._clear_action_buffer()
     player._stop_grapple()
     player._interrupt_heal()
@@ -144,10 +329,15 @@ static func reset_traversal_state(player: Node) -> void:
     player.active_skill.clear()
     player.traversal_downstrike_active = false
     player.wall_jump_lock = 0.0
+    player.wall_coyote_timer = 0.0
+    player.wall_coyote_dir = 0
+    player.jump_apex_eligible = false
     player.air_jump_available = true
     player.coyote_timer = 0.0
     player.jump_buffer_timer = 0.0
     player.dash_timer = 0.0
+    player.was_dashing = false
+    player.dash_started_grounded = false
     player.dash_cooldown = 0.0
     player.attack_timer = 0.0
     player.attack_cancel_lock = 0.0
@@ -277,6 +467,33 @@ static func stop_phase(player: Node) -> void:
     player.phase_energy_fraction = 0.0
 
 
+static func _boss_dual_focus_offset(player: Node, strength: float) -> Vector2:
+    if strength <= 0.0 or player.camera_focus.active_lock != "boss_arena":
+        return Vector2.ZERO
+    var host := LEVEL_HOST.of(player)
+    if not is_instance_valid(host):
+        return Vector2.ZERO
+    var boss_variant: Variant = host.get("boss_actor")
+    if not (boss_variant is Node2D):
+        return Vector2.ZERO
+    var boss := boss_variant as Node2D
+    if not is_instance_valid(boss) or boss.is_queued_for_deletion() or not boss.is_inside_tree() or not boss.is_visible_in_tree():
+        return Vector2.ZERO
+    var boss_hp: Variant = boss.get("hp")
+    if (boss_hp is int or boss_hp is float) and float(boss_hp) <= 0.0:
+        return Vector2.ZERO
+    var boss_dead: Variant = boss.get("dead")
+    if boss_dead is bool and boss_dead:
+        return Vector2.ZERO
+    if not boss.global_position.is_finite() or not player.global_position.is_finite():
+        return Vector2.ZERO
+    var relative: Vector2 = boss.global_position - (player as Node2D).global_position
+    return Vector2(
+        clampf(relative.x * BOSS_DUAL_FOCUS_WEIGHT, -BOSS_DUAL_FOCUS_MAX_X, BOSS_DUAL_FOCUS_MAX_X) * strength,
+        clampf(relative.y * BOSS_DUAL_FOCUS_WEIGHT, -BOSS_DUAL_FOCUS_MAX_Y, BOSS_DUAL_FOCUS_MAX_Y) * strength
+    )
+
+
 static func update_camera(player: Node, delta: float) -> void:
     var camera = player.get_node_or_null("Camera2D") as Camera2D
     if camera == null:
@@ -291,7 +508,8 @@ static func update_camera(player: Node, delta: float) -> void:
     var observation_strength: float = preload("res://scripts/camera_observation_preferences.gd").strength(player._accessibility(),strength)
     var observation_delay: float = preload("res://scripts/camera_observation_preferences.gd").normalize(player._accessibility()).observation_delay
     var observation: float = player.camera_focus.update(camera, delta, direction, eligible, observation_strength, observation_delay)
-    camera.position = player.camera_focus.follow_position(camera, player.global_position, player.velocity, player.is_on_floor(), delta, strength, observation)
+    var dual_focus := _boss_dual_focus_offset(player, strength)
+    camera.position = player.camera_focus.follow_position(camera, player.global_position, player.velocity, player.is_on_floor(), delta, strength, observation, dual_focus)
 
 
 static func configure_camera_focus(player: Node, bounds: Rect2) -> void:
