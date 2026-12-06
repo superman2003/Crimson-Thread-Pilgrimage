@@ -369,6 +369,13 @@ func install_failure_rollback() -> void:
 		"restore_backup normalizes integer counters identically to read()")
 
 func tampered_bounds() -> void:
+	const COORD := preload("res://scripts/world_coordinates.gd")
+	var layout_ver := COORD.layout_version()
+	check(not COORD.valid_location({"layout_version": layout_ver, "region_id": "demo_ch09_removed_region", "position": [0, 0]}, "demo_ch09_removed_region", Vector2.ZERO), "world_coordinates rejects forged non-empty world_location for unrouted region")
+	check(COORD.valid_location({}, "demo_ch09_removed_region", Vector2.ZERO), "world_coordinates allows empty world_location for retired region so T02 fallback recovers")
+	check(COORD.valid_location({}, "", Vector2.ZERO), "world_coordinates still allows empty current_region on fresh saves")
+	var live := WORLD.new()
+	check(not live.capture_global({"current_region": "../escape"}), "capture_global rejects path-traversal current_region")
 	for case_data in [
 		["extreme_hp", func(d: Dictionary): d.hp = 1e308],
 		["huge_hp", func(d: Dictionary): d.hp = 9999],
@@ -376,6 +383,13 @@ func tampered_bounds() -> void:
 		["huge_energy", func(d: Dictionary): d.energy = 50000],
 		["huge_currency", func(d: Dictionary): d.currency = 100000000],
 		["traversal_region", func(d: Dictionary): d.current_region = "../escape"; d.world_location = {}],
+		["invalid_charset_region", func(d: Dictionary): d.current_region = "Bad/Region!"; d.world_location = {}],
+		["overlong_region", func(d: Dictionary): d.current_region = "a".repeat(65); d.world_location = {}],
+		["forged_unrouted_world_location", func(d: Dictionary): d.current_region = "demo_ch09_removed_region"; d.world_location = {"layout_version": layout_ver, "region_id": "demo_ch09_removed_region", "position": [0, 0]}],
+		["traversal_death_cache_region", func(d: Dictionary): d.death_cache = {"region_id": "../escape", "position": [100, 200], "currency": 10}],
+		["negative_death_cache_currency", func(d: Dictionary): d.death_cache = {"region_id": START, "position": [100, 200], "currency": -5}],
+		["injected_top_level_key", func(d: Dictionary): d["injected_admin"] = true],
+		["extra_world_location_key", func(d: Dictionary): d.world_location["extra"] = 1],
 	]:
 		var mutated: Dictionary = journey().duplicate(true)
 		(case_data[1] as Callable).call(mutated)
