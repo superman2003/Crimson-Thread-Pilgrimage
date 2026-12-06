@@ -831,6 +831,8 @@ func _trigger_feel_feedback(hitstop_ms: float, trauma: float) -> void:
     var player_node := get_tree().get_first_node_in_group("player") if is_inside_tree() else null
     if player_node != null and (player_node.get("ui_input_locked") == true):
         return
+    if player_node != null and ("feel" in player_node) and player_node.get("feel") == null:
+        return
     var feel := get_node_or_null("/root/FeelKit")
     if feel == null:
         return

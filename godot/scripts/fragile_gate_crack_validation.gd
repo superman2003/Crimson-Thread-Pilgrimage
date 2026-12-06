@@ -72,7 +72,52 @@ func _run() -> void:
     var gate := _gate()
     _check(gate != null and gate.is_in_group("fragile_terrain") and gate.has_meta("gate_size"), "workshop floor is breakable terrain with its size")
     _check(scene.player.SFX.has("downstrike_crack") and ResourceLoader.exists(scene.player.SFX.downstrike_crack), "crack sound is the generated downstrike crack")
+    var supports := scene.region_root.get_node_or_null("PlatformStructuralSupports") as Node2D
+    var wall_dressing := scene.region_root.get_node_or_null("CaveVerticalWallDressing") as Node2D
+    var underskirt := scene.chapter_terrain.get_node_or_null("TerrainUnderskirt") as Node2D
+    _check(supports != null and supports.z_index == -7 and supports.get_child_count() == 0 and supports.support_count() > 0 and supports.unanchored_count() == 0,
+        "region mounts background PlatformStructuralSupports anchoring 100% of independent platforms without colliders")
+    _check(wall_dressing != null and wall_dressing.z_index == 13 and wall_dressing.get_child_count() == 0 and wall_dressing.edge_count() > 0,
+        "region mounts CaveVerticalWallDressing above CaveWorld(12) without touching rim_descriptors")
+    _check(underskirt != null and underskirt.z_index == -6 and underskirt.get_child_count() == 0,
+        "ChapterTerrain mounts non-Polygon2D TerrainUnderskirt feathering landform bottom cuts")
+    var vertical_gates_checked := 0
+    for g_data in scene.config.get("locked_gates", []):
+        if not (g_data is Dictionary):
+            continue
+        var g_rect: Rect2 = scene._rect2(g_data.get("rect", []))
+        if g_rect.size.y <= g_rect.size.x * 1.4:
+            continue
+        var g_id := String(g_data.get("id", ""))
+        var g_body := scene.locked_gate_bodies.get(g_id) as StaticBody2D
+        if g_body == null:
+            continue
+        vertical_gates_checked += 1
+        var g_art := g_body.get_node_or_null("GateArchitecturalArt") as Node2D
+        var g_sign := g_body.get_node_or_null("AbilityGateSign") as Node2D
+        var squashed_visible := false
+        for child in g_body.get_children():
+            if child is Sprite2D and child.visible:
+                squashed_visible = true
+        _check(g_art != null and g_art.position == Vector2.ZERO and g_art.z_index == 1 and g_art.get_child_count() == 0 and not squashed_visible,
+            "vertical gate %s replaces squashed horizontal bridge sprite with GateArchitecturalArt" % g_id)
+        if not String(g_data.get("required_ability", "")).is_empty():
+            _check(g_sign != null and g_sign.z_index > g_art.z_index,
+                "vertical gate %s keeps AbilityGateSign layered above GateArchitecturalArt" % g_id)
+    _check(vertical_gates_checked > 0, "verified vertical locked gates architectural craft (%d)" % vertical_gates_checked)
+    if not scene.cave_lifts.is_empty():
+        var lift: Node2D = scene.cave_lifts[0]
+        var cab_art := lift.basket.get_node_or_null("LiftCabArt") as Node2D
+        var cw_at_bottom := float(lift.counterweight_y())
+        lift.basket.position.y = lift.top_y
+        var cw_at_top := float(lift.counterweight_y())
+        lift.basket.position.y = lift.bottom_y
+        _check(cab_art != null and cab_art.get_child_count() == 0 and cw_at_top > cw_at_bottom,
+            "cave lift mounts six-biome LiftCabArt and moves counterweight inversely to cab travel")
     if gate != null:
+        var cracks := gate.get_node_or_null("FragileFloorCracks") as Node2D
+        _check(cracks != null and cracks.position == Vector2.ZERO and cracks.z_index == 2 and cracks.get_child_count() == 0,
+            "breakable floor mounts FragileFloorCracks craft layer at origin")
         scene.inventory_counts.erase("thorn_downstrike")
         scene._sync_player_abilities()
         _check(not scene.player.thorn_downstrike_unlocked, "fixture starts without the thorn downstrike")
@@ -92,8 +137,12 @@ func _run() -> void:
             if child.has_meta("shudder_base") and child.position != child.get_meta("shudder_base"):
                 drawn_back = false
         _check(drawn_back, "the drawing settles back where it was")
+        _check(cracks != null and cracks.position == Vector2.ZERO and int(cracks.get("crack_stage")) == 1,
+            "FragileFloorCracks advances crack_stage on strike and settles cleanly back to Vector2.ZERO")
         await _jump_and_strike(gate, true)
         _check(struck.size() == 2, "a second swing cracks again (%d)" % struck.size())
+        _check(cracks != null and int(cracks.get("crack_stage")) == 2,
+            "FragileFloorCracks deepens to stage 2 on second ordinary strike")
 
         # Owning the thorn downstrike: the same strike breaks it, without the crack.
         scene.inventory_counts["thorn_downstrike"] = 1

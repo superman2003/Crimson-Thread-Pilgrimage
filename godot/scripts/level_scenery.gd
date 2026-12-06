@@ -13,6 +13,9 @@ const FOUNDRY_SERVICE_ART := preload("res://scripts/rain_foundry_service_art.gd"
 const REACTIVE_FLORA_SCRIPT := preload("res://scripts/world_reactive_flora.gd")
 const SURFACE_FOLIAGE_SCRIPT := preload("res://scripts/world_surface_foliage.gd")
 const SURFACE_VFX_SCRIPT := preload("res://scripts/world_surface_vfx.gd")
+const FOREGROUND_FRAME_SCRIPT := preload("res://scripts/world_foreground_frame.gd")
+const LIGHTING_ATMOSPHERE_SCRIPT := preload("res://scripts/world_lighting_atmosphere.gd")
+const CONTACT_SHADOWS_SCRIPT := preload("res://scripts/world_contact_shadows.gd")
 
 static func background(level: Node) -> void:
     for job in level._background_jobs():
@@ -115,6 +118,15 @@ static func background_shade(level: Node) -> void:
     region_host.add_child(flora)
     var motes: Node2D = level.flat_map_art.get_node_or_null("WorldAtmosphereMotes") as Node2D if is_instance_valid(level.flat_map_art) else null
     flora.bind_peers(surface_vfx, motes, level.flat_map_art if is_instance_valid(level.flat_map_art) else null)
+    var contact_shadows := CONTACT_SHADOWS_SCRIPT.new()
+    contact_shadows.configure(theme_id, level.config)
+    region_host.add_child(contact_shadows)
+    var lighting_atmos := LIGHTING_ATMOSPHERE_SCRIPT.new()
+    lighting_atmos.configure(theme_id, level.config)
+    region_host.add_child(lighting_atmos)
+    var foreground_frame := FOREGROUND_FRAME_SCRIPT.new()
+    foreground_frame.configure(theme_id, level.config)
+    region_host.add_child(foreground_frame)
 
 
 static func theme_background_color(level: Node) -> Color:

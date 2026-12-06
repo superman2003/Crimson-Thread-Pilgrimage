@@ -4,10 +4,298 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const CAVE_LIFT_SCRIPT := preload("res://scripts/cave_lift.gd")
+const CAVE_VERTICAL_WALL_DRESSING := preload("res://scripts/cave_vertical_wall_dressing.gd")
 const HISTORY_PROP := preload("res://scripts/scene_history_prop.gd")
+const PLATFORM_STRUCTURAL_SUPPORTS := preload("res://scripts/platform_structural_supports.gd")
 const PLAYER_SCENE := preload("res://scenes/Player.tscn")
 const SCENE_HISTORY := preload("res://scripts/scene_history.gd")
 const WORLD_ROUTES_SCRIPT := preload("res://scripts/world_routes.gd")
+
+
+## Architectural barrier art for tall vertical ability gates (rect.size.y > rect.size.x * 1.4),
+## replacing the 0.093x horizontally-squashed bridge sprite with crisp ability-specific gates.
+class GateArchitecturalArt extends Node2D:
+    var gate_size := Vector2(42.0, 280.0)
+    var ability := ""
+    var theme_id := "moss_cavern"
+
+    func _init() -> void:
+        z_index = 1
+        set_process(false)
+        set_physics_process(false)
+
+    func configure(size_value: Vector2, ability_id: String, region_theme: String) -> void:
+        gate_size = size_value
+        ability = ability_id
+        theme_id = region_theme
+        queue_redraw()
+
+    func _palette() -> Dictionary:
+        match ability:
+            "thread_dash":
+                return {"frame": Color(0.11, 0.13, 0.16, 0.96), "bar": Color(0.30, 0.35, 0.40, 0.94), "accent": Color(0.92, 0.42, 0.38, 0.90), "glow": Color(0.98, 0.76, 0.44, 0.62)}
+            "silk_wall_grip":
+                return {"frame": Color(0.09, 0.14, 0.15, 0.96), "bar": Color(0.24, 0.36, 0.38, 0.94), "accent": Color(0.66, 0.80, 0.78, 0.88), "glow": Color(0.76, 0.56, 0.34, 0.72)}
+            "echo_hook":
+                return {"frame": Color(0.14, 0.12, 0.09, 0.96), "bar": Color(0.38, 0.31, 0.20, 0.94), "accent": Color(0.84, 0.68, 0.36, 0.92), "glow": Color(0.95, 0.82, 0.48, 0.68)}
+            "double_thread_jump":
+                return {"frame": Color(0.15, 0.14, 0.18, 0.96), "bar": Color(0.42, 0.40, 0.46, 0.94), "accent": Color(0.86, 0.84, 0.92, 0.90), "glow": Color(0.94, 0.52, 0.58, 0.66)}
+            "bell_guard":
+                return {"frame": Color(0.13, 0.11, 0.09, 0.97), "bar": Color(0.44, 0.33, 0.21, 0.95), "accent": Color(0.86, 0.66, 0.34, 0.92), "glow": Color(0.96, 0.78, 0.42, 0.64)}
+            "lantern_phase":
+                return {"frame": Color(0.08, 0.09, 0.14, 0.94), "bar": Color(0.20, 0.24, 0.35, 0.90), "accent": Color(0.52, 0.86, 0.92, 0.88), "glow": Color(0.62, 0.95, 0.96, 0.46)}
+            _:
+                return {"frame": Color(0.12, 0.13, 0.19, 0.96), "bar": Color(0.46, 0.49, 0.58, 0.94), "accent": Color(0.88, 0.84, 0.74, 0.92), "glow": Color(0.86, 0.34, 0.42, 0.72)}
+
+    func _draw() -> void:
+        if gate_size.x <= 4.0 or gate_size.y <= 8.0:
+            return
+        var half := gate_size * 0.5
+        var pal := _palette()
+        var frame_c: Color = pal.frame
+        var bar_c: Color = pal.bar
+        var acc_c: Color = pal.accent
+        var glow_c: Color = pal.glow
+
+        # 1. Recessed dark gate core + side jamb rails
+        draw_rect(Rect2(-half.x, -half.y, gate_size.x, gate_size.y), Color(0.04, 0.05, 0.07, 0.92))
+        draw_rect(Rect2(-half.x + 2.0, -half.y + 4.0, gate_size.x - 4.0, gate_size.y - 8.0), frame_c)
+        draw_line(Vector2(-half.x + 1.5, -half.y), Vector2(-half.x + 1.5, half.y), bar_c, 3.0, true)
+        draw_line(Vector2(half.x - 1.5, -half.y), Vector2(half.x - 1.5, half.y), bar_c, 3.0, true)
+
+        # 2. Top ceiling lintel & bottom threshold socket caps
+        var cap_h := clampf(gate_size.y * 0.06, 10.0, 18.0)
+        var cap_over := 5.0
+        for top_cap: bool in [true, false]:
+            var cy := -half.y if top_cap else (half.y - cap_h)
+            draw_rect(Rect2(-half.x - cap_over, cy, gate_size.x + cap_over * 2.0, cap_h), frame_c.darkened(0.18))
+            draw_rect(Rect2(-half.x - cap_over + 1.5, cy + 1.5, gate_size.x + (cap_over - 1.5) * 2.0, cap_h - 3.0), bar_c)
+            var lip_y := (cy + cap_h) if top_cap else cy
+            draw_line(Vector2(-half.x - cap_over, lip_y), Vector2(half.x + cap_over, lip_y), acc_c, 2.0, true)
+
+        var y_top := -half.y + cap_h + 2.0
+        var y_bot := half.y - cap_h - 2.0
+        var inner_w := maxf(10.0, gate_size.x - 8.0)
+
+        # 3. Ability-specific vertical barrier craft
+        match ability:
+            "thread_dash":
+                # Wind-slit portcullis bars + diagonal dash chevrons + crimson thread ties
+                for rx: float in [-inner_w * 0.28, inner_w * 0.28]:
+                    draw_line(Vector2(rx, y_top), Vector2(rx, y_bot), bar_c.lightened(0.12), 3.2, true)
+                var step := 36.0
+                var y := y_top + 14.0
+                while y < y_bot - 10.0:
+                    draw_polyline(PackedVector2Array([
+                        Vector2(-inner_w * 0.44, y - 6.0),
+                        Vector2(0.0, y + 4.0),
+                        Vector2(inner_w * 0.44, y - 6.0),
+                    ]), acc_c, 2.2, true)
+                    draw_line(Vector2(-inner_w * 0.36, y + 8.0), Vector2(inner_w * 0.36, y + 2.0), glow_c, 1.4, true)
+                    y += step
+            "silk_wall_grip":
+                # Serrated climbing-spur iron gate with alternating wall-claw teeth
+                draw_line(Vector2(0.0, y_top), Vector2(0.0, y_bot), bar_c.lightened(0.10), 4.5, true)
+                var step := 32.0
+                var idx := 0
+                var y := y_top + 12.0
+                while y < y_bot - 12.0:
+                    var side := -1.0 if (idx % 2 == 0) else 1.0
+                    var bx := side * (half.x - 2.0)
+                    draw_colored_polygon(PackedVector2Array([
+                        Vector2(bx, y - 6.0),
+                        Vector2(bx - side * (inner_w * 0.56), y),
+                        Vector2(bx, y + 6.0),
+                    ]), bar_c.lightened(0.16))
+                    draw_line(Vector2(-inner_w * 0.45, y), Vector2(inner_w * 0.45, y), frame_c.darkened(0.25), 2.4, true)
+                    draw_circle(Vector2(0.0, y), 2.2, acc_c)
+                    y += step
+                    idx += 1
+            "echo_hook":
+                # Bronze bell-beam shutter with recessed forged pull-rings & latch chain
+                draw_rect(Rect2(-inner_w * 0.24, y_top, inner_w * 0.48, y_bot - y_top), bar_c)
+                draw_line(Vector2(0.0, y_top), Vector2(0.0, y_bot), glow_c, 1.8, true)
+                var step := 48.0
+                var y := y_top + 22.0
+                while y < y_bot - 18.0:
+                    draw_circle(Vector2(0.0, y), 7.5, frame_c)
+                    draw_arc(Vector2(0.0, y), 6.5, 0.0, TAU, 16, acc_c, 2.2, true)
+                    draw_line(Vector2(-half.x + 2.0, y - 10.0), Vector2(half.x - 2.0, y - 10.0), bar_c.lightened(0.14), 3.0, true)
+                    y += step
+            "double_thread_jump":
+                # Split twin stone monolith leaves + ascending wing-chevron runes
+                draw_rect(Rect2(-inner_w * 0.44, y_top, inner_w * 0.38, y_bot - y_top), bar_c)
+                draw_rect(Rect2(inner_w * 0.06, y_top, inner_w * 0.38, y_bot - y_top), bar_c)
+                draw_line(Vector2(0.0, y_top), Vector2(0.0, y_bot), glow_c, 2.0, true)
+                var step := 44.0
+                var y := y_top + 20.0
+                while y < y_bot - 16.0:
+                    for off: float in [0.0, 8.0]:
+                        draw_polyline(PackedVector2Array([
+                            Vector2(-inner_w * 0.38, y + off + 5.0),
+                            Vector2(0.0, y + off - 4.0),
+                            Vector2(inner_w * 0.38, y + off + 5.0),
+                        ]), acc_c, 2.0, true)
+                    y += step
+            "bell_guard":
+                # Heavy overlapping bronze shield-plates + embossed bell bosses & rivets
+                var step := 42.0
+                var y := y_top
+                while y < y_bot - 6.0:
+                    var h_seg := minf(step - 3.0, y_bot - y)
+                    draw_rect(Rect2(-inner_w * 0.45, y, inner_w * 0.90, h_seg), bar_c)
+                    draw_line(Vector2(-inner_w * 0.45, y + 1.5), Vector2(inner_w * 0.45, y + 1.5), acc_c, 2.0, true)
+                    var mid_y := y + h_seg * 0.5
+                    draw_circle(Vector2(0.0, mid_y), 5.2, frame_c)
+                    draw_arc(Vector2(0.0, mid_y), 4.5, 0.0, TAU, 14, acc_c, 1.8, true)
+                    draw_circle(Vector2(-inner_w * 0.32, mid_y), 1.8, glow_c)
+                    draw_circle(Vector2(inner_w * 0.32, mid_y), 1.8, glow_c)
+                    y += step
+            "lantern_phase":
+                # Spectral wrought-iron lantern lattice + ghostly cyan phase veins
+                for rx: float in [-inner_w * 0.30, 0.0, inner_w * 0.30]:
+                    draw_line(Vector2(rx, y_top), Vector2(rx, y_bot), bar_c.lightened(0.15), 2.4, true)
+                var step := 38.0
+                var y := y_top + 18.0
+                while y < y_bot - 14.0:
+                    var diamond := PackedVector2Array([
+                        Vector2(0.0, y - 12.0),
+                        Vector2(inner_w * 0.40, y),
+                        Vector2(0.0, y + 12.0),
+                        Vector2(-inner_w * 0.40, y),
+                        Vector2(0.0, y - 12.0),
+                    ])
+                    draw_colored_polygon(PackedVector2Array([diamond[0], diamond[1], diamond[2], diamond[3]]), glow_c)
+                    draw_polyline(diamond, acc_c, 1.8, true)
+                    y += step
+            _:
+                # Crown Resonance / royal bone gate: pale bone lancet ribs + taut crimson strings
+                for rx: float in [-inner_w * 0.34, inner_w * 0.34]:
+                    draw_line(Vector2(rx, y_top), Vector2(rx, y_bot), acc_c, 3.2, true)
+                for sx: float in [-inner_w * 0.14, 0.0, inner_w * 0.14]:
+                    draw_line(Vector2(sx, y_top), Vector2(sx, y_bot), glow_c, 1.5, true)
+                var step := 46.0
+                var y := y_top + 20.0
+                while y < y_bot - 16.0:
+                    draw_polyline(PackedVector2Array([
+                        Vector2(-half.x + 2.0, y + 6.0),
+                        Vector2(0.0, y - 6.0),
+                        Vector2(half.x - 2.0, y + 6.0),
+                    ]), acc_c, 2.4, true)
+                    draw_circle(Vector2(0.0, y - 6.0), 2.8, glow_c)
+                    y += step
+
+        # 4. Crossed seal-clasp framing the AbilityGateSign medallion at eye height
+        var sign_y := clampf(maxf(0.0, gate_size.y * 0.5 - 92.0), y_top + 20.0, y_bot - 20.0)
+        draw_line(Vector2(-half.x, sign_y - 20.0), Vector2(half.x, sign_y + 20.0), acc_c, 2.4, true)
+        draw_line(Vector2(half.x, sign_y - 20.0), Vector2(-half.x, sign_y + 20.0), acc_c, 2.4, true)
+
+
+## Breakable downstrike floor craft (position = Vector2.ZERO, z_index = 2):
+## draws glowing slab-spanning fissures, loosened sagging stone blocks, and
+## underside spall teeth; shudders with on_gate_struck and settles to Vector2.ZERO.
+class FragileFloorCracks extends Node2D:
+    var floor_size := Vector2(140.0, 26.0)
+    var crack_stage := 0
+
+    func _init() -> void:
+        z_index = 2
+        set_process(false)
+        set_physics_process(false)
+
+    func _ready() -> void:
+        set_notify_local_transform(true)
+        _sync_crack_stage()
+
+    func configure(size_value: Vector2) -> void:
+        floor_size = size_value
+        queue_redraw()
+
+    func _notification(what: int) -> void:
+        if what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED:
+            _sync_crack_stage()
+
+    func _sync_crack_stage() -> void:
+        var parent_node := get_parent()
+        if parent_node == null:
+            return
+        var current := int(parent_node.get_meta("crack_count", 0))
+        if current != crack_stage:
+            crack_stage = current
+            queue_redraw()
+
+    func _draw() -> void:
+        if floor_size.x <= 8.0 or floor_size.y <= 4.0:
+            return
+        var half := floor_size * 0.5
+        var struck_boost := clampf(float(crack_stage), 0.0, 3.0)
+        var sag := 2.0 + struck_boost * 1.1
+        var ink := Color(0.05, 0.04, 0.06, 0.96)
+        var stone_loose := Color(0.28, 0.24, 0.22, 0.90)
+        var stone_rim := Color(0.68, 0.58, 0.44, 0.88)
+        var glow_outer := Color(0.94, 0.42, 0.26, 0.46 + struck_boost * 0.14)
+        var glow_core := Color(1.0, 0.78, 0.38, 0.84 + minf(0.16, struck_boost * 0.08))
+
+        # 1. Displaced loose stone blocks & sagging central keystone along top surface
+        var span_w := floor_size.x * 0.76
+        var block_count := clampi(int(round(span_w / 32.0)), 3, 7)
+        var start_x := -span_w * 0.5
+        var bw := span_w / float(block_count)
+        for i in range(block_count):
+            var bx0 := start_x + float(i) * bw + 1.5
+            var bx1 := start_x + float(i + 1) * bw - 1.5
+            var center_weight := 1.0 - absf((float(i) + 0.5) / float(block_count) - 0.5) * 1.7
+            var drop := maxf(0.5, center_weight * sag)
+            var tilt := (1.4 if (i % 2 == 0) else -1.4) * (1.0 + struck_boost * 0.35)
+            var blk := PackedVector2Array([
+                Vector2(bx0, -half.y + drop),
+                Vector2(bx1, -half.y + drop + tilt),
+                Vector2(bx1 - 2.0, -half.y + minf(floor_size.y * 0.52, 13.0) + drop),
+                Vector2(bx0 + 2.0, -half.y + minf(floor_size.y * 0.48, 12.0) + drop),
+            ])
+            draw_colored_polygon(blk, stone_loose)
+            draw_polyline(PackedVector2Array([blk[0], blk[1], blk[2], blk[3], blk[0]]), ink, 1.8, true)
+            draw_line(blk[0] + Vector2(1.5, 1.0), blk[1] + Vector2(-1.5, 1.0), stone_rim, 1.6, true)
+
+        # 2. Glowing radial / branched fracture fissures cutting fully through the slab
+        var fissure_xs := [-floor_size.x * 0.24, -floor_size.x * 0.03, floor_size.x * 0.21]
+        for idx in range(fissure_xs.size()):
+            var fx := float(fissure_xs[idx])
+            var zig := 5.5 if (idx % 2 == 0) else -5.5
+            var path := PackedVector2Array([
+                Vector2(fx, -half.y + 0.5),
+                Vector2(fx + zig, -half.y + floor_size.y * 0.38),
+                Vector2(fx - zig * 0.65, -half.y + floor_size.y * 0.72),
+                Vector2(fx + zig * 0.4, half.y),
+            ])
+            draw_polyline(path, glow_outer, 5.2 + struck_boost * 1.4, true)
+            draw_polyline(path, ink, 3.0 + struck_boost * 0.8, true)
+            draw_polyline(path, glow_core, 1.5 + struck_boost * 0.5, true)
+            # Transverse cross-fracture branch
+            var mid_p := path[1]
+            var branch_end := mid_p + Vector2((14.0 if idx != 2 else -14.0), floor_size.y * 0.24)
+            draw_line(mid_p, branch_end, ink, 2.2, true)
+            draw_line(mid_p, branch_end, glow_core, 1.1, true)
+
+        # 3. Underside hanging spall teeth & loose rubble crumbs signaling breakability
+        var tooth_count := clampi(int(round(floor_size.x / 26.0)), 4, 9)
+        for t_i in range(tooth_count):
+            var u := (float(t_i) + 0.5) / float(tooth_count)
+            var tx := lerpf(-half.x + 12.0, half.x - 12.0, u)
+            var center_bias := sin(u * PI)
+            var th := (4.5 + float((t_i * 5) % 4) * 1.8) * (0.65 + 0.55 * center_bias) + struck_boost * 1.2
+            var tw := 4.5 + float((t_i * 3) % 3) * 1.4
+            var shard := PackedVector2Array([
+                Vector2(tx - tw, half.y - 1.5),
+                Vector2(tx + tw, half.y - 1.5),
+                Vector2(tx + (1.2 if t_i % 2 == 0 else -1.2), half.y + th),
+            ])
+            draw_colored_polygon(shard, stone_loose.darkened(0.18))
+            draw_polyline(shard, ink, 1.6, true)
+            if t_i % 2 == 1:
+                var crumb := Vector2(tx, half.y + th + 4.5 + struck_boost * 1.5)
+                draw_circle(crumb, 1.7, stone_loose)
+                draw_circle(crumb + Vector2(0.0, -1.5), 1.1, glow_outer)
 
 static func build_world_from_config(level: Node) -> void:
     for job in level._region_build_jobs():
@@ -86,17 +374,35 @@ static func make_region_platform(level: Node, data: Dictionary) -> StaticBody2D:
 
 
 static func region_gate(level: Node, data: Dictionary) -> void:
-    var gate = level._platform(String(data.get("id", "locked_gate")), level._rect2(data.get("rect", [])),
+    var gate_rect: Rect2 = level._rect2(data.get("rect", []))
+    var gate = level._platform(String(data.get("id", "locked_gate")), gate_rect,
         level._color(data.get("color", "875f29")), String(data.get("material", "bronze_bridge")))
-    gate.set_meta("required_ability", String(data.get("required_ability", "")))
-    gate.set_meta("required_ability_name", String(data.get("required_ability_name", "")))
-    gate.set_meta("requires_action", String(data.get("requires_action", "")))
-    if String(data.get("requires_action", "")) == "lantern_phase":
-        gate.add_to_group("phase_gate")
-    if String(data.get("requires_action", "")) == "thorn_downstrike":
-        gate.add_to_group("fragile_terrain")
-        gate.set_meta("gate_size", level._rect2(data.get("rect", [])).size)
     var ability := String(data.get("required_ability", ""))
+    var requires_action := String(data.get("requires_action", ""))
+    gate.set_meta("required_ability", ability)
+    gate.set_meta("required_ability_name", String(data.get("required_ability_name", "")))
+    gate.set_meta("requires_action", requires_action)
+    if requires_action == "lantern_phase":
+        gate.add_to_group("phase_gate")
+    if requires_action == "thorn_downstrike":
+        gate.add_to_group("fragile_terrain")
+        gate.set_meta("gate_size", gate_rect.size)
+    if gate_rect.size.y > gate_rect.size.x * 1.4:
+        for child in gate.get_children():
+            if child is Sprite2D or (child is Line2D and child.name == "WalkableEdge"):
+                child.visible = false
+        var gate_art := GateArchitecturalArt.new()
+        gate_art.name = "GateArchitecturalArt"
+        gate_art.position = Vector2.ZERO
+        var theme_name := String(level._art_theme_id()) if level.has_method("_art_theme_id") else "moss_cavern"
+        gate_art.configure(gate_rect.size, ability, theme_name)
+        gate.add_child(gate_art)
+    elif requires_action == "thorn_downstrike" or ability == "thorn_downstrike":
+        var cracks := FragileFloorCracks.new()
+        cracks.name = "FragileFloorCracks"
+        cracks.position = Vector2.ZERO
+        cracks.configure(gate_rect.size)
+        gate.add_child(cracks)
     if not ability.is_empty():
         var sign := Node2D.new()
         sign.set_script(level.ABILITY_GATE_SIGN)
@@ -118,6 +424,18 @@ static func region_gate(level: Node, data: Dictionary) -> void:
 
 
 static func finish_region_geometry(level: Node) -> void:
+    var region_parent := LEVEL_HOST.region_parent(level)
+    if is_instance_valid(region_parent):
+        if region_parent.get_node_or_null("PlatformStructuralSupports") == null:
+            var supports := PLATFORM_STRUCTURAL_SUPPORTS.new()
+            supports.name = "PlatformStructuralSupports"
+            supports.configure(level)
+            region_parent.add_child(supports)
+        if region_parent.get_node_or_null("CaveVerticalWallDressing") == null:
+            var wall_dressing := CAVE_VERTICAL_WALL_DRESSING.new()
+            wall_dressing.name = "CaveVerticalWallDressing"
+            wall_dressing.configure(level)
+            region_parent.add_child(wall_dressing)
     level.hazard_total = 0
     level.save_point_total = level.config.get("save_points", []).size()
     level.hidden_save_point_total = 0

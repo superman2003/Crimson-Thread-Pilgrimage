@@ -2,6 +2,10 @@ extends Button
 ## Native Button interaction with a chamfered copper outline and a threaded focus.
 const COPPER := Color("a88a62")
 const THREAD := Color("c85450")
+const GOLD_FILIGREE := Color("c7a46b")
+const SILVER_MIST := Color("c3cfd6")
+const BONE_GLINT := Color("ead8b7")
+const OBSIDIAN_WELL := Color("0d171b")
 
 func _ready() -> void:
     mouse_entered.connect(queue_redraw)
@@ -60,10 +64,60 @@ func _notification(what: int) -> void:
         _refresh_overflow_hint()
         queue_redraw()
 
+func _draw_hud_medallion(active: bool) -> void:
+    var slot := int(get_meta("medallion_slot", 0))
+    var mid_y := size.y * 0.5
+    var mc := Vector2(9.5, mid_y)
+    var line_y := size.y - 2.0
+    var rim := GOLD_FILIGREE if active else Color(COPPER, 0.72)
+    var glyph := BONE_GLINT if active else Color(SILVER_MIST, 0.86)
+    if active:
+        var bands := 10
+        var span_w := maxf(8.0, size.x - 4.0)
+        for i in bands:
+            var u := (float(i) + 0.5) / float(bands)
+            var w := sin(u * PI)
+            draw_rect(Rect2(2.0 + float(i) * (span_w / float(bands)), 2.0, span_w / float(bands) + 1.0, size.y - 4.0), Color(OBSIDIAN_WELL, 0.42 * w * w))
+    # Delicate dark-gold lozenge cradle hairline (replaces heavy grey engineering rectangle).
+    draw_line(Vector2(16.5, line_y), Vector2(size.x - 5.0, line_y), Color(THREAD if active else COPPER, 0.78 if active else 0.34), 0.9 if active else 0.65, true)
+    if active:
+        var lc := Vector2((16.5 + size.x - 5.0) * 0.5, line_y)
+        draw_polyline(PackedVector2Array([lc + Vector2(0, -2.2), lc + Vector2(2.2, 0), lc + Vector2(0, 2.2), lc - Vector2(2.2, 0), lc + Vector2(0, -2.2)]), GOLD_FILIGREE, 0.8, true)
+    # 12px Silksong-style forged diamond micro-medallion on the left.
+    var r := 5.8
+    var diamond_fill := PackedVector2Array([mc + Vector2(0, -r), mc + Vector2(r, 0), mc + Vector2(0, r), mc + Vector2(-r, 0)])
+    draw_colored_polygon(diamond_fill, Color(OBSIDIAN_WELL, 0.84))
+    var diamond_rim := PackedVector2Array([mc + Vector2(0, -r), mc + Vector2(r, 0), mc + Vector2(0, r), mc + Vector2(-r, 0), mc + Vector2(0, -r)])
+    draw_polyline(diamond_rim, rim, 1.0 if active else 0.8, true)
+    if slot == 0:
+        # Build: bone-needle & seal ring.
+        draw_arc(mc, 2.3, 0.0, TAU, 14, Color(THREAD if active else COPPER, 0.85), 0.8, true)
+        draw_line(mc + Vector2(-3.1, 3.1), mc + Vector2(3.1, -3.1), glyph, 1.0, true)
+    elif slot == 1:
+        # Pack: reliquary clasp & buckle pin.
+        draw_arc(mc + Vector2(0.0, 0.5), 2.7, PI, TAU, 12, glyph, 0.85, true)
+        draw_rect(Rect2(mc - Vector2(2.6, 0.2), Vector2(5.2, 3.0)), glyph, false, 0.8)
+        draw_circle(mc + Vector2(0.0, 1.2), 0.85, THREAD if active else GOLD_FILIGREE)
+    elif slot == 2:
+        # Map: four-point compass star.
+        draw_line(mc - Vector2(3.4, 0.0), mc + Vector2(3.4, 0.0), glyph, 0.85, true)
+        draw_line(mc - Vector2(0.0, 3.4), mc + Vector2(0.0, 3.4), glyph, 0.85, true)
+        draw_circle(mc, 1.15, THREAD if active else GOLD_FILIGREE)
+    else:
+        # Settings: sanctuary tuning bell.
+        draw_arc(mc - Vector2(0.0, 0.6), 2.3, PI, TAU, 12, glyph, 0.9, true)
+        draw_line(mc + Vector2(-2.3, -0.6), mc + Vector2(-2.9, 2.0), glyph, 0.85, true)
+        draw_line(mc + Vector2(2.3, -0.6), mc + Vector2(2.9, 2.0), glyph, 0.85, true)
+        draw_line(mc + Vector2(-3.1, 2.0), mc + Vector2(3.1, 2.0), glyph, 0.85, true)
+        draw_circle(mc + Vector2(0.0, 3.1), 0.85, GOLD_FILIGREE)
+
 func _draw() -> void:
     var normal := get_theme_stylebox("normal") as StyleBoxFlat
     var selected := normal!=null and (normal.border_width_left>=2 or normal.border_width_bottom>=2)
     var active := not disabled and (is_hovered() or has_focus() or selected)
+    if bool(get_meta("hud_medallion", false)):
+        _draw_hud_medallion(active)
+        return
     var tint := THREAD if active else Color(COPPER,.55 if not disabled else .18)
     if bool(get_meta("inscription_tab",false)):
         var y := size.y-3

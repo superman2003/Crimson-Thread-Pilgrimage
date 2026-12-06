@@ -21,6 +21,9 @@ class CombatFoeProbe extends Node2D:
 	var dying := false
 	var is_boss := false
 
+class PlainEnemyTargetStub extends Node2D:
+	pass
+
 func _initialize() -> void:
 	call_deferred("run")
 
@@ -72,6 +75,7 @@ func verify_region(level: Node, id: String) -> void:
 	verify_ornaments(art, id)
 	verify_rebuild(level, art, id)
 	await verify_near_occlusion(level, art, id)
+	await verify_cinema_lighting_and_frame(level, art, id)
 	await verify_sweep(level, art, id, tile)
 
 func verify_ornaments(art: Node2D, id: String) -> void:
@@ -320,3 +324,108 @@ func verify_near_occlusion(level: Node, art: Node2D, id: String) -> void:
 		art.update_near_occlusion(0.05)
 	level.set_process(saved_level_process)
 	level.player.set_physics_process(saved_player_physics)
+
+
+func verify_cinema_lighting_and_frame(level: Node, art: Node2D, id: String) -> void:
+	var region_parent: Node = LEVEL_HOST.region_parent(level)
+	var frame := region_parent.get_node_or_null("WorldForegroundFrame") as Node2D
+	var atmos := region_parent.get_node_or_null("WorldLightingAtmosphere") as Node2D
+	var shadows := region_parent.get_node_or_null("WorldContactShadows") as Node2D
+	check(frame != null and not (frame is Parallax2D) and frame.get_parent() == region_parent, id + " WorldForegroundFrame attaches to region_parent without Parallax2D")
+	check(atmos != null and atmos.get_parent() == region_parent, id + " WorldLightingAtmosphere attaches to region_parent")
+	check(shadows != null and shadows.get_parent() == region_parent, id + " WorldContactShadows attaches to region_parent")
+	var parallax_count := 0
+	for child in art.get_children():
+		if child is Parallax2D:
+			parallax_count += 1
+	check(parallax_count == 3 and art.get_node_or_null("FlatNearEdges") != null, id + " FlatMapArt keeps exact 3 Parallax2D layers with FlatNearEdges intact")
+	if frame == null or atmos == null or shadows == null:
+		return
+	var vignette := frame.get_node_or_null("StageVignette") as Node2D
+	var mid_rays := atmos.get_node_or_null("GodRaysMid") as Node2D
+	var fore_glow := atmos.get_node_or_null("AtmosphereGlowFore") as Node2D
+	var far_motes := atmos.get_node_or_null("AtmosphereMotesFar") as Node2D
+	check(not frame.z_as_relative and frame.z_index == 18, id + " foreground silhouette frame sits at z=18 below captions (20) and dangers (100)")
+	check(vignette != null and not vignette.z_as_relative and vignette.z_index == 24, id + " velvet stage vignette sits at z=24")
+	check(mid_rays != null and not mid_rays.z_as_relative and mid_rays.z_index == -6, id + " midplane god-rays sit at z=-6 behind platforms and actors")
+	check(fore_glow != null and not fore_glow.z_as_relative and fore_glow.z_index == 14, id + " foreground atmosphere kiss sits at z=14")
+	check(far_motes != null and not far_motes.z_as_relative and far_motes.z_index == -81, id + " far additive bokeh motes sit at z=-81")
+	check(not shadows.z_as_relative and shadows.z_index == -1, id + " contact shadows sit at z=-1 above platforms (-3) and behind actors (0)")
+	check((atmos.get("shafts") as Array).size() > 0, id + " deterministic room god-rays generated from map_rooms")
+	# Verify foreground parallax ratio (1.28x top, 1.34x bottom) and <135px edge retreat.
+	var saved_motion: bool = MOTION.enabled
+	var saved_overlay := String(level.active_overlay)
+	var saved_pos: Vector2 = level.player.global_position
+	var saved_level_proc: bool = level.is_processing()
+	var saved_player_phys: bool = level.player.is_physics_processing()
+	level.set_process(false)
+	level.player.set_physics_process(false)
+	level.active_overlay = ""
+	MOTION.enabled = false
+	var camera: Camera2D = level.player.get_node("Camera2D")
+	var saved_cam_top: bool = camera.top_level
+	var saved_cam_pos: Vector2 = camera.global_position
+	var saved_cam_smooth: bool = camera.position_smoothing_enabled
+	camera.top_level = true
+	camera.position_smoothing_enabled = false
+	var mid_world := Vector2(clampf(art.region_size.x * 0.5, 640.0, maxf(640.0, art.region_size.x - 640.0)), clampf(art.region_size.y * 0.5, 420.0, maxf(420.0, art.region_size.y - 420.0)))
+	camera.global_position = level.to_global(mid_world)
+	camera.force_update_scroll()
+	await process_frame
+	var inv0 := level.get_viewport().get_canvas_transform().affine_inverse()
+	var vis_rect := level.get_viewport().get_visible_rect()
+	level.player.global_position = inv0 * (vis_rect.position + vis_rect.size * 0.5)
+	frame.call("sync_camera_frame", 0.0)
+	var top_p0 := float(frame.get("top_parallax_offset_x"))
+	var bot_p0 := float(frame.get("bottom_parallax_offset_x"))
+	check(is_equal_approx(float(frame.get("top_edge_alpha")), 0.90) and is_equal_approx(float(frame.get("bottom_edge_alpha")), 0.90), id + " centered player keeps full 0.90 foreground silhouette frame")
+	# Near top screen edge (<135px) retreats top alpha to 0.20 while bottom stays 0.90.
+	level.player.global_position = inv0 * (vis_rect.position + Vector2(vis_rect.size.x * 0.5, 24.0)) + Vector2(0.0, 56.0)
+	frame.call("sync_camera_frame", 0.0)
+	check(is_equal_approx(float(frame.get("top_edge_alpha")), 0.20) and is_equal_approx(float(frame.get("bottom_edge_alpha")), 0.90), id + " player within <135px of top screen edge retreats top frame alpha to 0.20")
+	# Near bottom screen edge (<135px) retreats bottom alpha to 0.20 while top stays 0.90.
+	level.player.global_position = inv0 * (vis_rect.position + Vector2(vis_rect.size.x * 0.5, vis_rect.size.y - 20.0))
+	frame.call("sync_camera_frame", 0.0)
+	check(is_equal_approx(float(frame.get("bottom_edge_alpha")), 0.20) and is_equal_approx(float(frame.get("top_edge_alpha")), 0.90), id + " player within <135px of bottom screen edge retreats bottom frame alpha to 0.20")
+	camera.global_position += Vector2(100.0, 0.0)
+	camera.force_update_scroll()
+	await process_frame
+	frame.call("sync_camera_frame", 0.0)
+	var dx_cam := (float(frame.get("top_parallax_offset_x")) - top_p0) / 1.28
+	if dx_cam > 20.0:
+		var ratio_top := (float(frame.get("top_parallax_offset_x")) - top_p0) / dx_cam
+		var ratio_bot := (float(frame.get("bottom_parallax_offset_x")) - bot_p0) / dx_cam
+		check(is_equal_approx(ratio_top, 1.28) and is_equal_approx(ratio_bot, 1.34), id + " foreground silhouette frame tracks 1.28x top and 1.34x bottom X parallax")
+	# Verify DecorativeMotion freeze contract on WorldLightingAtmosphere.
+	MOTION.enabled = true
+	atmos._process(0.05)
+	var t_live := float(atmos.get("elapsed"))
+	check(t_live > 0.0, id + " WorldLightingAtmosphere advances decorative clock when clear")
+	level.active_overlay = "map"
+	atmos._process(0.08)
+	check(is_equal_approx(float(atmos.get("elapsed")), t_live), id + " overlay freezes WorldLightingAtmosphere clock immediately")
+	level.active_overlay = ""
+	MOTION.enabled = false
+	atmos._process(0.08)
+	check(is_equal_approx(float(atmos.get("elapsed")), t_live), id + " reduced motion freezes WorldLightingAtmosphere clock immediately")
+	# Verify WorldContactShadows null-safe enemy group scan and height fadeout.
+	var stub := PlainEnemyTargetStub.new()
+	stub.add_to_group("enemy")
+	stub.position = saved_pos
+	region_parent.add_child(stub)
+	level.player.global_position = Vector2(saved_pos.x, -4000.0)
+	shadows.call("sync_shadows")
+	check(is_zero_approx(float(shadows.get("last_player_shadow_alpha"))), id + " airborne player >220px above ground fades contact shadow to 0.0 without null constructor error")
+	stub.free()
+	camera.top_level = saved_cam_top
+	camera.global_position = saved_cam_pos
+	camera.position_smoothing_enabled = saved_cam_smooth
+	camera.force_update_scroll()
+	MOTION.enabled = saved_motion
+	level.active_overlay = saved_overlay
+	level.player.global_position = saved_pos
+	level.player.reset_camera_after_arrival()
+	frame.call("sync_camera_frame", 0.0)
+	shadows.call("sync_shadows")
+	level.set_process(saved_level_proc)
+	level.player.set_physics_process(saved_player_phys)

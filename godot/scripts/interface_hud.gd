@@ -6,12 +6,30 @@ const ART := preload("res://scripts/hand_drawn_assets.gd")
 const CHROME := preload("res://scripts/pilgrimage_chrome.gd")
 const HEAL_READOUT := preload("res://scripts/heal_resource_readout.gd")
 const HUD_OCCLUSION := preload("res://scripts/hud_occlusion.gd")
+const MOTION := preload("res://scripts/decorative_motion.gd")
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const QUICK_ACTION_DIM_ALPHA := 0.70
 const QUICK_ACTION_RECENT_SECONDS := 2.0
+const MEDALLION_COMBAT_ALPHA := 0.26
+const MEDALLION_IDLE_ALPHA := 0.46
+const MEDALLION_REST_ALPHA := 0.88
+const TUTORIAL_MOVING_ALPHA := 0.12
+const TUTORIAL_REST_ALPHA := 0.48
 const OVERLAY_QUICK_ACTION := {"build": 0, "backpack": 1, "map": 2, "settings": 3}
 static var _seal_icon_cache: Dictionary = {}
 static var _seal_icon_loads := 0
+
+static func _medallion_style() -> StyleBoxFlat:
+    var s := StyleBoxFlat.new()
+    s.bg_color = Color(0, 0, 0, 0)
+    s.border_color = Color(0, 0, 0, 0)
+    s.set_border_width_all(0)
+    s.set_corner_radius_all(0)
+    s.content_margin_left = 18
+    s.content_margin_right = 6
+    s.content_margin_top = 2
+    s.content_margin_bottom = 2
+    return s
 
 static func seal_icon_texture(icon_id: String) -> Texture2D:
     if icon_id.is_empty():
@@ -39,7 +57,8 @@ static func build_hud(ui: Node) -> void:
     backing.size=ui.hud_card.size
     backing.mouse_filter=Control.MOUSE_FILTER_IGNORE
     ui.hud_card.add_child(backing)
-    ui.hud_crest=ui._icon(ui.hud_card,seal_icon_texture("crimson"),Vector2(10,16),Vector2(55,55))
+    ui.hud_backing=backing
+    ui.hud_crest=ui._icon(ui.hud_card,seal_icon_texture("crimson"),Vector2(14,18),Vector2(47,47))
     ui.hud_crest.set_meta("crest_id","crimson")
     ui.health_glyphs=CHROME.new()
     ui.health_glyphs.kind="health"
@@ -64,7 +83,7 @@ static func build_hud(ui: Node) -> void:
     ui.thread_bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
     ui.thread_bar.add_theme_font_size_override("font_size",1)
     ui.thread_bar.add_theme_constant_override("outline_size",0)
-    ui.thread_bar.add_theme_stylebox_override("background",ui._meter_style(Color("293237")))
+    ui.thread_bar.add_theme_stylebox_override("background",ui._meter_style(Color(0,0,0,0)))
     ui.thread_bar.add_theme_stylebox_override("fill",ui._meter_style(ui.RED))
     ui.thread_bar.size=Vector2(224,5)
     ui.hud_card.add_child(ui.thread_bar)
@@ -97,7 +116,7 @@ static func build_hud(ui: Node) -> void:
     ui.mechanism_status=ui._label(ui,"",Vector2(30,141),Vector2(360,26),TYPE.CONTROL,ui.GOLD)
     ui.healing_status=ui._label(ui,"",Vector2(30,169),Vector2(360,24),TYPE.CONTROL,ui.MUTED)
     ui.healing_status.mouse_filter=Control.MOUSE_FILTER_PASS
-    ui.healing_status.add_theme_stylebox_override("normal",ui._meter_style(Color(0.04,0.07,0.08,0.9)))
+    ui.healing_status.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
     ui.healing_bar=ProgressBar.new()
     ui.healing_bar.position=Vector2(30,197)
     ui.healing_bar.size=Vector2(300,6)
@@ -106,7 +125,7 @@ static func build_hud(ui: Node) -> void:
     ui.healing_bar.add_theme_constant_override("outline_size",0)
     ui.healing_bar.max_value=1.0
     ui.healing_bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
-    ui.healing_bar.add_theme_stylebox_override("background",ui._meter_style(Color("233039")))
+    ui.healing_bar.add_theme_stylebox_override("background",ui._meter_style(Color(0.08,0.11,0.13,0.55)))
     ui.healing_bar.add_theme_stylebox_override("fill",ui._meter_style(ui.IVORY))
     ui.healing_bar.visible=false
     ui.healing_bar.size=Vector2(300,6)
@@ -115,35 +134,53 @@ static func build_hud(ui: Node) -> void:
     ui.healing_bar.size=Vector2(300,6)
     ui.pinned=ui._label(ui,"",Vector2(30,212),Vector2(300,45),TYPE.CONTROL,ui.MUTED)
     ui.pinned.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    var empty_panel := StyleBoxEmpty.new()
     for index in 4:
         var card:=Panel.new()
         card.hide()
         card.position=Vector2(28+index*105,610)
         card.size=Vector2(96,78)
         card.mouse_filter=Control.MOUSE_FILTER_IGNORE
-        card.add_theme_stylebox_override("panel",ui._style(Color(0.04,0.07,0.08,0.94),Color("514e3e")))
+        card.set_meta("tactical_slot",index)
+        card.set_meta("slot_ready",false)
+        card.add_theme_stylebox_override("panel",empty_panel)
         ui.add_child(card)
         ui.tactical_cards.append(card)
         var card_frame = CHROME.new()
         card_frame.kind="tactical"
         card_frame.size=card.size
         card.add_child(card_frame)
-        ui.tactical_icons.append(ui._icon(card,null,Vector2(6,6),Vector2(46,46)))
-        ui.tactical_values.append(ui._label(card,"",Vector2(53,13),Vector2(39,30),TYPE.CAPTION,ui.GOLD))
-        ui.tactical_names.append(ui._label(card,"",Vector2(8,54),Vector2(83,20),TYPE.CAPTION,ui.IVORY))
-        ui.tactical_names[-1].text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+        ui.tactical_icons.append(ui._icon(card,null,Vector2(17,9),Vector2(34,34)))
+        var val_lbl: Label = ui._label(card,"",Vector2(28,36),Vector2(66,17),TYPE.CAPTION,ui.GOLD)
+        val_lbl.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+        val_lbl.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+        val_lbl.clip_text=true
+        ui.tactical_values.append(val_lbl)
+        var name_lbl: Label = ui._label(card,"",Vector2(2,55),Vector2(92,20),TYPE.CAPTION,ui.IVORY)
+        name_lbl.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+        name_lbl.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+        ui.tactical_names.append(name_lbl)
     ui.tutorial_hint=ui._label(ui,"",Vector2(28,687),Vector2(620,23),TYPE.CAPTION,ui.MUTED)
+    ui.tutorial_hint.modulate.a=TUTORIAL_REST_ALPHA
     var quick_entries := [["B  构筑",ui._request_build_toggle],["Tab  行囊",func():ui.level._toggle_backpack()],
         ["M  地图",func():ui.level._toggle_map()],["V  设置",func():ui.level._toggle_audio_settings()]]
+    var med_style := _medallion_style()
     for index in quick_entries.size():
         var entry: Array = quick_entries[index]
-        # Leave room for the default English “V Settings” while retaining the
-        # existing right margin and the tooltip fallback for long custom binds.
-        var width := 112.0 if index == quick_entries.size() - 1 else 100.0
+        # Minimalist 12px filigree medallions: zero opaque grey box, ample width for English "V Settings".
+        var width := 110.0 if index == quick_entries.size() - 1 else 100.0
         var action: Callable = entry[1]
-        ui.quick_actions.append(ui._button(ui,entry[0],Vector2(815+index*108,673),Vector2(width,33),func():
+        var btn: Button = ui._button(ui,entry[0],Vector2(840+index*104,683),Vector2(width,24),func():
             mark_quick_action_recent(ui, index)
-            action.call()))
+            action.call())
+        btn.set_meta("hud_medallion",true)
+        btn.set_meta("medallion_slot",index)
+        btn.add_theme_font_size_override("font_size",TYPE.CAPTION)
+        btn.alignment=HORIZONTAL_ALIGNMENT_LEFT
+        for st in ["normal","hover","pressed","focus","disabled"]:
+            btn.add_theme_stylebox_override(st,med_style)
+        btn.modulate.a=MEDALLION_IDLE_ALPHA
+        ui.quick_actions.append(btn)
     ui.area_banner=Control.new()
     ui.area_banner.name="AreaBanner"
     ui.area_banner.position=Vector2(260,112)
@@ -318,6 +355,71 @@ static func _mechanism_unlocked(ui: Node, player: Node) -> bool:
     return true
 
 
+static func is_player_engaged_or_moving(ui: Node, player: Node) -> bool:
+    if player != null and is_instance_valid(player):
+        if "velocity" in player:
+            var vel: Variant = player.get("velocity")
+            if vel is Vector2 and (absf(vel.x) > 22.0 or absf(vel.y) > 22.0):
+                return true
+        for timer_prop in ["attack_timer", "dash_timer", "heal_timer", "hurt_timer", "guard_timer", "grapple_timer"]:
+            if timer_prop in player and float(player.get(timer_prop)) > 0.001:
+                return true
+        if "phase_active" in player and player.get("phase_active") == true:
+            return true
+    if ui != null and ui.level != null and is_instance_valid(ui.level):
+        if "boss_actor" in ui.level and is_instance_valid(ui.level.boss_actor) and not (ui.level.get("demo_complete") == true):
+            return true
+        if float(ui.hud_group_alpha.get("top", 1.0)) < 0.98 or float(ui.hud_group_alpha.get("tactical", 1.0)) < 0.98:
+            return true
+        if player is Node2D and ui.level.is_inside_tree():
+            var p_pos: Vector2 = (player as Node2D).global_position
+            for node in ui.level.get_tree().get_nodes_in_group("enemy"):
+                if not (node is Node2D and is_instance_valid(node)):
+                    continue
+                if node.has_method("world_residency_active") and not bool(node.world_residency_active()):
+                    continue
+                if node.get("dying") == true or not (node as Node2D).is_visible_in_tree():
+                    continue
+                if (node as Node2D).global_position.distance_squared_to(p_pos) <= 340.0 * 340.0:
+                    return true
+    return false
+
+
+static func is_near_sanctuary_rest(ui: Node) -> bool:
+    if ui == null or ui.level == null or not is_instance_valid(ui.level):
+        return false
+    if ui.level.has_method("is_near_shrine") and bool(ui.level.call("is_near_shrine")):
+        return true
+    if ui.level.has_method("near_artisan_id") and not String(ui.level.call("near_artisan_id")).is_empty():
+        return true
+    return false
+
+
+static func refresh_tutorial_hint_fade(ui: Node, delta: float) -> void:
+    if ui == null or ui.tutorial_hint == null or not is_instance_valid(ui.tutorial_hint):
+        return
+    if not ui.tutorial_hint.visible:
+        return
+    var player: Node = ui.level.get("player") as Node if ui.level != null and "player" in ui.level else null
+    var in_opening := false
+    if ui.level != null and "config" in ui.level and "current_room_id" in ui.level and ui.level.config is Dictionary:
+        var cfg: Dictionary = ui.level.config
+        var room_id := String(ui.level.current_room_id)
+        in_opening = ui.FIRST_COURT.applies(String(cfg.get("id", "")), room_id) or (bool(cfg.get("first_journey_teaching", false)) and room_id in ui.FIRST_COURT.ROOMS)
+    var target_alpha := TUTORIAL_REST_ALPHA
+    if in_opening:
+        target_alpha = 0.92
+    elif not compact_hud_enabled(ui):
+        target_alpha = 0.86
+    elif is_player_engaged_or_moving(ui, player):
+        target_alpha = TUTORIAL_MOVING_ALPHA
+    var step := maxf(delta, 0.0) if is_finite(delta) else 0.0
+    if step > 0.0 and MOTION.enabled:
+        ui.tutorial_hint.modulate.a = move_toward(ui.tutorial_hint.modulate.a, target_alpha, step * 3.4)
+    else:
+        ui.tutorial_hint.modulate.a = target_alpha
+
+
 ## Keep all equipped slots and shortcuts, but stop spending canvas on empty
 ## placeholders, duplicate full-resource numbers, and the idle crest message.
 static func apply_compact_hud(ui: Node, compact: bool, delta: float = 0.0) -> void:
@@ -331,7 +433,9 @@ static func apply_compact_hud(ui: Node, compact: bool, delta: float = 0.0) -> vo
             ui.energy_status.visible = not compact or int(player.energy) < int(player.max_energy)
     if ui.mechanism_status != null:
         ui.mechanism_status.visible = visible_gameplay and (not compact or _mechanism_unlocked(ui, player))
-    var step := maxf(delta, 0.0)
+    var step := maxf(delta, 0.0) if is_finite(delta) else 0.0
+    var engaged := is_player_engaged_or_moving(ui, player)
+    var near_sanctuary := is_near_sanctuary_rest(ui) and not engaged
     for index in ui.quick_actions.size():
         var recent := false
         if index < ui.quick_action_recent_timers.size():
@@ -339,7 +443,20 @@ static func apply_compact_hud(ui: Node, compact: bool, delta: float = 0.0) -> vo
                 ui.quick_action_recent_timers[index] = maxf(0.0, float(ui.quick_action_recent_timers[index]) - step)
             recent = float(ui.quick_action_recent_timers[index]) > 0.0
         var button: Button = ui.quick_actions[index]
-        button.self_modulate.a = QUICK_ACTION_DIM_ALPHA if compact and not button.is_hovered() and not button.has_focus() and not recent else 1.0
+        var highlighted := button.is_hovered() or button.has_focus() or recent
+        button.self_modulate.a = QUICK_ACTION_DIM_ALPHA if compact and not highlighted else 1.0
+        var target_mod_alpha := 1.0
+        if compact:
+            if highlighted or not visible_gameplay or near_sanctuary:
+                target_mod_alpha = MEDALLION_REST_ALPHA
+            elif engaged:
+                target_mod_alpha = MEDALLION_COMBAT_ALPHA
+            else:
+                target_mod_alpha = MEDALLION_IDLE_ALPHA
+        if step > 0.0 and MOTION.enabled:
+            button.modulate.a = move_toward(button.modulate.a, target_mod_alpha, step * 3.2)
+        else:
+            button.modulate.a = target_mod_alpha
 
 
 static func hud_groups(ui: Node) -> Dictionary:
@@ -412,14 +529,7 @@ static func refresh_tactical_cards(ui: Node, snapshot: Dictionary, build_state: 
         var next_tooltip: String = String(ui.tactical_cards[index].tooltip_text)
         var next_modulate: Color = ui.tactical_icons[index].modulate
         var active = slot==int(build_state.get("active_skill_slot" if is_skill else "active_tool_slot",0)) and dormant_reason.is_empty()
-        var signature = id+str(active)+dormant_reason
-        if ui.tactical_signatures[index]!=signature:
-            ui.tactical_signatures[index]=signature
-            ui.tactical_cards[index].set_meta("inscription_active",active)
-            ui.tactical_cards[index].get_child(0).queue_redraw()
-            var card_style: StyleBoxFlat = ui._style(Color(.025,.065,.07,.94),ui.RED if active else Color("65583f"))
-            card_style.border_width_bottom=2 if active else 1
-            ui.tactical_cards[index].add_theme_stylebox_override("panel",card_style)
+        var slot_ready := false
         for item in snapshot.get("skills" if is_skill else "tools",[]):
             if String(item.get("id",""))!=id:continue
             var item_name:=String(item.get("name",id))
@@ -432,15 +542,23 @@ static func refresh_tactical_cards(ui: Node, snapshot: Dictionary, build_state: 
             if is_skill:
                 var remaining:=float(system.cooldowns.get(id,0)) if system!=null else 0.0
                 var readiness: Dictionary = ui._skill_readiness(item,remaining,active)
+                slot_ready = bool(readiness.available)
                 next_value=String(readiness.text)
                 next_tooltip=item_name+" · "+String(readiness.detail)
                 next_modulate=Color.WHITE if readiness.available else Color(0.45,0.45,0.45)
             else:
                 var count := int(item.get("count",0))
                 var readiness: Dictionary = ui.level.get_tool_readiness(id) if ui.level.has_method("get_tool_readiness") else {"available":count>0,"text":"" if count>0 else "已用尽","detail":""}
+                slot_ready = bool(readiness.available)
                 next_value=String(readiness.text) if not String(readiness.text).is_empty() else "× %d" % count
                 next_tooltip=item_name+" · 剩余 %d / %d 次。" % [count,int(item.get("capacity",count))]+String(readiness.detail)
                 next_modulate=Color.WHITE if bool(readiness.available) else Color(0.45,0.45,0.45)
+        var signature := "%s|%s|%s|%s" % [id, str(active), dormant_reason, str(slot_ready)]
+        if ui.tactical_signatures[index]!=signature:
+            ui.tactical_signatures[index]=signature
+            ui.tactical_cards[index].set_meta("inscription_active",active)
+            ui.tactical_cards[index].set_meta("slot_ready",slot_ready)
+            ui.tactical_cards[index].get_child(0).queue_redraw()
         if ui.tactical_names[index].text != next_name:
             ui.tactical_names[index].text = next_name
         if ui.tactical_values[index].text != next_value:
