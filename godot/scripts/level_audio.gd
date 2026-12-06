@@ -4,6 +4,9 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Moved out of main_level.gd unchanged in behaviour; the level keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const AUDIO_DIRECTOR_SCRIPT := preload("res://scripts/audio_director.gd")
+const LOW_HP_HEARTBEAT_DB := -10.0
+const LOW_HP_HEARTBEAT_FADE_OUT_S := 0.25
+const LOW_HP_HEARTBEAT_TWEEN_META := &"_low_hp_heartbeat_fade_tween"
 
 static func build_audio(level: Node) -> void:
     level._begin_audio()
@@ -122,9 +125,20 @@ static func set_low_hp_audio(level: Node, active: bool) -> void:
         AudioServer.remove_bus_effect(bus_index, effect_index)
 
 
+static func _kill_low_hp_heartbeat_tween(level: Node) -> void:
+    if not is_instance_valid(level) or not level.has_meta(LOW_HP_HEARTBEAT_TWEEN_META):
+        return
+    var ref: Variant = level.get_meta(LOW_HP_HEARTBEAT_TWEEN_META)
+    level.remove_meta(LOW_HP_HEARTBEAT_TWEEN_META)
+    var tween: Tween = ref.get_ref() as Tween if ref is WeakRef else ref as Tween
+    if tween != null and tween.is_valid():
+        tween.kill()
+
+
 static func start_low_hp_heartbeat(level: Node) -> void:
     if not level._should_autoplay_audio():
         return
+    _kill_low_hp_heartbeat_tween(level)
     if level.low_hp_heartbeat_player == null or not is_instance_valid(level.low_hp_heartbeat_player):
         # 循环标记由 load_cached(looped=true) 在入缓存前置好，不再原地改流。
         var stream = AUDIO_DIRECTOR_SCRIPT.load_cached(String(level.AUDIO.get("low_hp_heartbeat", "")), true)
@@ -135,8 +149,14 @@ static func start_low_hp_heartbeat(level: Node) -> void:
         # 濒死心跳走 SFXDry（send→Master 干声）：不吃章节混响，贴耳而非贴房间。
         level.low_hp_heartbeat_player.bus = first_existing_bus(level, ["SFXDry", "SFX", "Master"])
         level.low_hp_heartbeat_player.stream = stream
-        level.low_hp_heartbeat_player.volume_db = -10.0
+        level.low_hp_heartbeat_player.volume_db = LOW_HP_HEARTBEAT_DB
         LEVEL_HOST.region_parent(level).add_child(level.low_hp_heartbeat_player)
+    elif level.low_hp_heartbeat_player.stream == null:
+        var stream = AUDIO_DIRECTOR_SCRIPT.load_cached(String(level.AUDIO.get("low_hp_heartbeat", "")), true)
+        if stream == null:
+            return
+        level.low_hp_heartbeat_player.stream = stream
+    level.low_hp_heartbeat_player.volume_db = LOW_HP_HEARTBEAT_DB
     if not level.low_hp_heartbeat_player.playing:
         var ticket = AUDIO_DIRECTOR_SCRIPT.reserve_voice("low_hp_heartbeat",0,0,1)
         if ticket != 0:AUDIO_DIRECTOR_SCRIPT.start_reserved_voice(ticket,level.low_hp_heartbeat_player,true)
@@ -150,8 +170,36 @@ static func first_existing_bus(level: Node, bus_names: Array) -> String:
 
 
 static func stop_low_hp_heartbeat(level: Node) -> void:
-    if level.low_hp_heartbeat_player != null and is_instance_valid(level.low_hp_heartbeat_player) and level.low_hp_heartbeat_player.playing:
-        level.low_hp_heartbeat_player.stop()
+    _kill_low_hp_heartbeat_tween(level)
+    var heartbeat: AudioStreamPlayer = level.low_hp_heartbeat_player
+    if heartbeat == null or not is_instance_valid(heartbeat):
+        return
+    if not heartbeat.playing:
+        heartbeat.volume_db = LOW_HP_HEARTBEAT_DB
+        return
+    if not level.is_inside_tree() or level.is_queued_for_deletion() or not heartbeat.is_inside_tree() or heartbeat.is_queued_for_deletion():
+        heartbeat.stop()
+        heartbeat.volume_db = LOW_HP_HEARTBEAT_DB
+        return
+    var tween: Tween = level._region_tween() if level.has_method("_region_tween") else heartbeat.create_tween()
+    tween.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+    level.set_meta(LOW_HP_HEARTBEAT_TWEEN_META, weakref(tween))
+    var level_ref: WeakRef = weakref(level)
+    var hb_ref: WeakRef = weakref(heartbeat)
+    tween.tween_property(heartbeat, "volume_db", AUDIO_DIRECTOR_SCRIPT.SILENT_DB, LOW_HP_HEARTBEAT_FADE_OUT_S)
+    tween.tween_callback(func() -> void:
+        var host := level_ref.get_ref() as Node
+        if is_instance_valid(host):
+            host.remove_meta(LOW_HP_HEARTBEAT_TWEEN_META)
+        var hb := hb_ref.get_ref() as AudioStreamPlayer
+        if not is_instance_valid(hb):
+            return
+        if is_instance_valid(host) and bool(host.get("low_hp_audio_active")):
+            hb.volume_db = LOW_HP_HEARTBEAT_DB
+            return
+        hb.stop()
+        hb.volume_db = LOW_HP_HEARTBEAT_DB
+    )
 
 
 static func should_autoplay_audio(level: Node) -> bool:
@@ -184,35 +232,43 @@ static func ensure_bgm_player(level: Node) -> void:
     LEVEL_HOST.region_parent(level).add_child(level.bgm_player)
 
 
-static func play_sfx(level: Node, audio_key: String, volume_db: float = -7.0, cue_path: String = "") -> void:
+static func play_sfx(level: Node, audio_key: String, volume_db: float = -7.0, cue_path: String = "", pitch_scale: float = 1.0, voice_priority: int = 1) -> bool:
     if not level._should_autoplay_audio() or not level.is_inside_tree() or level.is_queued_for_deletion():
-        return
+        return false
     # 声部管理（规格 §5.4）：同 key 限频/并发 + 全局 24 声部，被拒即不播。
-    var voice_ticket = AUDIO_DIRECTOR_SCRIPT.reserve_voice(audio_key)
+    var voice_ticket = AUDIO_DIRECTOR_SCRIPT.reserve_voice(audio_key, voice_priority)
     if voice_ticket == 0:
-        return
+        return false
     var stream: AudioStream
     if cue_path.is_empty():
         stream = load_audio_stream(level, audio_key)
+    elif cue_path.ends_with(".tres"):
+        if ResourceLoader.exists(cue_path, "AudioStream"):
+            # Optional in isolated validation projects. Default cache mode avoids
+            # redundant disk loads without keeping a script-held static stream ref.
+            stream = ResourceLoader.load(cue_path, "AudioStream") as AudioStream
+    elif AUDIO_DIRECTOR_SCRIPT.STREAM_SOURCE.exists(cue_path):
+        stream = AUDIO_DIRECTOR_SCRIPT.load_cached(cue_path)
     elif ResourceLoader.exists(cue_path, "AudioStream"):
-        # Optional in isolated validation projects. Each admitted one-shot
-        # owns its stream; a script-held preload would outlive scene teardown.
-        stream = ResourceLoader.load(cue_path, "AudioStream", ResourceLoader.CACHE_MODE_IGNORE) as AudioStream
+        stream = ResourceLoader.load(cue_path, "AudioStream") as AudioStream
     if stream == null:
         # 声部回滚（契约 release_voice）：拿不到流就撤销刚批准的登记。
         AUDIO_DIRECTOR_SCRIPT.release_ticket(voice_ticket)
-        return
+        return false
     var player_node := AudioStreamPlayer.new()
     player_node.name = "Sfx_" + audio_key
+    player_node.set_meta("retire_after_playback", true)
     player_node.bus = level._sfx_bus_for_key(audio_key)
     player_node.stream = stream
     player_node.volume_db = volume_db
+    player_node.pitch_scale = clampf(pitch_scale, 0.25, 4.0) if is_finite(pitch_scale) and pitch_scale > 0.0 else 1.0
     var instance_id := player_node.get_instance_id()
     level.pending_sfx_players[instance_id] = {"player": player_node, "voice_ticket": voice_ticket}
     # Interactable signals can close an overlay while this level or one of its
     # children is entering/exiting the tree. Defer attachment until scene-tree
     # notifications finish, then play only after the player is actually inside.
     level.call_deferred("_attach_pending_sfx", instance_id)
+    return true
 
 
 static func attach_pending_sfx(level: Node, instance_id: int) -> void:
@@ -239,6 +295,11 @@ static func attach_pending_sfx(level: Node, instance_id: int) -> void:
 
 
 static func cancel_pending_sfx(level: Node) -> void:
+    # release_region_audio 与 _exit_tree 均统一经过此清理口；同步杀掉低血心跳 0.25s 淡出尾帧 tween。
+    _kill_low_hp_heartbeat_tween(level)
+    if is_instance_valid(level) and is_instance_valid(level.low_hp_heartbeat_player) and not bool(level.low_hp_audio_active):
+        level.low_hp_heartbeat_player.stop()
+        level.low_hp_heartbeat_player.volume_db = LOW_HP_HEARTBEAT_DB
     for pending_value in level.pending_sfx_players.values():
         var pending: Dictionary = pending_value
         var player_node: AudioStreamPlayer = pending.get("player")
@@ -248,10 +309,17 @@ static func cancel_pending_sfx(level: Node) -> void:
     level.pending_sfx_players.clear()
 
 
+static func release_region_audio(level: Node) -> void:
+    _kill_low_hp_heartbeat_tween(level)
+    cancel_pending_sfx(level)
+
+
 static func sfx_bus_for_key(level: Node, audio_key: String) -> String:
     if audio_key.begins_with("ui_"):
         if AudioServer.get_bus_index("UI") != -1:
             return "UI"
+    elif audio_key.begins_with("boss_ch") and AudioServer.get_bus_index("SFXEnemy") != -1:
+        return "SFXEnemy"
     elif AudioServer.get_bus_index("SFXWorld") != -1:
         return "SFXWorld"
     return "SFX" if AudioServer.get_bus_index("SFX") != -1 else "Master"
@@ -283,7 +351,11 @@ static func play_sfx_persistent(level: Node, audio_key: String, volume_db: float
     AUDIO_DIRECTOR_SCRIPT.start_reserved_voice(voice_ticket,player_node)
 
 
-static func play_sfx_random(level: Node, audio_keys: Array, volume_db: float = -7.0) -> void:
+static func play_sfx_random(level: Node, audio_keys: Array, volume_db: float = -7.0, pitch_scale: float = 1.0, voice_priority: int = 1) -> bool:
     if audio_keys.is_empty():
-        return
-    level._play_sfx(String(audio_keys[randi() % audio_keys.size()]), volume_db)
+        return false
+    var chosen := String(audio_keys[randi() % audio_keys.size()])
+    if is_equal_approx(pitch_scale, 1.0) and voice_priority == 1:
+        level._play_sfx(chosen, volume_db)
+        return true
+    return play_sfx(level, chosen, volume_db, "", pitch_scale, voice_priority)

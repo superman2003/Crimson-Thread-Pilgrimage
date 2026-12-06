@@ -1,5 +1,15 @@
 extends RefCounted
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
+const LEVEL_AUDIO := preload("res://scripts/level_audio.gd")
+const BOSS_GATE_ROAR_ANNOUNCED_META := &"_boss_gate_roar_announced"
+const BOSS_ROAR_CHAPTER := {
+    "rust_crown_guardian": "ch01",
+    "sunken_hammer_smith": "ch02",
+    "saltwhite_contract_judge": "ch03",
+    "broken_string_gardener": "ch04",
+    "silent_pilgrim_commander": "ch05",
+    "silent_crown_core": "ch06",
+}
 ## Spawning the boss and boss trials, locking the arena and its camera, and where the boss gate stands.
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
@@ -30,15 +40,17 @@ static func spawn_boss(level: Node) -> void:
     level.boss_actor.set_meta("spawn_half_width", float(boss_data.get("spawn_half_width", 84.0)))
     level.boss_actor.set_meta("spawn_visual_height", float(boss_data.get("spawn_visual_height", level._enemy_spawn_visual_height(boss_data))))
     LEVEL_HOST.region_parent(level).add_child(level.boss_actor)
+    if bool(level.get_meta(BOSS_GATE_ROAR_ANNOUNCED_META, false)):
+        level.set_meta(BOSS_GATE_ROAR_ANNOUNCED_META, false)
+        if is_instance_valid(level.boss_arena_lock_body) and level.boss_actor.get("engage_announced") != null:
+            level.boss_actor.set("engage_announced", true)
     level.boss_spawned = true
     # Boss 曲按章 boss kind 选曲（终 Boss silent_crown_core 三乐章由血量轮询驱动）。
+    # 直接走 AudioDirector 双轨切换，不再对 BGM 父总线调用 duck_bgm 避免刚起的 Boss 曲被自闷 1.5s。
     if level.audio_director != null:
         level.audio_director.start_boss_music(kind)
     else:
         level._switch_bgm("bgm_boss")
-    # Boss 战开始 ducking 示范点（规格 §5.3）：入场威压瞬间压低 BGM 再回弹，
-    # 覆盖 _debug_start_boss 与 _activate_boss_gate 两条激活路径。
-    level.duck_bgm(-6.0, 1.5)
     level._toast("钟门深处 · " + level._boss_display_name(boss_data))
     level._refresh_hud()
 
@@ -96,18 +108,49 @@ static func set_boss_arena_locked(level: Node, locked: bool) -> void:
             if level.player.global_position.x < safe_x:
                 level.player.global_position = Vector2(safe_x, level.player.global_position.y)
                 level.player.set("velocity", Vector2.ZERO)
-        # Boss 战封门落闸：复用机械闸门与金属锁舌音（SFXWorld 总线）。
+        # Boss 战封门落闸：复用机械闸门与金属锁舌音（SFXWorld 总线），并同步触发本章首领开战咆哮。
         level._play_sfx("lever", -6.0)
         level._play_sfx("lever_latch", -7.0)
+        _play_boss_gate_roar(level)
         level._toast("钟门已合，战斗开始。")
         return
 
+    level.set_meta(BOSS_GATE_ROAR_ANNOUNCED_META, false)
     if level.boss_arena_lock_body != null and is_instance_valid(level.boss_arena_lock_body):
         level._spawn_route_open_effect(level.boss_arena_lock_body.global_position)
         level.boss_arena_lock_body.queue_free()
     level.boss_arena_lock_body = null
     if is_instance_valid(level.player):
         level.player.remove_camera_lock("boss_arena")
+
+
+static func boss_roar_sfx_key(boss_kind: String) -> String:
+    return "boss_%s_roar" % String(BOSS_ROAR_CHAPTER.get(boss_kind, "ch01"))
+
+
+static func _play_boss_gate_roar(level: Node) -> String:
+    var boss: Node = level.boss_actor if is_instance_valid(level.boss_actor) else null
+    if boss != null and bool(boss.get("engage_announced")):
+        return ""
+    var boss_kind := ""
+    if boss != null:
+        var actor_kind: Variant = boss.get("kind")
+        if actor_kind != null:
+            boss_kind = String(actor_kind)
+    if boss_kind.is_empty():
+        var boss_data: Dictionary = level.config.get("boss", {}) if level.config is Dictionary else {}
+        boss_kind = String(boss_data.get("kind", "rust_crown_guardian"))
+    var roar_key := boss_roar_sfx_key(boss_kind)
+    var roar_path := "res://assets/audio/sfx/generated/%s.ogg" % roar_key
+    LEVEL_AUDIO.play_sfx(level, roar_key, -4.0, roar_path, 1.0, 0)
+    if boss != null:
+        if boss.get("engage_announced") != null:
+            boss.set("engage_announced", true)
+        level.set_meta(BOSS_GATE_ROAR_ANNOUNCED_META, false)
+    else:
+        # boss_trial_mode 死亡重置先锁门后延迟重生首领，记一次标记防首帧重复吼叫。
+        level.set_meta(BOSS_GATE_ROAR_ANNOUNCED_META, true)
+    return roar_key
 
 
 static func lock_boss_camera(level: Node) -> void:
