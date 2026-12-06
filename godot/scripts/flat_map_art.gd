@@ -8,7 +8,7 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const ATMOSPHERE_MOTES := preload("res://scripts/world_atmosphere_motes.gd")
 const ROOT := "res://assets/sprites/flat_maps/"
 const INKS := {"moss_cavern": "173c3f", "rain_foundry": "183744", "salt_archive": "564c62", "string_greenhouse": "224939", "obsidian_pilgrim": "382f46", "silent_crown": "303953"}
-const VEIL_ALPHAS := {"moss_cavern": 0.14, "rain_foundry": 0.19, "salt_archive": 0.15, "string_greenhouse": 0.18, "obsidian_pilgrim": 0.20, "silent_crown": 0.18}
+const VEIL_ALPHAS := {"moss_cavern": 0.12, "rain_foundry": 0.14, "salt_archive": 0.12, "string_greenhouse": 0.13, "obsidian_pilgrim": 0.14, "silent_crown": 0.13}
 const OBSIDIAN_SWITCHBACK := preload("res://scripts/obsidian_switchback_art.gd")
 const PLATFORM_CRAFT := preload("res://scripts/platform_architectural_craft.gd")
 const PLATFORM_CRAFT_SHADER := preload("res://shaders/platform_craft.gdshader")
@@ -169,6 +169,8 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
         var parsed = JSON.parse_string(file.get_as_text())
         if parsed is Dictionary:
             manifest = parsed
+    ornament_materials.clear()
+    _backdrop_layers.clear()
     for platform in chapter.get("platforms", []):
         platform_styles[String(platform.get("id", ""))] = platform.get("art", {})
     _background_layers()
@@ -177,6 +179,37 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
     atmosphere_motes = ATMOSPHERE_MOTES.new()
     atmosphere_motes.configure(theme, chapter)
     add_child(atmosphere_motes)
+    SANCTUARY_DIORAMA.attach(self, theme, chapter, manifest)
+    FOREGROUND_OCCLUDERS.attach(self, theme, chapter, manifest)
+
+
+const SANCTUARY_DIORAMA := preload("res://scripts/world_sanctuary_diorama.gd")
+const FOREGROUND_OCCLUDERS := preload("res://scripts/world_foreground_occluders.gd")
+const BACKDROP_TINTS := {
+    "moss_cavern": Color(0.86, 0.91, 0.91, 1.0),
+    "rain_foundry": Color(0.86, 0.91, 0.94, 1.0),
+    "salt_archive": Color(0.88, 0.86, 0.91, 1.0),
+    "string_greenhouse": Color(0.80, 0.88, 0.84, 1.0),
+    "obsidian_pilgrim": Color(0.88, 0.84, 0.91, 1.0),
+    "silent_crown": Color(0.88, 0.90, 0.96, 1.0),
+}
+const AERIAL_SILHOUETTES := {
+    "moss_cavern": Color(0.08, 0.18, 0.19, 1.0),
+    "rain_foundry": Color(0.08, 0.16, 0.22, 1.0),
+    "salt_archive": Color(0.18, 0.15, 0.23, 1.0),
+    "string_greenhouse": Color(0.09, 0.19, 0.14, 1.0),
+    "obsidian_pilgrim": Color(0.15, 0.11, 0.19, 1.0),
+    "silent_crown": Color(0.11, 0.14, 0.22, 1.0),
+}
+## Semantic anchor class for all 36 decor_atlas.png slices (0=ceiling-hung, 1=grounded, 2=wall/mid).
+const DECOR_ANCHOR_MODES := {
+    "moss_cavern": [0, 1, 0, 1, 1, 0],
+    "rain_foundry": [2, 0, 0, 1, 1, 0],
+    "salt_archive": [1, 0, 1, 1, 1, 0],
+    "string_greenhouse": [1, 0, 2, 1, 1, 0],
+    "obsidian_pilgrim": [0, 1, 0, 1, 1, 0],
+    "silent_crown": [0, 1, 0, 1, 1, 0],
+}
 
 
 ## Layer-local rect a Parallax2D layer shows while the camera roams the whole
@@ -228,24 +261,25 @@ func _background_layers() -> void:
     layer.name = "PaintedBackdrop"
     layer.scroll_scale = Vector2(0.075, 0.06)
     layer.z_index = -116
-    # V03: the second copy is mirrored so the plain repeat has no hard edge, but
-    # each join is then a visible symmetry axis. Size and place the unmirrored
-    # copy so everything the region can show (any supported viewport) stays
-    # inside it; the mirrored copy only remains for views wider than those.
+    # Cover both horizontal and vertical parallax_reach within [1.0, 1.25] so no
+    # viewport ever wraps across top/bottom UV borders or exposes dark seam lines.
     var reach := parallax_reach(region_size, layer.scroll_scale)
-    var main_view := parallax_window(region_size, layer.scroll_scale, VIEWPORTS[0])
-    var scale_value := maxf(maxf(1.0, 960.0 / float(texture.get_height())), ceilf(reach.size.x + 2.0) / float(texture.get_width()))
+    var needed_x := ceilf(reach.size.x + 4.0) / float(texture.get_width())
+    var needed_y := maxf(960.0, ceilf(reach.size.y + 20.0)) / float(texture.get_height())
+    var scale_value := clampf(maxf(1.0, maxf(needed_x, needed_y)), 1.0, 1.25)
     var tile_size := Vector2(texture.get_size()) * scale_value
-    # Vertically the 16:9 view is centred on the painting (taller views reach the faded edges).
-    var origin := Vector2(reach.get_center().x - tile_size.x * 0.5, main_view.get_center().y - tile_size.y * 0.5)
+    var origin := reach.get_center() - tile_size * 0.5
     layer.repeat_size = Vector2(tile_size.x * 2, tile_size.y)
     layer.repeat_times = 3
     if backdrop_fade_shader == null:
         backdrop_fade_shader = Shader.new()
-        backdrop_fade_shader.code = "shader_type canvas_item; uniform vec4 edge_color : source_color; varying vec4 tint_color; void vertex() { tint_color = COLOR; } void fragment() { vec4 tex = texture(TEXTURE, UV); float fade = smoothstep(0.0, 0.08, UV.y) * smoothstep(0.0, 0.08, 1.0 - UV.y); COLOR = mix(edge_color, tex, fade) * tint_color; }"
+        backdrop_fade_shader.code = "shader_type canvas_item; uniform vec4 edge_color : source_color; uniform float tone_gamma = 1.18; uniform float tone_gain = 1.08; varying vec4 tint_color; void vertex() { tint_color = COLOR; } void fragment() { vec2 half_texel = TEXTURE_PIXEL_SIZE * 0.5; vec2 safe_uv = clamp(UV, half_texel, vec2(1.0) - half_texel); vec4 tex = texture(TEXTURE, safe_uv); vec3 rich = pow(max(tex.rgb, vec3(0.0)), vec3(tone_gamma)) * tone_gain; float fade = smoothstep(0.0, 0.018, safe_uv.y) * smoothstep(0.0, 0.018, 1.0 - safe_uv.y); COLOR = vec4(mix(edge_color.rgb, rich, fade), tex.a) * tint_color; }"
     var shader_material := ShaderMaterial.new()
     shader_material.shader = backdrop_fade_shader
     shader_material.set_shader_parameter("edge_color", Color(INKS.get(theme, "173c3f")))
+    shader_material.set_shader_parameter("tone_gamma", 1.22 if theme == "string_greenhouse" else 1.15)
+    shader_material.set_shader_parameter("tone_gain", 1.05 if theme == "string_greenhouse" else 1.10)
+    var backdrop_tint: Color = BACKDROP_TINTS.get(theme, Color(0.86, 0.90, 0.92, 1.0))
     for i in range(2):
         var sprite := Sprite2D.new()
         sprite.texture = texture
@@ -253,7 +287,7 @@ func _background_layers() -> void:
         sprite.position = origin + Vector2(float(i) * tile_size.x, 0)
         sprite.scale = Vector2.ONE * scale_value
         sprite.flip_h = i == 1
-        sprite.modulate = Color(0.60, 0.64, 0.65, 1)
+        sprite.modulate = backdrop_tint
         sprite.material = shader_material
         layer.add_child(sprite)
     add_child(layer)
@@ -265,7 +299,7 @@ func _background_layers() -> void:
         # The period now exceeds every view, so one copy on each side is enough.
         ornaments.repeat_times = 1
         ornaments.z_index = -109 if i == 0 else -101
-        _scatter_ornaments(ornaments, i, 0.21 if i == 0 else 0.33)
+        _scatter_ornaments(ornaments, i, 0.46 if i == 0 else 0.64)
         add_child(ornaments)
         _backdrop_layers.append(ornaments)
         if i == 1:
@@ -278,7 +312,7 @@ func _background_layers() -> void:
         Vector2(region_size.x + 480, region_size.y + 320),
         Vector2(-480, region_size.y + 320),
     ])
-    veil.color = Color(Color(INKS.get(theme, "173c3f")), float(VEIL_ALPHAS.get(theme, 0.16)))
+    veil.color = Color(Color(INKS.get(theme, "173c3f")), float(VEIL_ALPHAS.get(theme, 0.13)))
     veil.z_index = -96
     add_child(veil)
     _atmospheric_veil = veil
@@ -301,11 +335,16 @@ func set_opening_backdrop(active: bool) -> void:
         _opening_tween.tween_property(_atmospheric_veil, "modulate:a", 0.0 if active else 1.0, 0.33)
 
 
-## V03: the layers used to repeat four evenly spaced ornaments every 2560x1440,
-## so the same row came round as the camera crossed a region. Now one ornament
-## per ORNAMENT_CELL (the same density), jittered by a seed from region and
-## layer, over a repeat period wider than everything the layer can show in the
-## region: normal play never sees the arrangement twice. Rebuilds are identical.
+func _decor_anchor_mode(theme_name: String, variant: int) -> int:
+    var modes: Array = DECOR_ANCHOR_MODES.get(theme_name, [0, 1, 0, 1, 1, 0])
+    if modes.is_empty():
+        return 1
+    return int(modes[posmod(variant, modes.size())])
+
+
+## V03: one ornament per ORNAMENT_CELL, jittered deterministically by region and
+## layer over a repeat period wider than everything the layer can show, while
+## anchoring ceiling-hung pieces to the upper band and altars/bookcases to the base.
 func _scatter_ornaments(layer: Parallax2D, layer_index: int, opacity: float) -> void:
     var reach := parallax_reach(region_size, layer.scroll_scale)
     var columns := int(ceil(reach.size.x / ORNAMENT_CELL.x)) + 1
@@ -327,12 +366,26 @@ func _scatter_ornaments(layer: Parallax2D, layer_index: int, opacity: float) -> 
             current_row.append(variant)
             var size_value := Vector2(random.randf_range(240, 320), random.randf_range(350, 460))
             var art := ornament(size_value, variant)
+            var drawn_size := size_value
             # ornament() ties the flip to the seed's parity; choose it independently.
             if art is Sprite2D:
                 art.flip_h = random.randi_range(0, 1) == 1
-            var free := (ORNAMENT_CELL - size_value).max(Vector2.ZERO)
-            art.position = reach.position + Vector2(column, row) * ORNAMENT_CELL + Vector2(random.randf() * free.x, random.randf() * free.y)
-            art.modulate.a = opacity
+                drawn_size = art.region_rect.size * art.scale
+            var free := (ORNAMENT_CELL - drawn_size).max(Vector2.ZERO)
+            var x_pad := minf(4.0, free.x * 0.5)
+            var y_pad := minf(4.0, free.y * 0.5)
+            var x_off := lerpf(x_pad, maxf(x_pad, free.x - x_pad), random.randf())
+            var y_roll := random.randf()
+            var mode := _decor_anchor_mode(theme, variant)
+            var y_off := y_pad
+            if mode == 0:
+                y_off = lerpf(y_pad, minf(maxf(y_pad, 28.0), maxf(y_pad, free.y - y_pad)), y_roll)
+            elif mode == 2:
+                y_off = lerpf(maxf(y_pad, free.y * 0.18), maxf(y_pad, minf(free.y - y_pad, free.y * 0.56)), y_roll)
+            else:
+                y_off = lerpf(maxf(y_pad, free.y - minf(28.0, free.y * 0.5)), maxf(y_pad, free.y - y_pad), y_roll)
+            art.position = reach.position + Vector2(column, row) * ORNAMENT_CELL + Vector2(x_off, y_off)
+            art.modulate = Color(0.88, 0.91, 0.95, opacity) if layer_index == 0 else Color(0.92, 0.94, 0.97, opacity)
             layer.add_child(art)
             if layer_index == 1:
                 _register_near_occluder(art, opacity, layer)
@@ -361,19 +414,20 @@ func ornament(size_value: Vector2, seed_number: int) -> Node2D:
     return sprite
 
 
-## V03: several atlas cells cut their art at the cell border (the moss arch's
-## base, ginkgo leaves on the right edge), which showed as a straight hard line
-## wherever the ornament stood. Fade every ornament out over its outer 7%.
+## Clamp UV strictly inside region_uv with minimal border soften (eliminating hard
+## rectangular crop boxes) and grade mid/near ornaments into cohesive aerial depth.
 func _ornament_feather(index: int, texture: Texture2D, region: Rect2) -> ShaderMaterial:
     if ornament_materials.has(index):
         return ornament_materials[index]
     if ornament_shader == null:
         ornament_shader = Shader.new()
-        ornament_shader.code = "shader_type canvas_item; uniform vec4 region_uv; uniform float feather = 0.07; varying vec4 tint_color; void vertex() { tint_color = COLOR; } void fragment() { vec2 t = (UV - region_uv.xy) / (region_uv.zw - region_uv.xy); vec2 edge = min(t, 1.0 - t); vec4 tex = texture(TEXTURE, UV); COLOR = tex * tint_color; COLOR.a *= smoothstep(0.0, feather, edge.x) * smoothstep(0.0, feather, edge.y); }"
+        ornament_shader.code = "shader_type canvas_item; uniform vec4 region_uv; uniform vec4 aerial_tint : source_color = vec4(0.10, 0.16, 0.20, 1.0); uniform float aerial_mix = 0.48; uniform float feather = 0.018; varying vec4 tint_color; void vertex() { tint_color = COLOR; } void fragment() { vec2 half_texel = TEXTURE_PIXEL_SIZE * 0.5; vec2 safe_uv = clamp(UV, region_uv.xy + half_texel, region_uv.zw - half_texel); vec2 t = clamp((safe_uv - region_uv.xy) / max(region_uv.zw - region_uv.xy, vec2(0.0001)), vec2(0.0), vec2(1.0)); vec2 edge = min(t, 1.0 - t); vec4 tex = texture(TEXTURE, safe_uv); float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114)); vec3 silhouette = mix(tex.rgb * 0.86, aerial_tint.rgb * mix(0.65, 1.45, luma), aerial_mix); COLOR = vec4(silhouette, tex.a) * tint_color; COLOR.a *= smoothstep(0.0, feather, edge.x) * smoothstep(0.0, feather, edge.y); }"
     var material := ShaderMaterial.new()
     material.shader = ornament_shader
     var size := Vector2(texture.get_size())
     material.set_shader_parameter("region_uv", Vector4(region.position.x / size.x, region.position.y / size.y, region.end.x / size.x, region.end.y / size.y))
+    material.set_shader_parameter("aerial_tint", AERIAL_SILHOUETTES.get(theme, Color(0.08, 0.18, 0.19, 1.0)))
+    material.set_shader_parameter("aerial_mix", 0.46)
     ornament_materials[index] = material
     return material
 
@@ -389,8 +443,8 @@ func _room_landmarks(chapter: Dictionary) -> void:
         var art := ornament(Vector2(dimensions[0], dimensions[1]), variant)
         art.name = "Landmark_" + String(room.get("id", ""))
         art.position = Vector2(point[0], point[1])
-        var base_alpha := clampf(float(data.get("opacity", 0.42)), 0.0, 1.0)
-        art.modulate.a = base_alpha
+        var base_alpha := clampf(float(data.get("opacity", 0.56)), 0.0, 1.0)
+        art.modulate = Color(0.92, 0.94, 0.97, base_alpha)
         art.z_index = -84
         var motif := String(data.get("motif", ""))
         if not motif.is_empty():
@@ -411,7 +465,7 @@ func add_environment_ornament(data: Dictionary) -> void:
     art.name = block_id
     art.position = Vector2(rect[0], rect[1]) + (Vector2(rect[2], rect[3]) - dimensions) * 0.5
     art.z_index = -110
-    art.modulate.a = 0.25
+    art.modulate = Color(0.88, 0.91, 0.95, 0.42)
     add_child(art)
 
 
