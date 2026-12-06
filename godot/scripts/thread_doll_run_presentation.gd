@@ -122,5 +122,5 @@ func _exit_tree() -> void:
 func _sync_materials() -> void:
     for material in _materials:
         if _saved_material is ShaderMaterial:
-            for key in ["presentation_alpha", "flash_amount", "flash_color"]:
+            for key in ["presentation_alpha", "flash_amount", "flash_color", "rim_strength", "rim_color"]:
                 material.set_shader_parameter(key, _saved_material.get_shader_parameter(key))

@@ -373,6 +373,39 @@ static func ending_gate_missing_requirements(level: Node, requires_value: Varian
     return missing
 
 
+## Evaluate whether another ending gate meets its world/evidence unlock criteria
+## for same-save epilogue revisit without ever replacing the committed canon choice.
+static func can_revisit_alternate_ending(level: Node, ending: String) -> Dictionary:
+    if ending.is_empty() or not is_instance_valid(level):
+        return {"eligible": false, "title": ending, "message": "", "known_missing": [], "hidden_missing_count": 0}
+    if level.world_mode and level.world_narrative != null:
+        var probe_flags: Dictionary = level.story_flags.duplicate(true)
+        probe_flags.erase("ending_chosen")
+        for eid in ["ending_a", "ending_b", "ending_c"]:
+            probe_flags.erase(eid + "_done")
+        var evaluated: Dictionary = level.world_narrative.evaluate_ending(ending, level.inventory_counts, probe_flags)
+        return {
+            "eligible": bool(evaluated.get("available", false)),
+            "title": String(evaluated.get("title", ending)),
+            "message": String(evaluated.get("message", "")),
+            "known_missing": evaluated.get("known_missing", []),
+            "hidden_missing_count": int(evaluated.get("hidden_missing_count", 0)),
+        }
+    return {"eligible": false, "title": ending, "message": "", "known_missing": [], "hidden_missing_count": 0}
+
+
+static func eligible_alternate_endings(level: Node, chosen: String) -> Array[String]:
+    var result: Array[String] = []
+    if chosen.is_empty() or not is_instance_valid(level):
+        return result
+    for eid in ["ending_a", "ending_b", "ending_c"]:
+        if eid == chosen:
+            continue
+        if bool(can_revisit_alternate_ending(level, eid).get("eligible", false)):
+            result.append(eid)
+    return result
+
+
 static func activate_ending_gate(level: Node, area: Area2D) -> void:
     if not level._can_interact_with_world() or area == null or not is_instance_valid(area):
         return
@@ -393,7 +426,11 @@ static func activate_ending_gate(level: Node, area: Area2D) -> void:
             var chosen_title := chosen
             if level.world_mode and level.world_narrative != null:
                 chosen_title = String(level.world_narrative.evaluate_ending(chosen, level.inventory_counts, level.story_flags).get("title", chosen))
-            level._toast("结局已定（%s），此门不再回应。" % chosen_title)
+            var revisit := can_revisit_alternate_ending(level, ending)
+            if bool(revisit.get("eligible", false)):
+                level._toast("正典结局已定（%s）；可于此门再次瞻仰「%s」尾声。" % [chosen_title, String(revisit.get("title", ending))])
+            else:
+                level._toast("结局已定（%s），此门不再回应。" % chosen_title)
         return
     var evaluated: Dictionary = {}
     var missing: Array[String] = []

@@ -54,6 +54,13 @@ const PALETTES := {
 
 var theme_id := "moss_cavern"
 var vertical_edges: Array[Dictionary] = []
+var view_bounds := Rect2()
+var has_view := false
+
+const VIEW_MARGIN := 192.0
+const VIEW_QUANTUM := 256.0
+const CACHE_LIMIT := 16
+static var _edge_cache: Dictionary = {}
 
 
 func _init() -> void:
@@ -62,18 +69,68 @@ func _init() -> void:
     set_physics_process(false)
 
 
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_VISIBILITY_CHANGED and is_visible_in_tree():
+        has_view = false
+        queue_redraw()
+
+
+func _process(_delta: float) -> void:
+    if not is_visible_in_tree() or vertical_edges.is_empty():
+        return
+    if _update_view_bounds():
+        queue_redraw()
+
+
+func _update_view_bounds() -> bool:
+    var vp := get_viewport()
+    if vp == null:
+        return false
+    var size := get_viewport_rect().size
+    if size.x <= 0.0 or size.y <= 0.0:
+        return false
+    var xform := get_global_transform_with_canvas()
+    if absf(xform.determinant()) <= 0.0001:
+        return false
+    var inverse := xform.affine_inverse()
+    var bounds := Rect2(inverse * Vector2.ZERO, Vector2.ZERO)
+    bounds = bounds.expand(inverse * Vector2(size.x, 0.0))
+    bounds = bounds.expand(inverse * size)
+    bounds = bounds.expand(inverse * Vector2(0.0, size.y))
+    bounds = bounds.grow(VIEW_MARGIN)
+    var start := (bounds.position / VIEW_QUANTUM).floor() * VIEW_QUANTUM
+    var finish := (bounds.end / VIEW_QUANTUM).ceil() * VIEW_QUANTUM
+    var snapped := Rect2(start, finish - start)
+    if has_view and snapped == view_bounds:
+        return false
+    view_bounds = snapped
+    has_view = true
+    return true
+
+
 func edge_count() -> int:
     return vertical_edges.size()
 
 
 func configure(level: Node) -> void:
     vertical_edges.clear()
+    has_view = false
     if level != null and level.has_method("_art_theme_id"):
         theme_id = String(level._art_theme_id())
     else:
         theme_id = "moss_cavern"
     var config: Dictionary = level.get("config") if level != null and level.get("config") is Dictionary else {}
     var world_w := float(level.get("world_width")) if level != null and level.get("world_width") != null else 8192.0
+    var config_id := String(config.get("id", ""))
+    var raw_solids: Array = config.get("cave_world", {}).get("solid_rects", [])
+    var cache_key := ""
+    if not config_id.is_empty():
+        cache_key = "%s:%d:%d" % [config_id, raw_solids.size(), int(world_w)]
+        if _edge_cache.has(cache_key):
+            vertical_edges = _edge_cache[cache_key]
+            set_process(not vertical_edges.is_empty())
+            queue_redraw()
+            return
 
     var rects: Array[Rect2] = []
     var cave: Variant = level.get("cave_world") if level != null else null
@@ -82,17 +139,23 @@ func configure(level: Node) -> void:
             if r is Rect2 and r.has_area():
                 rects.append(r)
     else:
-        for raw in config.get("cave_world", {}).get("solid_rects", []):
+        for raw in raw_solids:
             if raw is Array and raw.size() >= 4:
                 var r := Rect2(float(raw[0]), float(raw[1]), float(raw[2]), float(raw[3]))
                 if r.has_area():
                     rects.append(r)
 
     if rects.is_empty():
+        set_process(false)
         queue_redraw()
         return
 
     vertical_edges = exposed_vertical(rects, world_w)
+    if not cache_key.is_empty():
+        if _edge_cache.size() >= CACHE_LIMIT:
+            _edge_cache.erase(_edge_cache.keys()[0])
+        _edge_cache[cache_key] = vertical_edges
+    set_process(not vertical_edges.is_empty())
     queue_redraw()
 
 
@@ -153,6 +216,11 @@ static func exposed_vertical(rects: Array[Rect2], world_w: float) -> Array[Dicti
                 prev.depth = minf(float(prev.depth), float(edge.depth))
                 continue
         merged.append(edge.duplicate())
+    for edge in merged:
+        var ex := float(edge.x)
+        var ey0 := float(edge.y0)
+        var ey1 := float(edge.y1)
+        edge["draw_bounds"] = Rect2(ex - 20.0, ey0 - 16.0, 40.0, (ey1 - ey0) + 32.0)
     return merged
 
 
@@ -163,8 +231,10 @@ static func _hash01(ix: int, iy: int) -> float:
 
 
 func _draw() -> void:
-    if vertical_edges.is_empty():
+    if vertical_edges.is_empty() or not is_visible_in_tree():
         return
+    if not has_view:
+        _update_view_bounds()
     var pal: Dictionary = PALETTES.get(theme_id, PALETTES["moss_cavern"])
     var ink: Color = pal.ink
     var body: Color = pal.body
@@ -180,7 +250,12 @@ func _draw() -> void:
     elif theme_id == "silent_crown":
         module_h = 60.0
 
+    var cull_y0 := view_bounds.position.y - 24.0
+    var cull_y1 := view_bounds.end.y + 24.0
+
     for edge in vertical_edges:
+        if has_view and not view_bounds.intersects(edge.draw_bounds):
+            continue
         var x := float(edge.x)
         var y0 := float(edge.y0)
         var y1 := float(edge.y1)
@@ -191,11 +266,19 @@ func _draw() -> void:
         var count := maxi(1, ceili(span_h / module_h))
         var step := span_h / float(count)
         var ix := int(round(x * 0.25))
+        var i_start := 0
+        var i_end := count
+        if has_view and step > 0.0:
+            i_start = clampi(floori((cull_y0 - y0) / step), 0, count)
+            i_end = clampi(ceili((cull_y1 - y0) / step), i_start, count)
+            if i_start >= i_end:
+                continue
 
         var outer_contour := PackedVector2Array()
-        outer_contour.append(Vector2(x + rock_in * 2.0, y0))
+        if i_start == 0:
+            outer_contour.append(Vector2(x + rock_in * 2.0, y0))
 
-        for i in range(count):
+        for i in range(i_start, i_end):
             var sy0 := y0 + float(i) * step
             var sy1 := sy0 + step
             var smid := (sy0 + sy1) * 0.5
@@ -231,22 +314,22 @@ func _draw() -> void:
             match theme_id:
                 "rain_foundry":
                     # Vertical riveted armor plate flange + twin bolt heads + wet edge specular
-                    draw_line(Vector2(x + air * (jut_mid - 0.8), sy0 + 4.0), Vector2(x + air * (jut_bot - 0.8), sy1 - 4.0), rim, 1.8, true)
-                    draw_line(Vector2(x + rock_in * in_w, sy1), Vector2(x + air * jut_bot, sy1), ink, 2.4, true)
+                    draw_line(Vector2(x + air * (jut_mid - 0.8), sy0 + 4.0), Vector2(x + air * (jut_bot - 0.8), sy1 - 4.0), rim, 1.8)
+                    draw_line(Vector2(x + rock_in * in_w, sy1), Vector2(x + air * jut_bot, sy1), ink, 2.4)
                     draw_circle(Vector2(x + rock_in * 3.2, sy0 + 8.0), 1.7, accent)
                     draw_circle(Vector2(x + rock_in * 3.2, sy1 - 8.0), 1.7, accent)
                 "salt_archive":
                     # Carved limestone pilaster flute + cornice moulding joint + gilt fillet
                     var flute_x := x + rock_in * (in_w * 0.48)
-                    draw_line(Vector2(flute_x, sy0 + 5.0), Vector2(flute_x, sy1 - 5.0), ink, 1.6, true)
-                    draw_line(Vector2(x + air * (jut_top - 0.6), sy0 + 3.0), Vector2(x + air * (jut_mid - 0.6), smid), rim, 1.8, true)
-                    draw_line(Vector2(x + rock_in * in_w, sy1 - 1.0), Vector2(x + air * jut_bot, sy1 - 1.0), accent, 1.5, true)
+                    draw_line(Vector2(flute_x, sy0 + 5.0), Vector2(flute_x, sy1 - 5.0), ink, 1.6)
+                    draw_line(Vector2(x + air * (jut_top - 0.6), sy0 + 3.0), Vector2(x + air * (jut_mid - 0.6), smid), rim, 1.8)
+                    draw_line(Vector2(x + rock_in * in_w, sy1 - 1.0), Vector2(x + air * jut_bot, sy1 - 1.0), accent, 1.5)
                 "string_greenhouse":
                     # Knotted bark-and-vine runner + sprouting leaf tip
                     var vine_a := Vector2(x + rock_in * 2.5, sy0 + 2.0)
                     var vine_b := Vector2(x + air * (jut_mid + 0.6), smid)
                     var vine_c := Vector2(x + rock_in * 2.0, sy1 - 2.0)
-                    draw_polyline(PackedVector2Array([vine_a, vine_b, vine_c]), mid, 2.6, true)
+                    draw_polyline(PackedVector2Array([vine_a, vine_b, vine_c]), mid, 2.6)
                     if r1 > 0.45:
                         draw_colored_polygon(PackedVector2Array([
                             vine_b,
@@ -255,29 +338,33 @@ func _draw() -> void:
                         ]), accent)
                 "obsidian_pilgrim":
                     # Sharp columnar-basalt prism bevel + dark cleavage + faint ember glint
-                    draw_line(Vector2(x + rock_in * in_w, sy0), Vector2(x + air * jut_mid, smid), ink, 2.2, true)
-                    draw_line(Vector2(x + air * jut_top, sy0 + 2.0), Vector2(x + air * jut_mid, smid), rim, 1.6, true)
+                    draw_line(Vector2(x + rock_in * in_w, sy0), Vector2(x + air * jut_mid, smid), ink, 2.2)
+                    draw_line(Vector2(x + air * jut_top, sy0 + 2.0), Vector2(x + air * jut_mid, smid), rim, 1.6)
                     if r0 > 0.62:
-                        draw_line(Vector2(x + rock_in * 3.5, smid - 4.0), Vector2(x + rock_in * 1.5, smid + 5.0), accent, 1.3, true)
+                        draw_line(Vector2(x + rock_in * 3.5, smid - 4.0), Vector2(x + rock_in * 1.5, smid + 5.0), accent, 1.3)
                 "silent_crown":
                     # Pale-bone vertical relief pilaster + gothic rib collar + crimson binding
-                    draw_line(Vector2(x + air * (jut_top - 0.5), sy0 + 4.0), Vector2(x + air * (jut_bot - 0.5), sy1 - 4.0), rim, 2.0, true)
+                    draw_line(Vector2(x + air * (jut_top - 0.5), sy0 + 4.0), Vector2(x + air * (jut_bot - 0.5), sy1 - 4.0), rim, 2.0)
                     draw_rect(Rect2(minf(x + rock_in * 6.0, x + air * 2.0), sy1 - 3.0, 8.0, 4.5), mid)
                     if i % 2 == 0:
-                        draw_line(Vector2(x + rock_in * 5.0, smid), Vector2(x + air * jut_mid, smid), accent, 1.6, true)
+                        draw_line(Vector2(x + rock_in * 5.0, smid), Vector2(x + air * jut_mid, smid), accent, 1.6)
                 _:
                     # Moss Cavern: stepped ashlar stone quoin + mortar notch + hanging moss tuft
-                    draw_line(Vector2(x + rock_in * in_w, sy1), Vector2(x + air * jut_bot, sy1), ink, 2.2, true)
-                    draw_line(Vector2(x + air * (jut_top - 0.5), sy0 + 2.0), Vector2(x + air * (jut_mid - 0.5), smid), rim, 1.8, true)
+                    draw_line(Vector2(x + rock_in * in_w, sy1), Vector2(x + air * jut_bot, sy1), ink, 2.2)
+                    draw_line(Vector2(x + air * (jut_top - 0.5), sy0 + 2.0), Vector2(x + air * (jut_mid - 0.5), smid), rim, 1.8)
                     if r1 > 0.50:
                         var tuft := Vector2(x + air * jut_mid, smid + 2.0)
-                        draw_line(tuft, tuft + Vector2(air * 1.5, 11.0), rim, 2.0, true)
+                        draw_line(tuft, tuft + Vector2(air * 1.5, 11.0), rim, 2.0)
 
-        outer_contour.append(Vector2(x + rock_in * 2.0, y1))
-        draw_polyline(outer_contour, ink, 2.4, true)
+        if i_end == count:
+            outer_contour.append(Vector2(x + rock_in * 2.0, y1))
+        if outer_contour.size() >= 2:
+            draw_polyline(outer_contour, ink, 2.4)
 
         # Top & bottom corner chamfer quoins softening 90-degree stair-step corners
         for end_y: float in [y0, y1]:
+            if has_view and (end_y < cull_y0 or end_y > cull_y1):
+                continue
             var dir_y := 1.0 if is_equal_approx(end_y, y0) else -1.0
             var quoin := PackedVector2Array([
                 Vector2(x + rock_in * 9.0, end_y),
@@ -285,4 +372,4 @@ func _draw() -> void:
                 Vector2(x + rock_in * 2.5, end_y + dir_y * 10.0),
             ])
             draw_colored_polygon(quoin, mid)
-            draw_polyline(quoin, ink, 1.8, true)
+            draw_polyline(quoin, ink, 1.8)

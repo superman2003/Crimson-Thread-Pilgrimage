@@ -169,7 +169,7 @@
         "footstep_wet_000..004"
       ],
       "asset_ready_events": [
-        "ch04_broken_string_greenhouse_beat_02_audio (pollen wind; the wind mechanic does not exist yet)"
+        "ch04_broken_string_greenhouse_beat_02_audio (greenhouse spore mist ambient layer, reserved offline asset)"
       ]
     },
     "player_attack_swing": {
@@ -3071,23 +3071,23 @@
           ]
         },
         {
-          "campaign_beat": "pollen_wind：花粉风以半透明黄色带显示推力方向。；轻风声和蜂蜡颤音。",
+          "campaign_beat": "spore_mist_drift：温室孢子雾在长廊中缓慢浮散，微光随呼吸起伏。；微风拂叶声和蜂蜡轻颤音。",
           "vfx": [
             {
               "key": "ch04_broken_string_greenhouse_beat_02_vfx",
               "source_policy": "godot_programmatic_vfx",
-              "description": "花粉风以半透明黄色带显示推力方向。"
+              "description": "温室孢子雾在长廊中缓慢浮散，微光随呼吸起伏。"
             }
           ],
           "audio": [
             {
               "key": "ch04_broken_string_greenhouse_beat_02_audio",
               "status": "asset_ready",
-              "description": "轻风声和蜂蜡颤音。",
+              "description": "微风拂叶声和蜂蜡轻颤音。",
               "path": "res://assets/audio/sfx/generated/ch04_broken_string_greenhouse_beat_02_audio.ogg",
               "recorded_source": "Crimson Thread synthesized ambience & combat pack (tools/generate_ambience_pack.py, deterministic offline render)",
               "license": "project-generated (CC0)",
-              "wiring_note": "synthesized beat layer, no runtime trigger yet (beat set-piece hook pending)"
+              "wiring_note": "greenhouse spore mist ambient layer (reserved offline asset; chapter ambience uses amb_ch04_bed)"
             }
           ]
         },

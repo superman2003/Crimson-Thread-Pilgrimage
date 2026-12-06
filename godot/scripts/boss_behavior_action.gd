@@ -33,13 +33,16 @@ func tick(actor: Node, blackboard: Blackboard) -> int:
         return RUNNING if started else FAILURE
     elapsed += float(blackboard.get_value("delta", 0.0))
     brain.perform_stance(task, float(blackboard.get_value("delta", 0.0)))
+    var stance_duration := float(specification.get("duration", .3))
+    if actor.is_boss and actor.battle_phase >= 2 and task in ["guard", "approach", "backstep", "settle"]:
+        stance_duration *= 0.78
     if not started:
         started = true
         var animation := String(actor.animated_sprite.animation) if actor.animated_sprite != null else ""
         if animation in ["backstep", "ready_guard", "ready_settle"]:
             actor._set_enemy_animation(animation, true)
-            actor._fit_animation_duration(float(specification.get("duration", .3)))
-    return SUCCESS if elapsed >= float(specification.get("duration", .3)) else RUNNING
+            actor._fit_animation_duration(stance_duration)
+    return SUCCESS if elapsed >= stance_duration else RUNNING
 
 func interrupt(_actor: Node, _blackboard: Blackboard) -> void:
     started = false

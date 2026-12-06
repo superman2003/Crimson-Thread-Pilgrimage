@@ -15,6 +15,12 @@ var prompt: Label
 var landing_prompts: Array[Label]=[]
 const PROMPTS=preload("res://scripts/input_prompt_bindings.gd")
 const LEVEL_INTERACTION := preload("res://scripts/level_interaction.gd")
+static var _cached_global_font: Font = null
+
+static func _global_font() -> Font:
+    if _cached_global_font == null:
+        _cached_global_font = load("res://assets/fonts/GlobalTypeface.otf") as Font
+    return _cached_global_font
 const RIDER_HALF_WIDTH := 82.0
 const EMPTY_RECALL_SPEED_SCALE := 1.6
 const KEY_CACHE_REFRESH_MSEC := 250
@@ -191,14 +197,19 @@ func configure(data: Dictionary, owner_scene: Node2D) -> void:
     cab_art.configure(LIFT_PALETTES.get(theme_id, LIFT_PALETTES["moss_cavern"]))
     basket.add_child(cab_art)
     add_child(basket)
+    var typeface := _global_font()
     prompt=Label.new()
-    prompt.add_theme_font_override("font",load("res://assets/fonts/GlobalTypeface.otf"))
+    if typeface != null:
+        prompt.add_theme_font_override("font",typeface)
     prompt.add_theme_font_size_override("font_size",15)
     prompt.position=Vector2(-48,-100)
     prompt.z_index = 4
     basket.add_child(prompt)
     for y in [top_y,bottom_y]:
-        var label:=Label.new();label.add_theme_font_override("font",load("res://assets/fonts/GlobalTypeface.otf"));label.add_theme_font_size_override("font_size",15)
+        var label:=Label.new()
+        if typeface != null:
+            label.add_theme_font_override("font",typeface)
+        label.add_theme_font_size_override("font_size",15)
         label.position=Vector2(x+110,y-95);label.custom_minimum_size=Vector2(260,60)
         add_child(label);landing_prompts.append(label)
     _refresh_prompts()

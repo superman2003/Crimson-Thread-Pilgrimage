@@ -69,12 +69,58 @@ const PALETTES := {
 var theme_id := "moss_cavern"
 var entries: Array[Dictionary] = []
 var eligible_platform_total := 0
+var view_bounds := Rect2()
+var has_view := false
+
+const VIEW_MARGIN := 192.0
+const VIEW_QUANTUM := 256.0
+const CACHE_LIMIT := 16
+static var _support_cache: Dictionary = {}
 
 
 func _init() -> void:
     z_index = -7
     set_process(false)
     set_physics_process(false)
+
+
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_VISIBILITY_CHANGED and is_visible_in_tree():
+        has_view = false
+        queue_redraw()
+
+
+func _process(_delta: float) -> void:
+    if not is_visible_in_tree() or entries.is_empty():
+        return
+    if _update_view_bounds():
+        queue_redraw()
+
+
+func _update_view_bounds() -> bool:
+    var vp := get_viewport()
+    if vp == null:
+        return false
+    var size := get_viewport_rect().size
+    if size.x <= 0.0 or size.y <= 0.0:
+        return false
+    var xform := get_global_transform_with_canvas()
+    if absf(xform.determinant()) <= 0.0001:
+        return false
+    var inverse := xform.affine_inverse()
+    var bounds := Rect2(inverse * Vector2.ZERO, Vector2.ZERO)
+    bounds = bounds.expand(inverse * Vector2(size.x, 0.0))
+    bounds = bounds.expand(inverse * size)
+    bounds = bounds.expand(inverse * Vector2(0.0, size.y))
+    bounds = bounds.grow(VIEW_MARGIN)
+    var start := (bounds.position / VIEW_QUANTUM).floor() * VIEW_QUANTUM
+    var finish := (bounds.end / VIEW_QUANTUM).ceil() * VIEW_QUANTUM
+    var snapped := Rect2(start, finish - start)
+    if has_view and snapped == view_bounds:
+        return false
+    view_bounds = snapped
+    has_view = true
+    return true
 
 
 func support_count() -> int:
@@ -101,14 +147,31 @@ func counts_by_kind() -> Dictionary:
 func configure(level: Node) -> void:
     entries.clear()
     eligible_platform_total = 0
+    has_view = false
     if level != null and level.has_method("_art_theme_id"):
         theme_id = String(level._art_theme_id())
     else:
         theme_id = "moss_cavern"
     var config: Dictionary = level.get("config") if level != null and level.get("config") is Dictionary else {}
     if config.is_empty():
+        set_process(false)
         queue_redraw()
         return
+
+    var config_id := String(config.get("id", ""))
+    var raw_platforms: Array = config.get("platforms", [])
+    var raw_solids: Array = config.get("cave_world", {}).get("solid_rects", [])
+    var raw_terrain: Array = config.get("terrain", [])
+    var cache_key := ""
+    if not config_id.is_empty():
+        cache_key = "%s:%s:%d:%d:%d" % [config_id, theme_id, raw_platforms.size(), raw_solids.size(), raw_terrain.size()]
+        if _support_cache.has(cache_key):
+            var cached: Dictionary = _support_cache[cache_key]
+            entries = cached.entries
+            eligible_platform_total = int(cached.eligible)
+            set_process(not entries.is_empty())
+            queue_redraw()
+            return
 
     var solid_rects: Array[Rect2] = []
     var cave: Variant = level.get("cave_world") if level != null else null
@@ -276,6 +339,25 @@ func configure(level: Node) -> void:
         var use_left := left_gap <= MAX_WALL_GAP and (right_gap > MAX_WALL_GAP or left_gap <= right_gap + 68.0)
         var use_right := right_gap <= MAX_WALL_GAP and (left_gap > MAX_WALL_GAP or right_gap <= left_gap + 68.0)
 
+        var bx0 := rect.position.x - 16.0
+        var bx1 := rect.end.x + 16.0
+        var by0 := rect.position.y - 8.0
+        var by1 := rect.end.y + 24.0
+        match chosen_kind:
+            KIND_WALL_CORBEL:
+                if use_left:
+                    bx0 = minf(bx0, left_wall_x - 12.0)
+                if use_right:
+                    bx1 = maxf(bx1, right_wall_x + 12.0)
+                by1 = maxf(by1, rect.end.y + 148.0)
+            KIND_FLOOR_PIER:
+                by1 = maxf(by1, maxf(floor_y_l, floor_y_r) + 12.0)
+            KIND_CEILING_HANGER:
+                by0 = minf(by0, minf(ceil_y_l, ceil_y_r) - 12.0)
+            KIND_SHAFT_SUSPENSION:
+                by0 = minf(by0, rect.position.y - SHAFT_FADE_HEIGHT - 12.0)
+                by1 = maxf(by1, rect.end.y + 48.0)
+
         entries.append({
             "kind": chosen_kind,
             "rect": rect,
@@ -294,8 +376,17 @@ func configure(level: Node) -> void:
             "hang_r": hang_r,
             "ceil_y_l": ceil_y_l,
             "ceil_y_r": ceil_y_r,
+            "draw_bounds": Rect2(bx0, by0, bx1 - bx0, by1 - by0),
         })
 
+    if not cache_key.is_empty():
+        if _support_cache.size() >= CACHE_LIMIT:
+            _support_cache.erase(_support_cache.keys()[0])
+        _support_cache[cache_key] = {
+            "entries": entries,
+            "eligible": eligible_platform_total,
+        }
+    set_process(not entries.is_empty())
     queue_redraw()
 
 
@@ -361,10 +452,14 @@ static func _ray_up(x: float, from_y: float, near_solids: PackedInt32Array, soli
 
 
 func _draw() -> void:
-    if entries.is_empty():
+    if entries.is_empty() or not is_visible_in_tree():
         return
+    if not has_view:
+        _update_view_bounds()
     var pal: Dictionary = PALETTES.get(theme_id, PALETTES["moss_cavern"])
     for item in entries:
+        if has_view and not view_bounds.intersects(item.draw_bounds):
+            continue
         var rect: Rect2 = item.rect
         _draw_belly_shadow(rect, pal)
         match String(item.kind):
@@ -685,16 +780,16 @@ func _draw_single_hanger(hx: float, top_y: float, bot_y: float, pal: Dictionary,
 
         if theme_id == "salt_archive":
             # Burnished brass suspension rod with periodic turnbuckle collars
-            draw_line(Vector2(hx, y0), Vector2(hx, y1), c_dark, 3.8, true)
-            draw_line(Vector2(hx - 0.6, y0), Vector2(hx - 0.6, y1), c_main, 1.8, true)
+            draw_line(Vector2(hx, y0), Vector2(hx, y1), c_dark, 3.8)
+            draw_line(Vector2(hx - 0.6, y0), Vector2(hx - 0.6, y1), c_main, 1.8)
             if i % 3 == 1:
                 var ym := (y0 + y1) * 0.5
                 draw_rect(Rect2(hx - 3.0, ym - 3.5, 6.0, 7.0), c_acc)
         elif theme_id == "string_greenhouse":
             # Braided twin vine cable with small alternating leaf sprouts
             var sway := sin(float(i) * 1.4) * 1.8
-            draw_line(Vector2(hx - 1.2, y0), Vector2(hx + sway, y1), c_dark, 4.2, true)
-            draw_line(Vector2(hx + 1.0, y0), Vector2(hx - sway * 0.7, y1), c_main, 2.2, true)
+            draw_line(Vector2(hx - 1.2, y0), Vector2(hx + sway, y1), c_dark, 4.2)
+            draw_line(Vector2(hx + 1.0, y0), Vector2(hx - sway * 0.7, y1), c_main, 2.2)
             if i % 2 == 1 and seg_a > 0.22:
                 var side := 1.0 if (i % 4 == 1) else -1.0
                 var ym := (y0 + y1) * 0.5
@@ -705,14 +800,14 @@ func _draw_single_hanger(hx: float, top_y: float, bot_y: float, pal: Dictionary,
                 ]), c_acc)
         elif theme_id == "silent_crown":
             # Crimson-silk cord & carved pale-bone link chain
-            draw_line(Vector2(hx, y0), Vector2(hx, y1), c_acc, 2.2, true)
+            draw_line(Vector2(hx, y0), Vector2(hx, y1), c_acc, 2.2)
             var w := 2.6 if (i % 2 == 0) else 1.2
-            draw_line(Vector2(hx - w * 0.4, y0 + 1.0), Vector2(hx - w * 0.4, y1 - 1.0), c_main, w, true)
+            draw_line(Vector2(hx - w * 0.4, y0 + 1.0), Vector2(hx - w * 0.4, y1 - 1.0), c_main, w)
         else:
             # Articulated metal chain links (moss bronze, foundry iron, obsidian chain)
             var link_w := 4.2 if (i % 2 == 0) else 2.2
-            draw_line(Vector2(hx, y0), Vector2(hx, y1), c_dark, link_w + 1.4, true)
-            draw_line(Vector2(hx, y0 + 1.0), Vector2(hx, y1 - 1.0), c_main, link_w * 0.65, true)
+            draw_line(Vector2(hx, y0), Vector2(hx, y1), c_dark, link_w + 1.4)
+            draw_line(Vector2(hx, y0 + 1.0), Vector2(hx, y1 - 1.0), c_main, link_w * 0.65)
 
 
 ## Class D: Mid-shaft high suspension cables fading 0.78 -> 0.0 into upper mist + rear shadow arch.

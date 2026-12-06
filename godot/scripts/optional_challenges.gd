@@ -1,8 +1,185 @@
 extends RefCounted
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
+const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 const DEFAULT_SPAWN_CONTACT_GRACE_SECONDS := 0.2
 const OVERHEAD_DODGE_MAX_SECONDS := 2.0
 const OVERHEAD_HORIZONTAL_MARGIN := 32.0
+
+
+class EchoTrialBellVisual extends Node2D:
+    var state := "ready" # "ready", "pending", "cleared"
+    var challenge_kind := "arena"
+    var motion := DECORATIVE_MOTION.new()
+    var _strike_amp := 0.0
+    var _sway_angle := 0.0
+    var _static_settled := false
+
+    func configure(initial_state: String, kind_value: String = "arena") -> void:
+        state = initial_state
+        challenge_kind = kind_value
+        queue_redraw()
+
+    func set_state(new_state: String) -> void:
+        state = new_state
+        if state == "cleared":
+            _strike_amp = 0.0
+            _sway_angle = 0.0
+        queue_redraw()
+
+    func strike() -> void:
+        if DECORATIVE_MOTION.enabled:
+            _strike_amp = 1.0
+        queue_redraw()
+
+    func _process(delta: float) -> void:
+        if not DECORATIVE_MOTION.enabled:
+            if not _static_settled or not is_zero_approx(_sway_angle) or not is_zero_approx(_strike_amp):
+                _static_settled = true
+                _sway_angle = 0.0
+                _strike_amp = 0.0
+                queue_redraw()
+            return
+        _static_settled = false
+        if not motion.step(self, delta):
+            return
+        var next_angle := 0.0
+        if _strike_amp > 0.01:
+            _strike_amp = maxf(0.0, _strike_amp - 0.032)
+            next_angle = sin(motion.elapsed * 14.0) * 0.16 * _strike_amp
+        elif state != "cleared":
+            next_angle = sin(motion.elapsed * 1.6) * 0.028
+        if absf(next_angle - _sway_angle) > 0.001 or state != "cleared":
+            _sway_angle = next_angle
+            queue_redraw()
+
+    func _draw() -> void:
+        var iron := Color("#232528")
+        var iron_hi := Color("#4e5359")
+        var stone := Color("#2b2d2b")
+        var bronze_dark := Color("#4c3c27") if state != "cleared" else Color("#35403b")
+        var bronze_mid := Color("#8a6a3c") if state != "cleared" else Color("#54665c")
+        var bronze_hi := Color("#d8b66c") if state != "cleared" else Color("#879c8f")
+        var cord_col := Color("#b83c48") if state != "cleared" else Color("#6e4348")
+        var glow_col := Color("#e8c872") if state == "pending" else Color("#d29b54")
+
+        # Stone plinth & wrought-iron hanging gallows arch
+        draw_rect(Rect2(-24.0, 28.0, 48.0, 10.0), stone)
+        draw_line(Vector2(-24.0, 28.0), Vector2(24.0, 28.0), iron_hi, 1.8)
+        draw_polyline(PackedVector2Array([
+            Vector2(-19.0, 28.0), Vector2(-19.0, -34.0), Vector2(-11.0, -44.0),
+            Vector2(11.0, -44.0), Vector2(19.0, -34.0), Vector2(19.0, 28.0)
+        ]), iron, 4.5, true)
+        draw_polyline(PackedVector2Array([
+            Vector2(-18.0, 26.0), Vector2(-18.0, -33.0), Vector2(-10.0, -43.0),
+            Vector2(10.0, -43.0), Vector2(18.0, -33.0), Vector2(18.0, 26.0)
+        ]), iron_hi, 1.3, true)
+        # Decorative upper finial crossbeam
+        draw_line(Vector2(-15.0, -36.0), Vector2(15.0, -36.0), iron, 3.0)
+
+        # Acoustic resonance ring behind ready/pending bell
+        if state != "cleared":
+            var pulse := 0.55 if not DECORATIVE_MOTION.enabled else 0.55 + 0.30 * sin(motion.elapsed * 2.6)
+            var ring_r := 22.0 if state == "ready" else 25.0
+            draw_arc(Vector2(0.0, -10.0), ring_r, 0.0, TAU, 28, Color(glow_col.r, glow_col.g, glow_col.b, 0.32 * pulse), 2.0, true)
+
+        # Hanging bell pivoted at top crossbeam
+        var pivot := Vector2(0.0, -36.0)
+        draw_set_transform(pivot, _sway_angle, Vector2.ONE)
+        # Crimson suspension cord & crown loop
+        draw_line(Vector2(0.0, 0.0), Vector2(0.0, 10.0), cord_col, 2.5)
+        draw_arc(Vector2(0.0, 11.0), 4.2, PI, TAU, 10, bronze_hi, 2.0, true)
+        # Flared bronze bell silhouette
+        var bell_body := PackedVector2Array([
+            Vector2(-7.0, 13.0), Vector2(7.0, 13.0),
+            Vector2(11.0, 28.0), Vector2(16.0, 39.0),
+            Vector2(-16.0, 39.0), Vector2(-11.0, 28.0)
+        ])
+        draw_colored_polygon(bell_body, bronze_mid)
+        # Left bevel highlight & right shade
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(-6.0, 14.0), Vector2(-1.5, 14.0),
+            Vector2(-4.5, 38.0), Vector2(-13.0, 38.0)
+        ]), bronze_hi)
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(3.0, 14.0), Vector2(6.5, 14.0),
+            Vector2(14.5, 38.0), Vector2(7.0, 38.0)
+        ]), bronze_dark)
+        # Acoustic waist bands & rim lip
+        draw_line(Vector2(-10.0, 25.0), Vector2(10.0, 25.0), bronze_dark, 2.0)
+        draw_line(Vector2(-15.5, 38.5), Vector2(15.5, 38.5), bronze_hi, 2.2)
+        draw_polyline(bell_body, bronze_dark, 1.6, true)
+        # Clapper + braided crimson trial tassel
+        draw_line(Vector2(0.0, 38.0), Vector2(0.0, 45.0), iron, 2.2)
+        draw_circle(Vector2(0.0, 46.0), 3.4, bronze_hi if state != "cleared" else iron_hi)
+        if challenge_kind == "tracking_hunt" or challenge_kind == "optional_boss":
+            draw_line(Vector2(0.0, 49.0), Vector2(0.0, 56.0), cord_col, 2.0)
+        draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+        # Cleared seal mark on plinth
+        if state == "cleared":
+            draw_rect(Rect2(-12.0, 31.0, 24.0, 3.0), Color("#7d9b89"))
+
+
+class HuntEmberTrackVisual extends Node2D:
+    var traced := false
+    var motion := DECORATIVE_MOTION.new()
+    var _static_settled := false
+
+    func configure(found_value: bool) -> void:
+        traced = found_value
+        queue_redraw()
+
+    func set_traced(found_value: bool) -> void:
+        traced = found_value
+        queue_redraw()
+
+    func _process(delta: float) -> void:
+        if traced:
+            return
+        if not DECORATIVE_MOTION.enabled:
+            if not _static_settled:
+                _static_settled = true
+                queue_redraw()
+            return
+        _static_settled = false
+        if motion.step(self, delta):
+            queue_redraw()
+
+    func _draw() -> void:
+        var scorch := Color("#1c1718")
+        var ash := Color("#4c4544")
+        var ember_core := Color("#e87a42") if not traced else Color("#6e534a")
+        var ember_hi := Color("#f5c26b") if not traced else Color("#9e8074")
+        var thread_col := Color("#c44552") if not traced else Color("#8a4650")
+        var breath := 0.72 if (traced or not DECORATIVE_MOTION.enabled) else 0.70 + 0.30 * sin(motion.elapsed * 2.8)
+
+        # Grounded scorch crater & claw drag marks
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(-24.0, 22.0), Vector2(-14.0, 12.0), Vector2(12.0, 11.0),
+            Vector2(24.0, 21.0), Vector2(16.0, 28.0), Vector2(-18.0, 28.0)
+        ]), scorch)
+        for offset: float in [-10.0, -2.0, 7.0]:
+            draw_line(Vector2(offset - 5.0, 24.0), Vector2(offset + 5.0, 14.0), ash, 2.0)
+
+        # Charred hunter ember core & torn crimson thread remnants
+        draw_circle(Vector2(0.0, 17.0), 8.5, Color(ember_core.r, ember_core.g, ember_core.b, 0.42 * breath))
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(-7.0, 20.0), Vector2(-2.0, 12.0), Vector2(5.0, 14.0), Vector2(8.0, 21.0), Vector2(0.0, 23.0)
+        ]), ember_core)
+        draw_circle(Vector2(-1.0, 17.0), 3.0, Color(ember_hi.r, ember_hi.g, ember_hi.b, breath))
+        draw_polyline(PackedVector2Array([
+            Vector2(-14.0, 19.0), Vector2(-4.0, 14.0), Vector2(6.0, 18.0), Vector2(15.0, 13.0)
+        ]), thread_col, 2.0, true)
+
+        if not traced:
+            # Floating ember flecks above uninspected trail
+            var lift := 0.0 if not DECORATIVE_MOTION.enabled else sin(motion.elapsed * 2.2) * 3.5
+            draw_circle(Vector2(-9.0, 3.0 - lift), 2.0, Color(ember_hi.r, ember_hi.g, ember_hi.b, 0.82 * breath))
+            draw_circle(Vector2(7.0, -3.0 + lift * 0.7), 1.8, Color(ember_core.r, ember_core.g, ember_core.b, 0.78 * breath))
+            draw_circle(Vector2(1.0, -10.0 - lift * 0.5), 1.5, Color(ember_hi.r, ember_hi.g, ember_hi.b, 0.65 * breath))
+        else:
+            # Small tied crimson knot marking traced clue
+            draw_arc(Vector2(0.0, 6.0), 4.5, 0.0, TAU, 12, thread_col, 1.8, true)
 ## Optional challenges: shrines, hunt tracks, the locked arena, and first-clear rewards.
 ## Moved out of main_level.gd unchanged in behaviour; the level keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
@@ -46,12 +223,11 @@ static func challenge_shrine(level: Node, challenge: Dictionary) -> void:
     rectangle.size = Vector2(54, 78)
     shape.shape = rectangle
     area.add_child(shape)
-    var sprite := Sprite2D.new()
-    sprite.texture = load(level.SPRITES["lever"])
-    sprite.scale = Vector2(0.48, 0.48)
-    sprite.name = "ChallengeShrineSprite"
-    level._apply_original_prop(sprite, "lever_closed" if not cleared else "lever_open", 78 if not cleared else 52)
-    area.add_child(sprite)
+    var visual := EchoTrialBellVisual.new()
+    visual.name = "ChallengeShrineVisual"
+    visual.configure("cleared" if cleared else ("pending" if claim_pending else "ready"), String(challenge.get("kind", "arena")))
+    visual.z_index = 6
+    area.add_child(visual)
     level._add_wayfinding(area)
     area.body_entered.connect(level._on_interactable_entered.bind(area))
     area.body_exited.connect(level._on_interactable_exited.bind(area))
@@ -108,12 +284,11 @@ static func hunt_track(level: Node, challenge: Dictionary, track: Dictionary) ->
     rectangle.size = Vector2(48, 56)
     shape.shape = rectangle
     area.add_child(shape)
-    var sprite := Sprite2D.new()
-    sprite.texture = load(level.SPRITES["lever"])
-    sprite.scale = Vector2(0.36, 0.36)
-    sprite.name = "HuntTrackSprite"
-    level._apply_original_prop(sprite, "lever_open" if found else "lever_closed", 52 if found else 64)
-    area.add_child(sprite)
+    var visual := HuntEmberTrackVisual.new()
+    visual.name = "HuntTrackVisual"
+    visual.configure(found)
+    visual.z_index = 6
+    area.add_child(visual)
     level._add_wayfinding(area)
     area.body_entered.connect(level._on_interactable_entered.bind(area))
     area.body_exited.connect(level._on_interactable_exited.bind(area))
@@ -140,9 +315,9 @@ static func activate_hunt_track(level: Node, area: Area2D) -> void:
     var base_label := String(area.get_meta("label", "渠影残迹")).replace(" · 已循", "")
     area.set_meta("label", "%s · 已循" % base_label)
     area.set_meta("interaction_label", String(area.get_meta("label")) + " · 回看")
-    var sprite := area.get_node_or_null("HuntTrackSprite") as Sprite2D
-    if sprite != null:
-        level._apply_original_prop(sprite, "lever_open", 52)
+    var visual := area.get_node_or_null("HuntTrackVisual") as HuntEmberTrackVisual
+    if visual != null:
+        visual.set_traced(true)
     if already:
         level._toast(hint if not hint.is_empty() else "残迹已循过。")
     else:
@@ -228,6 +403,12 @@ static func start_optional_challenge(level: Node, challenge: Dictionary) -> void
     level.challenge_exit_grace_remaining = 0.0
     level.challenge_overhead_dodge.clear()
     level.challenge_alive_ids.clear()
+    var shrine_data: Dictionary = challenge.get("shrine", {})
+    var shrine_node := LEVEL_HOST.find(level, NodePath(String(shrine_data.get("id", ""))))
+    if shrine_node != null and is_instance_valid(shrine_node):
+        var bell := shrine_node.get_node_or_null("ChallengeShrineVisual") as EchoTrialBellVisual
+        if bell != null:
+            bell.strike()
     var lock_rect_value = challenge.get("lock_rect", [])
     if lock_rect_value is Array and lock_rect_value.size() >= 4:
         var lock_rect: Rect2 = level._rect2(lock_rect_value)
@@ -512,8 +693,9 @@ static func refresh_challenge_claim_label(level: Node, challenge: Dictionary, pe
     if area==null:return
     var label:="%s · %s" % [String(challenge.get("name","可选挑战")),"胜利待记录" if pending else "已清"]
     area.set_meta("label",label);area.set_meta("interaction_label",label+(" · 领取首清" if pending else " · 回访"))
-    var sprite:=area.get_node_or_null("ChallengeShrineSprite") as Sprite2D
-    if sprite!=null:level._apply_original_prop(sprite,"lever_open",52)
+    var visual := area.get_node_or_null("ChallengeShrineVisual") as EchoTrialBellVisual
+    if visual != null:
+        visual.set_state("pending" if pending else "cleared")
 
 
 static func grant_optional_challenge_reward(level: Node, challenge: Dictionary) -> void:
@@ -586,7 +768,7 @@ static func grant_optional_challenge_reward_legacy(level: Node, challenge: Dicti
     if area != null and is_instance_valid(area):
         area.set_meta("label", "%s · 已清" % String(challenge.get("name", "可选挑战")))
         area.set_meta("interaction_label", String(area.get_meta("label")) + " · 回访")
-        var sprite: Sprite2D = area.get_node_or_null("ChallengeShrineSprite") as Sprite2D
-        if sprite != null:
-            level._apply_original_prop(sprite, "lever_open", 52)
+        var visual := area.get_node_or_null("ChallengeShrineVisual") as EchoTrialBellVisual
+        if visual != null:
+            visual.set_state("cleared")
     level._save_world()

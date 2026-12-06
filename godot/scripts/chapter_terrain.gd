@@ -11,6 +11,22 @@ const TERRAIN_SURFACE_BY_THEME := {
     "obsidian_pilgrim": {"ground": "obsidian_basalt", "bridge": "ember_bridge"},
     "silent_crown": {"ground": "crown_bone", "bridge": "void_bridge"},
 }
+## Ch2~Ch6 slope contour hues aligned to flat_map_art.ACCENTS; Ch1 keeps FIRST_COURT.edge_color verbatim.
+const CONTOUR_COLORS := {
+    "moss_cavern": FIRST_COURT.BASE_EDGE,
+    "rain_foundry": Color(0.61, 0.69, 0.67, 0.56),
+    "salt_archive": Color(0.84, 0.77, 0.67, 0.56),
+    "string_greenhouse": Color(0.64, 0.78, 0.54, 0.54),
+    "obsidian_pilgrim": Color(0.76, 0.58, 0.56, 0.58),
+    "silent_crown": Color(0.74, 0.78, 0.88, 0.58),
+}
+const CONTOUR_SHADOW_COLOR := Color(0.03, 0.04, 0.05, 0.42)
+
+
+static func contour_color_for(theme: String, region: String, surface_name: String) -> Color:
+    if region == FIRST_COURT.REGION or theme == "moss_cavern":
+        return FIRST_COURT.edge_color(region, surface_name)
+    return Color(CONTOUR_COLORS.get(theme, FIRST_COURT.BASE_EDGE))
 var prefetch: RefCounted
 var region_id := ""
 
@@ -95,13 +111,54 @@ class TerrainUnderskirt extends Node2D:
         },
     }
 
+    const VIEW_MARGIN := 192.0
+    const VIEW_QUANTUM := 256.0
+
     var skirt_theme := "moss_cavern"
     var strips: Array[Dictionary] = []
+    var view_bounds := Rect2()
+    var has_view := false
 
     func _init() -> void:
         z_index = -6
         set_process(false)
         set_physics_process(false)
+
+    func _notification(what: int) -> void:
+        if what == NOTIFICATION_VISIBILITY_CHANGED and is_visible_in_tree():
+            has_view = false
+            queue_redraw()
+
+    func _process(_delta: float) -> void:
+        if not is_visible_in_tree() or strips.is_empty():
+            return
+        if _update_view_bounds():
+            queue_redraw()
+
+    func _update_view_bounds() -> bool:
+        var vp := get_viewport()
+        if vp == null:
+            return false
+        var size := get_viewport_rect().size
+        if size.x <= 0.0 or size.y <= 0.0:
+            return false
+        var xform := get_global_transform_with_canvas()
+        if absf(xform.determinant()) <= 0.0001:
+            return false
+        var inverse := xform.affine_inverse()
+        var bounds := Rect2(inverse * Vector2.ZERO, Vector2.ZERO)
+        bounds = bounds.expand(inverse * Vector2(size.x, 0.0))
+        bounds = bounds.expand(inverse * size)
+        bounds = bounds.expand(inverse * Vector2(0.0, size.y))
+        bounds = bounds.grow(VIEW_MARGIN)
+        var start := (bounds.position / VIEW_QUANTUM).floor() * VIEW_QUANTUM
+        var finish := (bounds.end / VIEW_QUANTUM).ceil() * VIEW_QUANTUM
+        var snapped := Rect2(start, finish - start)
+        if has_view and snapped == view_bounds:
+            return false
+        view_bounds = snapped
+        has_view = true
+        return true
 
     static func _hash01(a: int, b: int) -> float:
         var h := (a * 374761393 + b * 668265263) & 0x7fffffff
@@ -111,6 +168,7 @@ class TerrainUnderskirt extends Node2D:
     func configure(landform_list: Array, theme_name: String) -> void:
         skirt_theme = theme_name
         strips.clear()
+        has_view = false
         for data in landform_list:
             if not (data is Dictionary):
                 continue
@@ -121,28 +179,46 @@ class TerrainUnderskirt extends Node2D:
             if depth < 10.0:
                 continue
             var pts := PackedVector2Array()
+            var min_x := INF
+            var max_x := -INF
+            var min_y := INF
+            var max_y := -INF
             for p in surface:
                 if p is Array and p.size() >= 2:
-                    pts.append(Vector2(float(p[0]), float(p[1]) + depth))
+                    var pt := Vector2(float(p[0]), float(p[1]) + depth)
+                    pts.append(pt)
+                    min_x = minf(min_x, pt.x)
+                    max_x = maxf(max_x, pt.x)
+                    min_y = minf(min_y, pt.y)
+                    max_y = maxf(max_y, pt.y)
             if pts.size() >= 2:
+                var skirt_h := clampf(depth * 0.56, 16.0, 60.0)
                 strips.append({
                     "bottom": pts,
                     "depth": depth,
                     "seed": absi(int(String(data.get("id", "ground")).hash())),
+                    "bounds": Rect2(min_x - 8.0, min_y - 8.0, (max_x - min_x) + 16.0, (max_y - min_y) + skirt_h * 1.3 + 20.0),
                 })
+        set_process(not strips.is_empty())
         queue_redraw()
 
     func _draw() -> void:
-        if strips.is_empty():
+        if strips.is_empty() or not is_visible_in_tree():
             return
+        if not has_view:
+            _update_view_bounds()
         var pal: Dictionary = SKIRT_PALETTES.get(skirt_theme, SKIRT_PALETTES["moss_cavern"])
         var c_core: Color = pal.core
         var c_mid: Color = pal.mid
         var c_clear := Color(c_core.r, c_core.g, c_core.b, 0.0)
         var c_tooth: Color = pal.tooth
         var c_accent: Color = pal.accent
+        var cull_x0 := view_bounds.position.x - 16.0
+        var cull_x1 := view_bounds.end.x + 16.0
 
         for strip in strips:
+            if has_view and not view_bounds.intersects(strip.bounds):
+                continue
             var bottom: PackedVector2Array = strip.bottom
             var depth := float(strip.depth)
             var seed_val := int(strip.seed)
@@ -153,6 +229,8 @@ class TerrainUnderskirt extends Node2D:
                 var b := bottom[i + 1]
                 if b.x <= a.x + 1.0:
                     continue
+                if has_view and (b.x < cull_x0 or a.x > cull_x1):
+                    continue
                 var seg_w := b.x - a.x
                 var sub_count := maxi(1, ceili(seg_w / 68.0))
                 for s in range(sub_count):
@@ -160,6 +238,8 @@ class TerrainUnderskirt extends Node2D:
                     var t1 := float(s + 1) / float(sub_count)
                     var p0 := a.lerp(b, t0)
                     var p1 := a.lerp(b, t1)
+                    if has_view and (p1.x < cull_x0 or p0.x > cull_x1):
+                        continue
                     var r0 := _hash01(seed_val + i * 31, s)
                     var r1 := _hash01(seed_val + i * 31, s + 1)
                     var r_mid := _hash01(seed_val + i * 17 + 5, s * 3)
@@ -198,7 +278,7 @@ class TerrainUnderskirt extends Node2D:
                     draw_colored_polygon(tooth, c_tooth)
                     if r_mid > 0.54:
                         var tip := tooth[2]
-                        draw_line(tip + Vector2(0.0, -2.0), tip + Vector2((r1 - 0.5) * 4.0, 9.0), c_accent, 1.8, true)
+                        draw_line(tip + Vector2(0.0, -2.0), tip + Vector2((r1 - 0.5) * 4.0, 9.0), c_accent, 1.8)
 
 func configure(config: Dictionary, theme: String, enable_streaming: bool = false, initial_focus: Vector2 = Vector2.ZERO, enable_collision_streaming: bool = false) -> void:
     prepare_config(config, theme, enable_streaming, enable_collision_streaming)
@@ -215,14 +295,15 @@ func prepare_config(config: Dictionary, theme: String, enable_streaming: bool = 
     streaming = enable_streaming
     collision_streaming = enable_collision_streaming
     landforms = config.get("terrain", [])
-    var existing_skirt := get_node_or_null("TerrainUnderskirt") as TerrainUnderskirt
-    if existing_skirt == null and not landforms.is_empty():
-        var skirt := TerrainUnderskirt.new()
-        skirt.name = "TerrainUnderskirt"
-        skirt.configure(landforms, theme)
-        add_child(skirt)
-    elif existing_skirt != null:
-        existing_skirt.configure(landforms, theme)
+    if not region_id.is_empty():
+        var existing_skirt := get_node_or_null("TerrainUnderskirt") as TerrainUnderskirt
+        if existing_skirt == null and not landforms.is_empty():
+            var skirt := TerrainUnderskirt.new()
+            skirt.name = "TerrainUnderskirt"
+            skirt.configure(landforms, theme)
+            add_child(skirt)
+        elif existing_skirt != null:
+            existing_skirt.configure(landforms, theme)
     var directory := "res://assets/sprites/flat_maps/" + theme + "/"
     var data := ART.manifest(directory + "manifest.json")
     regions = data.get("terrain_regions", [])
@@ -292,10 +373,22 @@ func _build_landform(data: Dictionary) -> void:
     var edge := Line2D.new()
     edge.name = "WalkableContour"
     edge.width = 1.4
-    edge.default_color = Color(0.79,0.75,0.58,0.47)
+    edge.default_color = contour_color_for(material_theme, region_id, String(body.name))
+    var shadow: Line2D = null
+    if region_id != FIRST_COURT.REGION and material_theme != "moss_cavern":
+        shadow = Line2D.new()
+        shadow.name = "WalkableContourShadow"
+        shadow.width = 2.2
+        shadow.default_color = CONTOUR_SHADOW_COLOR
+        shadow.z_index = -2
     for point in surface:
-        edge.add_point(Vector2(float(point[0]),float(point[1])))
+        var pt := Vector2(float(point[0]), float(point[1]))
+        edge.add_point(pt)
+        if shadow != null:
+            shadow.add_point(pt + Vector2(0.0, 1.8))
     edge.z_index = -1
+    if shadow != null:
+        body.add_child(shadow)
     body.add_child(edge)
 
 func _resolve_footstep_surface(data: Dictionary) -> String:
@@ -371,16 +464,29 @@ func refresh_visual_chunks(bounds: Rect2, eager: bool = false) -> void:
             face.z_index = -5
         # Reassemble consecutive top edges without drawing joins across gaps.
         var edge: Line2D = null
+        var shadow: Line2D = null
+        var use_shadow := region_id != FIRST_COURT.REGION and material_theme != "moss_cavern"
+        var edge_col := contour_color_for(material_theme, region_id, String(record.parent.name))
         for points in record.faces:
             if edge == null or not edge.get_point_position(edge.get_point_count() - 1).is_equal_approx(points[0]):
+                if use_shadow:
+                    shadow = Line2D.new()
+                    shadow.name = "WalkableContourShadow"
+                    shadow.width = 2.2
+                    shadow.default_color = CONTOUR_SHADOW_COLOR
+                    shadow.z_index = -2
+                    chunk.add_child(shadow)
+                    shadow.add_point(points[0] + Vector2(0.0, 1.8))
                 edge = Line2D.new()
                 edge.name = "WalkableContour"
                 edge.width = 1.4
-                edge.default_color = FIRST_COURT.edge_color(region_id, String(record.parent.name))
+                edge.default_color = edge_col
                 edge.z_index = -1
                 chunk.add_child(edge)
                 edge.add_point(points[0])
             edge.add_point(points[1])
+            if shadow != null:
+                shadow.add_point(points[1] + Vector2(0.0, 1.8))
         resident_chunks[key] = chunk
         streamed_loads += 1
         created += 1
