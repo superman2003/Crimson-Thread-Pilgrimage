@@ -136,6 +136,68 @@ static func finish_build_transaction(level: Node, result: Dictionary, build_befo
     return result
 
 
+static func resolve_tool_cast_slot(level: Node, extra: Variant = null) -> int:
+    if extra is int or extra is float:
+        return clampi(int(extra), 0, 1)
+    var up_held := InputMap.has_action("aim_up") and Input.is_action_pressed("aim_up")
+    var down_held := InputMap.has_action("aim_down") and Input.is_action_pressed("aim_down")
+    if up_held and not down_held:
+        return 0
+    if down_held and not up_held:
+        return 1
+    return clampi(int(level.build_system.state.get("active_tool_slot", 0)), 0, 1)
+
+
+static func has_active_combat_enemies(level: Node) -> bool:
+    if not is_instance_valid(level) or not level.is_inside_tree() or not level.world_mode:
+        return false
+    if level.world_save_failure_injected_for_validation or level.world_save_blocked:
+        return false
+    if not is_instance_valid(level.player) or level.player.hp <= 0 or level._near_workstation(false):
+        return false
+    var room_id := String(level.current_room_id)
+    for enemy in level.get_tree().get_nodes_in_group("enemy"):
+        if not is_instance_valid(enemy) or not enemy is Node2D or enemy.is_queued_for_deletion() or not enemy.is_visible_in_tree():
+            continue
+        if enemy.has_meta("seal_training_target") or enemy.has_meta("tool_training_target"):
+            continue
+        if enemy.get("dying") == true:
+            continue
+        var hp_val: Variant = enemy.get("hp")
+        if (hp_val is int or hp_val is float) and float(hp_val) <= 0.0:
+            continue
+        if enemy.has_method("world_residency_active") and not enemy.world_residency_active():
+            continue
+        if enemy.get("is_boss") == true and bool(level.boss_spawned):
+            return true
+        if not room_id.is_empty() and String(level._room_for_position(enemy.global_position).get("id", "")) == room_id:
+            return true
+        if enemy.global_position.distance_to(level.player.global_position) <= 520.0:
+            return true
+    return false
+
+
+static func flush_dirty_tool_save(level: Node) -> bool:
+    if not is_instance_valid(level) or not bool(level.get_meta("build_tool_save_dirty", false)):
+        return true
+    if not level.world_mode or level.world_loading or level.chapter_transitioning:
+        return false
+    return bool(level._save_world())
+
+
+static func get_tool_readiness_for_slot(level: Node, slot: int) -> Dictionary:
+    if not is_instance_valid(level.player) or level.player.hp <= 0 or level.chapter_transitioning or level.world_loading:
+        return {"available":false,"text":"暂不可用","detail":"等待当前旅途状态结束。"}
+    if not level.active_overlay.is_empty() or not level.player._can_start_action():
+        return {"available":false,"text":"动作中","detail":"请在动作结束后使用战具"}
+    if level.build_system == null or slot < 0 or slot > 1 or not level.build_system._slot_unlocked("tool", slot):
+        return {"available":false,"text":"未解锁","detail":"此战具槽位尚未解锁"}
+    var selected_tool_id := String(level.build_system.state.tools[slot])
+    if not selected_tool_id.is_empty() and not level.build_system._slot_accepts("tool", slot, selected_tool_id):
+        return {"available":false,"text":"不兼容","detail":"此战具与当前契印槽位不兼容"}
+    return level.get_tool_readiness(selected_tool_id)
+
+
 static func get_tool_readiness(level: Node, id: String) -> Dictionary:
     if not is_instance_valid(level.player) or level.player.hp <= 0 or level.chapter_transitioning or level.world_loading:
         return {"available":false,"text":"暂不可用","detail":"等待当前旅途状态结束。"}
@@ -184,9 +246,10 @@ static func quote_craft_cart(level: Node, request: Variant) -> Dictionary:
 static func perform_build_action(level: Node, action: String, id: String = "", extra: Variant = null) -> Dictionary:
     if level.build_system == null or not level.world_mode:
         return {"ok": false, "reason": "构筑系统在互联世界旅途中开放"}
+    var target_tool_slot := 0
     if action == "use_tool":
-        var selected_tool_id := String(level.build_system.state.tools[int(level.build_system.state.active_tool_slot)])
-        var readiness: Dictionary = level.get_tool_readiness(selected_tool_id)
+        target_tool_slot = resolve_tool_cast_slot(level, extra)
+        var readiness: Dictionary = get_tool_readiness_for_slot(level, target_tool_slot)
         if not bool(readiness.available):
             # Recovery and mine-cap rejections were always silent; the other
             # unavailable states must still explain why the input did nothing.
@@ -261,33 +324,49 @@ static func perform_build_action(level: Node, action: String, id: String = "", e
                 if result.get("ok", false):
                     level._set_build_wallet(result.wallet)
         "use_tool":
-            var selected_tool_id := String(level.build_system.state.tools[int(level.build_system.state.active_tool_slot)])
+            var selected_tool_id := String(level.build_system.state.tools[target_tool_slot])
             # E02: tools used in a practice room cost nothing and give nothing:
             # the stock is put back to what it was, even when it was empty.
             var practice: bool = level._in_tool_practice_room()
             var practice_count := int(level.build_system.state.tool_counts.get(selected_tool_id, 0))
             if practice and practice_count <= 0:
                 level.build_system.state.tool_counts[selected_tool_id] = 1
-            result = level.build_system.use_tool()
+            result = level.build_system.use_tool(target_tool_slot)
             if practice:
                 level.build_system.state.tool_counts[selected_tool_id] = practice_count
+            elif result.get("ok", false):
+                result["used_slot"] = target_tool_slot
     if result.get("ok", false):
-        result = finish_build_transaction(level, result, build_before, wallet_before, materials_before)
-        if result.get("ok", false):
+        var defer_combat_save: bool = action == "use_tool" and not bool(level._in_tool_practice_room()) and has_active_combat_enemies(level)
+        if defer_combat_save:
+            var was_dirty := bool(level.get_meta("build_tool_save_dirty", false))
+            level.set_meta("build_tool_save_dirty", true)
+            level._sync_player_build()
+            level._refresh_hud()
             _play_build_action_sfx(level, action)
-        if result.get("ok", false) and action == "use_tool" and not level.player.cast_tool(result):
-            # Stock is durable before effects exist. If the effect cannot start,
-            # persist a refund; if that write fails, retain the spent state so
-            # memory and disk still agree and no free effect can be created.
-            var spent_build: Dictionary = level.build_system.serialize()
-            level.build_system.restore(build_before)
-            if level._save_world():
+            if not level.player.cast_tool(result):
+                level.build_system.restore(build_before)
+                level.set_meta("build_tool_save_dirty", was_dirty)
                 level._sync_player_build()
+                level._refresh_hud()
                 result = {"ok": false, "reason": "当前无法使用战具；已退还次数"}
-            else:
-                level.build_system.restore(spent_build)
-                level._sync_player_build()
-                result = {"ok": false, "reason": "战具未能启动且退款暂未写入；本次次数已消耗"}
+        else:
+            result = finish_build_transaction(level, result, build_before, wallet_before, materials_before)
+            if result.get("ok", false):
+                _play_build_action_sfx(level, action)
+            if result.get("ok", false) and action == "use_tool" and not level.player.cast_tool(result):
+                # Stock is durable before effects exist. If the effect cannot start,
+                # persist a refund; if that write fails, retain the spent state so
+                # memory and disk still agree and no free effect can be created.
+                var spent_build: Dictionary = level.build_system.serialize()
+                level.build_system.restore(build_before)
+                if level._save_world():
+                    level._sync_player_build()
+                    result = {"ok": false, "reason": "当前无法使用战具；已退还次数"}
+                else:
+                    level.build_system.restore(spent_build)
+                    level._sync_player_build()
+                    result = {"ok": false, "reason": "战具未能启动且退款暂未写入；本次次数已消耗"}
     elif not String(result.get("reason", "")).is_empty():
         level._toast(String(result.reason))
     return result
@@ -310,6 +389,7 @@ static func toggle_build(level: Node) -> void:
         level._close_overlays()
         return
     level._close_overlays()
+    flush_dirty_tool_save(level)
     level.active_overlay = "build"
     level.ui_shell.build_panel.visible = true
     level.ui_shell.refresh_build()

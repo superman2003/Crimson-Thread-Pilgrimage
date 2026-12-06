@@ -4,6 +4,7 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
 const CARTOGRAPHY := preload("res://scripts/pilgrimage_cartography.gd")
+const PHYSICAL_DROPS := preload("res://scripts/physical_drop_pickup.gd")
 const CH06_ECHO_ROOMS := ["echo_moss", "echo_rain", "echo_salt", "echo_string", "echo_obsidian"]
 
 static func _track_ch06_echo_perfection(level: Node, previous_room_id: String, current_room_id: String) -> void:
@@ -45,6 +46,8 @@ static func update_room_visit(level: Node) -> void:
         if level.metsys_bridge != null:
             level.metsys_bridge.update_player_position(level.player.global_position, level.current_room_id)
         if level.current_room_id != previous_room_id:
+            if not previous_room_id.is_empty():
+                PHYSICAL_DROPS.absorb_all(level)
             _track_ch06_echo_perfection(level, previous_room_id, level.current_room_id)
             level._abort_challenge_if_left_room()
             level._show_tool_encounter_hint()

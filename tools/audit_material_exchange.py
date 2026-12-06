@@ -9,8 +9,8 @@ def validate(data, configs):
     errors = []
     drops = {region: config['enemy_drop_item'] for region, config in configs.items()}
     rows = data.get('recipes', [])
-    if data.get('version') != 1 or data.get('batch_limit') != 10 or len(rows) != 12:
-        errors.append('expected version 1, batch limit 10, twelve authored exchanges')
+    if data.get('version') != 1 or data.get('batch_limit') != 10 or len(rows) != 18:
+        errors.append('expected version 1, batch limit 10, eighteen authored exchanges')
     ids, pairs = set(), set()
     for row in rows:
         rid, region, target = row.get('id'), row.get('region'), row.get('target_region')
@@ -25,9 +25,11 @@ def validate(data, configs):
         if not expected or row.get('requires_item') != expected:
             errors.append(f'{rid}: source-region permit required')
     order = sorted(configs)
-    expected_pairs = {(region, order[(i+step) % len(order)]) for i, region in enumerate(order) for step in [-1, 1]}
+    ring_pairs = {(region, order[(i+step) % len(order)]) for i, region in enumerate(order) for step in [-1, 1]}
+    late_cross_pairs = {(late, target) for late in order[4:] for target in order if late != target}
+    expected_pairs = ring_pairs | late_cross_pairs
     if pairs != expected_pairs:
-        errors.append('exchange links must be exactly the two adjacent known regions')
+        errors.append('exchange links must be the adjacent ring plus late-chapter cross-region channels')
     # Sum(native material counts) decreases by two for every trade. Together with
     # positive currency cost this proves every non-empty trade cycle loses value.
     return errors
@@ -43,5 +45,5 @@ def audit():
 if __name__ == '__main__':
     errors = audit()
     for error in errors: print('FAIL: ' + error)
-    print(f'MATERIAL_EXCHANGE_AUDIT recipes=12 errors={len(errors)}')
+    print(f'MATERIAL_EXCHANGE_AUDIT recipes=18 errors={len(errors)}')
     raise SystemExit(bool(errors))

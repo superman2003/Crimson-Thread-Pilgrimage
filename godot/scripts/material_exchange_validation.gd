@@ -8,7 +8,7 @@ func check(ok: bool,label: String) -> void:
     checks+=1
     if not ok:failures.append(label)
 func run() -> void:
-    var recipes:=MARKET.recipes();check(recipes.size()==12,"twelve canonical material routes")
+    var recipes:=MARKET.recipes();check(recipes.size()==18,"eighteen canonical material routes")
     for row in recipes:check(row.input_amount==3 and row.output_amount==1 and row.currency==8,"each operation strictly decreases material potential and currency")
     recipes[0].output_amount=999;check(MARKET.recipes()[0].output_amount==1,"callers cannot edit canonical rates")
     var main: Node=load("res://scenes/World.tscn").instantiate();main.world_resume=false;main.world_save_path="user://material_exchange_world.json";root.add_child(main)

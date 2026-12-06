@@ -17,11 +17,15 @@ class ExchangeAuditTests(unittest.TestCase):
         fixture = copy.deepcopy(self.data); fixture['recipes'][1] = fixture['recipes'][0]
         self.assertTrue(validate(fixture, self.configs))
     def test_cycles_strictly_lose_both_resources(self):
+        edges = {(r['region'], r['target_region']): r for r in self.data['recipes']}
         for region in self.configs:
             candidates = [r for r in self.data['recipes'] if r['region'] == region]
             for outbound in candidates:
-                reverse = next(r for r in self.data['recipes'] if r['region'] == outbound['target_region'] and r['target_region'] == region)
-                self.assertLess(outbound['output_amount'] * reverse['output_amount'], outbound['input_amount'] * reverse['input_amount'])
-                self.assertGreater(outbound['currency'] + reverse['currency'], 0)
+                self.assertLess(outbound['output_amount'], outbound['input_amount'])
+                self.assertGreater(outbound['currency'], 0)
+                reverse = edges.get((outbound['target_region'], region))
+                if reverse is not None:
+                    self.assertLess(outbound['output_amount'] * reverse['output_amount'], outbound['input_amount'] * reverse['input_amount'])
+                    self.assertGreater(outbound['currency'] + reverse['currency'], 0)
 
 if __name__ == '__main__': unittest.main()

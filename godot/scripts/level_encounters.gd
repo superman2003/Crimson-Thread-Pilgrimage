@@ -4,7 +4,33 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
+const PHYSICAL_DROPS := preload("res://scripts/physical_drop_pickup.gd")
 const BOSS_DEFEAT_BREATH_SECONDS := 1.8
+const SHELL_SHARDS_ITEM := "shell_shards"
+const SHELL_SHARDS_CAP := 400
+const NORMAL_SHARD_DROP := 4
+const ELITE_SHARD_DROP := 10
+
+
+static func grant_shell_shards(level: Node, amount: int) -> int:
+    if not is_instance_valid(level) or amount <= 0:
+        return 0
+    var current := maxi(0, int(level.inventory_counts.get(SHELL_SHARDS_ITEM, 0)))
+    var added := clampi(amount, 0, maxi(0, SHELL_SHARDS_CAP - current))
+    if added > 0:
+        level._add_inventory_item(SHELL_SHARDS_ITEM, added, false)
+    return added
+
+
+static func _find_dying_enemy_origin(level: Node, spawn_id: String, is_boss: bool) -> Variant:
+    if is_boss and is_instance_valid(level.boss_actor):
+        return level.boss_actor.global_position
+    for child in LEVEL_HOST.children(level):
+        if child is Node2D and is_instance_valid(child):
+            var sid: Variant = child.get("spawn_id")
+            if sid is String and sid == spawn_id and (child.get("dying") == true or (child.get("hp") is int and int(child.get("hp")) <= 0)):
+                return (child as Node2D).global_position
+    return null
 
 
 static func stop_boss_music_on_defeat(level: Node) -> void:
@@ -47,6 +73,9 @@ static func on_enemy_died(level: Node, spawn_id: String, is_boss: bool, kind: St
         level.win_label.visible = true
         level._add_currency(30)
         level._add_inventory_item(reward_item, 1, false)
+        var boss_origin: Variant = _find_dying_enemy_origin(level, spawn_id, true)
+        if boss_origin is Vector2:
+            PHYSICAL_DROPS.spawn_enemy_burst(level, boss_origin, true, true)
         level._announce_lore_pickup(reward_item)
         if level.metsys_bridge != null and level.boss_actor != null:
             if not level.boss_actor.has_meta("object_id"):
@@ -69,11 +98,16 @@ static func on_enemy_died(level: Node, spawn_id: String, is_boss: bool, kind: St
         # in the region's combat-clear tally, and a failed attempt cannot be farmed
         # for currency, materials, or energy (ring the bell, kill one, leave).
         if not challenge_spawn:
+            var is_elite := spawn_is_elite(level, spawn_id)
             level.enemy_defeated += 1
             level._add_currency(8)
             level._add_inventory_item(drop_item, 1, false)
+            grant_shell_shards(level, ELITE_SHARD_DROP if is_elite else NORMAL_SHARD_DROP)
             if level.player != null:
                 level.player.gain_energy(20)
+            var drop_origin: Variant = _find_dying_enemy_origin(level, spawn_id, false)
+            if drop_origin is Vector2:
+                PHYSICAL_DROPS.spawn_enemy_burst(level, drop_origin, is_elite, false)
         level._toast("试炼之敌倒下" if challenge_spawn else "拾得碎钱与材料 · 绯线回充")
         var elite_message = "" if challenge_spawn else grant_elite_first_defeat(level, spawn_id, drop_item)
         if challenge_spawn:
@@ -131,6 +165,7 @@ static func reset_encounters_after_player_death(level: Node) -> void:
         return
     level._set_boss_arena_locked(false)
     level._clear_active_challenge(false)
+    PHYSICAL_DROPS.clear_all(level)
     if level.world_gameplay_residency != null:
         level.world_gameplay_residency.clear_enemy_actors()
     for enemy_node in level.get_tree().get_nodes_in_group("enemy"):

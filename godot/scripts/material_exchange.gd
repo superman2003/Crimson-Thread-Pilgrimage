@@ -1,5 +1,8 @@
 extends RefCounted
 const LIMIT := 10
+const SEALED_STRAND_ITEM := "sealed_resin_strand"
+const SEAL_STRAND_COST := 120
+const UNSEAL_STRAND_REFUND := 100
 static var _recipes_cache: Array = []
 
 static func recipes() -> Array:
@@ -56,5 +59,49 @@ static func perform(level: Node,id: String,batches: Variant,fingerprint: String)
     if not candidate.ok:return candidate
     if fingerprint!=candidate.fingerprint:return {"ok":false,"reason":"地区、库存或构筑已改变，请重新核对报价。"}
     var result:=preload("res://scripts/field_transaction.gd").commit(level,candidate.counts,level.story_flags.duplicate(true),int(candidate.money))
+    if result.ok:result.reason=candidate.summary+" 已写入归途记录。"
+    return result
+
+static func quote_seal_strand(level: Node,batches: Variant=1) -> Dictionary:
+    if not preload("res://scripts/field_transaction.gd").ready_shrine_or_artisan(level):return {"ok":false,"reason":"请在钟龛或工坊工匠旁封存松脂串。"}
+    if not counter(batches,LIMIT) or int(batches)<1:return {"ok":false,"reason":"一次封存一至十串，数量须为整数。"}
+    var counts: Dictionary=level.inventory_counts.duplicate(true)
+    if not counter(counts.get(SEALED_STRAND_ITEM,0)):return {"ok":false,"reason":"串珠库存无效，未封存。"}
+    var count_batches:=int(batches)
+    var cost:=SEAL_STRAND_COST*count_batches
+    if not counter(level.currency_count,9999999) or int(level.currency_count)<cost:return {"ok":false,"reason":"散装碎钱不足：每串需 120 枚碎钱。"}
+    if int(counts.get(SEALED_STRAND_ITEM,0))+count_batches>999999:return {"ok":false,"reason":"封蜡松脂串超过保存上限。"}
+    counts[SEALED_STRAND_ITEM]=int(counts.get(SEALED_STRAND_ITEM,0))+count_batches
+    var summary:="交出碎钱 %d，封存为%s × %d（力竭倒下绝不掉落）。" % [cost,level._item_display_name(SEALED_STRAND_ITEM),count_batches]
+    return {"ok":true,"counts":counts,"money":int(level.currency_count)-cost,"summary":summary,
+        "fingerprint":var_to_str(["seal_strand",count_batches,level.config.id,level.inventory_counts,level.currency_count,level.story_flags,level.build_system.serialize()]).sha256_text()}
+
+static func perform_seal_strand(level: Node,batches: Variant,fingerprint: String) -> Dictionary:
+    var candidate:=quote_seal_strand(level,batches)
+    if not candidate.ok:return candidate
+    if fingerprint!=candidate.fingerprint:return {"ok":false,"reason":"地区、库存或构筑已改变，请重新核对报价。"}
+    var result:=preload("res://scripts/field_transaction.gd").commit_shrine_or_artisan(level,candidate.counts,level.story_flags.duplicate(true),int(candidate.money))
+    if result.ok:result.reason=candidate.summary+" 已写入归途记录。"
+    return result
+
+static func quote_unseal_strand(level: Node,batches: Variant=1) -> Dictionary:
+    if not preload("res://scripts/field_transaction.gd").ready_shrine_or_artisan(level):return {"ok":false,"reason":"请在钟龛或工坊工匠旁拆封松脂串。"}
+    if not counter(batches,LIMIT) or int(batches)<1:return {"ok":false,"reason":"一次拆封一至十串，数量须为整数。"}
+    var counts: Dictionary=level.inventory_counts.duplicate(true)
+    var held: Variant=counts.get(SEALED_STRAND_ITEM,0)
+    if not counter(held) or int(held)<int(batches):return {"ok":false,"reason":"封蜡松脂串数量不足。"}
+    var count_batches:=int(batches)
+    var refund:=UNSEAL_STRAND_REFUND*count_batches
+    if not counter(level.currency_count,9999999) or int(level.currency_count)+refund>9999999:return {"ok":false,"reason":"拆封后碎钱超过携带上限。"}
+    counts[SEALED_STRAND_ITEM]=int(held)-count_batches
+    var summary:="拆封%s × %d，取回碎钱 %d。" % [level._item_display_name(SEALED_STRAND_ITEM),count_batches,refund]
+    return {"ok":true,"counts":counts,"money":int(level.currency_count)+refund,"summary":summary,
+        "fingerprint":var_to_str(["unseal_strand",count_batches,level.config.id,level.inventory_counts,level.currency_count,level.story_flags,level.build_system.serialize()]).sha256_text()}
+
+static func perform_unseal_strand(level: Node,batches: Variant,fingerprint: String) -> Dictionary:
+    var candidate:=quote_unseal_strand(level,batches)
+    if not candidate.ok:return candidate
+    if fingerprint!=candidate.fingerprint:return {"ok":false,"reason":"地区、库存或构筑已改变，请重新核对报价。"}
+    var result:=preload("res://scripts/field_transaction.gd").commit_shrine_or_artisan(level,candidate.counts,level.story_flags.duplicate(true),int(candidate.money))
     if result.ok:result.reason=candidate.summary+" 已写入归途记录。"
     return result

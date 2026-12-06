@@ -14,6 +14,10 @@ var target_stock: SpinBox
 var deficit_label: Label
 var deficit_button: Button
 var receipts: AcceptDialog
+var strand_amount: SpinBox
+var seal_strand_button: Button
+var unseal_strand_button: Button
+var strand_label: Label
 
 static func install(shell: Control) -> void:
     var world: Variant=shell.level.get("world_mode")
@@ -42,6 +46,15 @@ func _build() -> void:
     deficit_button=window.button(planning,"按目标选择份数",select_deficit)
     deficit_label=window.text(window.column,"",52)
     detail=window.text(window.column,"",110);review_button=window.button(window.column,"核对本次兑换",ask)
+    var strand_row: HBoxContainer=window.row(window.column)
+    var strand_title:=Label.new();strand_title.text="封蜡串珠份数";strand_row.add_child(strand_title)
+    strand_amount=SpinBox.new();strand_amount.min_value=1;strand_amount.max_value=MARKET.LIMIT;strand_amount.step=1;strand_amount.value=1;strand_row.add_child(strand_amount)
+    strand_amount.value_changed.connect(func(_value: float):_refresh_strand_controls())
+    seal_strand_button=window.button(strand_row,"封存松脂串（120→1串）",ask_seal_strand)
+    seal_strand_button.name="SealResinStrandButton"
+    unseal_strand_button=window.button(strand_row,"拆封松脂串（1串→100）",ask_unseal_strand)
+    unseal_strand_button.name="UnsealResinStrandButton"
+    strand_label=window.text(window.column,"",48)
     var receipt_button: Button=window.button(window.column,"查看本次运行钟龛收支",open_receipts)
     receipt_button.name="FieldReceiptsButton";window.footer()
     confirm=ConfirmationDialog.new();confirm.title="核对材料与费用";window.add_child(confirm);ui.register_text_entry_window(confirm);confirm.confirmed.connect(_confirm)
@@ -68,6 +81,7 @@ func open_conversion() -> void:
     dialog.open()
 
 func refresh() -> void:
+    _refresh_strand_controls()
     maximum_button.disabled=true;review_button.disabled=true;deficit_button.disabled=true;deficit_label.text="请选择一条已知兑换。"
     if list.get_selected_items().is_empty():detail.text="先探索邻区，再带本区巡礼印回钟龛；未到地区不会提前列出。";return
     var row: Dictionary=rows[list.get_selected_items()[0]]
@@ -112,14 +126,51 @@ func ask() -> void:
     var row: Dictionary=rows[list.get_selected_items()[0]]
     var quote:=MARKET.quote(ui.level,String(row.id),amount.value)
     if not quote.ok:window.status.text=quote.reason;return
-    pending={"id":row.id,"amount":int(amount.value),"fingerprint":quote.fingerprint}
+    pending={"kind":"exchange","id":row.id,"amount":int(amount.value),"fingerprint":quote.fingerprint}
     confirm.dialog_text=String(quote.summary)+"\n"+preload("res://scripts/exchange_stock_plan.gd").balance(row,ui.level.inventory_counts,ui.level.currency_count,quote,func(id: String):return ui.level._item_display_name(id))+"\n保存失败不会扣除任何物品。"
+    confirm.popup_centered();confirm.get_cancel_button().grab_focus()
+
+func _refresh_strand_controls() -> void:
+    if not is_instance_valid(seal_strand_button) or not is_instance_valid(unseal_strand_button) or not is_instance_valid(strand_label):return
+    var batches:=int(strand_amount.value) if is_instance_valid(strand_amount) else 1
+    var seal_q:=MARKET.quote_seal_strand(ui.level,batches)
+    var unseal_q:=MARKET.quote_unseal_strand(ui.level,batches)
+    seal_strand_button.disabled=not seal_q.ok
+    unseal_strand_button.disabled=not unseal_q.ok
+    var held_val: Variant=ui.level.inventory_counts.get(MARKET.SEALED_STRAND_ITEM,0)
+    var held:=int(held_val) if MARKET.counter(held_val) else 0
+    var money:=int(ui.level.currency_count) if MARKET.counter(ui.level.currency_count,9999999) else 0
+    strand_label.text="封蜡松脂串持有：%d 串 · 当前碎钱：%d（120 封存 1 串防掉落，拆封返还 100）。" % [held,money]
+
+func ask_seal_strand() -> void:
+    if not is_instance_valid(window) or not window.visible:return
+    var batches:=int(strand_amount.value)
+    var quote:=MARKET.quote_seal_strand(ui.level,batches)
+    if not quote.ok:window.status.text=String(quote.reason);return
+    pending={"kind":"seal_strand","amount":batches,"fingerprint":quote.fingerprint}
+    confirm.dialog_text=String(quote.summary)+"\n保存失败不会扣除任何物品。"
+    confirm.popup_centered();confirm.get_cancel_button().grab_focus()
+
+func ask_unseal_strand() -> void:
+    if not is_instance_valid(window) or not window.visible:return
+    var batches:=int(strand_amount.value)
+    var quote:=MARKET.quote_unseal_strand(ui.level,batches)
+    if not quote.ok:window.status.text=String(quote.reason);return
+    pending={"kind":"unseal_strand","amount":batches,"fingerprint":quote.fingerprint}
+    confirm.dialog_text=String(quote.summary)+"\n保存失败不会扣除任何物品。"
     confirm.popup_centered();confirm.get_cancel_button().grab_focus()
 
 func _confirm() -> void:
     if pending.is_empty() or not window.visible:return
     var request:=pending.duplicate(true);pending={}
-    var result:=MARKET.perform(ui.level,String(request.id),request.amount,String(request.fingerprint))
+    var result: Dictionary
+    var kind:=String(request.get("kind","exchange"))
+    if kind=="seal_strand":
+        result=MARKET.perform_seal_strand(ui.level,request.amount,String(request.fingerprint))
+    elif kind=="unseal_strand":
+        result=MARKET.perform_unseal_strand(ui.level,request.amount,String(request.fingerprint))
+    else:
+        result=MARKET.perform(ui.level,String(request.id),request.amount,String(request.fingerprint))
     refresh();window.status.text=String(result.reason)
 
 func open_receipts() -> void:
