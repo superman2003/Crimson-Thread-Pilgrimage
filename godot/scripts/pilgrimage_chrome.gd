@@ -24,11 +24,26 @@ const BONE := Color("e8d7b8")
 const INK := Color("091719")
 const EMPTY_NEEDLE := Color("152326")
 const TRACK_BG := Color("20262a")
+const COLD_IRON := Color("768690")
+const SILVER_EDGE := Color("ccd7dd")
+const DARK_IRON := Color("10191d")
+const FORGED_SLATE := Color("1e2c32")
+const BRASS := Color("c59c5b")
+const BRASS_DARK := Color("4a3820")
+const SILK_SHADOW := Color("491d22")
+const SILK_GLINT := Color("f2baa6")
 const ANIM_FRAME_SECONDS := 1.0 / 30.0
 const DAMAGE_FLASH_SECONDS := 0.28
 const HEAL_FLASH_SECONDS := 0.35
 const THRESHOLD_FLASH_SECONDS := 0.40
+const SPOOL_SPIN_SECONDS := 0.24
 
+var spool_coils := 0
+var spool_angle := 0.0
+var _spool_initialized := false
+var _spool_spin_timer := 0.0
+var _spool_spin_from := 0.0
+var _spool_spin_target := 0.0
 var _health_initialized := false
 var _damage_timers: Dictionary = {}
 var _heal_timers: Dictionary = {}
@@ -92,9 +107,46 @@ func sync_thresholds(next_energy: int, next_heal_cost: int, next_skill_cost: int
     if changed:
         queue_redraw()
 
+func sync_spool(next_energy: int, next_maximum: int, next_seal_id: String = "crimson") -> void:
+    var clamped_max := maxi(1, next_maximum)
+    var clamped_energy := clampi(next_energy, 0, clamped_max)
+    var next_coils := 0 if clamped_energy <= 0 else clampi(int(ceil(float(clamped_energy) / float(clamped_max) * 6.0)), 1, 6)
+    var target_angle := float(clamped_energy) * 0.085
+    if not _spool_initialized:
+        _spool_initialized = true
+        energy = clamped_energy
+        maximum = clamped_max
+        seal_id = next_seal_id
+        spool_coils = next_coils
+        spool_angle = target_angle
+        _spool_spin_timer = 0.0
+        queue_redraw()
+        return
+    var changed := clamped_energy != energy or clamped_max != maximum or next_seal_id != seal_id or next_coils != spool_coils
+    if MOTION.enabled and clamped_energy != energy:
+        _spool_spin_from = spool_angle
+        _spool_spin_target = target_angle
+        _spool_spin_timer = SPOOL_SPIN_SECONDS
+    elif not MOTION.enabled:
+        spool_angle = target_angle
+        _spool_spin_timer = 0.0
+    elif changed and _spool_spin_timer <= 0.0:
+        spool_angle = target_angle
+    energy = clamped_energy
+    maximum = clamped_max
+    seal_id = next_seal_id
+    spool_coils = next_coils
+    if changed:
+        queue_redraw()
+
+func spool_spin_active() -> bool:
+    return _spool_spin_timer > 0.0
+
 func has_active_motion() -> bool:
     if not MOTION.enabled:
         return false
+    if kind == "hud":
+        return _spool_spin_timer > 0.0
     if kind == "health":
         return hp == 1 or not _damage_timers.is_empty() or not _heal_timers.is_empty()
     if kind == "thresholds":
@@ -115,11 +167,14 @@ func threshold_flash_active() -> bool:
 ## 30Hz throttled cosmetic HUD tick. Consumes zero redraws while idle or under reduced motion.
 func tick_motion(delta: float) -> bool:
     if not MOTION.enabled:
-        var had_transient := not _damage_timers.is_empty() or not _heal_timers.is_empty() or _heal_flash_timer > 0.0 or _skill_flash_timer > 0.0 or _last_drawn_active
+        var had_transient := not _damage_timers.is_empty() or not _heal_timers.is_empty() or _heal_flash_timer > 0.0 or _skill_flash_timer > 0.0 or _spool_spin_timer > 0.0 or _last_drawn_active
         _damage_timers.clear()
         _heal_timers.clear()
         _heal_flash_timer = 0.0
         _skill_flash_timer = 0.0
+        if _spool_spin_timer > 0.0:
+            _spool_spin_timer = 0.0
+            spool_angle = float(energy) * 0.085
         _motion_clock = 0.0
         _last_drawn_active = false
         if had_transient:
@@ -140,7 +195,15 @@ func tick_motion(delta: float) -> bool:
     _pulse_elapsed += step
     _last_drawn_active = true
     var finished_any := false
-    if kind == "health":
+    if kind == "hud":
+        if _spool_spin_timer > 0.0:
+            _spool_spin_timer = maxf(0.0, _spool_spin_timer - step)
+            var prog := clampf(1.0 - _spool_spin_timer / SPOOL_SPIN_SECONDS, 0.0, 1.0)
+            spool_angle = lerpf(_spool_spin_from, _spool_spin_target, 1.0 - pow(1.0 - prog, 3.0))
+            if _spool_spin_timer <= 0.0:
+                spool_angle = _spool_spin_target
+                finished_any = true
+    elif kind == "health":
         for key in _damage_timers.keys():
             var next_val := float(_damage_timers[key]) - step
             if next_val <= 0.0:
@@ -190,8 +253,26 @@ func _starburst(c: Vector2, radius: float, alpha: float) -> void:
     _filled_diamond(c, maxf(2.0, radius * 0.34), Color(BONE, alpha * 0.95))
 
 func _thread(points: PackedVector2Array) -> void:
-    draw_polyline(points,Color("51272a"),1.6,true)
-    draw_polyline(points,THREAD,.7,true)
+    var shadow := PackedVector2Array()
+    for pt in points:
+        shadow.append(pt + Vector2(0.0, 1.3))
+    draw_polyline(shadow, Color(INK, 0.58), 2.1, true)
+    draw_polyline(points, SILK_SHADOW, 1.65, true)
+    draw_polyline(points, THREAD, 0.85, true)
+
+func _octagon_points(c: Vector2, r: float, closed: bool = true) -> PackedVector2Array:
+    var pts := PackedVector2Array()
+    for i in 8:
+        var a := -PI * 0.375 + float(i) * (TAU / 8.0)
+        pts.append(c + Vector2(cos(a), sin(a)) * r)
+    if closed and not pts.is_empty():
+        pts.append(pts[0])
+    return pts
+
+func _rivet(c: Vector2, r: float = 1.8, lit: bool = false) -> void:
+    draw_circle(c + Vector2(0.4, 0.6), r + 0.4, Color(INK, 0.65))
+    draw_circle(c, r, GOLD if lit else COLD_IRON)
+    draw_circle(c - Vector2(r * 0.32, r * 0.32), maxf(0.65, r * 0.42), BONE if lit else SILVER_EDGE)
 
 func _compass(center: Vector2, radius: float) -> void:
     var tint := Color(COPPER,.32)
@@ -203,7 +284,7 @@ func _compass(center: Vector2, radius: float) -> void:
 
 func _health() -> void:
     var spacing := minf(37.0,(size.x-20)/maxf(1.0,maximum))
-    var previous := Vector2(0,10)
+    var previous := Vector2(0,11)
     var low_hp_pulse := (0.5 + 0.5 * sin(_pulse_elapsed * TAU * 1.3)) if MOTION.enabled else 0.5
     for index in maximum:
         var damage_ratio := clampf(float(_damage_timers.get(index, 0.0)) / DAMAGE_FLASH_SECONDS, 0.0, 1.0) if MOTION.enabled else 0.0
@@ -211,14 +292,21 @@ func _health() -> void:
         var jitter := Vector2.ZERO
         if damage_ratio > 0.0:
             jitter = Vector2(sin(damage_ratio * 42.0 + float(index) * 1.9) * 2.4 * damage_ratio, cos(damage_ratio * 34.0) * 1.1 * damage_ratio)
-        var center := Vector2(13+index*spacing,23) + jitter
+        var center := Vector2(13+index*spacing,24) + jitter
         var eye := center+Vector2(0,-12)
+        # Forged silver-iron rack suspension hook above each bone needle.
+        draw_line(Vector2(center.x, 2.0), eye - Vector2(0.0, 2.5), Color(DARK_IRON, 0.78), 2.2, true)
+        draw_line(Vector2(center.x - 0.3, 2.0), eye - Vector2(0.3, 2.5), Color(COLD_IRON, 0.72), 1.0, true)
         var strand := PackedVector2Array()
         for step in 13:
             var t := float(step)/12.0
-            strand.append(previous.lerp(eye,t)+Vector2(0,sin(t*PI)*5))
+            strand.append(previous.lerp(eye,t)+Vector2(0,sin(t*PI)*4.6))
         _thread(strand)
+        if index < hp:
+            draw_polyline(strand, Color(SILK_GLINT, 0.34), 0.45, true)
         previous=eye
+        var drop_shadow := PackedVector2Array([center+Vector2(1.2,-18.4),center+Vector2(9.2,-12.4),center+Vector2(9.2,12.6),center+Vector2(1.2,22.6),center+Vector2(-6.8,13.6),center+Vector2(-6.8,-12.4)])
+        draw_colored_polygon(drop_shadow, Color(INK, 0.56))
         var silhouette := PackedVector2Array([center+Vector2(0,-20),center+Vector2(8,-14),center+Vector2(8,11),center+Vector2(0,21),center+Vector2(-8,12),center+Vector2(-8,-14)])
         var alive := index<hp
         var fill_tint := BONE if alive else EMPTY_NEEDLE
@@ -231,26 +319,41 @@ func _health() -> void:
             var halo := PackedVector2Array([center+Vector2(0,-22.5),center+Vector2(10.0,-15.2),center+Vector2(10.0,12.2),center+Vector2(0,23.2),center+Vector2(-10.0,13.2),center+Vector2(-10.0,-15.2),center+Vector2(0,-22.5)])
             draw_polyline(halo, Color(THREAD, 0.18 + 0.48 * low_hp_pulse), 1.2 + 0.9 * low_hp_pulse, true)
         draw_colored_polygon(silhouette, fill_tint)
+        # Carved ivory / slate diagonal bevel facets for sculptural relief.
+        var left_bevel := PackedVector2Array([center+Vector2(0,-19.2),center+Vector2(-1.4,-13.0),center+Vector2(-1.8,11.5),center+Vector2(-7.1,11.2),center+Vector2(-7.1,-13.4)])
+        var right_bevel := PackedVector2Array([center+Vector2(0,-19.2),center+Vector2(7.1,-13.4),center+Vector2(7.1,10.4),center+Vector2(1.6,12.0),center+Vector2(1.3,-13.0)])
+        if alive:
+            draw_colored_polygon(left_bevel, Color(1.0, 0.97, 0.90, 0.34))
+            draw_colored_polygon(right_bevel, Color(DARK_IRON, 0.19))
+        else:
+            draw_colored_polygon(left_bevel, Color(COLD_IRON, 0.14))
+            draw_colored_polygon(right_bevel, Color(INK, 0.34))
         silhouette.append(silhouette[0])
-        var outline_tint := Color(THREAD, 0.72 + 0.28 * low_hp_pulse) if hp <= 1 and alive else Color(COPPER, .6)
-        var outline_width := (1.0 + 0.75 * low_hp_pulse) if hp <= 1 and alive else 0.6
+        var outline_tint := Color(THREAD, 0.72 + 0.28 * low_hp_pulse) if hp <= 1 and alive else (Color(SILVER_EDGE, 0.68) if alive else Color(COLD_IRON, 0.48))
+        var outline_width := (1.0 + 0.75 * low_hp_pulse) if hp <= 1 and alive else 0.85
         if alive and heal_ratio > 0.0:
             outline_tint = GOLD
-            outline_width = 1.2
+            outline_width = 1.25
         draw_polyline(silhouette, outline_tint, outline_width, true)
         if alive:
-            for grain in 28:
+            for grain in 20:
                 var gx := float((grain*17+index*5)%13)-6
                 var gy := float((grain*11+index*3)%29)-13
-                draw_line(center+Vector2(gx,gy),center+Vector2(gx+1,gy+2),Color(.28,.22,.15,.12),.6,true)
+                draw_line(center+Vector2(gx,gy),center+Vector2(gx+1,gy+2),Color(.28,.22,.15,.10),.55,true)
             if heal_ratio > 0.0:
                 var ripple_prog := 1.0 - heal_ratio
                 var ripple_radius := lerpf(6.0, 21.0, ripple_prog)
                 _diamond(center, ripple_radius, Color(GOLD, heal_ratio * 0.85))
                 draw_arc(center, ripple_radius * 0.72, 0.0, TAU, 20, Color(BONE, heal_ratio * 0.55), 1.0, true)
-        draw_circle(eye,2.7,INK)
-        draw_arc(eye,3.0,0,TAU,16,COPPER,.8,true)
-        draw_line(center+Vector2(2,-6),center+Vector2(1,14),Color(.3,.24,.17,.35),.5,true)
+        # Cold-iron needle-eye collar ring with crimson silk pass-through shadow.
+        draw_circle(eye + Vector2(0.4, 0.7), 3.7, Color(INK, 0.62))
+        draw_circle(eye, 3.4, FORGED_SLATE)
+        draw_circle(eye, 2.3, INK)
+        draw_arc(eye, 3.4, 0.0, TAU, 18, COLD_IRON if not alive else SILVER_EDGE, 0.9, true)
+        draw_arc(eye, 3.4, PI * 1.05, PI * 1.88, 10, BONE if alive else COLD_IRON, 0.8, true)
+        if alive:
+            draw_line(eye + Vector2(-2.2, 0.3), eye + Vector2(2.2, -0.3), THREAD, 1.1, true)
+        draw_line(center+Vector2(0,-5.5),center+Vector2(0,15.5),Color(DARK_IRON, 0.28 if alive else 0.45),0.65,true)
         if not alive:
             draw_polyline(PackedVector2Array([center+Vector2(-3,-8),center+Vector2(3,-2),center+Vector2(-2,4),center+Vector2(3,10)]),INK,2,true)
             if damage_ratio > 0.0:
@@ -264,12 +367,39 @@ func threshold_state() -> Dictionary:
     return {"heal_lit":heal_cost>0 and energy>=heal_cost,"skill_lit":skill_cost>0 and energy>=skill_cost,
         "heal_x":size.x*float(heal_cost)/maxf(1.0,float(maximum)),"skill_x":size.x*float(skill_cost)/maxf(1.0,float(maximum))}
 
-## Heal threshold as a notch through the meter, the active thread art's cost as
-## a diamond above it; each lights once the current thread pays for it.
+## Forged double-layer silver-iron silk conduit with multi-ply twisted crimson
+## silk filaments and metallic diamond clasps for heal & thread-skill thresholds.
 func _thresholds() -> void:
     var span := maxf(1.0,float(maximum))
-    var mid := size.y*.5+2.0
+    var mid := 6.5
     var state := threshold_state()
+    var fill_ratio := clampf(float(energy) / span, 0.0, 1.0)
+    var fill_x := size.x * fill_ratio
+    # Outer recessed silver-iron conduit channel framing thread_bar (y=85..90 -> local y=4..9).
+    draw_rect(Rect2(Vector2(0.0, mid - 3.6), Vector2(size.x, 7.2)), Color(DARK_IRON, 0.78))
+    draw_line(Vector2(0.0, mid - 3.6), Vector2(size.x, mid - 3.6), Color(COLD_IRON, 0.86), 1.05, true)
+    draw_line(Vector2(1.0, mid - 4.4), Vector2(size.x - 1.0, mid - 4.4), Color(SILVER_EDGE, 0.44), 0.65, true)
+    draw_line(Vector2(0.0, mid + 3.6), Vector2(size.x, mid + 3.6), Color(COLD_IRON, 0.68), 1.0, true)
+    draw_line(Vector2(1.0, mid + 4.5), Vector2(size.x - 1.0, mid + 4.5), Color(INK, 0.65), 1.0, true)
+    # Multi-ply twisted crimson silk strands along the filled core.
+    if fill_x > 3.0:
+        var strand_a := PackedVector2Array()
+        var strand_b := PackedVector2Array()
+        var steps := maxi(3, int(fill_x / 5.0))
+        for i in steps + 1:
+            var x := minf(fill_x, float(i) * (fill_x / float(steps)))
+            var wave := sin(x * 0.28) * 1.35
+            strand_a.append(Vector2(x, mid + wave))
+            strand_b.append(Vector2(x, mid - wave))
+        draw_polyline(strand_b, Color(SILK_SHADOW, 0.58), 1.1, true)
+        draw_polyline(strand_a, Color(SILK_GLINT, 0.62), 0.85, true)
+        draw_line(Vector2(1.0, mid - 0.6), Vector2(maxf(1.5, fill_x - 1.0), mid - 0.6), Color(BONE, 0.30), 0.65, true)
+        _filled_diamond(Vector2(clampf(fill_x, 2.0, size.x - 1.5), mid), 2.1, SILK_GLINT if energy < maximum else BONE)
+    # Forged silver-iron end-cap clasps on both ends of the conduit.
+    _filled_diamond(Vector2(1.0, mid), 3.6, FORGED_SLATE)
+    _diamond(Vector2(1.0, mid), 3.8, SILVER_EDGE)
+    _filled_diamond(Vector2(size.x - 1.0, mid), 3.6, FORGED_SLATE)
+    _diamond(Vector2(size.x - 1.0, mid), 3.8, SILVER_EDGE if energy >= maximum else COLD_IRON)
     var breathing := hurt and energy > 0 and bool(state.heal_lit)
     if breathing:
         var tip_x := clampf(size.x * float(energy) / span, 2.0, size.x - 1.0)
@@ -277,25 +407,260 @@ func _thresholds() -> void:
         var glow_tint := GOLD if energy >= maximum else THREAD.lerp(GOLD, 0.45)
         var glow_alpha := 0.16 + 0.30 * breath
         draw_rect(Rect2(Vector2(maxf(0.0, tip_x - 14.0), mid - 3.0), Vector2(minf(16.0, size.x - maxf(0.0, tip_x - 14.0)), 6.0)), Color(glow_tint, glow_alpha * 0.55))
-        _filled_diamond(Vector2(tip_x, mid), 2.2 + 1.0 * breath, Color(BONE, 0.35 + 0.45 * breath))
+        _filled_diamond(Vector2(tip_x, mid), 2.4 + 1.0 * breath, Color(BONE, 0.40 + 0.45 * breath))
     if heal_cost>0:
-        var x := clampf(size.x*float(heal_cost)/span,1.0,size.x-1.0)
+        var x := clampf(size.x*float(heal_cost)/span,2.0,size.x-2.0)
         var lit: bool = state.heal_lit
-        draw_line(Vector2(x,mid-5),Vector2(x,mid+5),BONE if lit else Color(COPPER,.5),1.6 if lit else 1.0,true)
+        var buckle_c := Vector2(x, mid)
+        draw_line(Vector2(x, mid - 5.4), Vector2(x, mid + 5.4), BONE if lit else Color(COLD_IRON, 0.65), 1.5 if lit else 1.0, true)
+        _filled_diamond(buckle_c, 3.4 if lit else 2.8, GOLD if lit else FORGED_SLATE)
+        _diamond(buckle_c, 3.8 if lit else 3.0, BONE if lit else Color(SILVER_EDGE, 0.55))
         if _heal_flash_timer > 0.0 and MOTION.enabled:
             var t := clampf(_heal_flash_timer / THRESHOLD_FLASH_SECONDS, 0.0, 1.0)
-            _starburst(Vector2(x, mid), lerpf(5.0, 12.5, 1.0 - t), t)
+            _starburst(buckle_c, lerpf(5.0, 12.5, 1.0 - t), t)
     if skill_cost>0:
         var x := clampf(size.x*float(skill_cost)/span,3.0,size.x-3.0)
-        var c := Vector2(x,mid-6)
-        var diamond := PackedVector2Array([c+Vector2(0,-3.5),c+Vector2(2.6,0),c+Vector2(0,3.5),c+Vector2(-2.6,0)])
+        var c := Vector2(x,mid-5.2)
+        var diamond := PackedVector2Array([c+Vector2(0,-3.6),c+Vector2(2.8,0),c+Vector2(0,3.6),c+Vector2(-2.8,0)])
         var lit: bool = state.skill_lit
-        if lit:draw_colored_polygon(diamond,THREAD)
+        draw_colored_polygon(diamond, THREAD if lit else FORGED_SLATE)
+        if lit:
+            _filled_diamond(c, 1.6, BONE)
         diamond.append(diamond[0])
-        draw_polyline(diamond,THREAD if lit else Color(COPPER,.6),.8,true)
+        draw_polyline(diamond, GOLD if lit else Color(COLD_IRON, 0.68), 0.9, true)
         if _skill_flash_timer > 0.0 and MOTION.enabled:
             var t := clampf(_skill_flash_timer / THRESHOLD_FLASH_SECONDS, 0.0, 1.0)
             _starburst(c, lerpf(5.0, 13.0, 1.0 - t), t)
+
+func _hud_crest_and_spool() -> void:
+    # Organic tapered ink vignette behind crest, bone rack, and silk conduit (zero rectangular box).
+    var crest_c := Vector2(37.5, 41.5)
+    var spool_c := Vector2(37.5, 87.5)
+    draw_circle(crest_c + Vector2(2.0, 3.0), 34.0, Color(INK, 0.34))
+    draw_circle(spool_c + Vector2(1.5, 2.0), 17.5, Color(INK, 0.36))
+    for band in 18:
+        var t := float(band) / 18.0
+        var bx := lerpf(52.0, size.x - 10.0, t)
+        var bw := (size.x - 62.0) / 18.0 + 1.5
+        var fade := pow(1.0 - t, 1.55)
+        draw_rect(Rect2(bx, 11.0, bw, 36.0), Color(INK, 0.22 * fade))
+        draw_rect(Rect2(bx, 74.0, bw, 22.0), Color(INK, 0.20 * fade))
+    # Forged cold-iron bone-needle rack crossbeam & diagonal gusset strut.
+    var beam_y := 16.5
+    var beam_end := minf(size.x - 28.0, 298.0)
+    draw_line(Vector2(61.0, 33.0), Vector2(88.0, beam_y), Color(DARK_IRON, 0.85), 2.8, true)
+    draw_line(Vector2(61.0, 33.0), Vector2(88.0, beam_y), Color(COLD_IRON, 0.68), 1.1, true)
+    draw_line(Vector2(60.0, beam_y + 1.0), Vector2(beam_end, beam_y + 1.0), Color(INK, 0.72), 3.4, true)
+    draw_line(Vector2(60.0, beam_y), Vector2(beam_end, beam_y), COLD_IRON, 1.8, true)
+    draw_line(Vector2(62.0, beam_y - 1.0), Vector2(beam_end - 6.0, beam_y - 1.0), Color(SILVER_EDGE, 0.58), 0.75, true)
+    # Gothic spearhead finial at the right end of the bone-needle rack.
+    var spear := PackedVector2Array([
+        Vector2(beam_end - 2.0, beam_y - 3.2),
+        Vector2(beam_end + 8.5, beam_y),
+        Vector2(beam_end - 2.0, beam_y + 3.2),
+        Vector2(beam_end + 1.2, beam_y)
+    ])
+    draw_colored_polygon(spear, COLD_IRON)
+    draw_polyline(PackedVector2Array([spear[0], spear[1], spear[2], spear[0]]), SILVER_EDGE, 0.75, true)
+    _rivet(Vector2(88.0, beam_y), 1.6, false)
+    # Forged iron saddle bridge linking the Crest Medallion down to the Silk Spool Drum.
+    var saddle := PackedVector2Array([
+        Vector2(crest_c.x - 11.0, 67.0),
+        Vector2(crest_c.x + 11.0, 67.0),
+        Vector2(spool_c.x + 14.5, spool_c.y - 3.0),
+        Vector2(spool_c.x - 14.5, spool_c.y - 3.0)
+    ])
+    draw_colored_polygon(saddle, FORGED_SLATE)
+    draw_line(Vector2(crest_c.x - 11.0, 67.0), Vector2(spool_c.x - 14.5, spool_c.y - 3.0), COLD_IRON, 1.0, true)
+    draw_line(Vector2(crest_c.x + 11.0, 67.0), Vector2(spool_c.x + 14.5, spool_c.y - 3.0), COLD_IRON, 1.0, true)
+    # Top & side Gothic spurs on the Crest Talisman Mount.
+    var crown_spur := PackedVector2Array([crest_c + Vector2(-5.2, -28.0), crest_c + Vector2(0.0, -36.5), crest_c + Vector2(5.2, -28.0)])
+    draw_colored_polygon(crown_spur, COLD_IRON)
+    draw_polyline(PackedVector2Array([crown_spur[0], crown_spur[1], crown_spur[2]]), SILVER_EDGE, 0.85, true)
+    var left_spur := PackedVector2Array([crest_c + Vector2(-28.0, -4.5), crest_c + Vector2(-35.0, 0.0), crest_c + Vector2(-28.0, 4.5)])
+    draw_colored_polygon(left_spur, COLD_IRON)
+    draw_polyline(PackedVector2Array([left_spur[0], left_spur[1], left_spur[2]]), SILVER_EDGE, 0.8, true)
+    # Double-layer octagonal riveted cold-iron Crest Talisman bezel.
+    var outer_oct := _octagon_points(crest_c, 29.8, false)
+    var inner_oct := _octagon_points(crest_c, 25.4, false)
+    draw_colored_polygon(outer_oct, Color(FORGED_SLATE, 0.94))
+    draw_colored_polygon(inner_oct, Color(DARK_IRON, 0.92))
+    draw_polyline(_octagon_points(crest_c, 29.8, true), COLD_IRON, 1.45, true)
+    var upper_oct := PackedVector2Array([outer_oct[5], outer_oct[6], outer_oct[7], outer_oct[0], outer_oct[1]])
+    draw_polyline(upper_oct, Color(SILVER_EDGE, 0.80), 1.0, true)
+    draw_polyline(_octagon_points(crest_c, 25.4, true), Color(SILVER_EDGE, 0.45), 0.85, true)
+    draw_arc(crest_c, 22.8, 0.0, TAU, 36, Color(BRASS, 0.52), 0.9, true)
+    for i in 8:
+        var ra := -PI * 0.375 + float(i) * (TAU / 8.0)
+        _rivet(crest_c + Vector2(cos(ra), sin(ra)) * 27.5, 1.55, i == 0 or i == 7)
+    # Taut crimson silk feed strand from the Silk Spool Drum through a brass tension eyelet into thread_bar (80, 87.5).
+    var eyelet := Vector2(68.5, 87.5)
+    var has_silk := spool_coils > 0 and energy > 0
+    var feed_pts := PackedVector2Array([spool_c + Vector2(8.5, -8.2), Vector2(56.0, 84.5), eyelet, Vector2(80.0, 87.5)])
+    draw_polyline(feed_pts, Color(INK, 0.70), 2.6, true)
+    draw_polyline(feed_pts, THREAD if has_silk else Color(SILK_SHADOW, 0.65), 1.35 if has_silk else 0.9, true)
+    if has_silk:
+        draw_polyline(feed_pts, Color(SILK_GLINT, 0.55), 0.55, true)
+    draw_circle(eyelet, 3.2, FORGED_SLATE)
+    draw_arc(eyelet, 3.2, 0.0, TAU, 16, BRASS if has_silk else COLD_IRON, 1.0, true)
+    draw_circle(eyelet, 1.3, THREAD if has_silk else INK)
+    # Precision-carved Rotating Crimson Silk Spool Drum (Silk Spool).
+    var spool_r := 14.4
+    draw_circle(spool_c + Vector2(0.8, 1.4), spool_r + 1.2, Color(INK, 0.72))
+    draw_circle(spool_c, spool_r, DARK_IRON)
+    # Concentric wound crimson silk coils (0..6 rings linked to energy / max_energy).
+    if spool_coils > 0:
+        var fill_frac := clampf(float(energy) / maxf(1.0, float(maximum)), 0.0, 1.0)
+        var max_coil_r := lerpf(5.6, 12.2, fill_frac)
+        draw_circle(spool_c, max_coil_r, SILK_SHADOW)
+        for ring in spool_coils:
+            var rt := (float(ring) + 1.0) / float(maxi(1, spool_coils))
+            var cr := lerpf(4.8, max_coil_r, rt)
+            var ring_tint := THREAD.lerp(SILK_GLINT, 0.24 * rt)
+            draw_arc(spool_c, cr, 0.0, TAU, 28, ring_tint, 1.05, true)
+            var sheen_a := spool_angle * 0.65 + float(ring) * 0.55 - PI * 0.72
+            draw_arc(spool_c, cr, sheen_a, sheen_a + 1.05, 10, Color(SILK_GLINT, 0.68), 0.9, true)
+    # Open-work rotating silver-brass spool flange spokes & rim.
+    for spoke in 6:
+        var sa := spool_angle + float(spoke) * (TAU / 6.0)
+        var dir := Vector2(cos(sa), sin(sa))
+        draw_line(spool_c + dir * 4.0, spool_c + dir * (spool_r - 1.2), Color(INK, 0.65), 2.1, true)
+        draw_line(spool_c + dir * 4.0, spool_c + dir * (spool_r - 1.2), Color(BRASS if spoke % 2 == 0 else COLD_IRON, 0.88), 1.05, true)
+        draw_circle(spool_c + dir * (spool_r - 2.1), 1.05, SILVER_EDGE if spoke % 2 == 1 else GOLD)
+    draw_arc(spool_c, spool_r, 0.0, TAU, 32, COLD_IRON, 1.5, true)
+    draw_arc(spool_c, spool_r, PI * 1.08, PI * 1.92, 16, Color(SILVER_EDGE, 0.85), 1.05, true)
+    draw_arc(spool_c, spool_r - 2.0, 0.0, TAU, 28, Color(BRASS, 0.55), 0.75, true)
+    # Central chased brass axle pin.
+    draw_circle(spool_c, 4.1, BRASS_DARK)
+    draw_circle(spool_c, 3.2, BRASS)
+    draw_circle(spool_c - Vector2(0.7, 0.7), 1.3, BONE)
+
+func _needle_rays(c: Vector2, rx: float, ry: float, tint: Color) -> void:
+    # Four-way filigree needle starburst spikes on N/S/E/W socket points.
+    var north := PackedVector2Array([c + Vector2(-2.2, -ry + 2.0), c + Vector2(0.0, -ry - 4.5), c + Vector2(2.2, -ry + 2.0)])
+    var south := PackedVector2Array([c + Vector2(-2.0, ry - 2.0), c + Vector2(0.0, ry + 4.0), c + Vector2(2.0, ry - 2.0)])
+    var west := PackedVector2Array([c + Vector2(-rx + 2.0, -2.0), c + Vector2(-rx - 4.2, 0.0), c + Vector2(-rx + 2.0, 2.0)])
+    var east := PackedVector2Array([c + Vector2(rx - 2.0, -2.0), c + Vector2(rx + 4.2, 0.0), c + Vector2(rx - 2.0, 2.0)])
+    for spike in [north, south, west, east]:
+        draw_colored_polygon(spike, tint)
+
+func _tactical_socket() -> void:
+    var parent_ctrl := get_parent()
+    var slot_idx := int(parent_ctrl.get_meta("tactical_slot", 0)) if parent_ctrl != null else 0
+    var is_skill := slot_idx < 2
+    var active := bool(parent_ctrl.get_meta("inscription_active", false)) if parent_ctrl != null else false
+    var ready := bool(parent_ctrl.get_meta("slot_ready", false)) if parent_ctrl != null else false
+    var lit := active and ready
+    var sc := Vector2(34.0, 26.5)
+    # Feathered whisper-shadow band behind the bottom item name (no rectangle box!).
+    for i in 16:
+        var u := (float(i) + 0.5) / 16.0
+        var w := sin(u * PI)
+        var slice_x := 2.0 + float(i) * ((size.x - 4.0) / 16.0)
+        draw_rect(Rect2(slice_x, 55.0, (size.x - 4.0) / 16.0 + 1.0, 19.0), Color(INK, (0.50 if active else 0.34) * w * w))
+    draw_line(Vector2(14.0, 54.5), Vector2(size.x - 14.0, 54.5), Color(GOLD if lit else (BRASS if not is_skill else COLD_IRON), 0.55 if active else 0.28), 0.75, true)
+    if is_skill:
+        # Skill slots (0..1): Gothic Pointed-Arch Cold-Iron Silk Crest Socket.
+        var arch := PackedVector2Array([
+            sc + Vector2(0.0, -25.5),
+            sc + Vector2(12.5, -19.5),
+            sc + Vector2(22.5, -8.5),
+            sc + Vector2(24.5, 5.5),
+            sc + Vector2(19.0, 18.0),
+            sc + Vector2(0.0, 25.5),
+            sc + Vector2(-19.0, 18.0),
+            sc + Vector2(-24.5, 5.5),
+            sc + Vector2(-22.5, -8.5),
+            sc + Vector2(-12.5, -19.5)
+        ])
+        var arch_shadow := PackedVector2Array()
+        var arch_inner := PackedVector2Array()
+        for pt in arch:
+            arch_shadow.append(pt + Vector2(1.2, 1.8))
+            arch_inner.append(sc + (pt - sc) * 0.84)
+        draw_colored_polygon(arch_shadow, Color(INK, 0.62))
+        draw_colored_polygon(arch, Color(FORGED_SLATE if active else DARK_IRON, 0.90))
+        draw_colored_polygon(arch_inner, Color(DARK_IRON, 0.92))
+        var arch_closed := arch.duplicate()
+        arch_closed.append(arch[0])
+        var inner_closed := arch_inner.duplicate()
+        inner_closed.append(arch_inner[0])
+        var rim_main := GOLD if lit else (THREAD if active else Color(COLD_IRON, 0.74))
+        var rim_sub := THREAD if lit else Color(SILVER_EDGE, 0.52 if active else 0.34)
+        draw_polyline(arch_closed, rim_main, 1.45 if lit else 1.1, true)
+        draw_polyline(inner_closed, rim_sub, 0.95 if lit else 0.75, true)
+        draw_arc(sc, 16.8, 0.0, TAU, 28, Color(GOLD if lit else COLD_IRON, 0.62 if lit else 0.30), 0.85, true)
+        if lit:
+            draw_arc(sc, 19.2, 0.0, TAU, 28, Color(THREAD, 0.68), 0.9, true)
+            _needle_rays(sc, 24.5, 25.5, GOLD)
+            _filled_diamond(sc + Vector2(0.0, -25.5), 2.8, BONE)
+        _rivet(sc + Vector2(-22.5, -8.5), 1.35, lit)
+        _rivet(sc + Vector2(22.5, -8.5), 1.35, lit)
+    else:
+        # Tool slots (2..3): 45-degree Forged Brass Mechanical Rhombus Socket.
+        var rx := 26.0
+        var ry := 25.5
+        var cut := 4.5
+        var rhombus := PackedVector2Array([
+            sc + Vector2(-cut * 0.5, -ry + cut * 0.5),
+            sc + Vector2(0.0, -ry),
+            sc + Vector2(cut * 0.5, -ry + cut * 0.5),
+            sc + Vector2(rx - cut * 0.5, -cut * 0.5),
+            sc + Vector2(rx, 0.0),
+            sc + Vector2(rx - cut * 0.5, cut * 0.5),
+            sc + Vector2(cut * 0.5, ry - cut * 0.5),
+            sc + Vector2(0.0, ry),
+            sc + Vector2(-cut * 0.5, ry - cut * 0.5),
+            sc + Vector2(-rx + cut * 0.5, cut * 0.5),
+            sc + Vector2(-rx, 0.0),
+            sc + Vector2(-rx + cut * 0.5, -cut * 0.5)
+        ])
+        var rhom_shadow := PackedVector2Array()
+        for pt in rhombus:
+            rhom_shadow.append(pt + Vector2(1.2, 1.8))
+        var inner_rhom := PackedVector2Array([
+            sc + Vector2(0.0, -ry * 0.80),
+            sc + Vector2(rx * 0.80, 0.0),
+            sc + Vector2(0.0, ry * 0.80),
+            sc + Vector2(-rx * 0.80, 0.0)
+        ])
+        draw_colored_polygon(rhom_shadow, Color(INK, 0.64))
+        draw_colored_polygon(rhombus, Color(BRASS_DARK if active else DARK_IRON, 0.90))
+        draw_colored_polygon(inner_rhom, Color(DARK_IRON, 0.92))
+        var rhom_closed := rhombus.duplicate()
+        rhom_closed.append(rhombus[0])
+        var inner_closed := inner_rhom.duplicate()
+        inner_closed.append(inner_rhom[0])
+        var brass_main := GOLD if lit else (BRASS if active else Color(COPPER, 0.68))
+        var brass_sub := BONE if lit else Color(BRASS, 0.48 if active else 0.30)
+        draw_polyline(rhom_closed, brass_main, 1.45 if lit else 1.1, true)
+        draw_polyline(inner_closed, brass_sub, 0.95 if lit else 0.75, true)
+        draw_polyline(_octagon_points(sc, 14.8, true), Color(BRASS, 0.44 if active else 0.24), 0.75, true)
+        if lit:
+            _needle_rays(sc, rx, ry, GOLD)
+            _filled_diamond(sc + Vector2(0.0, -ry), 2.5, BONE)
+        _rivet(sc + Vector2(0.0, -ry + 3.2), 1.3, lit)
+        _rivet(sc + Vector2(rx - 3.2, 0.0), 1.3, lit)
+        _rivet(sc + Vector2(0.0, ry - 3.2), 1.3, lit)
+        _rivet(sc + Vector2(-rx + 3.2, 0.0), 1.3, lit)
+    # Chased brass micro-nameplate at bottom-right of socket for keybind / stock readout.
+    var tag := Rect2(28.0, 36.0, 66.0, 17.0)
+    var tag_poly := PackedVector2Array([
+        Vector2(tag.position.x + 4.0, tag.position.y),
+        Vector2(tag.end.x - 4.0, tag.position.y),
+        Vector2(tag.end.x, tag.position.y + 4.0),
+        Vector2(tag.end.x, tag.end.y - 4.0),
+        Vector2(tag.end.x - 4.0, tag.end.y),
+        Vector2(tag.position.x + 4.0, tag.end.y),
+        Vector2(tag.position.x, tag.end.y - 4.0),
+        Vector2(tag.position.x, tag.position.y + 4.0)
+    ])
+    draw_colored_polygon(tag_poly, Color(DARK_IRON, 0.94))
+    var tag_closed := tag_poly.duplicate()
+    tag_closed.append(tag_poly[0])
+    draw_polyline(tag_closed, GOLD if lit else Color(BRASS, 0.74 if active else 0.50), 1.0 if lit else 0.8, true)
+    draw_circle(Vector2(tag.position.x + 2.4, tag.get_center().y), 0.9, GOLD if lit else BRASS)
+    draw_circle(Vector2(tag.end.x - 2.4, tag.get_center().y), 0.9, GOLD if lit else BRASS)
 
 func _feathered_band(max_alpha: float) -> void:
     var bands := 32
@@ -396,11 +761,7 @@ func _draw() -> void:
                 for y in range(-52,60,23):draw_line(c+Vector2(-32,y),c+Vector2(33,y),COPPER,.8,true)
         return
     if kind=="tactical":
-        var active := bool(get_parent().get_meta("inscription_active",false))
-        var tint := THREAD if active else Color(COPPER,.65)
-        var edge := PackedVector2Array([Vector2(8,1),Vector2(size.x-9,1),Vector2(size.x-1,9),Vector2(size.x-1,size.y-8),Vector2(size.x-8,size.y-1),Vector2(1,size.y-1),Vector2(1,8),Vector2(8,1)])
-        draw_polyline(edge,tint,.7,true)
-        if active:_diamond(Vector2(1,9),4,THREAD)
+        _tactical_socket()
         return
     if kind=="location":
         var y := size.y*.5
@@ -417,8 +778,7 @@ func _draw() -> void:
         _diamond(Vector2(0,12),3,Color(COPPER,.6))
         return
     if kind=="hud":
-        for i in 24:
-            draw_rect(Rect2(size.x*float(i)/24,0,size.x/24+1,size.y),Color(.01,.025,.028,.35*(1.0-float(i)/24)))
+        _hud_crest_and_spool()
         return
     draw_texture_rect(FOLIO,Rect2(Vector2.ZERO,size),false)
     if kind in ["frame","map"]:
