@@ -55,6 +55,7 @@ static func start_attack(player: Node, animation: StringName, allow_traversal_ac
         var combo_win: float = float(raw_combo_win) if (raw_combo_win is float or raw_combo_win is int) else 0.0
         var prev_step: int = int(player.get("combo_step"))
         player.set(&"combo_step", (prev_step + 1) % 3 if (animation == &"attack_1" and combo_win > 0.0) else 0)
+    var airborne_down_slash: bool = animation == &"attack_1" and airborne_now and player.current_attack_direction.y > 0.5
     if animation == &"hook_throw":
         player.attack_duration = 0.42
         player.attack_damage = 1
@@ -68,7 +69,7 @@ static func start_attack(player: Node, animation: StringName, allow_traversal_ac
         player.attack_height = 108.0
         player.attack_forward_offset = 54.0
     else:
-        player.attack_duration = 0.28
+        player.attack_duration = 0.34 if airborne_down_slash else 0.28
         player.attack_damage = 1
         player.attack_range = 86.0
         player.attack_height = 92.0
@@ -108,7 +109,7 @@ static func start_attack(player: Node, animation: StringName, allow_traversal_ac
     player.attack_duration /= speed_mult
     if animation == &"attack_1":
         player.attack_windup = 0.035 / speed_mult
-        player.attack_active_time = 0.125 / speed_mult
+        player.attack_active_time = (0.215 if airborne_down_slash else 0.125) / speed_mult
         if &"combo_window_timer" in player:
             var raw_cwt: Variant = player.get("COMBO_WINDOW_TIME")
             var cwt: float = float(raw_cwt) if (raw_cwt is float or raw_cwt is int) else 0.45
