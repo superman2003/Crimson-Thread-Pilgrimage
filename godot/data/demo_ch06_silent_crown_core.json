@@ -1756,7 +1756,7 @@
         4650,
         1452,
         220,
-        28
+        86
       ],
       "color": "232637",
       "material": "crown_bone",
@@ -1781,7 +1781,7 @@
         4310,
         1580,
         330,
-        36
+        88
       ],
       "color": "232637",
       "material": "crown_bone",
@@ -1806,7 +1806,7 @@
         4030,
         1712,
         190,
-        26
+        80
       ],
       "color": "232637",
       "material": "crown_bone",
@@ -2424,13 +2424,13 @@
     {
       "id": "rib_r1",
       "rect": [
-        2360,
+        2395,
         1388,
-        182,
-        22
+        210,
+        68
       ],
-      "color": "3c3f5c",
-      "material": "void_bridge",
+      "color": "232637",
+      "material": "crown_bone",
       "collision_role": "floor",
       "route_role": "main",
       "route_order": 31,
@@ -2449,14 +2449,14 @@
     {
       "id": "rib_r2",
       "rect": [
-        2217,
+        2212,
         1278,
-        169,
+        152,
         22
       ],
       "color": "3c3f5c",
       "material": "void_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "main",
       "route_order": 32,
       "safe_landing": true,
@@ -2474,14 +2474,14 @@
     {
       "id": "rib_r3",
       "rect": [
-        2372,
+        2402,
         1170,
-        163,
+        136,
         22
       ],
       "color": "3c3f5c",
       "material": "void_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "main",
       "route_order": 33,
       "safe_landing": true,
@@ -2499,13 +2499,13 @@
     {
       "id": "rib_r4",
       "rect": [
-        2218,
+        2206,
         1062,
-        198,
-        22
+        164,
+        68
       ],
-      "color": "3c3f5c",
-      "material": "void_bridge",
+      "color": "232637",
+      "material": "crown_bone",
       "collision_role": "floor",
       "route_role": "main",
       "route_order": 34,
@@ -2524,14 +2524,14 @@
     {
       "id": "rib_r5",
       "rect": [
-        2364,
+        2405,
         952,
-        178,
+        148,
         22
       ],
       "color": "3c3f5c",
       "material": "void_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "main",
       "route_order": 35,
       "safe_landing": true,
@@ -2917,6 +2917,45 @@
       "color": "232637",
       "material": "crown_bone",
       "collision_role": "floor",
+      "route_role": "branch"
+    },
+    {
+      "id": "re_rafter_a",
+      "rect": [
+        3540,
+        1696,
+        175,
+        22
+      ],
+      "color": "3c3f5c",
+      "material": "void_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "re_rafter_b",
+      "rect": [
+        3175,
+        1744,
+        175,
+        22
+      ],
+      "color": "3c3f5c",
+      "material": "void_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "er_loft_a",
+      "rect": [
+        4660,
+        1044,
+        190,
+        22
+      ],
+      "color": "3c3f5c",
+      "material": "void_bridge",
+      "collision_role": "one_way",
       "route_role": "branch"
     }
   ],
@@ -7611,6 +7650,40 @@
         "item_amount": 1,
         "toast": "钟舌首清：取得钟舌余响证据，并得额外碎钱与材料。图样可带给雨铸匠制作「冠舌调线坠」，证据不会收走。"
       }
+    }
+  ],
+  "pogo_bells": [
+    {
+      "id": "bell_re_crown",
+      "position": [
+        3455,
+        1715
+      ],
+      "kind": "crown_chime"
+    },
+    {
+      "id": "bell_er_chime",
+      "position": [
+        4920,
+        1030
+      ],
+      "kind": "crown_chime"
+    },
+    {
+      "id": "bell_es_chime",
+      "position": [
+        4274,
+        1592
+      ],
+      "kind": "crown_chime"
+    },
+    {
+      "id": "bell_cr_rib_chime",
+      "position": [
+        2416,
+        1218
+      ],
+      "kind": "crown_chime"
     }
   ]
 }

@@ -29,10 +29,154 @@ var _cached_interact_key := ""
 var _cached_controller_device := -2
 var _cached_key_check_msec := -1000
 var _last_prompt_state: Array = []
+var theme_id := "moss_cavern"
+var cab_art: Node2D
+
+const LIFT_PALETTES := {
+    "moss_cavern": {
+        "dark": Color(0.07, 0.11, 0.09, 0.96),
+        "frame": Color(0.20, 0.27, 0.22, 0.95),
+        "metal": Color(0.42, 0.40, 0.26, 0.94),
+        "trim": Color(0.64, 0.60, 0.39, 0.92),
+        "cable": Color(0.35, 0.36, 0.27, 0.88),
+        "lamp": Color(0.95, 0.80, 0.44, 0.86),
+    },
+    "rain_foundry": {
+        "dark": Color(0.06, 0.10, 0.13, 0.96),
+        "frame": Color(0.18, 0.28, 0.31, 0.95),
+        "metal": Color(0.34, 0.48, 0.51, 0.94),
+        "trim": Color(0.68, 0.52, 0.35, 0.92),
+        "cable": Color(0.32, 0.44, 0.47, 0.88),
+        "lamp": Color(0.76, 0.94, 0.92, 0.86),
+    },
+    "salt_archive": {
+        "dark": Color(0.12, 0.10, 0.15, 0.96),
+        "frame": Color(0.36, 0.33, 0.32, 0.95),
+        "metal": Color(0.62, 0.56, 0.44, 0.94),
+        "trim": Color(0.84, 0.76, 0.56, 0.92),
+        "cable": Color(0.66, 0.58, 0.40, 0.88),
+        "lamp": Color(0.98, 0.90, 0.68, 0.86),
+    },
+    "string_greenhouse": {
+        "dark": Color(0.07, 0.12, 0.09, 0.96),
+        "frame": Color(0.22, 0.25, 0.17, 0.95),
+        "metal": Color(0.36, 0.48, 0.32, 0.94),
+        "trim": Color(0.62, 0.74, 0.45, 0.92),
+        "cable": Color(0.35, 0.45, 0.27, 0.88),
+        "lamp": Color(0.90, 0.96, 0.62, 0.86),
+    },
+    "obsidian_pilgrim": {
+        "dark": Color(0.07, 0.06, 0.10, 0.96),
+        "frame": Color(0.19, 0.17, 0.24, 0.95),
+        "metal": Color(0.34, 0.30, 0.39, 0.94),
+        "trim": Color(0.78, 0.46, 0.28, 0.92),
+        "cable": Color(0.29, 0.26, 0.34, 0.90),
+        "lamp": Color(0.98, 0.62, 0.30, 0.88),
+    },
+    "silent_crown": {
+        "dark": Color(0.08, 0.10, 0.15, 0.96),
+        "frame": Color(0.28, 0.31, 0.40, 0.95),
+        "metal": Color(0.60, 0.64, 0.74, 0.94),
+        "trim": Color(0.84, 0.36, 0.44, 0.92),
+        "cable": Color(0.68, 0.65, 0.58, 0.88),
+        "lamp": Color(0.92, 0.94, 1.00, 0.88),
+    },
+}
+
+
+## Six-biome architectural elevator cab mounted on MovingBasket while keeping
+## the exact 132x22 physical deck collision box at [(-66,0) .. (66,22)].
+class LiftCabArt extends Node2D:
+    var pal: Dictionary = {
+        "dark": Color(0.07, 0.11, 0.09, 0.96),
+        "frame": Color(0.20, 0.27, 0.22, 0.95),
+        "metal": Color(0.42, 0.40, 0.26, 0.94),
+        "trim": Color(0.64, 0.60, 0.39, 0.92),
+        "cable": Color(0.35, 0.36, 0.27, 0.88),
+        "lamp": Color(0.95, 0.80, 0.44, 0.86),
+    }
+
+    func _init() -> void:
+        set_process(false)
+        set_physics_process(false)
+
+    func configure(palette_data: Dictionary) -> void:
+        pal = palette_data
+        queue_redraw()
+
+    func _draw() -> void:
+        var dark: Color = pal.dark
+        var frame: Color = pal.frame
+        var metal: Color = pal.metal
+        var trim: Color = pal.trim
+        var lamp: Color = pal.lamp
+
+        # 1. Overhead suspension crown yoke & twin cable clevis rings (y = -74 .. -54)
+        draw_line(Vector2(-46.0, -68.0), Vector2(46.0, -68.0), dark, 6.5, true)
+        draw_line(Vector2(-44.0, -69.5), Vector2(44.0, -69.5), trim, 1.8, true)
+        var crown_arch := PackedVector2Array([
+            Vector2(-60.0, -54.0),
+            Vector2(-44.0, -68.0),
+            Vector2(0.0, -74.0),
+            Vector2(44.0, -68.0),
+            Vector2(60.0, -54.0),
+        ])
+        draw_polyline(crown_arch, dark, 5.5, true)
+        draw_polyline(crown_arch, metal, 2.6, true)
+        for hx: float in [-42.0, 42.0]:
+            draw_circle(Vector2(hx, -71.0), 4.8, dark)
+            draw_arc(Vector2(hx, -71.0), 4.2, 0.0, TAU, 14, trim, 1.8, true)
+
+        # Small warm cab lantern suspended under crown center
+        draw_line(Vector2(0.0, -72.0), Vector2(0.0, -63.0), dark, 2.0, true)
+        draw_circle(Vector2(0.0, -58.0), 9.5, Color(lamp.r, lamp.g, lamp.b, 0.20))
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(-4.5, -62.0), Vector2(4.5, -62.0),
+            Vector2(3.2, -54.0), Vector2(-3.2, -54.0),
+        ]), dark)
+        draw_circle(Vector2(0.0, -58.0), 2.8, lamp)
+
+        # 2. Side corner stanchions & low open-entry ornate balustrades (free side entry!)
+        for side: float in [-1.0, 1.0]:
+            var post_x := side * 60.0
+            draw_line(Vector2(post_x, -56.0), Vector2(post_x, 0.0), dark, 5.2, true)
+            draw_line(Vector2(post_x - side * 0.8, -55.0), Vector2(post_x - side * 0.8, 0.0), metal, 2.2, true)
+            # Waist-high carved/wrought side guard rail with open center doorway
+            var inner_x := side * 32.0
+            draw_line(Vector2(post_x, -26.0), Vector2(inner_x, -26.0), dark, 4.2, true)
+            draw_line(Vector2(post_x, -27.0), Vector2(inner_x, -27.0), trim, 1.6, true)
+            draw_line(Vector2(inner_x, -26.0), Vector2(inner_x, 0.0), dark, 3.6, true)
+            # Filigree balusters inside side panel
+            for b_i in 2:
+                var bx := lerpf(inner_x, post_x, 0.34 + float(b_i) * 0.34)
+                draw_line(Vector2(bx, -25.0), Vector2(bx, 0.0), metal, 1.8, true)
+                draw_circle(Vector2(bx, -13.0), 2.0, trim)
+            # Upper corner knee gusset
+            draw_line(Vector2(post_x, -42.0), Vector2(side * 46.0, -66.0), metal, 2.2, true)
+
+        # 3. Structural 132x22 physical deck fascia [(-66, 0) .. (66, 22)] + docking buffers
+        draw_rect(Rect2(-66.0, 0.0, 132.0, 22.0), dark)
+        draw_rect(Rect2(-64.0, 2.0, 128.0, 17.5), frame)
+        # Top walkable tread plate
+        draw_line(Vector2(-66.0, 1.2), Vector2(66.0, 1.2), trim, 2.6, true)
+        draw_line(Vector2(-65.0, 20.8), Vector2(65.0, 20.8), metal.darkened(0.18), 2.2, true)
+        # Deck truss divisions & rivets
+        for dx: float in [-44.0, -22.0, 0.0, 22.0, 44.0]:
+            draw_line(Vector2(dx, 3.0), Vector2(dx, 19.0), dark, 2.0, true)
+            draw_circle(Vector2(dx + 11.0 if dx < 44.0 else -55.0, 11.0), 1.8, trim)
+        # Underside spring buffer shoes at y = 22..27 (pure visual below collider)
+        for shoe_x: float in [-48.0, 48.0]:
+            draw_rect(Rect2(shoe_x - 8.0, 21.5, 16.0, 4.5), dark)
+            draw_line(Vector2(shoe_x - 6.0, 25.5), Vector2(shoe_x + 6.0, 25.5), metal, 1.8, true)
+
 
 func configure(data: Dictionary, owner_scene: Node2D) -> void:
     name = String(data.id)
     scene = owner_scene
+    if is_instance_valid(owner_scene) and owner_scene.has_method("_art_theme_id"):
+        theme_id = String(owner_scene._art_theme_id())
+    else:
+        theme_id = "moss_cavern"
     x=float(data.x); top_y=float(data.top_y); bottom_y=float(data.bottom_y)
     speed=float(data.get("speed",300))
     target_y=bottom_y
@@ -48,14 +192,10 @@ func configure(data: Dictionary, owner_scene: Node2D) -> void:
     collision.position=Vector2(0,11)
     collision.shape=shape
     basket.add_child(collision)
-    var floor_panel:=Polygon2D.new()
-    floor_panel.polygon=PackedVector2Array([Vector2(-66,0),Vector2(66,0),Vector2(66,22),Vector2(-66,22)])
-    floor_panel.color=Color("667968")
-    basket.add_child(floor_panel)
-    var rim:=Line2D.new()
-    rim.points=PackedVector2Array([Vector2(-61,-62),Vector2(-61,0),Vector2(61,0),Vector2(61,-62)])
-    rim.width=5;rim.default_color=Color("9ba47e")
-    basket.add_child(rim)
+    cab_art = LiftCabArt.new()
+    cab_art.name = "LiftCabArt"
+    cab_art.configure(LIFT_PALETTES.get(theme_id, LIFT_PALETTES["moss_cavern"]))
+    basket.add_child(cab_art)
     add_child(basket)
     var typeface := _global_font()
     prompt=Label.new()
@@ -63,6 +203,7 @@ func configure(data: Dictionary, owner_scene: Node2D) -> void:
         prompt.add_theme_font_override("font",typeface)
     prompt.add_theme_font_size_override("font_size",15)
     prompt.position=Vector2(-48,-100)
+    prompt.z_index = 4
     basket.add_child(prompt)
     for y in [top_y,bottom_y]:
         var label:=Label.new()
@@ -74,12 +215,104 @@ func configure(data: Dictionary, owner_scene: Node2D) -> void:
     _refresh_prompts()
     queue_redraw()
 
+
+func counterweight_y() -> float:
+    var span := maxf(1.0, bottom_y - top_y)
+    var cab_y := basket.position.y if is_instance_valid(basket) else bottom_y
+    var progress := clampf((bottom_y - cab_y) / span, 0.0, 1.0)
+    return lerpf(top_y - 24.0, bottom_y - 36.0, progress)
+
+
 func _draw() -> void:
-    draw_line(Vector2(x-50,top_y-110),Vector2(x-50,bottom_y+25),Color(.22,.30,.29),3)
-    draw_line(Vector2(x+50,top_y-110),Vector2(x+50,bottom_y+25),Color(.22,.30,.29),3)
-    for y in [top_y,bottom_y]:
-        draw_circle(Vector2(x+95,y-45),12,Color("a1b288"))
-        draw_line(Vector2(x+95,y-62),Vector2(x+95,y-28),Color("dce4c5"),3)
+    var pal: Dictionary = LIFT_PALETTES.get(theme_id, LIFT_PALETTES["moss_cavern"])
+    var dark: Color = pal.dark
+    var frame: Color = pal.frame
+    var metal: Color = pal.metal
+    var trim: Color = pal.trim
+    var cable: Color = pal.cable
+    var lamp: Color = pal.lamp
+
+    var head_y := top_y - 122.0
+    var pit_y := bottom_y + 28.0
+    var cab_y := basket.position.y if is_instance_valid(basket) else bottom_y
+    var yoke_y := maxf(head_y + 18.0, cab_y - 71.0)
+
+    # 1. Recessed twin shaft guide rails + periodic cross-ties
+    var rail_back := Color(dark.r, dark.g, dark.b, 0.62)
+    var rail_edge := Color(metal.r, metal.g, metal.b, 0.42)
+    for rx: float in [x - 66.0, x + 66.0]:
+        draw_line(Vector2(rx, head_y), Vector2(rx, pit_y), rail_back, 6.0, true)
+        draw_line(Vector2(rx - 1.2, head_y), Vector2(rx - 1.2, pit_y), rail_edge, 1.5, true)
+    var tie_y := head_y + 64.0
+    while tie_y < pit_y - 36.0:
+        draw_line(Vector2(x - 66.0, tie_y), Vector2(x - 54.0, tie_y), rail_back, 3.0, true)
+        draw_line(Vector2(x + 54.0, tie_y), Vector2(x + 66.0, tie_y), rail_back, 3.0, true)
+        tie_y += 160.0
+
+    # 2. Overhead headframe girder & twin grooved pulley sheaves + counterweight sheave
+    var cw_x := x + 76.0
+    draw_rect(Rect2(x - 78.0, head_y - 10.0, 168.0, 14.0), dark)
+    draw_rect(Rect2(x - 75.0, head_y - 8.0, 162.0, 9.5), frame)
+    draw_line(Vector2(x - 78.0, head_y - 10.0), Vector2(x + 90.0, head_y - 10.0), trim, 2.0, true)
+
+    var wheel_angle := cab_y * 0.045
+    for sx: float in [x - 42.0, x + 42.0]:
+        _draw_pulley_wheel(Vector2(sx, head_y + 4.0), 15.0, wheel_angle, dark, metal, trim)
+    _draw_pulley_wheel(Vector2(cw_x, head_y + 4.0), 11.5, -wheel_angle * 1.25, dark, metal, trim)
+
+    # 3. Taut twin hoist cables/chains from overhead sheaves to cab crown yoke
+    for cx: float in [x - 42.0, x + 42.0]:
+        draw_line(Vector2(cx, head_y + 6.0), Vector2(cx, yoke_y), dark, 4.0, true)
+        draw_line(Vector2(cx - 0.6, head_y + 6.0), Vector2(cx - 0.6, yoke_y), cable, 1.8, true)
+        var link_y := head_y + 18.0
+        while link_y < yoke_y - 8.0:
+            draw_line(Vector2(cx - 2.2, link_y), Vector2(cx + 2.2, link_y), trim, 1.3, true)
+            link_y += 22.0
+
+    # 4. Opposite-moving cast-iron / stone counterweight block along cw_x
+    var cw_y := counterweight_y()
+    draw_line(Vector2(cw_x, head_y + 6.0), Vector2(cw_x, cw_y - 22.0), dark, 3.0, true)
+    draw_line(Vector2(cw_x, head_y + 6.0), Vector2(cw_x, cw_y - 22.0), cable, 1.4, true)
+    draw_arc(Vector2(cw_x, cw_y - 20.0), 3.6, 0.0, TAU, 10, trim, 1.6, true)
+    draw_rect(Rect2(cw_x - 9.5, cw_y - 17.0, 19.0, 34.0), dark)
+    draw_rect(Rect2(cw_x - 7.5, cw_y - 15.0, 15.0, 30.0), frame)
+    for band_off: float in [-8.0, 0.0, 8.0]:
+        draw_line(Vector2(cw_x - 8.5, cw_y + band_off), Vector2(cw_x + 8.5, cw_y + band_off), metal, 2.0, true)
+    draw_line(Vector2(cw_x - 6.5, cw_y - 14.0), Vector2(cw_x - 6.5, cw_y + 14.0), trim, 1.4, true)
+
+    # 5. Bottom pit docking buffer plinth
+    draw_rect(Rect2(x - 68.0, bottom_y + 22.0, 136.0, 7.0), dark)
+    draw_line(Vector2(x - 66.0, bottom_y + 22.5), Vector2(x + 66.0, bottom_y + 22.5), metal, 2.0, true)
+    for bx: float in [x - 48.0, x + 48.0]:
+        draw_rect(Rect2(bx - 7.0, bottom_y + 17.0, 14.0, 6.0), frame)
+        draw_line(Vector2(bx - 6.0, bottom_y + 17.5), Vector2(bx + 6.0, bottom_y + 17.5), trim, 1.8, true)
+
+    # 6. Upper & lower station call-bell posts with docked indicator lamp
+    for landing_y: float in [top_y, bottom_y]:
+        var post_x := x + 95.0
+        var docked := absf(cab_y - landing_y) < 4.0 and not moving
+        draw_line(Vector2(post_x, landing_y - 68.0), Vector2(post_x, landing_y), dark, 5.0, true)
+        draw_line(Vector2(post_x - 1.0, landing_y - 66.0), Vector2(post_x - 1.0, landing_y), metal, 2.0, true)
+        draw_rect(Rect2(post_x - 8.0, landing_y - 5.0, 16.0, 5.5), dark)
+        # Bracket arm + call bell / indicator housing
+        draw_line(Vector2(post_x, landing_y - 60.0), Vector2(post_x - 13.0, landing_y - 60.0), dark, 3.6, true)
+        var bell_c := Vector2(post_x - 12.0, landing_y - 47.0)
+        if docked:
+            draw_circle(bell_c, 13.0, Color(lamp.r, lamp.g, lamp.b, 0.22))
+        draw_circle(bell_c, 8.5, dark)
+        draw_arc(bell_c, 7.5, 0.0, TAU, 16, trim if docked else metal, 2.0, true)
+        draw_circle(bell_c, 3.2, lamp if docked else trim.darkened(0.25))
+
+
+func _draw_pulley_wheel(center: Vector2, radius: float, angle: float, dark: Color, metal: Color, trim: Color) -> void:
+    draw_circle(center, radius + 1.8, dark)
+    draw_arc(center, radius, 0.0, TAU, 24, metal, 3.4, true)
+    draw_arc(center, radius - 2.0, 0.0, TAU, 20, trim, 1.2, true)
+    for s_i in 4:
+        var dir := Vector2.from_angle(angle + float(s_i) * PI * 0.5)
+        draw_line(center - dir * (radius - 2.5), center + dir * (radius - 2.5), metal, 1.8, true)
+    draw_circle(center, 3.6, dark)
+    draw_circle(center, 2.0, trim)
 
 func _active_speed() -> float:
     return speed * EMPTY_RECALL_SPEED_SCALE if (moving and recall_trip) else speed
@@ -195,9 +428,12 @@ func _physics_process(delta: float) -> void:
             _refresh_prompts(true);return
     basket.position.y=next
     if riding:player.global_position+=motion
+    if not is_equal_approx(next,previous):
+        queue_redraw()
     if is_equal_approx(next,target_y):
         moving=false;recall_trip=false
         _play_lift_sfx("lever_latch",-8.0)
+        queue_redraw()
     _refresh_prompts(true)
 
 func request(from: Vector2) -> bool:

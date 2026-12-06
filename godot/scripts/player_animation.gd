@@ -152,7 +152,12 @@ static func sync_sprite_pose_anchor(player: Node) -> void:
                 var base_pos := run_body.position
                 run_body.offset = -pivot
                 run_body.position = base_pos + pivot
-                run_body.rotation = player.run_body_lean
+                var is_swift := bool(player.get("swift_stepping"))
+                var raw_swift_deg: Variant = player.get("SWIFT_STEP_LEAN_DEG")
+                var swift_deg: float = float(raw_swift_deg) if (raw_swift_deg is float or raw_swift_deg is int) else 7.5
+                var raw_lean: Variant = player.get("run_body_lean")
+                var base_lean: float = float(raw_lean) if (raw_lean is float or raw_lean is int) else 0.0
+                run_body.rotation = deg_to_rad(swift_deg) if is_swift else base_lean
                 run_body.scale = land_squash
             else:
                 run_body.offset = Vector2.ZERO
@@ -164,7 +169,15 @@ static func update_animation(player: Node, _input_axis: float) -> void:
     player.sprite.flip_h = player.facing < 0
     if not player.is_on_floor() or not player._can_start_action():
         player.ground_turn_time = 0.0
-    if player.hurt_timer > 0.0:
+    var raw_early_hurt: Variant = player.get("EARLY_HURT_RECOVERY_TIME")
+    var early_hurt_time: float = float(raw_early_hurt) if (raw_early_hurt is float or raw_early_hurt is int) else 0.15
+    var raw_mantle_timer: Variant = player.get("ledge_mantle_timer")
+    var mantle_timer: float = float(raw_mantle_timer) if (raw_mantle_timer is float or raw_mantle_timer is int) else 0.0
+    var hard_hurt: bool = player.hurt_timer > early_hurt_time or player.guard_contact_grace
+    var hurt_idle_hold: bool = player.hurt_timer > 0.0 and player.attack_timer <= 0.0 and player.dash_timer <= 0.0 \
+        and mantle_timer <= 0.0 and not (player.velocity.y < -100.0 and player.sprite.animation == &"jump_start") \
+        and (absf(_input_axis) <= 0.1 or player.ground_motion_speed <= player.GROUND_MOTION_EPSILON)
+    if hard_hurt or hurt_idle_hold:
         player._play(&"hurt")
     elif player.heal_timer > 0.0:
         player._pose_progress(&"heal", 1.0 - player.heal_timer / maxf(player.heal_duration, 0.01))
@@ -184,6 +197,10 @@ static func update_animation(player: Node, _input_axis: float) -> void:
         player._play(&"phase")
     elif player.grapple_recovery_timer > 0.0:
         player._pose_progress(&"hook_throw", 0.75)
+    elif mantle_timer > 0.0:
+        var raw_mantle_dur: Variant = player.get("LEDGE_MANTLE_DURATION")
+        var mantle_dur: float = float(raw_mantle_dur) if (raw_mantle_dur is float or raw_mantle_dur is int) else 0.095
+        player._pose_progress(&"jump_start", 1.0 - mantle_timer / maxf(mantle_dur, 0.01))
     elif not player.is_on_floor():
         if player.velocity.y < 0.0 and player.sprite.animation == &"jump_start" and player.sprite.is_playing():
             return # Preserve takeoff instead of replacing it on the same tick.
@@ -243,7 +260,7 @@ static func update_attack_pose(player: Node) -> void:
             animation = &"ground_down_attack" if player.attack_started_grounded and player._has_pose(&"ground_down_attack") else &"down_attack"
         elif player.current_attack_direction.y < -0.5 and player._has_pose(&"up_attack"):
             animation = &"up_attack" if player.attack_started_grounded or not player._has_pose(&"air_up_attack") else &"air_up_attack"
-        elif not player.is_on_floor(): animation = &"air_attack"
+        elif not player.is_on_floor() or not player.attack_started_grounded: animation = &"air_attack"
         elif player.run_attack_pose and player.current_attack == &"attack_1": animation = &"run_attack"
     var elapsed = player.attack_duration - player.attack_timer
     var progress := 0.0

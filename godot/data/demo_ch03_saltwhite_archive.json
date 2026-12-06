@@ -2939,6 +2939,84 @@
       "material": "salt_marble",
       "collision_role": "floor",
       "route_role": "branch"
+    },
+    {
+      "id": "wsh_loft_a",
+      "rect": [
+        980,
+        2486,
+        185,
+        22
+      ],
+      "color": "6b6144",
+      "material": "vellum_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "wsh_loft_b",
+      "rect": [
+        1320,
+        2442,
+        175,
+        22
+      ],
+      "color": "6b6144",
+      "material": "vellum_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "wsh_loft_c",
+      "rect": [
+        1620,
+        2496,
+        185,
+        22
+      ],
+      "color": "6b6144",
+      "material": "vellum_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "inv_loft_a",
+      "rect": [
+        3730,
+        1226,
+        175,
+        22
+      ],
+      "color": "6b6144",
+      "material": "vellum_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "inv_loft_b",
+      "rect": [
+        4040,
+        1172,
+        175,
+        22
+      ],
+      "color": "6b6144",
+      "material": "vellum_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "inv_loft_c",
+      "rect": [
+        4255,
+        1218,
+        155,
+        22
+      ],
+      "color": "6b6144",
+      "material": "vellum_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
     }
   ],
   "locked_gates": [],
@@ -7287,6 +7365,40 @@
         "toast": "封蜡库首清：取得封蜡账册证据，并得额外碎钱与盐晶碎片。"
       },
       "spawn_contact_grace_seconds": 0.2
+    }
+  ],
+  "pogo_bells": [
+    {
+      "id": "bell_wsh_lantern",
+      "position": [
+        1235,
+        2465
+      ],
+      "kind": "archive_censer"
+    },
+    {
+      "id": "bell_wsh_east",
+      "position": [
+        1555,
+        2494
+      ],
+      "kind": "archive_censer"
+    },
+    {
+      "id": "bell_inv_folio",
+      "position": [
+        3972,
+        1190
+      ],
+      "kind": "archive_censer"
+    },
+    {
+      "id": "bell_inv_censer",
+      "position": [
+        4480,
+        1168
+      ],
+      "kind": "archive_censer"
     }
   ]
 }

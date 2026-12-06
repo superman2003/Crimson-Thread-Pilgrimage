@@ -1703,14 +1703,14 @@
     {
       "id": "shaft_bridge_f1",
       "rect": [
-        3240,
+        3215,
         2760,
-        130,
-        20
+        155,
+        22
       ],
       "color": "5c3a30",
       "material": "ember_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 6,
@@ -1725,13 +1725,13 @@
     {
       "id": "shaft_bridge_f2",
       "rect": [
-        3410,
+        3415,
         2652,
-        130,
-        20
+        195,
+        72
       ],
-      "color": "5c3a30",
-      "material": "ember_bridge",
+      "color": "241f26",
+      "material": "obsidian_basalt",
       "collision_role": "floor",
       "route_role": "branch",
       "art": {
@@ -1747,14 +1747,14 @@
     {
       "id": "shaft_bridge_f3",
       "rect": [
-        3240,
+        3230,
         2544,
-        130,
-        20
+        142,
+        22
       ],
       "color": "5c3a30",
       "material": "ember_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 8,
@@ -1769,14 +1769,14 @@
     {
       "id": "shaft_bridge_f4",
       "rect": [
-        3410,
+        3425,
         2436,
-        130,
-        20
+        128,
+        22
       ],
       "color": "5c3a30",
       "material": "ember_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 7,
@@ -1791,13 +1791,13 @@
     {
       "id": "shaft_bridge_f5",
       "rect": [
-        3240,
+        3190,
         2328,
-        130,
-        20
+        185,
+        84
       ],
-      "color": "5c3a30",
-      "material": "ember_bridge",
+      "color": "241f26",
+      "material": "obsidian_basalt",
       "collision_role": "floor",
       "route_role": "branch",
       "art": {
@@ -1813,14 +1813,14 @@
     {
       "id": "shaft_bridge_f6",
       "rect": [
-        3410,
+        3420,
         2220,
-        130,
-        20
+        148,
+        22
       ],
       "color": "5c3a30",
       "material": "ember_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 8,
@@ -1835,14 +1835,14 @@
     {
       "id": "shaft_bridge_f7",
       "rect": [
-        3240,
+        3235,
         2112,
-        130,
-        20
+        134,
+        22
       ],
       "color": "5c3a30",
       "material": "ember_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 7,
@@ -1857,13 +1857,13 @@
     {
       "id": "shaft_bridge_f8",
       "rect": [
-        3410,
+        3415,
         2004,
-        130,
-        20
+        185,
+        68
       ],
-      "color": "5c3a30",
-      "material": "ember_bridge",
+      "color": "241f26",
+      "material": "obsidian_basalt",
       "collision_role": "floor",
       "route_role": "branch",
       "art": {
@@ -3277,6 +3277,58 @@
         10,
         1824,
         100,
+        22
+      ],
+      "color": "5c3a30",
+      "material": "ember_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "br_trestle_a",
+      "rect": [
+        1060,
+        2636,
+        185,
+        22
+      ],
+      "color": "5c3a30",
+      "material": "ember_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "br_trestle_b",
+      "rect": [
+        1460,
+        2608,
+        195,
+        22
+      ],
+      "color": "5c3a30",
+      "material": "ember_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "br_trestle_c",
+      "rect": [
+        1820,
+        2640,
+        195,
+        22
+      ],
+      "color": "5c3a30",
+      "material": "ember_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "br_trestle_d",
+      "rect": [
+        2640,
+        2642,
+        180,
         22
       ],
       "color": "5c3a30",
@@ -8252,6 +8304,32 @@
       },
       "knockback_return_seconds": 0.55,
       "knockback_drift_return": true
+    }
+  ],
+  "pogo_bells": [
+    {
+      "id": "bell_br_brazier_a",
+      "position": [
+        1350,
+        2606
+      ],
+      "kind": "ember_brazier"
+    },
+    {
+      "id": "bell_br_brazier_b",
+      "position": [
+        1730,
+        2638
+      ],
+      "kind": "ember_brazier"
+    },
+    {
+      "id": "bell_fs_brazier",
+      "position": [
+        3422,
+        2368
+      ],
+      "kind": "ember_brazier"
     }
   ]
 }
