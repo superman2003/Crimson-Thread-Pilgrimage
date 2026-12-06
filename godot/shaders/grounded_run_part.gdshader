@@ -47,7 +47,7 @@ void fragment() {
         tex.a *= tunic_hem_mask(uv);
     }
     vec3 lit_rgb = tex.rgb * shade;
-    if (rim_strength > 0.0001 || foot_shade > 0.0001 || distance(ambient_tint.rgb, vec3(1.0)) > 0.0001) {
+    if (tex.a > 0.001 && (rim_strength > 0.0001 || foot_shade > 0.0001 || distance(ambient_tint.rgb, vec3(1.0)) > 0.0001)) {
         float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
         vec3 env_mul = mix(ambient_tint.rgb, mix(ambient_tint.rgb, vec3(1.0), 0.30), smoothstep(0.64, 0.96, luma));
         lit_rgb *= env_mul;
@@ -73,21 +73,17 @@ void fragment() {
                 vec2 reg_high = region.xy + region.zw - TEXTURE_PIXEL_SIZE * 0.5;
                 float dir_len = length(rim_dir);
                 vec2 dir = dir_len > 0.0001 ? (rim_dir / dir_len) : vec2(0.0, -1.0);
-                vec2 perp = vec2(-dir.y, dir.x);
                 vec2 u_near = uv + dir * 2.2 * TEXTURE_PIXEL_SIZE;
-                vec2 u_far_a = uv + (dir * 4.6 + perp * 1.2) * TEXTURE_PIXEL_SIZE;
-                vec2 u_far_b = uv + (dir * 4.6 - perp * 1.2) * TEXTURE_PIXEL_SIZE;
-                float a_near = part_uv_owned(u_near, reg_low, reg_high)
-                    ? texture(TEXTURE, u_near).a * (mask_hem ? tunic_hem_mask(u_near) : 1.0)
-                    : 0.0;
-                float a_far_a = part_uv_owned(u_far_a, reg_low, reg_high)
-                    ? texture(TEXTURE, u_far_a).a * (mask_hem ? tunic_hem_mask(u_far_a) : 1.0)
-                    : 0.0;
-                float a_far_b = part_uv_owned(u_far_b, reg_low, reg_high)
-                    ? texture(TEXTURE, u_far_b).a * (mask_hem ? tunic_hem_mask(u_far_b) : 1.0)
-                    : 0.0;
-                float a_far = 0.5 * (a_far_a + a_far_b);
-                float rim_mask = ((1.0 - a_near) * 0.60 + (1.0 - a_far) * 0.40) * seam_weight;
+                vec2 u_far = uv + dir * 4.6 * TEXTURE_PIXEL_SIZE;
+                float a_near = 0.0;
+                if (part_uv_owned(u_near, reg_low, reg_high)) {
+                    a_near = texture(TEXTURE, u_near).a * (mask_hem ? tunic_hem_mask(u_near) : 1.0);
+                }
+                float a_far = 0.0;
+                if (part_uv_owned(u_far, reg_low, reg_high)) {
+                    a_far = texture(TEXTURE, u_far).a * (mask_hem ? tunic_hem_mask(u_far) : 1.0);
+                }
+                float rim_mask = ((1.0 - a_near) * 0.62 + (1.0 - a_far) * 0.38) * seam_weight;
                 rim_mask = smoothstep(0.08, 0.88, rim_mask) * smoothstep(0.06, 0.45, tex.a);
                 vec3 rim_lift = rim_color.rgb * (rim_strength * rim_mask);
                 lit_rgb = lit_rgb + rim_lift * (1.0 - 0.32 * clamp(lit_rgb, vec3(0.0), vec3(1.0)));

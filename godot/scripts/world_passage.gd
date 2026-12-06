@@ -621,7 +621,7 @@ func _freeze_current_region() -> void:
     # Region nodes one by one: the persistent container itself is never frozen,
     # so the destination built into it starts live, as fresh host children did.
     for node in LEVEL_HOST.children(host):
-        if node == self or node == host.player:
+        if node == self or node == host.player or node == host.get("world_cinema_grade"):
             continue
         var record := {"node": node, "mode": node.process_mode}
         node.process_mode = Node.PROCESS_MODE_DISABLED

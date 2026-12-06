@@ -138,6 +138,7 @@ const CHAPTER_PRESETS := {
 }
 
 var host: Node = null
+var software_renderer := false
 var _env: Environment = null
 var _lut_gradient: Gradient = null
 var _lut_texture: GradientTexture1D = null
@@ -157,9 +158,17 @@ var _last_frame_usec := 0
 var _tree_connected := false
 
 
+static func is_software_renderer() -> bool:
+	if DisplayServer.get_name() == "headless":
+		return true
+	var adapter := RenderingServer.get_video_adapter_name().to_lower()
+	return adapter.contains("llvmpipe") or adapter.contains("softpipe") or adapter.contains("lavapipe")
+
+
 func _init() -> void:
 	name = "WorldCinemaGrade"
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	software_renderer = is_software_renderer()
 	_build_lut_resources()
 
 
@@ -168,6 +177,9 @@ func bind(level_host: Node) -> void:
 
 
 func _enter_tree() -> void:
+	software_renderer = is_software_renderer()
+	if _env != null:
+		_env.glow_enabled = not software_renderer
 	var tree := get_tree()
 	if tree != null and not tree.process_frame.is_connected(_on_tree_process_frame):
 		tree.process_frame.connect(_on_tree_process_frame)
@@ -211,7 +223,7 @@ func _build_lut_resources() -> void:
 	_env.background_canvas_max_layer = 0
 	_env.adjustment_enabled = true
 	_env.adjustment_color_correction = _lut_texture
-	_env.glow_enabled = true
+	_env.glow_enabled = not software_renderer
 	_env.glow_normalized = true
 	_env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	_env.glow_hdr_scale = 1.60
@@ -263,6 +275,11 @@ func _should_suspend_environment() -> bool:
 	if host.get("world_mode") != true:
 		return true
 	if not (host is CanvasItem) or not (host as CanvasItem).is_visible_in_tree():
+		return true
+	# Suspend when UI is temporarily reparented into an isolated capture SubViewport
+	# (which shares root's World3D Environment by default in Godot 4).
+	var ui_canvas_node: Variant = host.get("ui_canvas")
+	if is_instance_valid(ui_canvas_node) and ui_canvas_node is Node and not LEVEL_HOST.owns(host, ui_canvas_node as Node):
 		return true
 	var region_node: Variant = host.get("region_root")
 	if not is_instance_valid(region_node) or not (region_node is CanvasItem) or not (region_node as CanvasItem).is_visible_in_tree():
@@ -323,25 +340,45 @@ func _step(delta: float) -> void:
 		return
 	if host.get("initial_region_ready") != true:
 		return
+	var loader: Variant = host.get("world_loader")
+	if loader != null:
+		var lphase := String(loader.get("phase"))
+		if not lphase.is_empty() and lphase not in ["idle", "staging", "staged"]:
+			return
+	var tree := get_tree()
+	var snap_immediate: bool = (tree != null and tree.root != null and tree.root.process_mode == Node.PROCESS_MODE_DISABLED) or not host.can_process()
 	var desired_theme := _resolve_theme()
 	if _target_theme.is_empty():
 		_target_theme = desired_theme
 		_blend_t = 1.0
 		_apply_theme_immediate(desired_theme)
 	elif desired_theme != _target_theme:
-		_from_stops = _current_stops.duplicate()
-		_from_params = _active_params.duplicate()
-		_target_theme = desired_theme
-		_blend_t = 0.0
+		if snap_immediate:
+			_target_theme = desired_theme
+			_blend_t = 1.0
+			_apply_theme_immediate(desired_theme)
+		else:
+			_from_stops = _current_stops.duplicate()
+			_from_params = _active_params.duplicate()
+			_target_theme = desired_theme
+			_blend_t = 0.0
 
 	if _blend_t < 1.0:
-		_blend_t = minf(1.0, _blend_t + delta / TRANSITION_SECONDS)
-		_interpolate_grade(_blend_t)
+		if snap_immediate:
+			_blend_t = 1.0
+			_apply_theme_immediate(_target_theme)
+		else:
+			_blend_t = minf(1.0, _blend_t + delta / TRANSITION_SECONDS)
+			_interpolate_grade(_blend_t)
 
 	_sync_environment_parameters()
 	if environment != _env:
 		environment = _env
 
+	if snap_immediate:
+		_refresh_light_anchors_if_needed()
+		_update_character_lighting()
+		return
 	_light_accum += delta
 	if _light_accum >= LIGHT_STEP_SECONDS:
 		_light_accum = 0.0
@@ -382,10 +419,13 @@ func _interpolate_grade(raw_t: float) -> void:
 
 
 func _sync_environment_parameters() -> void:
-	var reduced := _is_reduced_flash()
 	_env.adjustment_brightness = float(_active_params.get("brightness", 0.985))
 	_env.adjustment_contrast = float(_active_params.get("contrast", 1.07))
 	_env.adjustment_saturation = float(_active_params.get("saturation", 1.05))
+	_env.glow_enabled = not software_renderer
+	if software_renderer:
+		return
+	var reduced := _is_reduced_flash()
 	_env.glow_strength = float(_active_params.get("glow_strength", 0.96))
 	_env.glow_hdr_threshold = float(_active_params.get("glow_threshold", 0.78))
 	var base_intensity := float(_active_params.get("glow_intensity", 0.42))
@@ -399,8 +439,12 @@ func _sync_environment_parameters() -> void:
 
 func _refresh_light_anchors_if_needed() -> void:
 	var loader: Variant = host.get("world_loader")
-	if loader != null and loader.has_method("staging_building") and loader.staging_building() == true:
-		return
+	if loader != null:
+		if loader.has_method("staging_building") and loader.staging_building() == true:
+			return
+		var lphase := String(loader.get("phase"))
+		if not lphase.is_empty() and lphase not in ["idle", "staging", "staged"]:
+			return
 	var cfg: Variant = host.get("config")
 	if not (cfg is Dictionary):
 		return

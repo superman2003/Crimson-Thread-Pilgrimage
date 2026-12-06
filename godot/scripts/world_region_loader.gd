@@ -267,15 +267,7 @@ func _measure_batch(operations: int, started: int, metric: String) -> void:
 
 
 func _evict_budgeted(host: Node) -> bool:
-    var grade: Variant = host.get("world_cinema_grade") if is_instance_valid(host) else null
-    var tagged := false
-    if is_instance_valid(grade) and grade is Node and not (grade as Node).has_meta(LOADER_REGION_STATE.LEVEL_HOST.META):
-        (grade as Node).set_meta(LOADER_REGION_STATE.LEVEL_HOST.META, host)
-        tagged = true
-    var ok: bool = await LOADER_BUDGETED_PREPARE.evict_budgeted(self, host)
-    if tagged and is_instance_valid(grade) and grade is Node and (grade as Node).has_meta(LOADER_REGION_STATE.LEVEL_HOST.META):
-        (grade as Node).remove_meta(LOADER_REGION_STATE.LEVEL_HOST.META)
-    return ok
+    return await LOADER_BUDGETED_PREPARE.evict_budgeted(self, host)
 
 
 ## Sequential cold-catalog reads share the loader's single ticket service.
