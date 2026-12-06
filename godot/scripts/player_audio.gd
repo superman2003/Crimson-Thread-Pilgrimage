@@ -5,6 +5,24 @@ extends RefCounted
 
 const WALL_JUMP_MIX_RATE := 16000
 const WALL_JUMP_DURATION_S := 0.135
+## Natural ±4% pitch jitter applied to high-frequency player actions when the
+## caller passes the default pitch (1.0), preserving explicit pitches (e.g. pogo).
+const PITCH_JITTER_RANGE := Vector2(0.96, 1.04)
+const PITCH_JITTER_KEYS := {
+    "wall_jump": true,
+    "jump": true,
+    "double_jump": true,
+    "dash": true,
+    "land_soft": true,
+    "land_hard": true,
+    "hook": true,
+    "hook_latch": true,
+    "skill": true,
+    "guard_block": true,
+    "hurt": true,
+}
+const LAND_HARD_SPEED := 620.0
+const LAND_SLAM_SPEED := 1050.0
 ## Pure PCM bytes (not an AudioStream Resource), so each one-shot wraps a fresh
 ## AudioStreamWAV that retires immediately with its player node.
 static var _wall_jump_pcm: PackedByteArray = PackedByteArray()
@@ -60,7 +78,9 @@ static func play_sfx_voice(player: Node, audio_key: String, volume_db: float = -
         # 声部回滚（AudioDirector 契约）：流缺失/解码失败时释放已占用的声部。
         player._release_voice(voice_ticket)
         return null
-    var resolved_pitch := pitch_scale * randf_range(0.96, 1.04) if audio_key == "wall_jump" and is_equal_approx(pitch_scale, 1.0) else pitch_scale
+    var resolved_pitch := pitch_scale
+    if PITCH_JITTER_KEYS.has(audio_key) and is_equal_approx(pitch_scale, 1.0):
+        resolved_pitch = randf_range(PITCH_JITTER_RANGE.x, PITCH_JITTER_RANGE.y)
     var player_node := AudioStreamPlayer2D.new()
     player_node.name = "Sfx_" + audio_key
     player_node.set_meta("retire_after_playback",true)
@@ -77,10 +97,49 @@ static func play_sfx_voice(player: Node, audio_key: String, volume_db: float = -
 
 
 static func play_land_sfx(player: Node, fall_speed: float) -> void:
-    if fall_speed >= 620.0:
-        player._play_sfx("land_hard", -8.0, 1.0, "player_land")
+    var speed := maxf(fall_speed, 0.0)
+    if speed >= LAND_SLAM_SPEED:
+        player._play_sfx("land_hard", -5.5, 0.86, "player_land")
+        _play_land_material_layer(player, -11.5, 0.78)
+    elif speed >= LAND_HARD_SPEED:
+        var t := clampf((speed - LAND_HARD_SPEED) / (LAND_SLAM_SPEED - LAND_HARD_SPEED), 0.0, 1.0)
+        player._play_sfx("land_hard", lerpf(-8.5, -6.5, t), 1.0, "player_land")
+        _play_land_material_layer(player, -16.0, 0.90)
     else:
-        player._play_sfx("land_soft", -10.0, 1.0, "player_land")
+        var t := clampf(speed / LAND_HARD_SPEED, 0.0, 1.0)
+        player._play_sfx("land_soft", lerpf(-10.5, -8.5, t), 1.0, "player_land")
+
+
+static func _play_land_material_layer(player: Node, volume_db: float, pitch_mult: float) -> Node:
+    if not player._should_play_sfx():
+        return null
+    var voice_ticket = player._request_voice("player_land_surface", 1, 40, 2)
+    if voice_ticket == 0:
+        return null
+    var material_key := footstep_material_key(player as CharacterBody2D) if player is CharacterBody2D else String(player.FOOTSTEP_MATERIAL_REMAP.get(player.footstep_material, player.footstep_material))
+    var variants: Array = player.FOOTSTEP_VARIANTS.get(material_key, player.FOOTSTEP_VARIANTS["moss"])
+    if variants.is_empty():
+        player._release_voice(voice_ticket)
+        return null
+    var path := String(variants[randi() % variants.size()])
+    var stream = player._load_stream_for_path(path)
+    if stream == null:
+        player._release_voice(voice_ticket)
+        return null
+    var player_node := AudioStreamPlayer2D.new()
+    player_node.name = "Sfx_land_surface"
+    player_node.set_meta("retire_after_playback", true)
+    player_node.set_meta("land_surface_material_key", material_key)
+    player_node.set_meta("land_surface_stream_path", path)
+    player_node.bus = player._sfx_bus_name()
+    player_node.stream = stream
+    player_node.volume_db = volume_db
+    player_node.pitch_scale = float(player.FOOTSTEP_BASE_PITCH.get(material_key, 1.0)) * pitch_mult
+    player_node.max_distance = 900.0
+    player.add_child(player_node)
+    player_node.finished.connect(Callable(player_node, "queue_free"))
+    player._start_voice(voice_ticket, player_node)
+    return player_node
 
 
 static func sfx_bus_name(player: Node) -> String:

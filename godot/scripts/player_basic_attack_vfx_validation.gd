@@ -4,6 +4,9 @@ extends SceneTree
 const POLICY := preload("res://scripts/combat_visual_policy.gd")
 const BLADE_ARC := preload("res://scripts/player_blade_arc.gd")
 const CONTACT_ART := preload("res://scripts/player_contact_art.gd")
+const PLAYER_EFFECTS := preload("res://scripts/player_effects.gd")
+const RETIREMENT := preload("res://scripts/audio_retirement.gd")
+const AUDIO := preload("res://scripts/audio_director.gd")
 class QuietPlayer extends "res://scripts/player_controller.gd":
 	func _should_play_sfx() -> bool: return false
 var checks := 0
@@ -147,7 +150,21 @@ func run() -> void:
 	check(player.seal_presentation.active_effect_count()==1,"real unblockable danger cue remains available")
 	if DisplayServer.get_name() != "headless":
 		await _verify_real_gl_blade_arc_pixels()
-	arena.queue_free(); await process_frame; await process_frame
+	RETIREMENT.retire_tree(root)
+	for cached_stream in AUDIO._stream_cache.values():
+		if cached_stream is Object:
+			RETIREMENT._track(cached_stream, "stream")
+	for cached_voice in AUDIO._npc_voice_cache.values():
+		if cached_voice is Object:
+			RETIREMENT._track(cached_voice, "stream")
+	arena.queue_free()
+	await frames(3)
+	AUDIO._stream_cache.clear()
+	AUDIO._npc_voice_cache.clear()
+	BLADE_ARC._material_cache.clear()
+	CONTACT_ART._add_material = null
+	PLAYER_EFFECTS._dash_ghost_material = null
+	check(await RETIREMENT.drain(self), "basic attack vfx validation retires active audio before exit")
 	print("PLAYER_BASIC_ATTACK_VFX checks=%d failures=%d"%[checks,failures])
 	quit(0 if failures==0 else 1)
 
@@ -227,6 +244,7 @@ func _verify_real_gl_blade_arc_pixels() -> void:
 			if absf(px.r - bg_col.r) + absf(px.g - bg_col.g) + absf(px.b - bg_col.b) > 0.02:
 				residual += 1
 	check(residual == 0, "Real GL returning to idle leaves zero residual blade arc pixels")
+	RETIREMENT.retire_tree(view)
 	probe.free()
 	view.free()
 	await process_frame

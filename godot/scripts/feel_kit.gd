@@ -8,6 +8,7 @@ const HITSTOP_MAX_SECONDS := 0.25
 const TRAUMA_DECAY := 2.2
 const TRAUMA_AMPLITUDE := 14.0
 const TRAUMA_ROTATION_DEG := 0.5
+const KICK_MAX_PIXELS := 12.0
 const RUMBLE_MAX_SECONDS := 0.09
 const RUMBLE_INPUT_THRESHOLD := 0.55
 # One full-screen envelope, shared by kill/parry flashes and damage shade.
@@ -25,6 +26,10 @@ var _hitstop_applied_scale := 1.0
 var _clock_usec_override := -1
 var _allow_headless_effects := false
 var _trauma := 0.0
+var _kick_offset := Vector2.ZERO
+var _kick_peak := Vector2.ZERO
+var _kick_remaining := 0.0
+var _kick_duration := 0.09
 var _camera: Camera2D = null
 var _noise_x := FastNoiseLite.new()
 var _noise_y := FastNoiseLite.new()
@@ -77,9 +82,21 @@ func _process(delta: float) -> void:
             cancel_hitstop()
         else:
             _hitstop_remaining = maxf(0.0, float(_hitstop_deadline_usec - _now_usec()) / 1000000.0)
+    var has_camera_effect := false
     if _trauma > 0.0:
         _trauma = maxf(0.0, _trauma - TRAUMA_DECAY * real_delta)
         _noise_time += real_delta * 18.0
+        has_camera_effect = _trauma > 0.0
+    if _kick_remaining > 0.0:
+        _kick_remaining = maxf(0.0, _kick_remaining - real_delta)
+        if _kick_remaining > 0.0:
+            var ratio := _kick_remaining / maxf(_kick_duration, 0.001)
+            _kick_offset = _kick_peak * (ratio * ratio)
+            has_camera_effect = true
+        else:
+            _kick_offset = Vector2.ZERO
+            _kick_peak = Vector2.ZERO
+    if has_camera_effect:
         _apply_camera_shake()
     else:
         _clear_camera_shake()
@@ -119,6 +136,9 @@ func set_accessibility(preferences: Dictionary) -> void:
 
 
 func _clear_camera_shake() -> void:
+    _kick_offset = Vector2.ZERO
+    _kick_peak = Vector2.ZERO
+    _kick_remaining = 0.0
     if is_instance_valid(_camera):
         _camera.offset = Vector2.ZERO
         _camera.rotation = 0.0
@@ -180,6 +200,20 @@ func cancel_hitstop() -> void:
 func add_trauma(amount: float) -> void:
     if _shake_enabled and is_finite(amount):
         _trauma = clampf(_trauma + amount, 0.0, 1.0)
+
+
+## 定向冲击推镜：沿 direction 偏移 camera.offset（不改 camera.zoom），按 decay_s 缓出回零。
+func add_kick(direction: Vector2, pixels: float, decay_s: float = 0.09) -> void:
+    if not _shake_enabled or not direction.is_finite() or direction.is_zero_approx():
+        return
+    if not is_finite(pixels) or pixels <= 0.0 or not is_finite(decay_s) or decay_s <= 0.0:
+        return
+    var impulse := direction.normalized() * minf(pixels, KICK_MAX_PIXELS)
+    _kick_offset = (_kick_offset + impulse).limit_length(KICK_MAX_PIXELS)
+    _kick_peak = _kick_offset
+    _kick_duration = clampf(decay_s, 0.01, 0.35)
+    _kick_remaining = _kick_duration
+    _apply_camera_shake()
 
 
 ## Full-screen accents share a wall-clock budget, including during hitstop.
@@ -245,11 +279,12 @@ func _apply_camera_shake() -> void:
     if _camera == null or not is_instance_valid(_camera):
         return
     var strength := _trauma * _trauma
-    _camera.offset = Vector2(
+    var shake_offset := Vector2(
         _noise_x.get_noise_1d(_noise_time) * strength * TRAUMA_AMPLITUDE,
         _noise_y.get_noise_1d(_noise_time) * strength * TRAUMA_AMPLITUDE
-    )
-    _camera.rotation_degrees = _noise_x.get_noise_1d(_noise_time * 0.7 + 51.0) * strength * TRAUMA_ROTATION_DEG
+    ) if strength > 0.0 else Vector2.ZERO
+    _camera.offset = shake_offset + _kick_offset
+    _camera.rotation_degrees = _noise_x.get_noise_1d(_noise_time * 0.7 + 51.0) * strength * TRAUMA_ROTATION_DEG if strength > 0.0 else 0.0
 
 
 func _world_to_screen(world_position: Vector2) -> Vector2:
@@ -290,6 +325,10 @@ func melee_rumble(animation: StringName, killed: bool, direction: Vector2) -> vo
 
 
 static func melee_rumble_profile(animation: StringName, killed: bool, direction: Vector2) -> Vector3:
+    if animation == &"boss_kill":
+        return Vector3(0.45, 0.36, 0.090)
+    if animation == &"heal":
+        return Vector3(0.18, 0.10, 0.055) if killed else Vector3(0.14, 0.06, 0.045)
     if animation == &"attack_2":
         return Vector3(0.27, 0.18, 0.075) if killed else Vector3(0.22, 0.14, 0.060)
     if animation == &"hook_throw":
