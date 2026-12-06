@@ -168,6 +168,18 @@ const LEDGE_MANTLE_MAX_LIFT := 24.0
 const LEDGE_MANTLE_FORWARD := 14.0
 const LEDGE_MANTLE_COOLDOWN := 0.16
 const VAULT_HOP_VELOCITY_Y := -640.0
+const HARPOON_ENERGY_COST := 12
+const HARPOON_RANGE := 380.0
+const HARPOON_MIN_DISTANCE := 80.0
+const HARPOON_MIN_DOT := 0.40
+const HARPOON_SPEED := 1050.0
+const HARPOON_STANDOFF := 36.0
+const HARPOON_ARRIVAL_DISTANCE := 46.0
+const HARPOON_PULL_CONTACT_GUARD := 0.30
+const HARPOON_EXIT_CONTACT_GUARD := 0.18
+const HARPOON_VAULT_VY := -560.0
+const HARPOON_VAULT_VX := 115.0
+const HARPOON_DASH_COOLDOWN_CAP := 0.08
 
 static func can_grip_current_wall(player: Node) -> bool:
     for index in range(player.get_slide_collision_count()):
@@ -205,6 +217,39 @@ static func try_start_grapple(player: Node) -> bool:
         if preload("res://scripts/grapple_path.gd").preferred(score, candidate, best_score, best):
             best = candidate
             best_score = score
+    if best == null and int(player.energy) >= HARPOON_ENERGY_COST:
+        var best_enemy: Node2D = null
+        var best_enemy_score := INF
+        for candidate in player.get_tree().get_nodes_in_group("enemy"):
+            if not preload("res://scripts/grapple_path.gd").enemy_available(candidate):
+                continue
+            var enemy_node := candidate as Node2D
+            var offset: Vector2 = enemy_node.global_position - origin
+            var distance := offset.length()
+            if distance < HARPOON_MIN_DISTANCE or distance > HARPOON_RANGE:
+                continue
+            var alignment := aim.dot(offset.normalized())
+            if alignment < HARPOON_MIN_DOT:
+                continue
+            if not preload("res://scripts/grapple_path.gd").enemy_clear(player, enemy_node):
+                continue
+            var score := distance + (1.0 - alignment) * HARPOON_RANGE
+            if preload("res://scripts/grapple_path.gd").preferred(score, enemy_node, best_enemy_score, best_enemy):
+                best_enemy = enemy_node
+                best_enemy_score = score
+        if best_enemy != null:
+            best = best_enemy
+            if &"grapple_is_combat_harpoon" in player:
+                player.set(&"grapple_is_combat_harpoon", true)
+            player.gain_energy(-HARPOON_ENERGY_COST)
+            player.enemy_contact_guard_timer = maxf(player.enemy_contact_guard_timer, HARPOON_PULL_CONTACT_GUARD)
+            var to_enemy_x: float = best.global_position.x - origin.x
+            if absf(to_enemy_x) > 1.0:
+                player.facing = player.signi(to_enemy_x)
+                player.sprite.flip_h = player.facing < 0
+                player._sync_attack_hitbox()
+    elif best != null and &"grapple_is_combat_harpoon" in player:
+        player.set(&"grapple_is_combat_harpoon", false)
     if best == null:
         return false
     player._clear_action_buffer()
@@ -224,6 +269,18 @@ static func try_start_grapple(player: Node) -> bool:
     player.min_air_feet_y = player.global_position.y
     player.swift_stepping = false
     player.swift_jump_active = false
+    if &"hold_sprinting" in player:
+        player.set(&"hold_sprinting", false)
+    if &"hold_sprint_air_grace" in player:
+        player.set(&"hold_sprint_air_grace", 0.0)
+    if &"hold_sprint_release_grace" in player:
+        player.set(&"hold_sprint_release_grace", 0.0)
+    if &"sprint_skid_timer" in player:
+        player.set(&"sprint_skid_timer", 0.0)
+    if &"sprint_skid_dir" in player:
+        player.set(&"sprint_skid_dir", 0)
+    if &"skid_backflip_active" in player:
+        player.set(&"skid_backflip_active", false)
     player.grapple_line = Line2D.new()
     player.grapple_line.name = "TraversalThread"
     player.grapple_line.width = 3.0
@@ -239,6 +296,44 @@ static func try_start_grapple(player: Node) -> bool:
 
 static func update_grapple(player: Node, delta: float) -> void:
     if not is_finite(delta) or delta <= 0.0: return
+    if bool(player.get("grapple_is_combat_harpoon")):
+        var target: Node2D = player.grapple_anchor
+        player.enemy_contact_guard_timer = maxf(player.enemy_contact_guard_timer, HARPOON_PULL_CONTACT_GUARD)
+        var target_valid: bool = preload("res://scripts/grapple_path.gd").enemy_available(target)
+        var offset := Vector2.ZERO
+        if is_instance_valid(target):
+            offset = target.global_position - (player.global_position + Vector2(0.0, -42.0))
+            if offset.length() > 4.0:
+                player.grapple_pull_dir = offset.normalized()
+        player.grapple_timer = maxf(0.0, player.grapple_timer - delta)
+        var reached := target_valid and offset.length() <= HARPOON_ARRIVAL_DISTANCE
+        if target_valid and not reached and player.grapple_timer > 0.0:
+            if offset.length() > HARPOON_RANGE * 1.25 or not preload("res://scripts/grapple_path.gd").enemy_clear(player, target):
+                player._stop_grapple()
+                player.enemy_contact_guard_timer = maxf(player.enemy_contact_guard_timer, HARPOON_EXIT_CONTACT_GUARD)
+                return
+        if reached or player.grapple_timer <= 0.0 or not target_valid:
+            var pull_dir: Vector2 = player.grapple_pull_dir
+            if pull_dir.length_squared() < 0.01:
+                pull_dir = offset.normalized() if offset.length() > 0.01 else Vector2(float(player.facing), 0.0)
+            var dir: int = player.signi(pull_dir.x) if absf(pull_dir.x) > 0.05 else int(player.facing)
+            player._stop_grapple(reached)
+            if target_valid and target.has_method("take_hit") and preload("res://scripts/grapple_path.gd").enemy_clear(player, target):
+                target.take_hit(1, dir)
+                player._play_sfx("hook_latch", -5.0, 1.06)
+            player.enemy_contact_guard_timer = maxf(player.enemy_contact_guard_timer, HARPOON_EXIT_CONTACT_GUARD)
+            player.velocity = Vector2(float(dir) * HARPOON_VAULT_VX, HARPOON_VAULT_VY)
+            player.jump_apex_eligible = true
+            player.air_jump_available = true
+            player.dash_cooldown = minf(player.dash_cooldown, HARPOON_DASH_COOLDOWN_CAP)
+            player.mantle_air_armed = true
+            player.min_air_feet_y = player.global_position.y
+            player._play(&"jump_start", true)
+            return
+        player.velocity = offset.normalized() * minf(HARPOON_SPEED, maxf(0.0, offset.length() - HARPOON_STANDOFF) / delta)
+        if is_instance_valid(player.grapple_line):
+            player.grapple_line.points = PackedVector2Array([player.thread_origin_offset(), player.to_local(target.global_position)])
+        return
     if not preload("res://scripts/grapple_path.gd").available(player.grapple_anchor):
         player._stop_grapple()
         return
@@ -290,6 +385,8 @@ static func stop_grapple(player: Node, recover: bool = false) -> void:
     player.grapple_recovery_timer = player.GRAPPLE_RECOVERY_TIME if recover else 0.0
     player.grapple_anchor = null
     player.grapple_pull_dir = Vector2.ZERO
+    if &"grapple_is_combat_harpoon" in player:
+        player.set(&"grapple_is_combat_harpoon", false)
     if is_instance_valid(player.grapple_line):
         player.grapple_line.queue_free()
     player.grapple_line = null
@@ -370,6 +467,18 @@ static func reset_traversal_state(player: Node) -> void:
     player.swift_step_air_grace = 0.0
     player.swift_step_release_grace = 0.0
     player.swift_jump_active = false
+    if &"hold_sprinting" in player:
+        player.set(&"hold_sprinting", false)
+    if &"hold_sprint_air_grace" in player:
+        player.set(&"hold_sprint_air_grace", 0.0)
+    if &"hold_sprint_release_grace" in player:
+        player.set(&"hold_sprint_release_grace", 0.0)
+    if &"sprint_skid_timer" in player:
+        player.set(&"sprint_skid_timer", 0.0)
+    if &"sprint_skid_dir" in player:
+        player.set(&"sprint_skid_dir", 0)
+    if &"skid_backflip_active" in player:
+        player.set(&"skid_backflip_active", false)
     player.combo_step = 0
     player.combo_window_timer = 0.0
     player.attack_hit_confirmed = false
