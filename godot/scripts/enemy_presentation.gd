@@ -149,6 +149,7 @@ static func attach_flash_materials(actor: Node) -> void:
         var target := target_value as CanvasItem
         var material := ShaderMaterial.new()
         material.shader = actor.HIT_FLASH_SHADER
+        material.set_shader_parameter("presentation_alpha", actor.sprite.modulate.a if actor.sprite != null else 1.0)
         target.material = material
         actor.flash_materials.append(material)
 
@@ -407,7 +408,7 @@ static func pose_sprite(actor: Node, pose_name: String, command: Dictionary = {}
         actor.sprite.position=actor.sprite_base_position
         actor.sprite.scale=actor.sprite_base_scale
         actor.sprite.rotation=0
-        actor.sprite.modulate.a = .24 if pose_name=="windup" and bool(command.get("burrow",false)) else 1.0
+        actor._set_presentation_alpha(.24 if pose_name=="windup" and bool(command.get("burrow",false)) else 1.0)
         var animation_name := pose_name
         var requested: String = actor._attack_animation_base(command)
         var loop_name := ""

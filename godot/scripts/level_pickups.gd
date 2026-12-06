@@ -4,6 +4,78 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const WORLD_STATE_SCRIPT := preload("res://scripts/world_state.gd")
+const LEVEL_AUDIO := preload("res://scripts/level_audio.gd")
+const COIN_CHAIN_WINDOW_MS := 1200
+const COIN_MIN_INTERVAL_MS := 40
+const COIN_CHAIN_MAX_SEMITONES := 6
+const COIN_CHAIN_META := &"coin_pickup_chain"
+const COIN_LAST_MS_META := &"coin_pickup_last_ms"
+
+
+static func _peek_coin_pickup_chain(level: Node, current_ms: int) -> int:
+    var last_ms := int(level.get_meta(COIN_LAST_MS_META, -COIN_CHAIN_WINDOW_MS - 1))
+    if last_ms >= 0 and current_ms >= last_ms and current_ms - last_ms <= COIN_CHAIN_WINDOW_MS:
+        return mini(int(level.get_meta(COIN_CHAIN_META, 0)) + 1, COIN_CHAIN_MAX_SEMITONES)
+    return 0
+
+
+static func advance_coin_pickup_pitch(level: Node, now_ms: int = -1) -> float:
+    var current_ms := now_ms if now_ms >= 0 else Time.get_ticks_msec()
+    var last_ms := int(level.get_meta(COIN_LAST_MS_META, -COIN_CHAIN_WINDOW_MS - 1))
+    if last_ms >= 0 and current_ms >= last_ms and current_ms - last_ms < COIN_MIN_INTERVAL_MS:
+        var held_chain := maxi(0, int(level.get_meta(COIN_CHAIN_META, 0)))
+        return pow(2.0, float(held_chain) / 12.0)
+    var chain := _peek_coin_pickup_chain(level, current_ms)
+    level.set_meta(COIN_CHAIN_META, chain)
+    level.set_meta(COIN_LAST_MS_META, current_ms)
+    return pow(2.0, float(chain) / 12.0)
+
+
+static func _can_admit_coin_voice(now_ms: int) -> bool:
+    var director_script = LEVEL_AUDIO.AUDIO_DIRECTOR_SCRIPT
+    director_script._prune_voices()
+    if director_script._voice_last_ms.has("pickup") and now_ms - int(director_script._voice_last_ms["pickup"]) < COIN_MIN_INTERVAL_MS:
+        return false
+    var same_key := 0
+    var can_preempt := false
+    for entry in director_script._voice_entries:
+        if String(entry.key) == "pickup":
+            same_key += 1
+        if int(entry.priority) > 1:
+            can_preempt = true
+    if same_key >= 3:
+        return false
+    if director_script._voice_entries.size() >= director_script.MAX_GLOBAL_VOICES and not can_preempt:
+        return false
+    return true
+
+
+static func _play_currency_pickup_sfx(level: Node) -> void:
+    var audible := level != null and level.has_method("_should_autoplay_audio") and bool(level._should_autoplay_audio()) and level.is_inside_tree() and not level.is_queued_for_deletion()
+    if not audible:
+        advance_coin_pickup_pitch(level)
+        if level != null:
+            if level.has_method("_play_sfx_random"):
+                level._play_sfx_random(["pickup_coins_1", "pickup_coins_2"], -10.0)
+            elif level.has_method("_play_sfx"):
+                level._play_sfx("pickup_coins_1" if randi() % 2 == 0 else "pickup_coins_2", -10.0)
+            if level.has_method("_play_sfx"):
+                level._play_sfx("pickup", -7.0)
+        return
+    var now_ms := Time.get_ticks_msec()
+    if not _can_admit_coin_voice(now_ms):
+        return
+    var next_chain := _peek_coin_pickup_chain(level, now_ms)
+    var coin_pitch := pow(2.0, float(next_chain) / 12.0)
+    if is_equal_approx(coin_pitch, 1.0):
+        level._play_sfx("pickup", -7.0)
+        LEVEL_AUDIO.play_sfx_random(level, ["pickup_coins_1", "pickup_coins_2"], -10.0, 1.0)
+    else:
+        LEVEL_AUDIO.play_sfx(level, "pickup", -7.0, "", coin_pitch)
+        LEVEL_AUDIO.play_sfx_random(level, ["pickup_coins_1", "pickup_coins_2"], -10.0, coin_pitch)
+    LEVEL_AUDIO.AUDIO_DIRECTOR_SCRIPT._voice_last_ms["pickup"] = now_ms
+    level.set_meta(COIN_CHAIN_META, next_chain)
+    level.set_meta(COIN_LAST_MS_META, now_ms)
 
 static func on_hazard_body_entered(level: Node, _body: Node, _area: Area2D) -> void:
     pass
@@ -62,14 +134,14 @@ static func on_collectible_body_entered(level: Node, body: Node, area: Area2D) -
     level._publish_inventory_progress(plan,result.candidate)
     level.world_collected_ids=collected;level.bell_count=next_bells
     if testimony_completed:level._play_sfx("ui_testimony_complete",-4.0)
-    if currency_pickup:level._play_sfx_random(["pickup_coins_1","pickup_coins_2"],-10.0)
+    if currency_pickup:_play_currency_pickup_sfx(level)
     else:
         if String(source.kind)=="item":
             level.unlocked_abilities[String(source.item)]=String(source.ability_name) if not String(source.ability_name).is_empty() else String(source.item)
             level._play_sfx("ui_ability_unlock",-4.0);level._refresh_ability_gates(true)
         for line in whisper_lines:level._toast(line)
         level._announce_lore_pickup(String(source.item));level._play_sfx("pickup_cloth",-12.0)
-    level._play_sfx("pickup")
+        level._play_sfx("pickup")
     if level.metsys_bridge!=null:level.metsys_bridge.store_object(area)
     level._toast(capacity_fragment_message(level, String(source.item),String(source.message)));level._spawn_pickup_effect(area.global_position)
     area.queue_free();level._refresh_hud();level._refresh_wish_board_overlay()
@@ -102,8 +174,8 @@ static func on_collectible_body_entered_legacy(level: Node, body: Node, area: Ar
     var ability_name := String(area.get_meta("ability_name", ""))
     if collectible_kind == "currency":
         level._add_currency(amount)
-        # 松脂碎钱质感层（音频规格 §4.5 ui_pickup_resin，Kenney RPG handleCoins ×2 随机）。
-        level._play_sfx_random(["pickup_coins_1", "pickup_coins_2"], -10.0)
+        # 松脂碎钱连拾半音阶递进（音频规格 §4.5 ui_pickup_resin，Kenney RPG handleCoins ×2 随机）。
+        _play_currency_pickup_sfx(level)
     else:
         level.bell_count += 1
         level._add_inventory_item(item_id, amount, false)
@@ -116,7 +188,7 @@ static func on_collectible_body_entered_legacy(level: Node, body: Node, area: Ar
         level._announce_lore_pickup(item_id)
         # 收进布包质感层（Kenney RPG cloth1，与 pickup.ogg 叠放）。
         level._play_sfx("pickup_cloth", -12.0)
-    level._play_sfx("pickup")
+        level._play_sfx("pickup")
     if level.metsys_bridge != null:
         level.metsys_bridge.store_object(area)
     level._toast(String(area.get_meta("message", "已拾取。")))

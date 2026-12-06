@@ -648,8 +648,8 @@ func set_boss_phase(p: int) -> void:
     AUDIO_MUSIC.set_boss_phase(self, p)
 
 
-func stop_boss_music() -> void:
-    AUDIO_MUSIC.stop_boss_music(self)
+func stop_boss_music(resume_delay_s: float = 0.0) -> void:
+    AUDIO_MUSIC.stop_boss_music(self, resume_delay_s)
 
 
 func _finish_boss_stop() -> void:

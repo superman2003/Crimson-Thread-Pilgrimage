@@ -4,6 +4,7 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const SWEEP := preload("res://scripts/enemy_motion_sweep.gd")
 const DEFAULT_GROUND_VAULT_MIN_RUNWAY := 40.0
+const ATTACK_STAGGER_WINDOW := 0.28
 
 static func patrol(actor: Node, delta: float) -> void:
     if actor.locomotion=="stationary":
@@ -276,15 +277,38 @@ static func choose_attack(actor: Node, candidates: Array, target: CharacterBody2
 static func count_other_attackers(actor: Node, target: CharacterBody2D) -> int:
     var count := 0
     for node in actor.get_tree().get_nodes_in_group("enemy"):
-        if node == actor or not is_instance_valid(node) or bool(node.get("is_boss")):
+        if node == actor or not is_instance_valid(node) or not (node is Node2D) or node.get("is_boss") == true:
             continue
         if node.has_method("world_residency_active") and not node.world_residency_active():
             continue
-        if not (String(node.get("state")) in ["windup", "active"]):
+        var node_state: Variant = node.get("state")
+        if not (node_state is String and node_state in ["windup", "active"]):
             continue
         if (node as Node2D).global_position.distance_to(target.global_position) <= actor.ATTACKER_COORDINATION_RADIUS:
             count += 1
     return count
+
+
+static func ally_recently_started_windup(actor: Node, target: CharacterBody2D) -> bool:
+    if actor.is_boss or target == null:
+        return false
+    for node in actor.get_tree().get_nodes_in_group("enemy"):
+        if node == actor or not is_instance_valid(node) or not (node is Node2D) or node.get("is_boss") == true:
+            continue
+        if node.has_method("world_residency_active") and not node.world_residency_active():
+            continue
+        if node.get("state") != "windup":
+            continue
+        # Single elite still cuts ahead of ordinary enemies; stagger applies to
+        # ordinary crowds (including after an elite) and elite-duo pairs.
+        if actor.is_elite and node.get("is_elite") != true:
+            continue
+        var elapsed: Variant = node.get("windup_elapsed")
+        if not (elapsed is float or elapsed is int) or not is_finite(float(elapsed)):
+            continue
+        if float(elapsed) < ATTACK_STAGGER_WINDOW and (node as Node2D).global_position.distance_to(target.global_position) <= actor.ATTACKER_COORDINATION_RADIUS:
+            return true
+    return false
 
 
 static func is_aware_of(actor: Node, target: CharacterBody2D) -> bool:
@@ -314,7 +338,8 @@ static func read_player_command(actor: Node, target: CharacterBody2D, facing_ref
         return "dead"
     var attack_timer_value: float = float_property(actor, target, "attack_timer", 0.0)
     if attack_timer_value > 0.0:
-        var attack_name := String(target.get("current_attack"))
+        var raw_attack: Variant = target.get("current_attack")
+        var attack_name := String(raw_attack) if raw_attack is String else ""
         var attack_vector: Vector2 = vector2_property(actor, target, "current_attack_direction", Vector2(float(player_facing(actor, target)), 0.0))
         if attack_name == "attack_2":
             return "skill"

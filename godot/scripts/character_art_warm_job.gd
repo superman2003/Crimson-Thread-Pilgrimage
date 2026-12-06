@@ -87,7 +87,7 @@ func _scan_one() -> void:
     if FIELDS[_field] == "boss":
         var boss: Variant = _config.get("boss", {})
         _field += 1
-        if boss is Dictionary and not boss.is_empty(): _add_actor("enemy", boss)
+        if boss is Dictionary and not boss.is_empty(): _add_actor("boss", boss)
         return
     var records: Array = _config.get(FIELDS[_field], [])
     if _index >= records.size():

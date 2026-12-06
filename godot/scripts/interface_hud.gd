@@ -10,6 +10,20 @@ const TYPE := preload("res://scripts/ui_type_scale.gd")
 const QUICK_ACTION_DIM_ALPHA := 0.70
 const QUICK_ACTION_RECENT_SECONDS := 2.0
 const OVERLAY_QUICK_ACTION := {"build": 0, "backpack": 1, "map": 2, "settings": 3}
+static var _seal_icon_cache: Dictionary = {}
+static var _seal_icon_loads := 0
+
+static func seal_icon_texture(icon_id: String) -> Texture2D:
+    if icon_id.is_empty():
+        return null
+    if _seal_icon_cache.has(icon_id):
+        return _seal_icon_cache[icon_id] as Texture2D
+    var path := "res://assets/ui/seals/%s.svg" % icon_id
+    var texture: Texture2D = load(path) as Texture2D if ResourceLoader.exists(path) else null
+    _seal_icon_cache[icon_id] = texture
+    if texture != null:
+        _seal_icon_loads += 1
+    return texture
 
 static func build_hud(ui: Node) -> void:
     ui.healing_payment=HEAL_READOUT.create_label(ui,ui.display_font(),ui.GOLD)
@@ -25,7 +39,8 @@ static func build_hud(ui: Node) -> void:
     backing.size=ui.hud_card.size
     backing.mouse_filter=Control.MOUSE_FILTER_IGNORE
     ui.hud_card.add_child(backing)
-    ui.hud_crest=ui._icon(ui.hud_card,load("res://assets/ui/seals/crimson.svg"),Vector2(10,16),Vector2(55,55))
+    ui.hud_crest=ui._icon(ui.hud_card,seal_icon_texture("crimson"),Vector2(10,16),Vector2(55,55))
+    ui.hud_crest.set_meta("crest_id","crimson")
     ui.health_glyphs=CHROME.new()
     ui.health_glyphs.kind="health"
     ui.health_glyphs.position=Vector2(77,7)
@@ -129,21 +144,65 @@ static func build_hud(ui: Node) -> void:
         ui.quick_actions.append(ui._button(ui,entry[0],Vector2(815+index*108,673),Vector2(width,33),func():
             mark_quick_action_recent(ui, index)
             action.call()))
+    ui.area_banner=Control.new()
+    ui.area_banner.name="AreaBanner"
+    ui.area_banner.position=Vector2(260,112)
+    ui.area_banner.size=Vector2(760,84)
+    ui.area_banner.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    ui.area_banner.visible=false
+    ui.add_child(ui.area_banner)
+    ui.area_banner_chrome=CHROME.new()
+    ui.area_banner_chrome.kind="area_banner"
+    ui.area_banner_chrome.banner_accent=CHROME.COPPER
+    ui.area_banner_chrome.size=ui.area_banner.size
+    ui.area_banner.add_child(ui.area_banner_chrome)
+    ui.area_banner_title=ui._label(ui.area_banner,"",Vector2(20,4),Vector2(720,44),TYPE.BANNER,ui.IVORY)
+    ui.area_banner_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+    ui.area_banner_subtitle=ui._label(ui.area_banner,"",Vector2(20,56),Vector2(720,22),TYPE.CAPTION,ui.GOLD)
+    ui.area_banner_subtitle.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+    ui.boss_intro_banner=Control.new()
+    ui.boss_intro_banner.name="BossIntroBanner"
+    ui.boss_intro_banner.position=Vector2(300,198)
+    ui.boss_intro_banner.size=Vector2(680,78)
+    ui.boss_intro_banner.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    ui.boss_intro_banner.visible=false
+    ui.add_child(ui.boss_intro_banner)
+    ui.boss_intro_chrome=CHROME.new()
+    ui.boss_intro_chrome.kind="area_banner"
+    ui.boss_intro_chrome.banner_accent=ui.RED
+    ui.boss_intro_chrome.size=ui.boss_intro_banner.size
+    ui.boss_intro_banner.add_child(ui.boss_intro_chrome)
+    ui.boss_intro_title=ui._label(ui.boss_intro_banner,"",Vector2(20,6),Vector2(640,38),TYPE.DISPLAY,ui.IVORY)
+    ui.boss_intro_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+    ui.boss_intro_subtitle=ui._label(ui.boss_intro_banner,"",Vector2(20,50),Vector2(640,22),TYPE.CAPTION,ui.GOLD)
+    ui.boss_intro_subtitle.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
     ui.boss_name=ui._label(ui,"",Vector2(395,593),Vector2(490,27),TYPE.ACTION,ui.GOLD)
     ui.boss_name.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+    ui.boss_bar_trail=CHROME.new()
+    ui.boss_bar_trail.kind="boss_trail"
+    ui.boss_bar_trail.position=Vector2(468,628)
+    ui.boss_bar_trail.size=Vector2(344,7)
+    ui.boss_bar_trail.visible=false
+    ui.add_child(ui.boss_bar_trail)
     ui.boss_bar=ProgressBar.new()
     ui.boss_bar.position=Vector2(468,628)
     ui.boss_bar.size=Vector2(344,7)
     ui.boss_bar.show_percentage=false
     ui.boss_bar.add_theme_font_size_override("font_size",1)
     ui.boss_bar.add_theme_constant_override("outline_size",0)
-    ui.boss_bar.add_theme_stylebox_override("background",ui._meter_style(Color("20262a")))
+    ui.boss_bar.add_theme_stylebox_override("background",ui._meter_style(Color(0,0,0,0)))
     ui.boss_bar.add_theme_stylebox_override("fill",ui._meter_style(ui.RED))
     ui.boss_bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
     ui.boss_bar.size=Vector2(344,7)
     ui.add_child(ui.boss_bar)
     ui.boss_bar.update_minimum_size()
     ui.boss_bar.size=Vector2(344,7)
+    ui.boss_bar_chrome=CHROME.new()
+    ui.boss_bar_chrome.kind="boss_frame"
+    ui.boss_bar_chrome.position=Vector2(456,621)
+    ui.boss_bar_chrome.size=Vector2(368,21)
+    ui.boss_bar_chrome.visible=false
+    ui.add_child(ui.boss_bar_chrome)
 
 
 static func refresh_combat_status(ui: Node, player: Node) -> void:
@@ -308,7 +367,10 @@ static func refresh_thread_thresholds(ui: Node, player: Node) -> void:
         if not skill.is_empty():skill_cost=maxi(0,int(skill.get("energy_cost",0)))
     var energy:=int(player.energy)
     var maximum:=maxi(1,int(player.max_energy))
-    if ui.thread_thresholds.energy!=energy or ui.thread_thresholds.heal_cost!=heal_cost or ui.thread_thresholds.skill_cost!=skill_cost or ui.thread_thresholds.maximum!=maximum:
+    var is_hurt := "hp" in player and "max_hp" in player and int(player.hp) > 0 and int(player.hp) < int(player.max_hp)
+    if ui.thread_thresholds.has_method("sync_thresholds"):
+        ui.thread_thresholds.sync_thresholds(energy, heal_cost, skill_cost, maximum, is_hurt)
+    elif ui.thread_thresholds.energy!=energy or ui.thread_thresholds.heal_cost!=heal_cost or ui.thread_thresholds.skill_cost!=skill_cost or ui.thread_thresholds.maximum!=maximum:
         ui.thread_thresholds.energy=energy
         ui.thread_thresholds.heal_cost=heal_cost
         ui.thread_thresholds.skill_cost=skill_cost
@@ -334,8 +396,7 @@ static func refresh_tactical_cards(ui: Node, snapshot: Dictionary, build_state: 
     var crest_id:=String(build_state.get("crest","crimson"))
     if ui.hud_crest.get_meta("crest_id","")!=crest_id:
         ui.hud_crest.set_meta("crest_id",crest_id)
-        var crest_path:="res://assets/ui/seals/%s.svg" % crest_id
-        ui.hud_crest.texture=load(crest_path) if ResourceLoader.exists(crest_path) else null
+        ui.hud_crest.texture=seal_icon_texture(crest_id)
     for index in ui.tactical_cards.size():
         var is_skill: bool=index<2
         var slot: int=index%2
@@ -343,10 +404,9 @@ static func refresh_tactical_cards(ui: Node, snapshot: Dictionary, build_state: 
         var id:=String(equipped[slot]) if slot<equipped.size() else ""
         var family_id:="thread_skill" if is_skill else "tool"
         var dormant_reason: String = ui._family_slot_dormancy_reason(snapshot,family_id,slot,id)
-        var path:="res://assets/ui/seals/%s.svg" % id
         if ui.tactical_icons[index].get_meta("asset_id","")!=id:
             ui.tactical_icons[index].set_meta("asset_id",id)
-            ui.tactical_icons[index].texture=load(path) if not id.is_empty() and ResourceLoader.exists(path) else null
+            ui.tactical_icons[index].texture=seal_icon_texture(id)
         var next_name := "未装备" if is_skill else "未携带"
         var next_value := "—"
         var next_tooltip: String = String(ui.tactical_cards[index].tooltip_text)
