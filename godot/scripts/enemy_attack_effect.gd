@@ -189,25 +189,33 @@ func _hits_player(center: Vector2) -> bool:
 
 func _draw() -> void:
     if age < arm_delay and (BOSS_SKILL_ART.draw_hazard_warning(self) or MINOR_SKILL_ART.draw_hazard_warning(self)):
-        # Authored warning pixels communicate the footprint. Do not surround
-        # the material with a second geometric debug-like outline.
+        # Authored warning pixels communicate the footprint; add only the fine
+        # converging timing cue for delayed ground traps so arming stays readable.
+        _draw_trap_countdown_cue()
         return
     if age >= arm_delay and MINOR_SKILL_ART.draw_hazard_execution(self):
+        _draw_trap_arm_flash()
         return
     if effect_kind in ["wave","eruption"]:
         var family := TERRAIN_ART.family_for(effect_kind,skin,owner_actor)
         var frame := TERRAIN_ART.frame_for(effect_kind,age,arm_delay)
         var direction := velocity.x if effect_kind == "wave" else heading.x
         if age < arm_delay:
-            if TERRAIN_ART.draw_frame(self,family,maxi(0,frame),radius,direction,Color(tint,.55)):return
+            if TERRAIN_ART.draw_frame(self,family,maxi(0,frame),radius,direction,Color(tint,.55)):
+                _draw_trap_countdown_cue()
+                return
         elif TERRAIN_ART.draw_frame(self,family,frame,radius,direction,Color(tint,1)):
+            _draw_trap_arm_flash()
             return
     if effect_kind == "pool":
         var family := GROUND_ART.family_for(skin, owner_actor)
         var frame := GROUND_ART.frame_for(age, arm_delay)
         if age < arm_delay:
-            if GROUND_ART.draw_frame(self, family, maxi(0,frame), radius, Color(tint, 0.55)):return
+            if GROUND_ART.draw_frame(self, family, maxi(0,frame), radius, Color(tint, 0.55)):
+                _draw_trap_countdown_cue()
+                return
         elif GROUND_ART.draw_frame(self, family, frame, radius, Color(tint, 1.0)):
+            _draw_trap_arm_flash()
             return
     if age<arm_delay:
         # Pulse never drops below a readable floor, so a glance mid-warning still sees the cue.
@@ -221,8 +229,10 @@ func _draw() -> void:
         elif effect_kind=="eruption":
             draw_arc(Vector2.ZERO,radius,PI,TAU,24,warning,WARNING_WIDTH,true)
             draw_line(Vector2(-radius,0),Vector2(radius,0),warning,WARNING_WIDTH,true)
+            _draw_trap_countdown_cue()
         else:
             draw_arc(Vector2.ZERO,radius,0,TAU,32,warning,WARNING_WIDTH,true)
+            _draw_trap_countdown_cue()
         return
     var active_color := tint
     active_color.a=clampf((duration-age)/.18,0,1)
@@ -244,12 +254,14 @@ func _draw() -> void:
             var h := 56.0+25.0*sin(i*2.1+age*3)
             draw_colored_polygon(PackedVector2Array([Vector2(x-8,0),Vector2(x+5,0),Vector2(x+7,-h)]),active_color)
             draw_line(Vector2(x,-2),Vector2(x+7,-h),Color(0.93,0.86,0.65,active_color.a),1,true)
+        _draw_trap_arm_flash()
     elif effect_kind=="pool":
         draw_circle(Vector2.ZERO,radius,Color(active_color,.18))
         draw_arc(Vector2.ZERO,radius,0,TAU,28,active_color,2,true)
         for i in range(5):
             var v := Vector2.from_angle(i*TAU/5+age)*radius*.6
             draw_circle(v,3.0,Color(0.9,0.78,0.5,active_color.a*.6))
+        _draw_trap_arm_flash()
     elif effect_kind=="wave":
         var outline := _outline_color(active_color.a)
         draw_arc(Vector2.ZERO,radius,PI*.55,PI*1.8,18,outline,4+OUTLINE_WIDTH*2,true)
@@ -286,6 +298,63 @@ func _draw() -> void:
 
 func _outline_color(alpha: float) -> Color:
     return Color(OUTLINE_COLOR,OUTLINE_COLOR.a*alpha)
+
+
+func _is_reduced_flash() -> bool:
+    if not is_inside_tree():
+        return false
+    var player := get_tree().get_first_node_in_group("player")
+    return player != null and not bool(player.get_meta("accessibility", {}).get("flash_enabled", true))
+
+
+func _draw_ground_ellipse(center: Vector2, rx: float, ry: float, color: Color, width: float) -> void:
+    var pts := PackedVector2Array()
+    var steps := 18
+    pts.resize(steps + 1)
+    for i in range(steps + 1):
+        var a := TAU * float(i) / float(steps)
+        pts[i] = center + Vector2(cos(a) * rx, sin(a) * ry)
+    draw_polyline(pts, color, width, true)
+
+
+func _draw_trap_countdown_cue() -> void:
+    if effect_kind not in ["pool", "eruption"] or arm_delay <= 0.0 or age >= arm_delay:
+        return
+    var progress := clampf(age / maxf(0.001, arm_delay), 0.0, 1.0)
+    var remaining := arm_delay - age
+    var critical := remaining <= 0.18
+    var reduced := _is_reduced_flash()
+    var alpha := (0.52 if critical else 0.38) if reduced else (0.86 if critical else 0.54)
+    var cue_color := Color(1.0, 0.64, 0.36, alpha) if (critical and not reduced) else Color(0.98, 0.84, 0.50, alpha)
+    var line_w := 1.8 if (critical and not reduced) else 1.4
+    if effect_kind == "pool":
+        var min_r := maxf(24.0, radius * 0.86)
+        var max_r := maxf(min_r + 6.0, radius * 1.14)
+        var ring_r := lerpf(max_r, min_r, progress)
+        draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 32, cue_color, line_w, true)
+    else:
+        var floor_center := Vector2(0.0, 6.5)
+        var rx := lerpf(radius * 1.12, maxf(6.0, radius * 0.38), progress)
+        _draw_ground_ellipse(floor_center, rx, 1.6, cue_color, line_w)
+        draw_line(Vector2(-radius - 2.0, 6.5), Vector2(-radius + 2.0, 6.5), cue_color, line_w, true)
+        draw_line(Vector2(radius - 2.0, 6.5), Vector2(radius + 2.0, 6.5), cue_color, line_w, true)
+
+
+func _draw_trap_arm_flash() -> void:
+    if effect_kind not in ["pool", "eruption"] or arm_delay <= 0.0 or age < arm_delay:
+        return
+    var since_arm := age - arm_delay
+    if since_arm >= 0.14 or _is_reduced_flash():
+        return
+    var flash_t := clampf(since_arm / 0.14, 0.0, 1.0)
+    var flash_color := Color(1.0, 0.90, 0.62, (1.0 - flash_t) * 0.82)
+    var line_w := 2.0 * (1.0 - flash_t * 0.4)
+    if effect_kind == "pool":
+        var ring_r := lerpf(maxf(24.5, radius * 0.92), radius * 1.18, flash_t)
+        draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 32, flash_color, line_w, true)
+    else:
+        var rx := lerpf(radius * 0.86, radius * 1.24, flash_t)
+        _draw_ground_ellipse(Vector2(0.0, 6.5), rx, 1.6, flash_color, line_w)
 
 # Dark rim drawn under a projectile body so it separates from both pale and dark backgrounds.
 func _draw_polygon_outline(points: PackedVector2Array, color: Color) -> void:
