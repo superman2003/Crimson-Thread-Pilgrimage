@@ -112,6 +112,25 @@
   - Godot 回归套件：`player_action_sfx_sync`（`checks=64`）、`music_layer_transition`（全量 `checks=371 failures=0`；隔离 CI `run_music_layer_contract.py` `checks=367 failures=0` + `ai_music_pack` `checks=200 failures=0`）、`audio_retirement`（`failures=0`）、`audio_construction`（`checks=1125 failures=0`）、`spatial_ambience`（`checks=165 failures=0`）、`spatial_ambience_world`（`checks=21 failures=0`）、`death_recovery_map`（`checks=73 failures=0`）、`death_cache_placement`（`checks=9 failures=0`）、`world_death_cache_flush`（`checks=35 failures=0`）、`return_knot_transaction`（`checks=26 failures=0`）、`boss_rush`（CI `checks=40 failures=0` + 全六关 `checks=139 failures=0`）、`boss_trial`（PASS）、`g02_respawn`（`failures=0 deaths=4`）、`all_chapters_demo`（`chapters=6 complete=true`）。
   - Python 卫生门禁：`build_ledger.py --validate`（`LEDGER_FILES_OK`）、`test_build_ledger.py`（OK）、`contracts.py lint`（`errors=0`）、`test_contracts.py`（20 tests OK）、`audit_export_contents.py`（`errors=0`）、`test_ui_text_colors.py`（`PASS literal=0`）、`audit_ui_translations.py`（`problems=0`）。
 
+## 2026-12-05：R3-WP4 六区刀风/擦身动态微生态、19 材质地表飞溅涟漪、双层大气浮尘与景深轮廓光（R3-WP4 / V03-Living-World）
+
+- **零侵入只读玩家采样器 + 六区刀风/擦身弹簧微生态（`godot/scripts/world_reactive_flora.gd`、`level_scenery.gd`、`first_court_presentation.gd`、`obsidian_switchback_art.gd`、`tools/run_map_pin_relocation_contract.py`）**：
+  - 严守不修改任何 `player_*.gd` 脚本的并行隔离红线：在区域级微生态与地表特效节点中以 60Hz `_physics_process` 锁步只读采样 `level.player` 的位置、速度、着地态、冲刺、滑墙、折返、步态相位及挥砍有效首帧脉冲，补齐 `player.ui_input_locked` 守卫，自动避开传送跳变与非活跃预构建容器（`LEVEL_HOST.owns()`）。
+  - 在 `LEVEL_HOST.region_parent(level)` 同级独立挂载 `WorldReactiveFoliage`（不触碰任何既有装饰节点子节点数，不占 `SECONDARY_GROUP` 战斗预算）：先收集全章地形与平台全部候选生成点，再保留悬垂链/滴水丝配额按确定性步长全章均匀抽稀至 `MAX_CLUSTERS = 220`；以预分配 `PackedFloat32Array` 跑 30Hz 视口裁剪二阶阻尼弹簧，离屏簇跳过正弦微风强迫力并临界阻尼归零休眠；`DECORATIVE_MOTION.enabled = false` 下随视口换房动态更新静态零偏角可见簇。
+  - 为 `Landmark_*` 软地标（`bell`/`leaf`/`banner`/`pages`）补打 `landmark_motif` 元数据并仅施加 `±0.035 rad` 阻尼 `skew`（严禁改 `position`/`scale`/`modulate.a`）；为 `PathLamp` 与 `SwitchbackBrazierBack` 增加零新增子节点的刀风焰舌微倾与 `DECORATIVE_MOTION` 归零冻结，并在 `run_map_pin_relocation_contract.py` 闭合 `decorative_motion.gd` 隔离脚本列表。
+- **19 材质联动 64 槽零 GC 地表接触微特效（`godot/scripts/world_surface_vfx.gd`）**：
+  - 单节点 64 槽预分配环形缓冲（`z_index = 34`，独立于 `SECONDARY_GROUP`），复用 `player_audio.gd::footstep_material_key(player)`、缓存起跳前落地材质并直读滑墙接触碰撞体 `footstep_surface` 元数据，覆盖全部 19 种地表材质在落脚、急停折返、起跳、轻/重落地、滑墙与地面冲刺中的差异化飞溅、涟漪与碎屑；关闭 `DECORATIVE_MOTION` 时即时清除在飞非印记粒子并降级为克制静态落点印记。
+- **六区双层大气浮尘、刀风涡流与空气透视薄幕（`godot/scripts/world_atmosphere_motes.gd`、`flat_map_art.gd`）**：
+  - 将 `flat_map_art.gd` 背景淡出着色器提升为 `static var backdrop_fade_shader`，消除切区重复 `Shader.new()` GLSL 编译开销；新增独立 `AtmosphericVeil`（`z_index = -96`，作用于 Ch2~Ch6 及 Ch1 非开场房，绝不修改非开场房 `PaintedBackdrop.modulate`）。
+  - 在 `FlatMapArt` 下挂载非 `Parallax2D` 单节点 `WorldAtmosphereMotes`（48 颗预分配视口环形取模微粒，中景 `z = -81` + 近景极淡 `z = 11` 且避开主角 110px 焦点圈），呈现六区气候动势、Boss 房 50% 降密及刀风/冲刺局部涡流扰动；关闭 `DECORATIVE_MOTION` 时显式隐藏中景与 `z = 11` 前景层并在重开时恢复。
+- **Ch2~Ch6 坡道色温顶缘、暗室 opt-in 微轮廓光、`CaveWorld` 清理与 `DECORATIVE_MOTION` 补漏（`chapter_terrain.gd`、`hit_flash.gdshader`、`grounded_run_part.gdshader`、`thread_doll_run_presentation.gd`、`cave_world.gd`、`hidden_route_clue.gd`）**：
+  - `chapter_terrain.gd` 完整保留 Ch1 `FIRST_COURT.edge_color` 原值，为 Ch2~Ch6 按主题赋予匹配色温明度的 `WalkableContour` 及暗接触影线（未改动任何岩石 shader）。
+  - 在 `hit_flash.gdshader`（带 `frame_region` 图集帧边界保护防渗边）与 `grounded_run_part.gdshader`（带分件区域边界、`tunic_hem_mask` 同步与衣摆/肢体接缝衰减）新增默认严格为 `0.0` 的 `rim_strength` / `rim_color`（同步 `thread_doll_run_presentation.gd`），由活跃区域 `WorldAtmosphereMotes` 仅在真实暗室（`0.24`）或暗调区（`0.12`）按需开启并在离场时归 `0.0`，确保独立 `Player.tscn` 与 46 种敌人受击闪白像素输出 100% 零差异。
+  - 移除 `cave_world.gd` 在 `z_index = 12` 覆盖主角前方的遗留亮绿存盘圆斑；将 `hidden_route_clue.gd` 接入 `DECORATIVE_MOTION.new().step(self, delta)` 并在开关切换时即时重绘，响应界面/加载/死亡/减少动态冻结并保留静态裂缝可读性。
+- **回归验证与门禁（Godot 4.6.1 + Python，全部 `failures=0`、0 引擎报错）**：
+  - 在 `decorative_motion_validation.gd` 与 `world_material_validation.gd` 增补实机 `Player.tscn` 跑/跳/挥砍/贴墙滑行采样、中途切换 `DECORATIVE_MOTION` 跨房视口平移、离屏弹簧休眠、全章两半区植被与雨渠垂链分布、`player.ui_input_locked` 冻结、暗室 `rim_strength` 默认 `0.0` 安全与离场清零、`CaveWorld` 绿斑清除及 `backdrop_fade_shader` 静态复用断言。
+  - 全绿实测：`decorative_motion`（全工程 `98/98` + 隔离合同 `51/51`）、隔离合同 `map_pin_relocation`（`28/28`）、`world_material`（`3221/3221`）、`parallax_layout`（`824/824`）、Real-GL `player_idle_motion`（`233/233`）、`grounded_run`（`20198/20198`）、Real-GL `enemy_hit_feedback`（`623/623`，46 角色）、`first_court_experience`（`486/486`）、`rain_foundry_experience`（`366/366`）、`hidden_routes`（`266/266`）；Python 门禁 `audit_ui_translations.py`、`test_ui_text_colors.py`、`check_font_coverage.py`、`build_ledger.py --validate`、`test_build_ledger.py`、`contracts.py lint`、`test_contracts.py`、`audit_export_contents.py` 全部通过。
+
 ## 2026-12-05：全物种死亡溶解与受击物理修复、敌怪状态印记、多怪错峰/防屏外狙击与首领二阶段升挡（WP-3）
 
 - **全 46 物种死亡溶解修复、1.4× 致命滑行、六区材质碎屑与打击反馈**：
