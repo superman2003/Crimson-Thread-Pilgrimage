@@ -199,6 +199,8 @@ func _prefetch_checks() -> void:
     await process_frame
     _check(scene.get_instance_id() == host_id and scene.player.get_instance_id() == player_id and scene.world_prefetch.get_instance_id() == prefetch_id, "prefetch survives ordinary region handoff")
     _check(scene.config.map_rooms.size() == ROUTES.apply_to(JSON.parse_string(FileAccess.get_file_as_string(path))).map_rooms.size(), "cached raw config is not overlaid twice")
+    var char_art := preload("res://scripts/hand_drawn_assets.gd")
+    _assert_depth_layers_and_texture_budget(char_art, String(scene.config.id))
     scene.world_prefetch.step(scene, 1.0 / 60)
     _check(scene.world_prefetch.generation == scene.world_loader.generation and not scene.world_prefetch.configs.has(target), "arrival invalidates old source-generation cache")
     # A texture request is admitted only after the background read and bounded
@@ -257,10 +259,46 @@ func _prefetch_checks() -> void:
     _check(scene.world_prefetch.configs.is_empty() and scene.world_prefetch.retained.is_empty() and scene.world_prefetch.queue.is_empty(), "leaving portal neighborhood releases cache ownership")
     scene.world_prefetch.shutdown()
     _check(scene.world_prefetch.jobs.is_empty(), "journey shutdown drains worker requests")
+    _assert_depth_layers_and_texture_budget(char_art, String(scene.config.id))
     print("WORLD PREFETCH METRICS " + JSON.stringify(scene.world_prefetch.snapshot()))
     scene.queue_free()
     await process_frame
     await process_frame
+
+func _assert_depth_layers_and_texture_budget(char_art: Script, label: String) -> void:
+    var art: Node2D = scene.flat_map_art
+    _check(is_instance_valid(art), label + " mounts FlatMapArt")
+    if not is_instance_valid(art):
+        return
+    var parallax_children := 0
+    for child in art.get_children():
+        if child is Parallax2D:
+            parallax_children += 1
+    _check(parallax_children == 3, label + " keeps exactly three direct Parallax2D layers")
+    var diorama: Node2D = art.get_node_or_null("WorldSanctuaryDiorama")
+    var occluders: Node2D = art.get_node_or_null("WorldForegroundOccluders")
+    var expected_sites: int = scene.config.get("save_points", []).size() + scene.config.get("npcs", []).size()
+    _check(diorama != null and not (diorama is Parallax2D) and diorama.diorama_count() == expected_sites,
+        label + " builds hand-drawn sanctuary dioramas for every shrine and NPC")
+    _check(occluders != null and not (occluders is Parallax2D) and occluders.occluder_count() > 0,
+        label + " builds 1.36x/1.52x foreground occluder descriptors as plain Node2D")
+    var regional_paths: Array = scene.world_loader.region_texture_paths(String(scene._art_theme_id()))
+    var regional_names: Array[String] = []
+    for p in regional_paths:
+        regional_names.append(String(p).get_file())
+    regional_names.sort()
+    _check(regional_names == ["background.png", "decor_atlas.png", "platform_atlas.png"],
+        label + " warms only the three regional flat-map textures")
+    for cached_key in art.texture_cache.keys():
+        var fname := String(cached_key).get_file()
+        _check(fname != "terrain_atlas.png" and fname != "rock_mass_large.png",
+            label + " FlatMapArt never loads forbidden heavy atlas " + fname)
+    for held_key in char_art.textures.keys():
+        var held_path := String(held_key)
+        if held_path.begins_with("res://assets/sprites/flat_maps/") and not held_path.begins_with("res://assets/sprites/flat_maps/shared_ink/"):
+            var held_file := held_path.get_file()
+            _check(held_file in ["background.png", "decor_atlas.png", "platform_atlas.png"],
+                label + " ART.textures holds only the three regional flat-map textures (" + held_file + ")")
 
 func _signature(points: PackedVector2Array) -> String:
     return str(points)
