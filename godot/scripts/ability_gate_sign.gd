@@ -1,15 +1,19 @@
 extends Node2D
-## A01: a closed ability gate names the permanent ability that opens it. The
-## pictogram is always on the gate face at eye height; the written name only
-## appears while the Player is close, like interaction captions. The sign is a
-## child of the gate body, so opening the gate removes it with the wall.
+## A01: a closed ability gate carries a recessed dark-bronze seal relief on the
+## gate face; the written capsule appears only inside a tight near radius and
+## yields whenever an active interaction target already owns the prompt.
 const FONT := preload("res://assets/fonts/GlobalTypeface.otf")
 const PROMPTS := preload("res://scripts/input_prompt_bindings.gd")
-const AMBER := Color(0.93, 0.67, 0.30)
-const READY_TINT := Color(0.55, 0.92, 0.84)
-const RETURN_TINT := Color(0.69, 0.87, 0.68)
-const PLATE := Color(0.06, 0.07, 0.07, 0.86)
-const NEAR := 180.0
+const AMBER := Color(0.86, 0.68, 0.42, 0.94)
+const READY_TINT := Color(0.74, 0.88, 0.84, 0.94)
+const RETURN_TINT := Color(0.80, 0.77, 0.66, 0.92)
+const PLATE := Color(0.05, 0.05, 0.07, 0.88)
+const CAPTION_RIM := Color(0.55, 0.43, 0.28, 0.80)
+const DISTANT_SEAL_FILL := Color(0.06, 0.06, 0.07, 0.42)
+const DISTANT_SEAL_BRONZE := Color(0.58, 0.45, 0.29, 0.42)
+const MUTED_NEAR_SEAL := Color(0.66, 0.52, 0.34, 0.68)
+const NEAR_SEAL_FILL := Color(0.06, 0.06, 0.08, 0.82)
+const NEAR := 112.0
 const GLYPHS := ["thread_dash", "silk_wall_grip", "double_thread_jump", "thorn_downstrike", "bell_guard", "lantern_phase", "crown_resonance", "echo_hook"]
 
 var ability := ""
@@ -22,6 +26,8 @@ var nearby := false
 var showing_return := false
 var action_ready := false
 var _cached_action_hint := ""
+var _suppressed_by_target := false
+var _caption_box: StyleBoxFlat
 
 
 func _ready() -> void:
@@ -37,6 +43,10 @@ func _owns_action_ability() -> bool:
     if inventory is Dictionary:
         return int(inventory.get(requires_action, 0)) > 0
     return false
+
+
+func is_caption_suppressed() -> bool:
+    return is_instance_valid(host) and host.has_method("interaction_target") and host.interaction_target() != null
 
 
 func _key_text(action: String) -> String:
@@ -79,11 +89,13 @@ func _process(_delta: float) -> void:
         and (player.global_position.x - global_position.x) * return_side > 0.0
     var ready := _owns_action_ability()
     var hint := _action_binding() if close and ready and not on_return_side else ""
-    if close != nearby or on_return_side != showing_return or ready != action_ready or hint != _cached_action_hint:
+    var suppressed := close and is_caption_suppressed()
+    if close != nearby or on_return_side != showing_return or ready != action_ready or hint != _cached_action_hint or suppressed != _suppressed_by_target:
         nearby = close
         showing_return = on_return_side
         action_ready = ready
         _cached_action_hint = hint
+        _suppressed_by_target = suppressed
         queue_redraw()
 
 
@@ -105,61 +117,87 @@ func _notification(what: int) -> void:
         queue_redraw()
 
 
+func _pill_style(border: Color) -> StyleBoxFlat:
+    if _caption_box == null:
+        var box := StyleBoxFlat.new()
+        box.bg_color = PLATE
+        box.set_border_width_all(1)
+        box.set_corner_radius_all(9)
+        _caption_box = box
+    _caption_box.border_color = border
+    return _caption_box
+
+
 func _draw() -> void:
     var ready_now := _owns_action_ability()
     var tint := RETURN_TINT if showing_return else (READY_TINT if ready_now else AMBER)
-    draw_circle(Vector2.ZERO, 17.0, PLATE)
-    draw_arc(Vector2.ZERO, 17.0, 0.0, TAU, 32, tint, 2.0, true)
+    var suppressed := is_caption_suppressed()
+    if not nearby:
+        draw_circle(Vector2.ZERO, 11.0, DISTANT_SEAL_FILL)
+        draw_arc(Vector2.ZERO, 11.0, 0.0, TAU, 24, DISTANT_SEAL_BRONZE, 1.3, true)
+        _glyph(ability, DISTANT_SEAL_BRONZE, 0.60)
+        return
+    var seal_tint := MUTED_NEAR_SEAL if suppressed else tint
+    var seal_r := 11.5 if suppressed else 12.0
+    draw_circle(Vector2.ZERO, seal_r, NEAR_SEAL_FILL)
+    draw_arc(Vector2.ZERO, seal_r, 0.0, TAU, 28, seal_tint, 1.5, true)
     if showing_return:
-        draw_line(Vector2(0, -8), Vector2(0, 8), tint, 2.0, true)
-        draw_polyline(PackedVector2Array([Vector2(-6, -2), Vector2(0, -8), Vector2(6, -2)]), tint, 2.0, true)
+        var s := 0.68
+        draw_line(Vector2(0.0, -8.0 * s), Vector2(0.0, 8.0 * s), seal_tint, 1.8, true)
+        draw_polyline(PackedVector2Array([Vector2(-6.0 * s, -2.0 * s), Vector2(0.0, -8.0 * s), Vector2(6.0 * s, -2.0 * s)]), seal_tint, 1.8, true)
     else:
-        _glyph(ability, tint)
+        _glyph(ability, seal_tint, 0.68)
+    if suppressed:
+        return
     var label := caption()
-    if nearby and not label.is_empty():
+    if not label.is_empty():
         var size := FONT.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
-        var box := Rect2(Vector2(-size.x * 0.5 - 8.0, -52.0), Vector2(size.x + 16.0, 24.0))
-        draw_rect(box, PLATE)
-        draw_rect(box, tint, false, 1.0)
-        draw_string(FONT, Vector2(-size.x * 0.5, -35.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, tint)
+        var pill_h := 22.0
+        var pill_w := size.x + 22.0
+        var center_y := -38.0
+        var box := Rect2(Vector2(-pill_w * 0.5, center_y - pill_h * 0.5), Vector2(pill_w, pill_h))
+        draw_style_box(_pill_style(CAPTION_RIM), box)
+        var baseline_y := center_y + (FONT.get_ascent(14) - FONT.get_descent(14)) * 0.5 - 0.5
+        draw_string(FONT, Vector2(-size.x * 0.5, baseline_y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, tint)
 
 
-## One stroke pictogram per ability, readable at gameplay zoom.
-func _glyph(id: String, color: Color = AMBER) -> void:
+## One stroke pictogram per ability, scaled to sit inside the recessed seal.
+func _glyph(id: String, color: Color = AMBER, s: float = 0.68) -> void:
+    var w := maxf(1.25, 2.1 * s)
     match id:
         "thread_dash":
             for x in [-6.0, 3.0]:
-                draw_polyline(PackedVector2Array([Vector2(x - 4, -7), Vector2(x + 4, 0), Vector2(x - 4, 7)]), color, 2.5, true)
+                draw_polyline(PackedVector2Array([Vector2((x - 4.0) * s, -7.0 * s), Vector2((x + 4.0) * s, 0.0), Vector2((x - 4.0) * s, 7.0 * s)]), color, w, true)
         "silk_wall_grip":
-            draw_line(Vector2(6, -10), Vector2(6, 10), color, 2.5, true)
+            draw_line(Vector2(6.0 * s, -10.0 * s), Vector2(6.0 * s, 10.0 * s), color, w, true)
             for y in [-5.0, 4.0]:
-                draw_polyline(PackedVector2Array([Vector2(-6, y + 4), Vector2(2, y), Vector2(6, y)]), color, 2.0, true)
+                draw_polyline(PackedVector2Array([Vector2(-6.0 * s, (y + 4.0) * s), Vector2(2.0 * s, y * s), Vector2(6.0 * s, y * s)]), color, maxf(1.15, 1.8 * s), true)
         "double_thread_jump":
             for y in [-4.0, 5.0]:
-                draw_polyline(PackedVector2Array([Vector2(-7, y + 4), Vector2(0, y - 3), Vector2(7, y + 4)]), color, 2.5, true)
+                draw_polyline(PackedVector2Array([Vector2(-7.0 * s, (y + 4.0) * s), Vector2(0.0, (y - 3.0) * s), Vector2(7.0 * s, (y + 4.0) * s)]), color, w, true)
         "thorn_downstrike":
-            draw_line(Vector2(0, -10), Vector2(0, 3), color, 2.5, true)
-            draw_polyline(PackedVector2Array([Vector2(-5, -2), Vector2(0, 4), Vector2(5, -2)]), color, 2.5, true)
-            draw_polyline(PackedVector2Array([Vector2(-9, 9), Vector2(-3, 7), Vector2(0, 10), Vector2(4, 7), Vector2(9, 9)]), color, 2.0, true)
+            draw_line(Vector2(0.0, -10.0 * s), Vector2(0.0, 3.0 * s), color, w, true)
+            draw_polyline(PackedVector2Array([Vector2(-5.0 * s, -2.0 * s), Vector2(0.0, 4.0 * s), Vector2(5.0 * s, -2.0 * s)]), color, w, true)
+            draw_polyline(PackedVector2Array([Vector2(-9.0 * s, 9.0 * s), Vector2(-3.0 * s, 7.0 * s), Vector2(0.0, 10.0 * s), Vector2(4.0 * s, 7.0 * s), Vector2(9.0 * s, 9.0 * s)]), color, maxf(1.15, 1.8 * s), true)
         "bell_guard":
             draw_polyline(PackedVector2Array([
-                Vector2(-9, 6), Vector2(-7, 2), Vector2(-6, -5),
-                Vector2(-3, -9), Vector2(3, -9), Vector2(6, -5),
-                Vector2(7, 2), Vector2(9, 6), Vector2(-9, 6)
-            ]), color, 2.2, true)
-            draw_circle(Vector2(0, 9), 2.0, color)
-            draw_arc(Vector2(0, 0), 12.0, -PI * 0.78, -PI * 0.22, 10, color, 1.8, true)
+                Vector2(-9.0 * s, 6.0 * s), Vector2(-7.0 * s, 2.0 * s), Vector2(-6.0 * s, -5.0 * s),
+                Vector2(-3.0 * s, -9.0 * s), Vector2(3.0 * s, -9.0 * s), Vector2(6.0 * s, -5.0 * s),
+                Vector2(7.0 * s, 2.0 * s), Vector2(9.0 * s, 6.0 * s), Vector2(-9.0 * s, 6.0 * s)
+            ]), color, maxf(1.2, 1.9 * s), true)
+            draw_circle(Vector2(0.0, 9.0 * s), 1.8 * s, color)
+            draw_arc(Vector2.ZERO, 12.0 * s, -PI * 0.78, -PI * 0.22, 10, color, maxf(1.1, 1.6 * s), true)
         "lantern_phase":
             for index in 8:
                 var a := TAU * index / 8.0
-                draw_line(Vector2.from_angle(a) * 6.0, Vector2.from_angle(a + 0.4) * 6.0, color, 2.0, true)
-            draw_circle(Vector2.ZERO, 2.5, color)
+                draw_line(Vector2.from_angle(a) * (6.0 * s), Vector2.from_angle(a + 0.4) * (6.0 * s), color, maxf(1.15, 1.8 * s), true)
+            draw_circle(Vector2.ZERO, 2.2 * s, color)
         "crown_resonance":
-            draw_circle(Vector2(0, 4), 2.5, color)
+            draw_circle(Vector2(0.0, 4.0 * s), 2.2 * s, color)
             for radius in [6.0, 10.0]:
-                draw_arc(Vector2(0, 4), radius, PI * 1.15, PI * 1.85, 10, color, 2.0, true)
+                draw_arc(Vector2(0.0, 4.0 * s), radius * s, PI * 1.15, PI * 1.85, 10, color, maxf(1.15, 1.8 * s), true)
         "echo_hook":
-            draw_line(Vector2(0, -10), Vector2(0, 3), color, 2.5, true)
-            draw_arc(Vector2(-4, 3), 4.0, 0.0, PI, 10, color, 2.5, true)
+            draw_line(Vector2(0.0, -10.0 * s), Vector2(0.0, 3.0 * s), color, w, true)
+            draw_arc(Vector2(-4.0 * s, 3.0 * s), 4.0 * s, 0.0, PI, 10, color, w, true)
         _:
-            draw_circle(Vector2.ZERO, 3.0, color)
+            draw_circle(Vector2.ZERO, 2.6 * s, color)

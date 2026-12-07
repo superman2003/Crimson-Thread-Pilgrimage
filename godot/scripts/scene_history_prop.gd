@@ -2,10 +2,23 @@ extends Area2D
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Small in-world artifacts extend the existing copper/ink linework props.
 ## Fixed authored population; no particle nodes, colliders or navigation pins.
+const FONT_PATH := "res://assets/fonts/GlobalTypeface.otf"
+static var _cached_font: Font
+static var _font_checked := false
+
+static func _caption_font() -> Font:
+    if not _font_checked:
+        _font_checked = true
+        if ResourceLoader.exists(FONT_PATH):
+            _cached_font = load(FONT_PATH) as Font
+    return _cached_font
 const INK := Color("322e2b")
 const COPPER := Color("a78155")
 const PAPER := Color("d8c9aa")
 const PALE := Color("8caaa1")
+const CAPSULE_VELVET := Color(0.05, 0.05, 0.07, 0.88)
+const CAPSULE_RIM := Color(0.55, 0.43, 0.28, 0.80)
+const FOCUS_CORNER := Color(0.65, 0.50, 0.33, 0.58)
 var entry: Dictionary = {}
 var seen := false
 var elapsed := 0.0
@@ -21,13 +34,29 @@ func _ready() -> void:
     if String(entry.get("role",""))=="witness":visible=false
     inspection_caption=Label.new()
     inspection_caption.name="InspectionCaption"
-    inspection_caption.position=Vector2(-130,-184)
-    inspection_caption.size=Vector2(260,36)
+    inspection_caption.z_as_relative=false
+    inspection_caption.z_index=20
+    inspection_caption.position=Vector2(-114,-76)
+    inspection_caption.size=Vector2(228,24)
     inspection_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+    inspection_caption.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
     inspection_caption.clip_text=true
     inspection_caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    var caption_font := _caption_font()
+    if caption_font != null:
+        inspection_caption.add_theme_font_override("font",caption_font)
     inspection_caption.add_theme_font_size_override("font_size",14)
     inspection_caption.add_theme_color_override("font_color",PAPER)
+    var pill := StyleBoxFlat.new()
+    pill.bg_color=CAPSULE_VELVET
+    pill.border_color=CAPSULE_RIM
+    pill.set_border_width_all(1)
+    pill.set_corner_radius_all(10)
+    pill.content_margin_left=10
+    pill.content_margin_right=10
+    pill.content_margin_top=1
+    pill.content_margin_bottom=1
+    inspection_caption.add_theme_stylebox_override("normal",pill)
     inspection_caption.visible=false
     add_child(inspection_caption)
     set_process(true)
@@ -36,6 +65,16 @@ func _ready() -> void:
     shape.size=Vector2(100,80)
     collision.shape=shape
     add_child(collision)
+
+func _display_caption_text(host: Node) -> String:
+    var base := String(TranslationServer.translate(inspection_text())) if seen == false else inspection_text()
+    if is_instance_valid(host):
+        var shell: Variant = host.get("ui_shell")
+        if shell is Object and is_instance_valid(shell) and shell.has_method("_short_binding"):
+            var binding := String(shell._short_binding("interact"))
+            if not binding.is_empty():
+                return "%s · %s" % [String(TranslationServer.translate(binding)), base]
+    return base
 
 func _process(delta: float) -> void:
     var host:=LEVEL_HOST.of(self)
@@ -51,9 +90,15 @@ func _process(delta: float) -> void:
     if inspection_caption.visible != focused:
         inspection_caption.visible=focused
     if focused:
-        var next_text := inspection_text()
+        var next_text := _display_caption_text(host)
         if inspection_caption.text != next_text:
             inspection_caption.text = next_text
+        var player_node: Variant = host.get("player") if is_instance_valid(host) else null
+        if player_node is Node2D and is_instance_valid(player_node):
+            var d := (player_node as Node2D).global_position.distance_to(global_position)
+            inspection_caption.modulate.a = clampf((148.0 - d) / 33.0, 0.24, 1.0)
+        else:
+            inspection_caption.modulate.a = 1.0
     if String(entry.get("look",""))=="pump_manifold" and motion.step(self,delta):
         elapsed=motion.elapsed
         queue_redraw()
@@ -67,7 +112,8 @@ func accessible_from(player: CharacterBody2D) -> bool:
 
 func mark_seen() -> void:
     seen=true
-    if is_instance_valid(inspection_caption):inspection_caption.text=inspection_text()
+    if is_instance_valid(inspection_caption):
+        inspection_caption.text=_display_caption_text(LEVEL_HOST.of(self) if is_inside_tree() else null)
     queue_redraw()
 
 func inspection_text() -> String:
@@ -84,8 +130,8 @@ func key_at(at: Vector2,color: Color) -> void:
 func _draw() -> void:
     if inspection_focused:
         for side in [-1,1]:
-            stroke([Vector2(side*43,-40),Vector2(side*53,-40),Vector2(side*53,-30)],PAPER)
-            stroke([Vector2(side*43,30),Vector2(side*53,30),Vector2(side*53,20)],PAPER)
+            stroke([Vector2(side*39,-35),Vector2(side*45,-35),Vector2(side*45,-29)],FOCUS_CORNER,1.4)
+            stroke([Vector2(side*39,27),Vector2(side*45,27),Vector2(side*45,21)],FOCUS_CORNER,1.4)
     # The foot reaches the authored floor, 32 pixels below this interaction anchor.
     draw_rect(Rect2(-44,25,88,7),INK)
     stroke([Vector2(-44,25),Vector2(-29,23),Vector2(18,25),Vector2(44,24)],COPPER)
