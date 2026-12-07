@@ -53,26 +53,39 @@ static func spawn(actor: Node2D, command: Dictionary, warning: bool) -> bool:
     var windup:=float(command.get("windup",.8)) if warning else 0.0
     var life:=float(command.get("hazard_life",.7))
     match pattern:
+        "canopy_scythe":
+            preload("res://scripts/boss_overhaul_rust_crown_guardian.gd").on_style_spawn(actor,command,warning)
+            return false
         "canopy_rain":
+            preload("res://scripts/boss_overhaul_rust_crown_guardian.gd").on_style_spawn(actor,command,warning)
             for i in count:
                 actor._effect("projectile",origin+Vector2(0,-24),Vector2(actor.attack_direction*(50+i*29),-float(command.get("projectile_speed",145))-i*9),command,0,2.8)
             return true
-        "canopy_pulses", "crown_alternating_wheels":
+        "canopy_pulses":
+            return preload("res://scripts/boss_overhaul_rust_crown_guardian.gd").spawn_canopy_pulses(actor,command)
+        "crown_alternating_wheels":
             for i in count:
                 var side: int=-1 if i%2==0 else 1
                 var speed:=float(command.get("projectile_speed",180))+floori(i/2)*float(command.get("speed_step",0))
                 actor._effect("wave",actor.global_position+Vector2(0,24),Vector2(side*speed,0),command,floori(i/2)*.24,2.5)
             return true
         "canopy_root_chase":
+            preload("res://scripts/boss_overhaul_rust_crown_guardian.gd").on_style_spawn(actor,command,warning)
             for i in count:
                 var x:=lerpf(actor.global_position.x,actor.attack_target.x,float(i+1)/count)
                 actor._effect("eruption",floor_point(actor,x,actor.global_position.y+40),Vector2.ZERO,command,windup+float(command.get("warning",.55))+i*.17,life)
             return true
+        "scissor_pincer", "scissor_reversal":
+            preload("res://scripts/boss_overhaul_sunken_hammer_smith.gd").on_style_spawn(actor,command,warning)
+            return false
         "scissor_crosscut":
-            var heading:=Vector2(actor.attack_direction,-.02).normalized()
+            var shears_ctrl:=preload("res://scripts/boss_overhaul_sunken_hammer_smith.gd")
+            shears_ctrl.on_style_spawn(actor,command,warning)
+            var heading: Vector2=shears_ctrl.compute_crosscut_heading(actor)
             actor._effect("beam",origin,heading,command,windup,life)
             return true
         "scissor_knot_row":
+            preload("res://scripts/boss_overhaul_sunken_hammer_smith.gd").on_style_spawn(actor,command,warning)
             # This is one simultaneous release. Keep every hazard visible, but
             # don't let the first wound's knockback collect the entire row.
             if count <= 0:

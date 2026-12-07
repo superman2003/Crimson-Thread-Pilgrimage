@@ -27,17 +27,16 @@
           "id": "canopy_air_denial",
           "when": "airborne",
           "opening": [
-            "boss_moss_spores"
+            "boss_moss_spores",
+            "boss_moss_stamp"
           ],
           "steps": [
             {
-              "task": "guard",
-              "duration": 0.24
-            },
-            {
               "moves": [
                 "boss_moss_spores"
-              ]
+              ],
+              "chain_cancel_ratio": 0.28,
+              "optional": true
             },
             {
               "moves": [
@@ -48,7 +47,7 @@
             },
             {
               "task": "settle",
-              "duration": 0.32
+              "duration": 0.92
             }
           ]
         },
@@ -62,21 +61,50 @@
             {
               "moves": [
                 "boss_moss_roots"
-              ]
+              ],
+              "chain_cancel_ratio": 0.28
+            },
+            {
+              "task": "approach",
+              "duration": 0.42
             },
             {
               "moves": [
                 "boss_moss_scythe"
               ],
-              "response": "approach",
               "optional": true
             },
             {
               "task": "settle",
-              "duration": 0.42
+              "duration": 0.96
             }
           ],
           "phase": 2
+        },
+        {
+          "id": "scythe_stamp_combo",
+          "when": "approach",
+          "opening": [
+            "boss_moss_scythe"
+          ],
+          "steps": [
+            {
+              "moves": [
+                "boss_moss_scythe"
+              ],
+              "chain_cancel_ratio": 0.28
+            },
+            {
+              "moves": [
+                "boss_moss_stamp"
+              ],
+              "optional": true
+            },
+            {
+              "task": "settle",
+              "duration": 0.95
+            }
+          ]
         },
         {
           "id": "scythe_pressure",
@@ -90,7 +118,7 @@
           "steps": [
             {
               "task": "approach",
-              "duration": 0.45
+              "duration": 0.46
             },
             {
               "moves": [
@@ -109,7 +137,7 @@
             },
             {
               "task": "settle",
-              "duration": 0.4
+              "duration": 0.9
             }
           ]
         }
@@ -118,7 +146,7 @@
     "sunken_hammer_smith": {
       "close_range": 225,
       "approach_range": 171.0,
-      "reaction_seconds": 0.2,
+      "reaction_seconds": 0.18,
       "branches": [
         {
           "id": "shears_turn_opening",
@@ -137,26 +165,89 @@
           ]
         },
         {
-          "id": "retreat_and_reverse",
-          "when": "committed",
+          "id": "scissor_air_denial",
+          "when": "airborne",
           "opening": [
-            "boss_shears_turn",
+            "boss_shears_thread",
+            "boss_shears_turn"
+          ],
+          "steps": [
+            {
+              "moves": [
+                "boss_shears_thread",
+                "boss_shears_turn"
+              ],
+              "chain_cancel_ratio": 0.28
+            },
+            {
+              "moves": [
+                "boss_shears_turn"
+              ],
+              "response": "approach",
+              "optional": true
+            },
+            {
+              "task": "settle",
+              "duration": 0.88
+            }
+          ]
+        },
+        {
+          "id": "hunter_pincer_reversal",
+          "when": "approach",
+          "phase": 2,
+          "opening": [
             "boss_shears_close"
           ],
           "steps": [
             {
-              "task": "backstep",
-              "duration": 0.38
+              "moves": [
+                "boss_shears_close"
+              ],
+              "chain_cancel_ratio": 0.28
             },
             {
               "moves": [
                 "boss_shears_turn",
-                "boss_shears_close"
-              ]
+                "boss_shears_knots"
+              ],
+              "optional": true
             },
             {
               "task": "settle",
-              "duration": 0.36
+              "duration": 0.92
+            }
+          ]
+        },
+        {
+          "id": "retreat_and_reverse",
+          "when": "committed",
+          "opening": [
+            "boss_shears_close",
+            "boss_shears_turn"
+          ],
+          "steps": [
+            {
+              "task": "backstep",
+              "duration": 0.32
+            },
+            {
+              "moves": [
+                "boss_shears_close"
+              ],
+              "chain_cancel_ratio": 0.28,
+              "optional": true
+            },
+            {
+              "moves": [
+                "boss_shears_turn",
+                "boss_shears_thread"
+              ],
+              "optional": true
+            },
+            {
+              "task": "settle",
+              "duration": 0.9
             }
           ]
         },
@@ -170,20 +261,20 @@
           "steps": [
             {
               "moves": [
-                "boss_shears_knots",
-                "boss_shears_thread"
-              ]
+                "boss_shears_knots"
+              ],
+              "chain_cancel_ratio": 0.28,
+              "optional": true
             },
             {
               "moves": [
                 "boss_shears_thread"
               ],
-              "response": "retreat",
               "optional": true
             },
             {
               "task": "settle",
-              "duration": 0.44
+              "duration": 0.94
             }
           ]
         },
@@ -218,7 +309,7 @@
             },
             {
               "task": "settle",
-              "duration": 0.32
+              "duration": 0.88
             }
           ]
         }
