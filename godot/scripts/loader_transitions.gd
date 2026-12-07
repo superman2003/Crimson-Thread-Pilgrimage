@@ -7,6 +7,7 @@ const LOADER_REGION_STATE := preload("res://scripts/loader_region_state.gd")
 const PREFETCH := preload("res://scripts/world_prefetch.gd")
 const RESOURCE_JOB := preload("res://scripts/background_resource_job.gd")
 const ROUTES := preload("res://scripts/world_routes.gd")
+const FIELD_CONTRACTS := preload("res://scripts/field_contracts.gd")
 
 static func shutdown(loader: RefCounted) -> void:
     # Observe the live owner before cancellation/join/clear. The existing
@@ -317,11 +318,17 @@ static func replace_region_async(loader: RefCounted, host: Node, path: String, e
     # destination. Rollback retires even partially constructed arrival/UI nodes.
     loader.phase = "publishing"
     var committed_at := Time.get_ticks_usec()
-    if built and not publish_flags.is_empty():
-        for flag in publish_flags:
-            host.story_flags[String(flag)] = publish_flags[flag]
+    var courier_flags: Dictionary = {}
+    if built and not shrine_request.is_empty():
+        courier_flags = FIELD_CONTRACTS.courier_shatter_on_shrine_arrival(host.story_flags)
+    if built and (not publish_flags.is_empty() or not courier_flags.is_empty()):
+        var arrival_flags := publish_flags.merged(courier_flags, true)
+        for flag in arrival_flags:
+            host.story_flags[String(flag)] = arrival_flags[flag]
         host._refresh_world_portals()
     host._publish_region()
+    if not courier_flags.is_empty():
+        host._toast("跨区快速传送震碎了易碎信物！需返回重新接取。")
     var art_eviction: Dictionary = LOADER_REGION_STATE.evict_unused_character_art(loader, host)
     loader.region_texture_hold.clear()
     loader.last_transition["character_art_evicted"] = int(art_eviction.get("evicted_textures", 0))

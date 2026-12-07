@@ -439,7 +439,7 @@ func verify_dynamic_wishes_fragile_courier_and_grand_hunt() -> void:
 	world.player.debug_invulnerable = true
 	world.player.hp = world.player.max_hp
 
-	# Re-accept, then trigger cross-region fast travel -> shatters the fragile token!
+	# Re-accept, then ensure only published cross-region arrival shatters the fragile token.
 	await move_player_to(world, shrine.global_position)
 	world._toggle_build()
 	await frames(1)
@@ -451,8 +451,19 @@ func verify_dynamic_wishes_fragile_courier_and_grand_hunt() -> void:
 	world.active_overlay = "shrine_return"
 	OPTIONAL_CHALLENGES.tick_dynamic_wishes(world, 1.0 / 60.0)
 	world.active_overlay = ""
-	check(not bool(world.story_flags.get("courier_active", false)) and bool(world.story_flags.get("field_contract_courier_01_shattered", false)),
-		"initiating cross-region shrine_return fast travel shatters fragile token")
+	check(bool(world.story_flags.get("courier_active", false)) and not bool(world.story_flags.get("field_contract_courier_01_shattered", false)),
+		"pending shrine overlay never shatters the vial or invalidates the travel quote")
+	var arrival_flags := FIELD_CONTRACTS.courier_shatter_on_shrine_arrival(world.story_flags)
+	check(arrival_flags.size() == 4 and world.player.get_node_or_null("FragileCourierVessel") != null,
+		"preparing committed arrival flags is side-effect free")
+	world.story_flags.merge(arrival_flags, true)
+	OPTIONAL_CHALLENGES.tick_dynamic_wishes(world, 0.0)
+	await ticks(2)
+	check(not bool(world.story_flags.get("courier_active", false)) and bool(world.story_flags.get("field_contract_courier_01_shattered", false))
+		and not bool(world.story_flags.get("field_contract_courier_01_accepted", false))
+		and world.player.get_node_or_null("FragileCourierVessel") == null
+		and FIELD_CONTRACTS.courier_shatter_on_shrine_arrival(world.story_flags).is_empty(),
+		"published shrine arrival shatters once and removes the carrier visual")
 
 	# Re-accept and walk/move unscathed on foot to hub_gallery -> delivers intact & unlocks generous reward!
 	await move_player_to(world, shrine.global_position)
