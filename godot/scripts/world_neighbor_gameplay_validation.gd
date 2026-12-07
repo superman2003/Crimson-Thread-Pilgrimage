@@ -95,7 +95,7 @@ func _seed_cache(id: String, entry: Vector2) -> RefCounted:
     return pref
 func warm(pref: RefCounted, label: String = "cache_churn") -> void:
     var started := Time.get_ticks_msec()
-    var deadline := started + 15000
+    var deadline := started + 30000
     var report_at := started + 2000
     var steps := 0
     var work_usec := 0

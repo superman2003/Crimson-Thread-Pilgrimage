@@ -4,6 +4,7 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const SEAL_AURA := preload("res://scripts/player_seal_aura.gd")
 const CREST_MOVESETS := preload("res://scripts/player_crest_movesets.gd")
+const BLADE_CLASH := preload("res://scripts/combat_blade_clash.gd")
 const AURA_NODE_NAME := &"PlayerSealAura"
 const AURA_META := &"_seal_aura_node"
 
@@ -147,12 +148,25 @@ static func seal_heal_completed(player: Node) -> void:
         player.heal_stability_timer = maxf(0.0, float(player.build_profile.get("heal_knockback_duration", 4.0)))
         CREST_MOVESETS.activate_bell_reaper_afterglow(player)
     elif player._crest() == "salt":
+        var marked_bosses: Array[Dictionary] = []
         for enemy in player.get_tree().get_nodes_in_group("enemy"):
             if enemy.has_method("world_residency_active") and not enemy.world_residency_active():
                 continue
-            if enemy is Node2D and enemy.global_position.distance_to(player.global_position) <= 240.0 and enemy.has_method("extend_salt_mark_once"):
-                enemy.extend_salt_mark_once(maxf(0.0, float(player.build_profile.get("heal_mark_extension", 2.0))))
+            if enemy is Node2D and enemy.global_position.distance_to(player.global_position) <= 240.0:
+                if enemy.has_method("extend_salt_mark_once"):
+                    enemy.extend_salt_mark_once(maxf(0.0, float(player.build_profile.get("heal_mark_extension", 2.0))))
+                var raw_mark: Variant = enemy.get("salt_mark_timer")
+                if enemy.get("is_boss") == true and (raw_mark is float or raw_mark is int) and float(raw_mark) > 0.0:
+                    marked_bosses.append({"node": enemy, "hp": int(enemy.get("hp"))})
+                    enemy.set_meta(BLADE_CLASH.CALLER_OWNS_BOSS_STAGGER_META, true)
         CREST_MOVESETS.detonate_salt_marks_on_heal(player)
+        for entry: Dictionary in marked_bosses:
+            var boss_node: Node = entry.get("node")
+            if is_instance_valid(boss_node):
+                if boss_node.has_meta(BLADE_CLASH.CALLER_OWNS_BOSS_STAGGER_META):
+                    boss_node.remove_meta(BLADE_CLASH.CALLER_OWNS_BOSS_STAGGER_META)
+                if not boss_node.is_queued_for_deletion() and boss_node.get("dying") != true and int(boss_node.get("hp")) < int(entry.get("hp")) and int(boss_node.get("hp")) > 0 and boss_node.has_method("apply_stagger"):
+                    boss_node.apply_stagger(BLADE_CLASH.BOSS_STAGGER_SKILL_OR_TOOL)
     if float(player.build_profile.get("status_buildup_mult", 1.0)) < 1.0:
         player.status_resist_timer = 3.0
     sync_aura(player, false, false)

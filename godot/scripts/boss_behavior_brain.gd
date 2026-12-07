@@ -42,6 +42,8 @@ func setup(owner_actor: Area2D) -> void:
         var gate := CONDITION.new()
         gate.name = "Observe" + sequence.name
         gate.intent = branch.id
+        gate.when_gate = String(branch.get("when", "always"))
+        gate.required_phase = int(branch.get("phase", 1))
         sequence.add_child(gate)
         for index in branch.steps.size():
             var step: Dictionary = branch.steps[index]
@@ -62,6 +64,19 @@ var _tick_eval_target_id := 0
 var _tick_eligible: Array[Dictionary] = []
 var _tick_overdue := ""
 
+func _player_is_air_healing(player: CharacterBody2D) -> bool:
+    if player == null or not is_instance_valid(player):
+        return false
+    var raw_heal: Variant = player.get("heal_timer")
+    var healing: bool = ((raw_heal is float or raw_heal is int) and float(raw_heal) > 0.0) or actor.last_player_command in ["heal", "air_heal"]
+    if not healing:
+        return false
+    if player.global_position.y < actor.global_position.y - 24.0:
+        return true
+    if player.has_method("_heal_airborne") and player.has_method("is_on_floor") and not player.is_on_floor():
+        return true
+    return false
+
 func observe(delta: float, player: CharacterBody2D) -> void:
     target = player
     clock += delta
@@ -76,7 +91,8 @@ func observe(delta: float, player: CharacterBody2D) -> void:
         return
     # Only public, visible character actions; no pending inputs or future paths.
     samples.append({"at": clock, "position": player.global_position,
-        "action": actor.last_player_command})
+        "action": actor.last_player_command,
+        "air_heal": _player_is_air_healing(player)})
     var latency := effective_reaction_seconds()
     while not samples.is_empty() and clock - float(samples[0].at) >= latency:
         sensed = samples.pop_front()
@@ -135,14 +151,50 @@ func reset_plan(clear_memory: bool = true) -> void:
 func distance_seen() -> float:
     return absf(Vector2(sensed.get("position", actor.global_position)).x - actor.global_position.x)
 
+func _sensed_air_heal() -> bool:
+    if sensed.is_empty():
+        return false
+    var action := String(sensed.get("action", "none"))
+    if action == "air_heal" or bool(sensed.get("air_heal", false)):
+        return true
+    if action == "heal" and actor != null:
+        var seen_pos := Vector2(sensed.get("position", actor.global_position))
+        if seen_pos.y < actor.global_position.y - 24.0:
+            return true
+    return false
+
+func can_chain_cancel_recover() -> bool:
+    if tree == null or actor == null or actor.ai_commands.is_empty() or sensed.is_empty():
+        return false
+    if actor.state != "recover" or not bool(actor.attack_recovery) or float(actor.trip_timer) > 0.0:
+        return false
+    var running_leaf: Variant = tree.blackboard.get_value("running_action", null, str(actor.get_instance_id()))
+    if not (running_leaf is Node) or not is_instance_valid(running_leaf):
+        return false
+    if String(running_leaf.get("task")) != "attack" or not bool(running_leaf.get("started")):
+        return false
+    if int(running_leaf.get("serial")) != int(actor.attack_execution_serial):
+        return false
+    var spec: Variant = running_leaf.get("specification")
+    if not (spec is Dictionary):
+        return false
+    var ratio := float((spec as Dictionary).get("chain_cancel_ratio", 0.0))
+    if not is_finite(ratio) or ratio <= 0.0 or ratio >= 1.0:
+        return false
+    var full_recover := maxf(0.001, float(actor.active_attack.get("recover", 0.42)))
+    var recover_elapsed := full_recover - float(actor.state_timer)
+    return recover_elapsed + 0.0001 >= full_recover * ratio
+
 func response_matches(response: String) -> bool:
     var action := String(sensed.get("action", "none"))
+    var air_heal_now := _sensed_air_heal()
     match response:
         "approach": return distance_seen() < float(kit.get("close_range", 220))
         "retreat": return distance_seen() > float(kit.get("close_range", 220))
-        "airborne": return action in ["jump", "fall", "slash_up", "slash_down", "falling_attack"]
-        "committed": return action in ["slash_forward", "slash_up", "slash_down", "skill", "hook", "heal"]
-        "grounded": return action not in ["jump", "fall", "slash_up", "slash_down", "falling_attack"]
+        "air_heal": return air_heal_now
+        "airborne": return air_heal_now or action in ["jump", "fall", "slash_up", "slash_down", "falling_attack", "air_heal"]
+        "committed": return air_heal_now or action in ["slash_forward", "slash_up", "slash_down", "skill", "hook", "heal", "air_heal"]
+        "grounded": return not air_heal_now and action not in ["jump", "fall", "slash_up", "slash_down", "falling_attack", "air_heal"]
     return false
 
 func _phase_opener_moves(phase: int) -> Array[String]:
@@ -156,7 +208,7 @@ func _phase_opener_moves(phase: int) -> Array[String]:
 func _is_phase_opener_branch(branch_id: String) -> bool:
     for item: Dictionary in kit.branches:
         if String(item.get("id", "")) == branch_id:
-            return bool(item.get("first_attack_in_phase", false)) and int(item.get("phase", 1)) <= actor.battle_phase
+            return bool(item.get("first_attack_in_phase", false)) and int(item.get("phase", 1)) == actor.battle_phase
     return false
 
 func _needs_approach_for_phase_opener() -> bool:
@@ -199,12 +251,13 @@ func intent_allowed(id: String) -> bool:
             branch = item
             break
     var gate := String(branch.get("when", "always"))
-    if int(branch.get("phase", 1)) > actor.battle_phase:
+    var branch_phase := int(branch.get("phase", 1))
+    if branch_phase > actor.battle_phase:
         return false
     # Authored phase openers use ordinary reach/cooldown checks, but stay
     # unconsumed until the signature opening move actually executes.
     var phase_opener := bool(branch.get("first_attack_in_phase", false))
-    if phase_opener and committed_phases.has(actor.battle_phase):
+    if phase_opener and (branch_phase != actor.battle_phase or committed_phases.has(branch_phase)):
         return false
     var allowed := gate == "always" or response_matches(gate)
     # A neglected *eligible* action takes precedence over ordinary branches,

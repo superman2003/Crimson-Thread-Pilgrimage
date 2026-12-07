@@ -72,9 +72,11 @@ static func play_attack_sfx(actor: Node, phase: String) -> void:
     var material = COMBAT_AUDIO.release_family(actor.kind,actor.locomotion,actor.active_attack)
     if phase == "windup":
         actor._play_combat_material(COMBAT_AUDIO.preparation_family(material),-11.0 if actor.is_boss else -15.0)
-        if actor.is_boss:
-            # Boss 前摇分档（音频规格 §4.4）：damage>=2（各 Boss aoe/shockwave 大招）走 lethal 档。
-            actor._play_sfx("boss_windup_lethal" if actor._active_attack_is_heavy() else "boss_windup_light", -6.0 if actor._active_attack_is_heavy() else -18.0, 1.0, 0)
+        var explicit_lethal := String(actor.active_attack.get("telegraph_tier", "")) == "lethal"
+        if actor.is_boss or explicit_lethal:
+            # Boss 前摇分档 & 重危显式标记（音频规格 §4.4）：telegraph_tier=="lethal" 或 Boss damage>=2 走 lethal 档。
+            var heavy_cue: bool = explicit_lethal or bool(actor._active_attack_is_heavy())
+            actor._play_sfx("boss_windup_lethal" if heavy_cue else "boss_windup_light", -6.0 if heavy_cue else -18.0, 1.0, 0)
         else:
             # 普通敌前摇=windup_light 低配版：升调 + 压量，与 Boss 档拉开距离。
             actor._play_sfx("enemy_windup", -24.0, 1.12, 0)
@@ -115,11 +117,21 @@ static func play_combat_material(actor: Node, family: String, volume: float) -> 
     return true
 
 
-static func active_attack_is_heavy(actor: Node) -> bool:
-    var tier := String(actor.active_attack.get("telegraph_tier", ""))
+static func command_is_lethal_telegraph(actor: Node, command: Dictionary) -> bool:
+    var tier := String(command.get("telegraph_tier", ""))
+    if tier == "lethal":
+        return true
+    var is_boss_actor: bool = actor != null and bool(actor.get("is_boss"))
+    var fallback_dmg: int = int(actor.get("damage")) if actor != null and (actor.get("damage") is int or actor.get("damage") is float) else 1
+    if is_boss_actor and int(command.get("damage", fallback_dmg)) >= 2:
+        return true
     if not tier.is_empty():
-        return tier == "lethal" or tier == "heavy"
-    return int(actor.active_attack.get("damage", actor.damage)) >= 2
+        return tier == "heavy"
+    return int(command.get("damage", fallback_dmg)) >= 2
+
+
+static func active_attack_is_heavy(actor: Node) -> bool:
+    return command_is_lethal_telegraph(actor, actor.active_attack)
 
 
 static func boss_sfx_key(actor: Node, piece: String) -> String:

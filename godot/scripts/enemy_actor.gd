@@ -68,8 +68,10 @@ var trip_timer := 0.0
 var combat_resistance: Dictionary = {}
 
 const BOSS_STAGGER_THRESHOLD := 1.0
-const BOSS_STAGGER_DURATION := 0.52
+const BOSS_STAGGER_DURATION := 1.85
 const BOSS_STAGGER_COOLDOWN := 6.0
+const BOSS_STAGGER_DECAY_DELAY := 4.2
+const BOSS_STAGGER_IDLE_DECAY_RATE := 0.18
 const BOSS_STAGGER_DECAY_RATE := 0.12
 const BOSS_STAGGER_SLIDE_SPEED := 318.5
 const HIT_SQUASH_PEAK := Vector2(0.91, 1.09)
@@ -78,6 +80,8 @@ const HIT_SHAKE_DEFAULT_USEC := 65000
 const HIT_SHAKE_HEAVY_USEC := 80000
 var boss_stagger_meter := 0.0
 var boss_stagger_cooldown := 0.0
+var boss_stagger_idle_timer := 0.0
+var boss_overhaul_controller: Node = null
 var weight_class := "medium"
 var body_material := "flesh"
 var knockback_velocity_y := 0.0
@@ -151,12 +155,15 @@ func apply_stagger(seconds: float) -> void:
         return
     if phase_pause > 0.0 or boss_stagger_cooldown > 0.0:
         return
+    boss_stagger_idle_timer = 0.0
     boss_stagger_meter += minf(1.0, seconds)
     if boss_stagger_meter < BOSS_STAGGER_THRESHOLD:
         return
     boss_stagger_meter = 0.0
+    boss_stagger_idle_timer = 0.0
     boss_stagger_cooldown = BOSS_STAGGER_COOLDOWN
     trip_timer = maxf(trip_timer, BOSS_STAGGER_DURATION)
+    contact_timer = maxf(contact_timer, 0.15)
     if status_cues != null and is_instance_valid(status_cues):
         status_cues.wake()
     var interrupted_vault: bool = state == "active" and String(active_attack.get("type", "")) == "vault"
@@ -475,6 +482,7 @@ var is_elite := false
 var engage_announced := false
 ## Boss 二阶段相变音一次性标记（与 _check_boss_phase_transition 同帧触发）。
 var boss_phase_shift_played := false
+var boss_phase_three_shift_played := false
 
 
 var presentation_prepared := false
@@ -512,6 +520,41 @@ func _ready() -> void:
         ground_body.global_position = global_position + ground_body.feet_offset
     reset_physics_interpolation()
     _ensure_boss_brain()
+    _ensure_boss_overhaul_controller()
+
+
+func _ensure_boss_overhaul_controller() -> Node:
+    if not is_boss or kind.is_empty() or dying or is_queued_for_deletion():
+        return null
+    if boss_overhaul_controller != null and is_instance_valid(boss_overhaul_controller) \
+            and not boss_overhaul_controller.is_queued_for_deletion() and boss_overhaul_controller.get_parent() == self:
+        return boss_overhaul_controller
+    var existing := get_node_or_null("BossOverhaulController")
+    if existing != null and is_instance_valid(existing) and not existing.is_queued_for_deletion():
+        boss_overhaul_controller = existing
+        if not bool(existing.get_meta("_overhaul_setup_done", false)) and existing.has_method("setup"):
+            existing.set_meta("_overhaul_setup_done", true)
+            existing.setup(self)
+        return boss_overhaul_controller
+    if not is_inside_tree():
+        return null
+    var script_path := "res://scripts/boss_overhaul_" + kind + ".gd"
+    if not ResourceLoader.has_cached(script_path) and not ResourceLoader.exists(script_path, "Script"):
+        return null
+    var overhaul_script := load(script_path) as Script
+    if overhaul_script == null:
+        return null
+    var instance_val: Variant = overhaul_script.new()
+    if not (instance_val is Node):
+        return null
+    var ctrl := instance_val as Node
+    ctrl.name = "BossOverhaulController"
+    ctrl.set_meta("_overhaul_setup_done", true)
+    add_child(ctrl)
+    boss_overhaul_controller = ctrl
+    if ctrl.has_method("setup"):
+        ctrl.setup(self)
+    return boss_overhaul_controller
 
 
 func _ensure_boss_brain() -> void:
@@ -738,14 +781,26 @@ func _step_enemy(delta: float) -> void:
 
 
 func _check_boss_phase_transition() -> void:
-    if not (is_boss and battle_phase == 1 and hp > 0 and hp <= max_hp * float(ai_profile.get("phase_threshold", 0.55))):
+    if not is_boss or hp <= 0:
+        return
+    var next_phase := 0
+    var phase_toast := ""
+    if battle_phase == 1 and hp <= max_hp * float(ai_profile.get("phase_threshold", 0.55)):
+        next_phase = 2
+        phase_toast = String(ai_profile.get("phase_name", "第二阶段"))
+    else:
+        var p3_threshold := float(ai_profile.get("phase_three_threshold", 0.0))
+        if battle_phase == 2 and p3_threshold > 0.0 and hp <= max_hp * p3_threshold:
+            next_phase = 3
+            phase_toast = String(ai_profile.get("phase_three_name", "第三阶段"))
+    if next_phase == 0:
         return
     var interrupted_vault: bool = state == "active" and String(active_attack.get("type", "")) == "vault"
     if boss_brain != null:
         boss_brain.reset_plan()
-    battle_phase = 2
+    battle_phase = next_phase
     phase_pause = 0.9
-    if not boss_phase_shift_played:
+    if next_phase == 2 and not boss_phase_shift_played:
         # Boss 二阶段相变音（音频规格 §4.4）：与相变定格同帧触发（终 Boss 音乐另走 director 三乐章）。
         boss_phase_shift_played = true
         _play_sfx(_boss_sfx_key("phase_shift"), -5.0, 1.0, 0)
@@ -753,6 +808,11 @@ func _check_boss_phase_transition() -> void:
         # 三线绷响+低频脉冲叠层（D–A–B♭ 动机）。
         if kind == "silent_crown_core":
             _play_sfx("ch06_beat_crown_resonance", -7.0)
+    elif next_phase == 3 and not boss_phase_three_shift_played:
+        boss_phase_three_shift_played = true
+        _play_sfx(_boss_sfx_key("phase_shift"), -4.5, 1.06, 0)
+        if kind == "silent_crown_core":
+            _play_sfx("ch06_beat_crown_resonance", -6.5)
     _cancel_attack_effects()
     _clear_telegraph()
     _stop_parade_layer()
@@ -779,15 +839,20 @@ func _check_boss_phase_transition() -> void:
     snare_timer = 0.0
     trip_timer = 0.0
     boss_stagger_meter = 0.0
+    boss_stagger_idle_timer = 0.0
     pose_loop_animation = ""
     pose_loop_role = ""
     pose_loop_fit = 0.0
     _set_enemy_animation("phase", true)
     _fit_animation_duration(phase_pause)
     BOSS_SKILL_ART.spawn_phase(self)
-    _trigger_feel_feedback(75.0, 0.32)
-    if LEVEL_HOST.of(self).has_method("_toast"):
-        LEVEL_HOST.of(self)._toast(String(ai_profile.get("phase_name", "第二阶段")))
+    _trigger_feel_feedback(85.0 if next_phase >= 3 else 75.0, 0.36 if next_phase >= 3 else 0.32)
+    var host := LEVEL_HOST.of(self)
+    if host != null and host.has_method("_toast"):
+        host._toast(phase_toast)
+    var ctrl := _ensure_boss_overhaul_controller()
+    if ctrl != null and ctrl.has_method("on_phase_changed"):
+        ctrl.on_phase_changed(battle_phase)
 
 
 func _dispatch_ai_state(delta: float, target: Node) -> void:
@@ -869,6 +934,9 @@ func _update_animation_motion(delta: float, previous_position: Vector2, previous
 
 func configure(data: Dictionary, sprite_path: String, boss_flag: bool = false, profile: Dictionary = {}) -> void:
     ENEMY_LIFECYCLE.configure(self, data, sprite_path, boss_flag, profile)
+    if is_inside_tree() and is_boss:
+        _ensure_boss_brain()
+        _ensure_boss_overhaul_controller()
 
 
 func contact_visual_call_serial() -> int:
@@ -893,6 +961,11 @@ func take_hit(amount: int, hit_direction: int) -> void:
         return
     if BLADE_CLASH.try_clash_from_take_hit(self):
         return
+    var caller_owns_stagger := has_meta(BLADE_CLASH.CALLER_OWNS_BOSS_STAGGER_META)
+    if caller_owns_stagger:
+        remove_meta(BLADE_CLASH.CALLER_OWNS_BOSS_STAGGER_META)
+    if is_boss:
+        boss_stagger_idle_timer = 0.0
     last_hit_amount = amount
     last_hit_direction = -1 if hit_direction < 0 else 1
     var lethal := hp - amount <= 0
@@ -917,6 +990,16 @@ func take_hit(amount: int, hit_direction: int) -> void:
     if hp > 0:
         BLADE_CLASH.spawn_material_hit_chips(self, last_hit_direction)
         _start_hit_visuals(amount, armored)
+        if is_boss and not caller_owns_stagger:
+            var auto_stagger := BLADE_CLASH.BOSS_STAGGER_BASIC_HIT
+            if is_inside_tree():
+                var p_node := get_tree().get_first_node_in_group("player")
+                if p_node != null and is_instance_valid(p_node):
+                    var g_rec: Variant = p_node.get("grapple_recovery_timer")
+                    var atk_t: Variant = p_node.get("attack_timer")
+                    if (g_rec is float or g_rec is int) and float(g_rec) > 0.0 and (not (atk_t is float or atk_t is int) or float(atk_t) <= 0.0):
+                        auto_stagger = BLADE_CLASH.BOSS_STAGGER_FINISHER_OR_DASH
+            apply_stagger(auto_stagger)
     _set_flash_amount(1.0)
     flash_timer = FLASH_TOTAL_TIME
     flash_started_process_frame = Engine.get_process_frames()
@@ -926,6 +1009,10 @@ func take_hit(amount: int, hit_direction: int) -> void:
         boss_press_timer = 0.0
     if not is_boss and hp > 0:
         ENEMY_LIFECYCLE.react_to_hit(self, hit_direction)
+    if is_boss:
+        var ctrl := _ensure_boss_overhaul_controller()
+        if ctrl != null and ctrl.has_method("on_hit_taken"):
+            ctrl.on_hit_taken(amount, hit_direction)
     if hp <= 0:
         _begin_death_dissolve()
 
@@ -958,7 +1045,19 @@ func get_ai_debug_state() -> Dictionary:
 
 
 func _tick_timers(delta: float) -> void:
+    var saved_boss_meter := boss_stagger_meter
     ENEMY_LIFECYCLE.tick_timers(self, delta)
+    if is_boss:
+        boss_stagger_meter = saved_boss_meter
+        if boss_stagger_meter > 0.0 and is_finite(delta) and delta > 0.0:
+            boss_stagger_idle_timer += delta
+            if boss_stagger_idle_timer > BOSS_STAGGER_DECAY_DELAY:
+                var decay_dt := minf(delta, boss_stagger_idle_timer - BOSS_STAGGER_DECAY_DELAY)
+                boss_stagger_meter = maxf(0.0, boss_stagger_meter - BOSS_STAGGER_IDLE_DECAY_RATE * decay_dt)
+                if boss_stagger_meter <= 0.0:
+                    boss_stagger_idle_timer = 0.0
+        elif boss_stagger_meter <= 0.0:
+            boss_stagger_idle_timer = 0.0
 
 
 func _set_flash_amount(amount: float) -> void:
@@ -1006,6 +1105,12 @@ func set_platform_movement_bounds(min_x: float, max_x: float) -> void:
 
 func reset_for_respawn() -> void:
     ENEMY_LIFECYCLE.reset_for_respawn(self)
+    boss_stagger_idle_timer = 0.0
+    boss_phase_three_shift_played = false
+    if is_boss:
+        var ctrl := _ensure_boss_overhaul_controller()
+        if ctrl != null and ctrl.has_method("on_reset"):
+            ctrl.on_reset()
 
 
 func _target_player() -> CharacterBody2D:
@@ -1183,7 +1288,12 @@ func _try_start_attack(target: CharacterBody2D) -> bool:
 
 
 func _begin_attack(command: Dictionary) -> void:
+    var prev_serial := attack_execution_serial
     ENEMY_ATTACK_PHASES.begin_attack(self, command)
+    if is_boss and attack_execution_serial != prev_serial and state == "windup":
+        var ctrl := _ensure_boss_overhaul_controller()
+        if ctrl != null and ctrl.has_method("on_attack_started"):
+            ctrl.on_attack_started(active_attack)
 
 
 func _update_windup(delta: float) -> void:
@@ -1224,6 +1334,7 @@ func _add_attack_type_signature(parent: Node2D, command: Dictionary, center: Vec
 
 func _clear_telegraph() -> void:
     ENEMY_EFFECTS.clear_telegraph(self)
+    ENEMY_ATTACK_PHASES.clear_weapon_glint(self)
 
 
 func shares_body_and_strike_contact() -> bool:
@@ -1239,6 +1350,8 @@ func _on_body_entered(body: Node) -> void:
     if not training_contact_exception.is_empty() and training_contact_exception == spawn_id:
         return
     if dying or is_queued_for_deletion() or not world_residency_active() or contact_timer > 0.0 or phase_pause > 0.0:
+        return
+    if is_boss and trip_timer > 0.0:
         return
     if not is_instance_valid(body) or body.is_queued_for_deletion() or (body.get("ui_input_locked") == true):
         return
@@ -1259,7 +1372,8 @@ func _on_body_entered(body: Node) -> void:
             if travel_dir != 0:
                 body.set_meta(PLAYER_DAMAGE.INCOMING_DIRECTION_META, travel_dir)
             body.set_meta(PLAYER_DAMAGE.INCOMING_ATTACKER_META, self)
-            var accepted := DAMAGE_CONTACT.apply(body, damage, global_position, body_blockable)
+            var strike_dmg: int = maxi(damage, int(active_attack.get("damage", damage))) if is_boss else damage
+            var accepted := DAMAGE_CONTACT.apply(body, strike_dmg, global_position, body_blockable)
             if is_instance_valid(body) and not body.is_queued_for_deletion():
                 if body.has_meta(PLAYER_DAMAGE.GUARD_SOURCE_META):
                     body.remove_meta(PLAYER_DAMAGE.GUARD_SOURCE_META)
@@ -1397,7 +1511,8 @@ func _play_attack_sfx(phase: String) -> void:
     if phase == "combo_windup":
         var material := COMBAT_AUDIO.release_family(kind, locomotion, active_attack)
         _play_combat_material(COMBAT_AUDIO.preparation_family(material), -13.5)
-        _play_sfx("boss_windup_light", -16.0, 1.18, 0)
+        var heavy_combo := _active_attack_is_heavy()
+        _play_sfx("boss_windup_lethal" if heavy_combo else "boss_windup_light", -8.0 if heavy_combo else -16.0, 1.08 if heavy_combo else 1.18, 0)
         return
     ENEMY_AUDIO.play_attack_sfx(self, phase)
 

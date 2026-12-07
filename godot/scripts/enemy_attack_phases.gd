@@ -12,8 +12,116 @@ const SEAL_PRESENTATION := preload("res://scripts/seal_presentation.gd")
 const SWEEP := preload("res://scripts/enemy_motion_sweep.gd")
 const PLAYER_DAMAGE := preload("res://scripts/player_damage.gd")
 const BLADE_CLASH := preload("res://scripts/combat_blade_clash.gd")
+const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
+const ENEMY_AUDIO := preload("res://scripts/enemy_audio.gd")
 const RANGED_ATTACK_TYPES := ["projectile", "fan", "mortar", "beam", "pool", "rootline", "wave"]
+const GLINT_MELEE_TYPES := ["melee", "lunge", "combo", "vault", "dive", "retreat", "feint", "aoe", "shockwave"]
 const OFFSCREEN_RANGED_MARGIN := 64.0
+
+
+class BossWeaponGlint extends Node2D:
+    var owner_actor: Node2D = null
+    var attack_serial := -1
+    var direction := 1
+    var windup_duration := 0.55
+    var elapsed := 0.0
+    var lethal := false
+    var reduced_flash := false
+
+    func _process(delta: float) -> void:
+        if is_queued_for_deletion():
+            return
+        if not is_instance_valid(owner_actor) or owner_actor.is_queued_for_deletion() \
+                or owner_actor.get("dying") == true or not owner_actor.is_inside_tree() \
+                or (owner_actor.has_method("world_residency_active") and not owner_actor.world_residency_active()) \
+                or String(owner_actor.get("state")) != "windup" \
+                or int(owner_actor.get("attack_execution_serial")) != attack_serial:
+            visible = false
+            queue_free()
+            return
+        if is_inside_tree():
+            var player := get_tree().get_first_node_in_group("player")
+            if player != null and (player.get("ui_input_locked") == true):
+                return
+            reduced_flash = CONTACT_ART.reduced_for(get_tree())
+        if is_finite(delta) and delta > 0.0:
+            elapsed += delta
+        if elapsed >= windup_duration + 0.05:
+            visible = false
+            queue_free()
+            return
+        queue_redraw()
+
+    func _draw() -> void:
+        var u := clampf(elapsed / maxf(0.08, windup_duration), 0.0, 1.0)
+        var envelope := sin(clampf(u, 0.08, 0.96) * PI)
+        var alpha := (0.55 if reduced_flash else 0.95) * envelope
+        if alpha <= 0.02:
+            return
+        var dir_f := 1.0 if direction >= 0 else -1.0
+        var blade_angle := -0.58 * dir_f
+        var axis := Vector2.from_angle(blade_angle)
+        var perp := Vector2(-axis.y, axis.x)
+        var reach := (25.0 if lethal else 20.5) * lerpf(0.76, 1.12, envelope)
+        var cross_len := (11.5 if lethal else 9.0) * lerpf(0.72, 1.08, envelope)
+        var rim_col := Color(0.96, 0.84, 0.62, alpha * 0.72) if lethal else Color(0.70, 0.82, 0.96, alpha * 0.68)
+        var core_col := Color(0.97, 0.99, 1.0, alpha)
+        draw_colored_polygon(PackedVector2Array([
+            axis * (reach * 1.12),
+            perp * 3.1,
+            -axis * (reach * 0.96),
+            -perp * 3.1,
+        ]), rim_col)
+        draw_colored_polygon(PackedVector2Array([
+            axis * reach,
+            perp * 1.8,
+            -axis * (reach * 0.86),
+            -perp * 1.8,
+        ]), core_col)
+        draw_colored_polygon(PackedVector2Array([
+            perp * cross_len,
+            axis * 1.6,
+            -perp * cross_len,
+            -axis * 1.6,
+        ]), core_col)
+        draw_circle(Vector2.ZERO, 2.8 if not lethal else 3.4, Color(1.0, 1.0, 1.0, alpha))
+
+
+static func clear_weapon_glint(actor: Node) -> void:
+    if actor == null or not is_instance_valid(actor):
+        return
+    for child in actor.get_children():
+        if is_instance_valid(child) and not child.is_queued_for_deletion() and (child.name == "BossWeaponGlint" or bool(child.get_meta("boss_weapon_glint", false))):
+            child.visible = false
+            child.name = "RetiringBossWeaponGlint"
+            actor.remove_child(child)
+            child.queue_free()
+
+
+static func _spawn_weapon_glint(actor: Node, command: Dictionary) -> BossWeaponGlint:
+    clear_weapon_glint(actor)
+    if actor == null or not is_instance_valid(actor) or not actor.is_inside_tree() or not bool(actor.get("is_boss")):
+        return null
+    if not bool(command.get("blockable", true)):
+        return null
+    var attack_type := String(command.get("type", "melee"))
+    if attack_type not in GLINT_MELEE_TYPES:
+        return null
+    var glint := BossWeaponGlint.new()
+    glint.name = "BossWeaponGlint"
+    glint.z_index = 72
+    glint.owner_actor = actor as Node2D
+    glint.attack_serial = int(actor.attack_execution_serial)
+    var dir_val := int(actor.attack_direction) if int(actor.attack_direction) != 0 else (int(actor.direction) if int(actor.direction) != 0 else 1)
+    glint.direction = -1 if dir_val < 0 else 1
+    glint.windup_duration = maxf(0.15, float(command.get("windup", 0.55)))
+    glint.lethal = ENEMY_AUDIO.command_is_lethal_telegraph(actor, command)
+    glint.reduced_flash = CONTACT_ART.reduced_for(actor.get_tree())
+    glint.position = Vector2(float(glint.direction) * 34.0, -44.0)
+    glint.set_meta("boss_weapon_glint", true)
+    if not VISUAL_POLICY.attach_secondary(actor, glint, &"state", actor):
+        return null
+    return glint
 
 
 static func _actor_visible_for_ranged(actor: Node) -> bool:
@@ -142,7 +250,10 @@ static func begin_attack(actor: Node, command: Dictionary) -> void:
     actor._show_telegraph(command)
     actor._spawn_windup_vfx(command)
     if String(command.get("boss_pattern",""))=="mirror_committed_shift":BOSS_SKILL_ART.spawn_arrival(actor,command,actor.boss_blink_destination)
+    var is_lethal_cue := ENEMY_AUDIO.command_is_lethal_telegraph(actor, command)
+    actor.set_meta(&"_active_lethal_telegraph", is_lethal_cue)
     if not bool(command.get("blockable", true)):
+        clear_weapon_glint(actor)
         var cue_duration := minf(1.25, maxf(0.15, float(command.get("windup", 0.5))))
         var presentation := Node2D.new()
         presentation.name = "UnblockablePresentation"
@@ -152,7 +263,9 @@ static func begin_attack(actor: Node, command: Dictionary) -> void:
         if actor.is_inside_tree():
             presentation.reduced_flash = CONTACT_ART.reduced_for(actor.get_tree())
         actor.add_child(presentation)
-        presentation.cue_unblockable(actor.global_position + Vector2(0,-65))
+        var cue_dir := int(actor.attack_direction) if int(actor.attack_direction) != 0 else (int(actor.direction) if int(actor.direction) != 0 else 1)
+        var chest_offset := Vector2(float(cue_dir) * (24.0 if actor.is_boss else 14.0), -46.0 if actor.is_boss else -52.0)
+        presentation.cue_unblockable(actor.global_position + chest_offset, cue_dir, is_lethal_cue)
         for effect in presentation._effects:
             if is_instance_valid(effect) and not effect.is_queued_for_deletion():
                 effect.lifetime = cue_duration
@@ -163,6 +276,8 @@ static func begin_attack(actor: Node, command: Dictionary) -> void:
         presentation.set_meta("cleanup_tween", cleanup)
         cleanup.tween_interval(cue_duration + 0.15)
         cleanup.tween_callback(Callable(presentation, "queue_free"))
+    elif actor.is_boss:
+        _spawn_weapon_glint(actor, command)
     if String(command.get("type","")) in ["beam","pool","rootline"]:
         actor._spawn_command_effects(command,true)
 
@@ -173,6 +288,7 @@ static func update_windup(actor: Node, delta: float) -> void:
     actor.state_timer -= delta
     actor._advance_pose_loop()
     if actor.state_timer <= 0.0:
+        clear_weapon_glint(actor)
         actor.state = "active"
         actor.windup_elapsed = INF
         actor._stop_parade_layer()
@@ -404,6 +520,15 @@ static func update_recover(actor: Node, delta: float) -> void:
             actor.recovery_velocity_x*=exp(-delta/.07)
     actor.state_timer -= delta
     actor._advance_pose_loop()
+    if actor.state_timer > 0.0 and actor.attack_recovery and actor.trip_timer <= 0.0 \
+            and actor.boss_brain != null and actor._boss_behavior_enabled() \
+            and actor.boss_brain.has_method("can_chain_cancel_recover") \
+            and actor.boss_brain.can_chain_cancel_recover():
+        var chain_target: CharacterBody2D = actor._target_player()
+        if chain_target != null and not actor.vault_needs_ground_landing and actor._has_line_of_sight(chain_target):
+            actor.boss_brain.step(0.0, chain_target)
+            if actor.state != "recover":
+                return
     if actor.state_timer <= 0.0:
         var finished_attack = actor.attack_recovery
         actor.attack_recovery=false
@@ -557,6 +682,8 @@ static func strike_source_position(actor: Node, target: Node2D, command: Diction
 
 static func try_damage_player(actor: Node, command: Dictionary, previous_position: Vector2 = Vector2.INF) -> void:
     if actor.attack_has_hit or actor.dying or actor.is_queued_for_deletion() or not actor.world_residency_active():
+        return
+    if actor.is_boss and float(actor.trip_timer) > 0.0:
         return
     var shares_contact: bool = actor.shares_body_and_strike_contact()
     if shares_contact and actor.paid_body_or_strike_serial == actor.attack_execution_serial:
