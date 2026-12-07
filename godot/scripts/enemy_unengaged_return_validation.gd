@@ -9,6 +9,7 @@ class TerritoryActor extends Node2D:
     var leash_radius := 220.0
     var spawn_position := Vector2.ZERO
     var memory_timer := 0.0
+    var last_ai_decision := ""
     var ai_profile := {"aggro_vertical_tolerance": 220.0}
     var ai_commands := [{"range": 430.0}]
     var battle_phase := 1
@@ -40,12 +41,25 @@ func run() -> void:
         player.position.x = 320.0 * side
         enemy.position.x = 20.25 * side
         enemy.memory_timer = 0.0
+        enemy.last_ai_decision = ""
         check(not CHOICE.should_return_to_spawn(enemy, player, 300.0), "idle outside target must not interrupt patrol")
         enemy.position.x = 19.75 * side
         check(not CHOICE.should_return_to_spawn(enemy, player, 300.0), "idle remains patrol outside aggro")
         enemy.position.x = 20.25 * side
         enemy.memory_timer = 1.2
         check(CHOICE.should_return_to_spawn(enemy, player, 300.0), "a recent pursuit still returns on leaving the leash")
+        enemy.last_ai_decision = "return"
+        enemy.position.x = 19.75 * side
+        check(CHOICE.should_return_to_spawn(enemy, player, 300.0), "crossing out of aggro must not interrupt an active return")
+        enemy.position.x = 0.0
+        check(CHOICE.should_return_to_spawn(enemy, player, 300.0), "an out-of-leash target must not restart investigation at home")
+        enemy.memory_timer = 0.0
+        check(not CHOICE.should_return_to_spawn(enemy, player, 300.0), "expired memory releases the return")
+        enemy.memory_timer = 1.2
+        player.position.x = 200.0 * side
+        check(not CHOICE.should_return_to_spawn(enemy, player, 300.0), "a target re-entering the leash can re-engage")
+        enemy.last_ai_decision = ""
+        enemy.position.x = 20.25 * side
         player.position.x = 261.0 * side
         check(CHOICE.target_inside_leash(enemy, player), "the existing reachable attack margin remains open")
         check(not CHOICE.should_return_to_spawn(enemy, player, 300.0), "a reachable in-margin target still permits engagement")
