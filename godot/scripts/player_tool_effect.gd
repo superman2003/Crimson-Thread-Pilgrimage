@@ -3,6 +3,7 @@ extends Node2D
 const SKILL_ART := preload("res://scripts/player_skill_art.gd")
 const TOOL_ART := preload("res://scripts/player_tool_art.gd")
 const LIFECYCLE := preload("res://scripts/player_effect_lifecycle.gd")
+const BLADE_CLASH := preload("res://scripts/combat_blade_clash.gd")
 const BOSS_KILL_FLASH_COLOR := Color(1.0, 0.94, 0.76, 1.0)
 const ELITE_KILL_FLASH_COLOR := Color(1.0, 0.96, 0.86, 1.0)
 var owner_generation := 0
@@ -33,6 +34,7 @@ var _hover_elapsed := 0.0
 var _detonating := false
 var _detonate_elapsed := 0.0
 var _burst_index := 0
+var _boss_stagger_receipt: Array = []
 
 func _ready() -> void:
     add_to_group("player_combat_effect")
@@ -49,6 +51,11 @@ func _ready() -> void:
         _custom_tool_art = "spike_sphere"
     elif id == "tri_pin":
         _custom_tool_art = "tri_pin"
+        if payload.get("_boss_stagger_receipt") is Array:
+            _boss_stagger_receipt = payload["_boss_stagger_receipt"]
+        else:
+            _boss_stagger_receipt = [false]
+            payload["_boss_stagger_receipt"] = _boss_stagger_receipt
         if not bool(payload.get("fan_subprojectile", false)):
             call_deferred("_spawn_tri_pin_fan")
     if id == "shard":
@@ -418,7 +425,11 @@ func _apply_contact(enemy: Node2D) -> void:
     var target_is_elite: bool = raw_elite is bool and raw_elite
     var practice_hit: bool = enemy.has_meta("seal_training_target") or enemy.has_meta("tool_training_target")
     var contact_call: int = int(enemy.contact_visual_call_serial()) + 1 if enemy.has_method("contact_visual_call_serial") else -1
+    if target_is_boss and not practice_hit:
+        enemy.set_meta(BLADE_CLASH.CALLER_OWNS_BOSS_STAGGER_META, true)
     enemy.take_hit(maxi(1, int(payload.get("damage", 1))), direction)
+    if is_instance_valid(enemy) and enemy.has_meta(BLADE_CLASH.CALLER_OWNS_BOSS_STAGGER_META):
+        enemy.remove_meta(BLADE_CLASH.CALLER_OWNS_BOSS_STAGGER_META)
     if cancelled or is_queued_for_deletion():
         return
     var enemy_alive := is_instance_valid(enemy) and not enemy.is_queued_for_deletion()
@@ -433,7 +444,20 @@ func _apply_contact(enemy: Node2D) -> void:
         return
     if bool(payload.get("salt_mark", false)) and enemy.has_method("apply_salt_mark"):
         enemy.apply_salt_mark(5.0)
-    if float(payload.get("stagger", 0.0)) > 0.0 and enemy.has_method("apply_stagger"):
+    if target_is_boss and not practice_hit:
+        var allow_boss_stagger := true
+        if String(payload.get("id", "")) == "spike_sphere" and _burst_index > 1:
+            allow_boss_stagger = false
+        elif not _boss_stagger_receipt.is_empty():
+            if bool(_boss_stagger_receipt[0]):
+                allow_boss_stagger = false
+            else:
+                _boss_stagger_receipt[0] = true
+        if allow_boss_stagger and enemy.has_method("apply_stagger"):
+            var boss_stagger_val := maxf(float(payload.get("stagger", 0.0)), float(payload.get("boss_stagger", BLADE_CLASH.BOSS_STAGGER_SKILL_OR_TOOL)))
+            if boss_stagger_val > 0.0:
+                enemy.apply_stagger(boss_stagger_val)
+    elif float(payload.get("stagger", 0.0)) > 0.0 and enemy.has_method("apply_stagger"):
         enemy.apply_stagger(float(payload.stagger))
     if String(payload.get("kind", "")) == "snare_field" and enemy.has_method("apply_snare"):
         var control_duration := float(payload.get("duration", 1.5))
@@ -474,6 +498,7 @@ func _spawn_tri_pin_fan() -> void:
         var sub_payload := payload.duplicate(true)
         sub_payload["fan_subprojectile"] = true
         sub_payload["fan_angle_deg"] = angle_deg
+        sub_payload["_boss_stagger_receipt"] = _boss_stagger_receipt
         sub.set("payload", sub_payload)
         sub.set("direction", direction)
         sub.set("owner_player", owner_player)

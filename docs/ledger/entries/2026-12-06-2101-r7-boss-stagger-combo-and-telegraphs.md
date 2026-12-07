@@ -1,0 +1,13 @@
+## 2026-12-06：全契印通用连击失衡破防（1.85s 跪地免触碰伤）、1/2 血重击分层与刀锋闪芒预警、行为树 `chain_cancel_ratio` 无缝连段框架及首领动态挂载钩子（Wave B R7-1 / B02·C01·S02）
+
+- **全流派共享 Boss 连击失衡破防与 1.85s 跪地贴身免伤窗**：
+  - 在 `godot/scripts/combat_blade_clash.gd`、`godot/scripts/player_attack.gd`、`godot/scripts/player_abilities.gd`、`godot/scripts/player_seals.gd`、`godot/scripts/player_tool_effect.gd` 与 `godot/scripts/enemy_actor.gd` 中打通 `crimson` / `bell` / `salt` 全契印破势注入表：普通针击命中 Boss 注入 `+0.085`（单次 `take_hit` 不超过 `0.09`，确保单击不打断 Boss 蓄力前摇）、`bell` 宽幅重劈保留 `+0.135` 基础优势并叠加钟压破势、三连第 3 击/冲刺斩/钩针刺敌注入 `+0.15`、空中下劈弹跳注入 `+0.14`、线技/进攻战具与盐记共鸣引爆注入 `+0.22`（扇形三针与刺球多段共享单发收据防异常叠满）、主动挥砍拼刀与精准 `bell_guard` 反震注入 `+0.45` / `+0.55`。
+  - `godot/scripts/enemy_actor.gd`：Boss 破防跪地喘息 `BOSS_STAGGER_DURATION` 提升至 `1.85s`，并在 `is_boss and trip_timer > 0.0` 期间豁免被动躯干接触伤害（`_on_body_entered`），支持玩家贴身缚丝回血或打满惩罚连段；新增 `> 4.2s` 未受击/未受破势时的 `0.18/s` 平滑破势衰减。
+- **1 血 / 2 血重击分层与暗红丝焰星芒 / 白金刃口闪芒预警**：
+  - `godot/scripts/enemy_audio.gd` & `godot/scripts/enemy_attack_phases.gd` & `godot/scripts/enemy_actor.gd`：支持攻击字典 `"damage": 2`（含突进/跃击共享躯干命中路径）与 `"telegraph_tier": "lethal"`，当显式标记 `"lethal"` 或 Boss 招式 `damage >= 2` 时前摇激活 `boss_windup_lethal.ogg` 重危预警音。
+  - `godot/scripts/seal_presentation.gd` & `godot/scripts/enemy_attack_phases.gd`：重构 `ActionTrace._draw()` 为贴合武器/胸前朝向的暗红鎏金丝焰十字星芒（100% 保持 `UnblockablePresentation` 节点名、`minf(1.25, windup)` 时长与清理契约不变）；为 `is_boss and blockable` 近战前摇挂载归属 `combat_visual_policy` 次级预算的白金刃口闪芒 `BossWeaponGlint`，随出招/打断/死亡/重置即时清理零泄漏。
+- **行为树 `chain_cancel_ratio` 无缝连段、`air_heal` 对空惩罚、三阶段相变与动态模块挂载钩子**：
+  - `godot/scripts/boss_behavior_action.gd`、`godot/scripts/boss_behavior_brain.gd`、`godot/scripts/boss_behavior_condition.gd` & `godot/scripts/enemy_attack_phases.gd`：仅当步骤显式配置 `0.0 < chain_cancel_ratio < 1.0` 时在 `recover * chain_cancel_ratio` 处提前收束当前叶节点并无缝衔接序列下一招（未配置叶节点 100% 保留完整 `recover`）；新增 `when == "air_heal"` 识别空中悬停缚丝与高空回血；支持 `battle_phase == 3` 分支解锁与各阶段独立 `first_attack_in_phase` 一次性开场招保护。
+  - `godot/scripts/enemy_actor.gd`：扩展 `_check_boss_phase_transition()` 支持 `phase_three_threshold` 与 `phase_three_name` 三阶段相变；新增幂等 `BossOverhaulController` 动态模块钩子（自动检测 `res://scripts/boss_overhaul_<kind>.gd` 并转发 `setup` / `on_attack_started` / `on_phase_changed` / `on_hit_taken` / `on_reset`）。
+- **门禁验证**：
+  - 新增 `godot/scripts/boss_stagger_combo_telegraph_validation.gd` 与 `.github/contracts/r7-boss-stagger-combo.yml`，本地通过该套件及 `boss_behavior_validation.gd`、`blade_clash_hit_physics_validation.gd`、`crest_movesets_dive_validation.gd`、`seal_combat_validation.gd`、`boss_combat_identity_validation.gd`、`contracts.py lint`、`test_contracts.py`、`build_ledger.py --validate`、`test_ui_text_colors.py`。

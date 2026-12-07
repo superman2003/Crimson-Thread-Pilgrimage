@@ -24,20 +24,79 @@ class ActionTrace extends Node2D:
     var age := 0.0
     var lifetime := 0.24
     var subtle := false
+    var lethal := false
+    var visual_style := "silk_starburst"
     func _process(delta: float) -> void:
         age += delta
         if age >= lifetime:
             queue_free()
             return
-        modulate.a = (0.55 if subtle else 0.85) * (1.0 - age / lifetime)
+        var u := clampf(age / maxf(0.001, lifetime), 0.0, 1.0)
+        modulate.a = (0.58 if subtle else 0.90) * (1.0 - pow(u, 1.6))
         queue_redraw()
     func _draw() -> void:
         # Dedicated enemy warning remains visible; player attacks emit no lines.
         if action_id != "unblockable": return
-        draw_line(Vector2(-15,-15),Vector2(15,15),Color("ee6a58"),4.0)
-        draw_line(Vector2(15,-15),Vector2(-15,15),Color("ee6a58"),4.0)
-        draw_line(Vector2(-20,-5),Vector2(-25,-5),Color("d4ad77"),2.0)
-        draw_line(Vector2(20,5),Vector2(25,5),Color("d4ad77"),2.0)
+        var u := clampf(age / maxf(0.001, lifetime), 0.0, 1.0)
+        var pulse := 1.0 if subtle else (1.0 + 0.10 * sin(u * PI * 3.0))
+        var scale_mult := (1.16 if lethal else 1.0) * pulse * lerpf(0.86, 1.06, sin(minf(1.0, u * 2.2) * PI * 0.5))
+        var dir_f := 1.0 if direction >= 0 else -1.0
+        var tilt := dir_f * 0.14
+        var dark_crimson := Color(0.36, 0.05, 0.09, 0.86)
+        var silk_crimson := Color(0.88, 0.19, 0.25, 0.96)
+        var gilded := Color(0.95, 0.78, 0.42, 0.95)
+        var core_ivory := Color(1.0, 0.94, 0.80, 0.98)
+        draw_arc(Vector2.ZERO, 13.5 * scale_mult, 0.0, TAU, 24, Color(dark_crimson, 0.42), 2.2, true)
+        draw_arc(Vector2.ZERO, 16.8 * scale_mult, tilt - 0.82, tilt + 0.82, 14, Color(gilded, 0.68), 1.5, true)
+        draw_arc(Vector2.ZERO, 16.8 * scale_mult, PI + tilt - 0.72, PI + tilt + 0.72, 14, Color(silk_crimson, 0.62), 1.4, true)
+        var fwd := Vector2.from_angle(tilt)
+        var up := Vector2(-fwd.y, fwd.x)
+        var reach_f := 27.0 * scale_mult * dir_f
+        var reach_b := -20.0 * scale_mult * dir_f
+        var reach_v := 20.5 * scale_mult
+        var waist := 3.8 * scale_mult
+        draw_colored_polygon(PackedVector2Array([
+            fwd * (reach_f * 1.08),
+            up * (waist * 1.32),
+            fwd * (reach_b * 1.08),
+            -up * (waist * 1.32),
+        ]), dark_crimson)
+        draw_colored_polygon(PackedVector2Array([
+            up * (reach_v * 1.08),
+            fwd * (waist * 1.28),
+            -up * (reach_v * 1.08),
+            -fwd * (waist * 1.28),
+        ]), dark_crimson)
+        draw_colored_polygon(PackedVector2Array([
+            fwd * reach_f,
+            up * waist,
+            fwd * reach_b,
+            -up * waist,
+        ]), silk_crimson)
+        draw_colored_polygon(PackedVector2Array([
+            up * reach_v,
+            fwd * (waist * 0.92),
+            -up * reach_v,
+            -fwd * (waist * 0.92),
+        ]), silk_crimson)
+        for diag_idx in range(4):
+            var ang := tilt + PI * 0.25 + float(diag_idx) * PI * 0.5
+            var d_axis := Vector2.from_angle(ang)
+            var d_perp := Vector2(-d_axis.y, d_axis.x) * (1.85 * scale_mult)
+            var d_len := 13.5 * scale_mult
+            draw_colored_polygon(PackedVector2Array([
+                d_axis * d_len,
+                d_perp,
+                d_axis * 2.2,
+                -d_perp,
+            ]), gilded)
+        var core_r := 4.6 * scale_mult
+        draw_colored_polygon(PackedVector2Array([
+            fwd * (core_r * 1.25),
+            up * core_r,
+            -fwd * (core_r * 1.1),
+            -up * core_r,
+        ]), core_ivory)
 
 func play_action(action_id: String, stage: String, _direction: int = 1, _details: Dictionary = {}) -> void:
     if not IDS.has(action_id) or not ["prepare", "active", "recovery"].has(stage):
@@ -52,9 +111,11 @@ func play_hit(action_id: String, world_position: Vector2) -> void:
     hit_play_count += 1
     _sound(action_id + "_hit", world_position)
 
-func cue_unblockable(world_position: Vector2) -> void:
-    var trace := _trace("unblockable", "active", world_position, 1)
-    if trace != null: trace.lifetime = 0.35
+func cue_unblockable(world_position: Vector2, direction: int = 1, lethal: bool = false) -> void:
+    var trace := _trace("unblockable", "active", world_position, direction)
+    if trace != null:
+        trace.lifetime = 0.35
+        trace.lethal = lethal
     _sound("unblockable", world_position)
 
 func _trace(action_id: String, stage: String, world_position: Vector2, direction: int) -> ActionTrace:

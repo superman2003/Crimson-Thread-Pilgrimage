@@ -6,6 +6,7 @@ const HAZARD_POGO := preload("res://scripts/hazard_pogo.gd")
 const HOOK_ART := preload("res://scripts/player_hook_art.gd")
 const PLAYER_SEALS := preload("res://scripts/player_seals.gd")
 const CREST_MOVESETS := preload("res://scripts/player_crest_movesets.gd")
+const BLADE_CLASH := preload("res://scripts/combat_blade_clash.gd")
 const BOSS_KILL_FLASH_COLOR := Color(1.0, 0.94, 0.76, 1.0)
 const ELITE_KILL_FLASH_COLOR := Color(1.0, 0.96, 0.86, 1.0)
 const RECOIL_BACKSPEED_CAP := 200.0
@@ -299,6 +300,27 @@ static func _is_front_guard_rejection(node: Node, hit_dir: int) -> bool:
     return false
 
 
+static func _boss_melee_stagger_amount(player: Node) -> float:
+    if not player.active_skill.is_empty():
+        return maxf(BLADE_CLASH.BOSS_STAGGER_SKILL_OR_TOOL, float(player.active_skill.get("stagger", 0.0)))
+    var move_id := CREST_MOVESETS.current_move_id(player)
+    if player.current_attack == &"hook_throw":
+        return BLADE_CLASH.BOSS_STAGGER_FINISHER_OR_DASH
+    if move_id in [&"crimson_dash_slash", &"bell_dash_rising_slash", &"salt_dash_flash_jab"]:
+        return BLADE_CLASH.BOSS_STAGGER_FINISHER_OR_DASH
+    if move_id == &"bell_reaper_downsmash":
+        return 0.0
+    if player.current_attack_direction.y > 0.5:
+        return BLADE_CLASH.BOSS_STAGGER_DOWNSLASH
+    var raw_step: Variant = player.get("combo_step")
+    var step: int = int(raw_step) if (raw_step is int or raw_step is float) else 0
+    if move_id in [&"crimson_finisher", &"salt_beam_finisher"] or (player.current_attack == &"attack_1" and absf(player.current_attack_direction.y) <= 0.5 and step == 2):
+        return BLADE_CLASH.BOSS_STAGGER_FINISHER_OR_DASH
+    if player.current_attack == &"attack_2" and player._crest() == "bell":
+        return BLADE_CLASH.BOSS_STAGGER_BELL_HEAVY
+    return BLADE_CLASH.BOSS_STAGGER_BASIC_HIT
+
+
 static func apply_attack_hits(player: Node) -> void:
     var attack_size: Vector2 = player._attack_size()
     var center = player.global_position + player._attack_center_offset()
@@ -332,7 +354,11 @@ static func apply_attack_hits(player: Node) -> void:
             var contact_call: int = int(node.contact_visual_call_serial()) + 1 if node.has_method("contact_visual_call_serial") else -1
             var hit_dir: int = attack_hit_direction(player)
             var strike_damage: int = int(player.attack_damage) + CREST_MOVESETS.bonus_strike_damage(player)
+            if target_is_boss and not practice_contact:
+                node.set_meta(BLADE_CLASH.CALLER_OWNS_BOSS_STAGGER_META, true)
             node.take_hit(strike_damage, hit_dir)
+            if is_instance_valid(node) and node.has_meta(BLADE_CLASH.CALLER_OWNS_BOSS_STAGGER_META):
+                node.remove_meta(BLADE_CLASH.CALLER_OWNS_BOSS_STAGGER_META)
             var accepted := is_instance_valid(node) and int(node.get("hp")) < target_hp_before
             if not accepted:
                 if _is_front_guard_rejection(node, hit_dir) and absf(player.current_attack_direction.y) <= 0.5 \
@@ -370,6 +396,10 @@ static func apply_attack_hits(player: Node) -> void:
                 if node.has_method("apply_stagger"):
                     node.apply_stagger(player.attack_bell_pressure_spent * 0.3)
                 player.bell_pressure_hit_confirmed = true
+            if not killed and target_is_boss and not practice_contact and is_instance_valid(node) and node.has_method("apply_stagger"):
+                var boss_stagger := _boss_melee_stagger_amount(player)
+                if boss_stagger > 0.0:
+                    node.apply_stagger(boss_stagger)
             if not player.attack_pogo_paid:
                 player._apply_downslash_bounce(node.global_position)
                 player.attack_pogo_paid = true

@@ -9,6 +9,7 @@ const PLAYER_INPUT_BUFFER := preload("res://scripts/player_input_buffer.gd")
 const PLAYER_SEALS := preload("res://scripts/player_seals.gd")
 const CREST_MOVESETS := preload("res://scripts/player_crest_movesets.gd")
 const PLAYER_TOOL_EFFECT := preload("res://scripts/player_tool_effect.gd")
+const BLADE_CLASH := preload("res://scripts/combat_blade_clash.gd")
 const HEAL_COMPLETE_FLASH_COLOR := Color(1.0, 0.96, 0.88, 1.0)
 
 static func get_cast_readiness(player: Node, skill_id: String = "") -> Dictionary:
@@ -360,7 +361,7 @@ static func apply_special_skill(player: Node) -> void:
     var id := String(player.active_skill.get("id", ""))
     var empowered := bool(player.active_skill.get("empowered", false))
     if kind == "ranged":
-        var proj_payload := {"kind": "projectile", "damage": player.attack_damage, "range": player.attack_range, "duration": 1.2, "pierce": 1, "salt_mark": player._crest() == "salt" and player._seal_mechanism_ready(), "skill_effect": true}
+        var proj_payload := {"kind": "projectile", "damage": player.attack_damage, "range": player.attack_range, "duration": 1.2, "pierce": 1, "salt_mark": player._crest() == "salt" and player._seal_mechanism_ready(), "boss_stagger": BLADE_CLASH.BOSS_STAGGER_SKILL_OR_TOOL, "skill_effect": true}
         if empowered:
             proj_payload["empowered"] = true
         player.cast_tool(proj_payload)
@@ -370,12 +371,12 @@ static func apply_special_skill(player: Node) -> void:
         player.guard_refunded = false
         GUARD_ART.start(player)
     elif id == "shockwave" or kind == "shockwave":
-        var wave_payload := {"kind": "wave", "damage": player.attack_damage, "range": player.attack_range, "duration": 0.8, "stagger": player.active_skill.get("stagger", 0.0), "skill_effect": true}
+        var wave_payload := {"kind": "wave", "damage": player.attack_damage, "range": player.attack_range, "duration": 0.8, "stagger": player.active_skill.get("stagger", 0.0), "boss_stagger": maxf(BLADE_CLASH.BOSS_STAGGER_SKILL_OR_TOOL, float(player.active_skill.get("stagger", 0.0))), "skill_effect": true}
         if empowered:
             wave_payload["empowered"] = true
         player.cast_tool(wave_payload)
     elif kind == "control":
-        var snare_payload := {"kind":"snare_field", "damage":player.attack_damage, "range":10000.0, "duration":maxf(0.4, float(player.active_skill.get("duration",1.5))), "salt_consume":player._crest() == "salt" and player._seal_mechanism_ready(), "skill_effect":true}
+        var snare_payload := {"kind":"snare_field", "damage":player.attack_damage, "range":10000.0, "duration":maxf(0.4, float(player.active_skill.get("duration",1.5))), "salt_consume":player._crest() == "salt" and player._seal_mechanism_ready(), "boss_stagger":BLADE_CLASH.BOSS_STAGGER_SKILL_OR_TOOL, "skill_effect":true}
         if empowered:
             snare_payload["empowered"] = true
         player.cast_tool(snare_payload)
@@ -390,8 +391,14 @@ static func apply_special_skill(player: Node) -> void:
             if enemy.global_position.distance_to(player.global_position) <= radius and player._attack_line_clear(enemy.global_position):
                 if enemy.has_method("take_hit"):
                     var hp_before: Variant = enemy.get("hp")
+                    var is_boss_target: bool = enemy.get("is_boss") == true
+                    var practice_check: bool = enemy.has_meta("seal_training_target") or enemy.has_meta("tool_training_target")
                     var contact_call: int = int(enemy.contact_visual_call_serial()) + 1 if enemy.has_method("contact_visual_call_serial") else -1
+                    if is_boss_target and not practice_check:
+                        enemy.set_meta(BLADE_CLASH.CALLER_OWNS_BOSS_STAGGER_META, true)
                     enemy.take_hit(player.attack_damage, player.facing)
+                    if is_instance_valid(enemy) and enemy.has_meta(BLADE_CLASH.CALLER_OWNS_BOSS_STAGGER_META):
+                        enemy.remove_meta(BLADE_CLASH.CALLER_OWNS_BOSS_STAGGER_META)
                     var enemy_alive := is_instance_valid(enemy) and not enemy.is_queued_for_deletion()
                     var hp_after: Variant = enemy.get("hp") if enemy_alive else 0
                     var had_hp := hp_before is int or hp_before is float
@@ -400,6 +407,8 @@ static func apply_special_skill(player: Node) -> void:
                     var killed: bool = not enemy_alive or enemy.get("dying") == true or (had_hp and (hp_after is int or hp_after is float) and float(hp_after) <= 0.0)
                     if is_instance_valid(enemy) and enemy.has_method("report_skill_contact"):
                         enemy.report_skill_contact(player, id, player.last_skill_cast_serial)
+                    if not killed and is_boss_target and not practice_check and enemy_alive and enemy.has_method("apply_stagger"):
+                        enemy.apply_stagger(BLADE_CLASH.BOSS_STAGGER_SKILL_OR_TOOL)
                     var dealt: int = maxi(0, int(hp_before) - maxi(0, int(hp_after))) if had_hp and (hp_after is int or hp_after is float) else int(player.attack_damage)
                     var observed_boss: Variant = enemy.get("is_boss") if enemy_alive else false
                     var practice_hit: bool = enemy_alive and (enemy.has_meta("seal_training_target") or enemy.has_meta("tool_training_target"))
