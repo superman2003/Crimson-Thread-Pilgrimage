@@ -267,7 +267,9 @@
           "recover": 1.08,
           "cooldown": 4.1,
           "jump_height": 42,
-          "lunge_speed": 460
+          "lunge_speed": 460,
+          "damage": 2,
+          "telegraph_tier": "lethal"
         }
       }
     },
@@ -277,7 +279,10 @@
         "preferred_range": 230,
         "move_speed": 48,
         "attack_desire_gain": 0.82,
-        "max_press_time": 0.8
+        "max_press_time": 0.8,
+        "phase_threshold": 0.66,
+        "phase_three_threshold": 0.33,
+        "phase_three_name": "第三乐章"
       },
       "moves": {
         "boss_key_cleave": {
@@ -287,7 +292,9 @@
           "windup": 0.98,
           "active": 0.3,
           "recover": 1.04,
-          "cooldown": 3.2
+          "cooldown": 3.2,
+          "damage": 2,
+          "telegraph_tier": "lethal"
         },
         "boss_key_return": {
           "boss_pattern": "crown_returning_keys",
@@ -308,7 +315,9 @@
           "cooldown": 5.6,
           "beam_length": 210,
           "radius": 18,
-          "hazard_life": 0.78
+          "hazard_life": 0.78,
+          "damage": 2,
+          "telegraph_tier": "lethal"
         },
         "boss_key_rings": {
           "animation": "attack",

@@ -168,14 +168,22 @@ static func spawn(actor: Node2D, command: Dictionary, warning: bool) -> bool:
         "mirror_committed_shift":
             preload("res://scripts/boss_skill_art.gd").spawn_departure(actor,command)
             BLINK_LANDING.arrive_and_fire(actor, command, actor.boss_blink_destination, 290.0, 2.2)
+            preload("res://scripts/boss_overhaul_silent_pilgrim_commander.gd").notify_spawn(actor, command, warning)
             return true
+        "mirror_crescent", "mirror_low_skim":
+            preload("res://scripts/boss_overhaul_silent_pilgrim_commander.gd").notify_spawn(actor, command, warning)
+            return false
         "crown_gate_corridor":
             var remote:=command.duplicate(true);remote.remote_origin=true
             for offset: float in [-145.0,145.0]:
                 var x:=clampf(actor.attack_target.x+offset,actor.arena_min_x+22,actor.arena_max_x-22)
                 var floor:=floor_point(actor,x,actor.global_position.y+40)
                 actor._effect("beam",floor-Vector2(0,float(command.get("beam_length",210))),Vector2.DOWN,remote,windup,life)
+            preload("res://scripts/boss_overhaul_silent_crown_core.gd").notify_spawn(actor, command, warning)
             return true
+        "crown_key_cleave", "crown_returning_keys":
+            preload("res://scripts/boss_overhaul_silent_crown_core.gd").notify_spawn(actor, command, warning)
+            return false
     return false
 
 static func _arena_hazard_bounds(actor: Node2D, radius: float) -> Vector2:
