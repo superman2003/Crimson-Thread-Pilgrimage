@@ -20,13 +20,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
-    # All registered suites run exactly once across three isolated jobs.
+    # All registered suites run exactly once across four isolated jobs.
     # Individual strict budgets and completion/error contracts are unchanged.
-    # 60 min since the creature attack atlases (+760 poses, 92 -> 129 MB of
+    # 75 min since the creature attack atlases (+760 poses, 92 -> 129 MB of
     # lossless textures) slowed software-GL decoding on the runner.
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - name: Check out the exact commit without LFS downloads
         env:
@@ -60,7 +60,7 @@ jobs:
           python3 tools/validate_hero_v3.py
           python3 tools/test_hero_pose_extraction.py
       - name: Validate combat audio from an isolated exported PCK
-        if: matrix.shard == 1 && !cancelled()
+        if: matrix.shard == 4 && !cancelled()
         run: |
           engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
           python3 tools/test_combat_sfx_export.py --engine "$engine" --log-dir "$RUNNER_TEMP/regression-logs/combat-audio-export"
@@ -95,7 +95,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
-          npm run test:godot -- --engine "$engine" --software-gl --log-dir "$RUNNER_TEMP/regression-logs" --shard-index "${{ matrix.shard }}" --shard-count 3
+          npm run test:godot -- --engine "$engine" --software-gl --log-dir "$RUNNER_TEMP/regression-logs" --shard-index "${{ matrix.shard }}" --shard-count 4
       - name: Preserve regression logs
         if: always()
         uses: actions/upload-artifact@v6
