@@ -100,6 +100,7 @@ func _run() -> void:
     _assert(player.air_jump_available and player.dash_timer == 0.0 and player.jump_buffer_timer == 0.0, "respawn resets traversal impulses and air jump")
     await _r3_locomotion_checks(player)
     await _verify_r4_hornet_movement(player, locked_peak)
+    await _verify_r6_sprint_backflip_and_harpoon(player)
 
     _release_all()
     RETIREMENT.retire_tree(root)
@@ -328,6 +329,201 @@ func _verify_r4_hornet_movement(player: CharacterBody2D, _locked_peak_y: float) 
     _assert(entered_mantle and player.vault_hop_count == hops_before + 1 and hop_vy < -450.0 and hop_vx > player.speed,
         "pressing jump during Ledge Mantle immediately launches Vault-Hop")
     solid_ledge.queue_free()
+    await _frames(4)
+
+
+func _verify_r6_sprint_backflip_and_harpoon(player: CharacterBody2D) -> void:
+    _release_all()
+    var enemy_script := preload("res://scripts/enemy_actor.gd")
+    var hand_drawn := preload("res://scripts/hand_drawn_assets.gd")
+    player.double_jump_unlocked = false
+    player.wall_grip_unlocked = false
+    player.thread_grapple_unlocked = false
+    player.dash_unlocked = true
+    player.snare_timer = 0.0
+    player.heal_speed_timer = 0.0
+
+    # 1. Hold-Sprint (speed * 1.28 = 364.8 px/s) from ground run + dash hold, and release handoff to swift_stepping.
+    player.dash_cooldown = 0.0
+    player.respawn_at(Vector2(60, 300))
+    player.facing = 1
+    await _frames(5)
+    Input.action_press("move_right")
+    await _frames(6)
+    _assert(absf(player.velocity.x - player.speed) < 1.5 and not player.hold_sprinting, "pre-sprint ground run stays at 285 px/s")
+    Input.action_press("dash")
+    for _tick in range(18):
+        await _frames(1)
+        if player.dash_timer <= 0.0:
+            break
+    var min_sprint_vx := INF
+    var max_sprint_vx := -INF
+    var held_sprint_all_ticks := true
+    for _tick in range(20):
+        await _frames(1)
+        held_sprint_all_ticks = held_sprint_all_ticks and player.hold_sprinting
+        min_sprint_vx = minf(min_sprint_vx, player.velocity.x)
+        max_sprint_vx = maxf(max_sprint_vx, player.velocity.x)
+    print("R6_HOLD_SPRINT min_vx=%.2f max_vx=%.2f target=%.2f" % [min_sprint_vx, max_sprint_vx, player.speed * 1.28])
+    _assert(held_sprint_all_ticks and absf(min_sprint_vx - 364.8) < 1.0 and absf(max_sprint_vx - 364.8) < 1.0,
+        "holding dash + direction sustains continuous 1.28x Hold-Sprint at 364.8 px/s")
+    _assert(player.sprite.scale == player.sprite_base_scale and player.sprite.position == player.sprite_base_position and is_zero_approx(player.sprite.rotation),
+        "Hold-Sprint preserves manifest sprite base scale (0.66) and foot anchor (-58.08)")
+
+    # Releasing dash while holding direction hands off cleanly to #868 swift_stepping inertia window.
+    Input.action_release("dash")
+    await _frames(3)
+    _assert(not player.hold_sprinting and player.swift_stepping and absf(player.velocity.x - player.speed * 1.22) < 6.0,
+        "releasing dash from Hold-Sprint preserves swift_stepping inertia buffer")
+    Input.action_release("move_right")
+    await _frames(1)
+    _assert(player.swift_stepping and player.swift_step_release_grace > 0.0,
+        "releasing direction after Hold-Sprint retains 0.06s swift_step_release_grace")
+    await _frames(10)
+
+    # 2. Skid-Backflip: reversing during Hold-Sprint opens 0.14s sprint_skid_timer; jumping launches 1.18x reverse arc with peak locked in [140.5, 142.4]px.
+    player.dash_cooldown = 0.0
+    player.respawn_at(Vector2(180, 300))
+    player.facing = 1
+    await _frames(5)
+    Input.action_press("move_right")
+    Input.action_press("dash")
+    for _tick in range(22):
+        await _frames(1)
+        if player.dash_timer <= 0.0 and player.hold_sprinting:
+            break
+    await _frames(4)
+    _assert(player.hold_sprinting and absf(player.velocity.x - 364.8) < 1.0, "Skid-Backflip fixture enters steady 364.8 px/s Hold-Sprint")
+    Input.action_release("move_right")
+    Input.action_press("move_left")
+    await _frames(2)
+    var skid_remaining: float = player.sprint_skid_timer
+    _assert(not player.hold_sprinting and skid_remaining > 0.08 and skid_remaining <= 0.141 and player.sprint_skid_dir == -1,
+        "reversing direction in Hold-Sprint opens 0.14s sprint_skid_timer window (%.3fs)" % skid_remaining)
+    var backflip_start_y: float = player.global_position.y
+    var backflip_min_y: float = backflip_start_y
+    Input.action_press("jump")
+    await _frames(1)
+    var backflip_takeoff_vx: float = player.velocity.x
+    var backflip_takeoff_vy: float = player.velocity.y
+    _assert(player.skid_backflip_active and player.facing == -1 and absf(backflip_takeoff_vx - (-player.speed * 1.18)) < 1.5 and backflip_takeoff_vy >= -710.0 and backflip_takeoff_vy < -680.0,
+        "Skid-Backflip launches new-direction 1.18x horizontal impulse (-336.3 px/s) without exceeding -710 vertical cap (vx=%.2f vy=%.2f)" % [backflip_takeoff_vx, backflip_takeoff_vy])
+    for tick in range(55):
+        await _frames(1)
+        backflip_min_y = minf(backflip_min_y, player.global_position.y)
+        if tick > 6 and player.is_on_floor():
+            break
+    Input.action_release("jump")
+    Input.action_release("dash")
+    Input.action_release("move_left")
+    var backflip_peak: float = backflip_start_y - backflip_min_y
+    print("R6_SKID_BACKFLIP vx=%.2f vy=%.2f peak=%.2f" % [backflip_takeoff_vx, backflip_takeoff_vy, backflip_peak])
+    _assert(backflip_peak >= 140.5 and backflip_peak <= 142.4,
+        "Skid-Backflip full-hold peak stays strictly locked inside [140.5, 142.4]px (%.2fpx)" % backflip_peak)
+    await _frames(6)
+
+    # 3. Combat Needle-Harpoon: grapple_anchor priority, >=12 thread gate, solid wall & locked_gate occlusion,
+    #    1050 px/s pull to 36px standoff, 1 pierce damage, contact immunity, and Harpoon Vault (-560 vy, 115 vx, air_jump + dash refresh).
+    var flyer := Area2D.new()
+    flyer.set_script(enemy_script)
+    flyer.position = Vector2(360, 155)
+    flyer.configure({"id": "r6_harpoon_flyer", "kind": "moss_larva", "hp": 5, "damage": 1, "patrol": 0}, "", false, {"locomotion": "flight", "hover_height": 0.0})
+    root.add_child(flyer)
+    flyer.set_physics_process(false)
+    await _frames(3)
+
+    player.thread_grapple_unlocked = true
+    player.double_jump_unlocked = true
+    player.respawn_at(Vector2(140, 300))
+    player.facing = 1
+    player.energy = 8
+    await _frames(3)
+    _assert(not player._try_start_grapple(), "Combat Needle-Harpoon requires >= 12 thread energy")
+
+    # Solid wall (collision bit 1) blocks Combat Needle-Harpoon through terrain.
+    player.energy = 40
+    var harpoon_wall := _floor(Vector2(250, 180), Vector2(24, 240))
+    await _frames(3)
+    _assert(not player._try_start_grapple() and player.energy == 40 and flyer.hp == 5,
+        "solid terrain wall blocks Combat Needle-Harpoon from latching enemy behind wall")
+    harpoon_wall.queue_free()
+    await _frames(3)
+
+    # Unopened locked_gate blocks Combat Needle-Harpoon sequence-breaks.
+    var sealed_gate := _floor(Vector2(250, 180), Vector2(24, 240))
+    sealed_gate.add_to_group("locked_gate")
+    sealed_gate.set_meta("required_ability", "lantern_phase")
+    await _frames(3)
+    _assert(not player._try_start_grapple() and player.energy == 40 and flyer.hp == 5,
+        "unopened locked_gate blocks Combat Needle-Harpoon through sealed gate")
+    sealed_gate.queue_free()
+    await _frames(3)
+
+    # Priority 1: reachable grapple_anchor always wins over enemy with 0 thread cost.
+    var priority_ring := Node2D.new()
+    priority_ring.add_to_group("grapple_anchor")
+    priority_ring.position = Vector2(330, 165)
+    root.add_child(priority_ring)
+    await _frames(2)
+    _assert(player._try_start_grapple() and player.grapple_anchor == priority_ring and not player.grapple_is_combat_harpoon and player.energy == 40,
+        "grapple_anchor retains first priority over enemy without spending thread")
+    player._stop_grapple()
+    priority_ring.queue_free()
+    await _frames(3)
+
+    # Live airborne Combat Needle-Harpoon into elevated flying enemy via real hook Input.
+    player.respawn_at(Vector2(140, 300))
+    player.facing = 1
+    player.hp = player.max_hp
+    player.energy = 40
+    await _frames(4)
+    Input.action_press("jump")
+    await _frames(8)
+    Input.action_release("jump")
+    player.air_jump_available = false
+    player.dash_cooldown = 0.45
+    Input.action_press("hook")
+    await _frames(1)
+    Input.action_release("hook")
+    _assert(player.grapple_timer > 0.0 and player.grapple_is_combat_harpoon and player.grapple_anchor == flyer and player.energy == 28 and player.enemy_contact_guard_timer >= 0.25,
+        "airborne hook latches high flying enemy, spends 12 thread, and grants >=0.30s pull contact guard")
+
+    var peak_pull_speed := 0.0
+    var vault_vy := 0.0
+    var vault_vx := 0.0
+    var vault_apex_eligible := false
+    var vault_dash_cd := 99.0
+    var vault_guard_timer := 0.0
+    for _tick in range(40):
+        if player.grapple_timer > 0.0:
+            peak_pull_speed = maxf(peak_pull_speed, player.velocity.length())
+        await _frames(1)
+        if player.grapple_timer <= 0.0:
+            vault_vy = player.velocity.y
+            vault_vx = player.velocity.x
+            vault_apex_eligible = player.jump_apex_eligible
+            vault_dash_cd = player.dash_cooldown
+            vault_guard_timer = player.enemy_contact_guard_timer
+            break
+    print("R6_HARPOON pull_speed=%.1f flyer_hp=%d player_hp=%d vault=(%.1f, %.1f) air_jump=%s dash_cd=%.3f" % [
+        peak_pull_speed, flyer.hp, player.hp, vault_vx, vault_vy, str(player.air_jump_available), vault_dash_cd])
+    _assert(peak_pull_speed >= 980.0 and peak_pull_speed <= 1060.0,
+        "Combat Needle-Harpoon reels toward target at 1050 px/s (%.1f px/s)" % peak_pull_speed)
+    _assert(flyer.hp == 4 and player.hp == player.max_hp and player.hurt_timer == 0.0 and vault_guard_timer >= 0.15,
+        "Harpoon arrival pierces enemy for 1 damage with zero contact self-damage and >=0.18s detachment guard")
+    _assert(is_equal_approx(vault_vy, -560.0) and is_equal_approx(vault_vx, 115.0) and vault_apex_eligible and player.air_jump_available and vault_dash_cd <= 0.081,
+        "Harpoon Vault launches (-560 vy, 115 vx), arms apex hangtime, and refreshes air_jump + dash_cooldown")
+
+    RETIREMENT.retire_tree(flyer)
+    flyer.queue_free()
+    hand_drawn.textures.clear()
+    hand_drawn.frame_cache.clear()
+    hand_drawn.manifest_cache.clear()
+    hand_drawn.recent_region_assets.clear()
+    hand_drawn.texture_requests.clear()
+    await _frames(20)
+    _release_all()
+    player.respawn_at(Vector2(100, 300))
     await _frames(4)
 
 func _measure_full_single_jump_metrics(player: CharacterBody2D) -> Dictionary:

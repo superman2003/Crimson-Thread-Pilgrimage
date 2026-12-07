@@ -152,7 +152,7 @@ static func sync_sprite_pose_anchor(player: Node) -> void:
                 var base_pos := run_body.position
                 run_body.offset = -pivot
                 run_body.position = base_pos + pivot
-                var is_swift := bool(player.get("swift_stepping"))
+                var is_swift := bool(player.get("swift_stepping")) or bool(player.get("hold_sprinting"))
                 var raw_swift_deg: Variant = player.get("SWIFT_STEP_LEAN_DEG")
                 var swift_deg: float = float(raw_swift_deg) if (raw_swift_deg is float or raw_swift_deg is int) else 7.5
                 var raw_lean: Variant = player.get("run_body_lean")
