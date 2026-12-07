@@ -65,13 +65,13 @@ jobs:
           engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
           python3 tools/test_combat_sfx_export.py --engine "$engine" --log-dir "$RUNNER_TEMP/regression-logs/combat-audio-export"
       - name: Validate authored combat source geometry and reproducible atlases
-        if: matrix.shard == 1 && !cancelled()
+        if: matrix.shard == 3 && !cancelled()
         run: |
           python3 tools/build_combat_motion_v7.py --audit-sources
           python3 tools/build_combat_motion_v7.py --check
           python3 tools/build_boss_behavior_motion.py --check
       - name: Validate cold and warm MetSys editor lifecycle
-        if: matrix.shard == 1 && !cancelled()
+        if: matrix.shard == 2 && !cancelled()
         run: |
           engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
           python3 tools/test_metsys_probe_contract.py
