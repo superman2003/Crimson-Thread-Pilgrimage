@@ -53,6 +53,43 @@
 | T04 | 第二新档已从原J前钟龛字节正常返程取得王冠共鸣，实际付费R接通工房、取得奖励与独立恢复通过；正式零死，校准与反向失败保留（[11-06共鸣报告](report/20261106_t04_crown_resonance_return.md)）；原西环校准1次死亡仍保留；尚未完成六区全流程 | 最终Boss与结局；当前版本完整双顺序、不同构筑与陌生玩家记录 |
 | T05 | 已有 Windows/Linux 打包、ZIP 校验、独立启动和读档写回门禁保留；发布引擎／模板增加官方 SHA512 校验重试与完整安装回执，17 项 HTTP／TLS／归档测试及摘要反向验证通过；入口场景与许可文件由 `build_release` 校验，说明里的键位与游戏默认绑定一致（`test_player_guide_bindings`）；玩家启动时先显示标题卡（继续旅途／新旅途／1–3 槽切换／设置与语言快捷入口／退出），期间世界暂停且隐藏游玩 HUD（`title_card`，11-13／11-26 `G-06`／12-03）；macOS 候选包（通用架构，未公证；已补齐 `Contents/Resources/legal/` 许可、ad-hoc `codesign` 与导出／存档合同烟测，11-15／11-26 `G-03`）；三端导出包已排除 ~682 MiB 废弃图集与 MetSys 编辑器插件（`audit_export_contents.py`，11-26 `G-02`）；设置 `config/version="1.0.0"` 与文件日志默认开启（11-26 `G-16`）；修复发行包 PCK `.remap` 六章局部环境音与普攻三音轮换（12-03／12-04）；CI 官方 action 升至 Node 24（11-15） | 最终三平台候选包的人工实机验收与签名公证（三平台候选包由 CI 自动重建）；结局说明待三结局人工验收后补写 |
 
+## 2026-12-06：第五章「镜池新娘」双影延迟夹击与第六章「百钥王冠」真三阶段缩台决战重塑（Wave B R7-5 / B02·B03·S02）
+
+- **第五章首领「镜池新娘（`silent_pilgrim_commander`）」88 HP、对空截击与 `0.32s` 双影残像夹击**：
+  - `godot/data/demo_ch05_obsidian_pilgrim_road.json`、`godot/data/boss_combat_styles.json`、`godot/data/boss_behavior_trees.json`：将镜池新娘地图血量由 `22` 提升至 `88 HP`，为二阶段掠水长突 `boss_bride_dash` 配置 `damage: 2, telegraph_tier: "lethal"`；补齐 `"when": "airborne"` 对空瞬移截击分支 `sky_mirror_intercept`，并以 `"chain_cancel_ratio": 0.28` 编排「承诺瞬移 `boss_bride_mirror` → 镜杖弧扫 `boss_bride_crescent`」与「月镜掠袭 `boss_bride_dash` → 镜池迟影 `boss_bride_pools`」，100% 保持二阶段开场招 `bride_dash_opening -> boss_bride_dash` 与 `BossCommittedArrival` 落点契约零回归。
+  - 新增 `godot/scripts/boss_overhaul_silent_pilgrim_commander.gd`（与 `boss_combat_style.gd` 及 `BossOverhaulController` 双重幂等挂载）：在挥斩与二阶段突袭/闪移原位留下一尊 `0.32s` 延迟挥砍的银白水镜分身残像 `MirrorBrideAfterimage`，二阶段自动朝内侧交叉包夹形成本体与镜影夹击，与母招双向共享 `wound_receipt` 防止单次受击叠伤，严格遵循 `combat_visual_policy` 危险层级，并在相变、失衡、重置与离场时立即销毁。
+- **第六章终局首领「百钥守门人 / 百钥王冠（`silent_crown_core`）」125 HP、真三阶段 `<33% HP` 外侧缩台 24% 与高空锁孔光束**：
+  - `godot/data/demo_ch06_silent_crown_core.json`、`godot/data/boss_combat_styles.json`、`godot/data/boss_behavior_trees.json`：将终局首领地图血量由 `28` 提升至 `125 HP`；在 `silent_crown_core.profile` 配置 `"phase_threshold": 0.66, "phase_three_threshold": 0.33, "phase_three_name": "第三乐章"`，使一/二/三战斗阶段与 HUD 双刻度（`2/3`、`1/3`）及 `FINAL_BOSS_MOVEMENTS` 三乐章音频无缝同步；为 `boss_key_cleave` 与 `boss_key_gate` 配置 `damage: 2, telegraph_tier: "lethal"`，补齐 `"when": "airborne"` 对空分支 `crown_air_judgement`，并新增 `"phase": 3` 狂暴三连段 `crown_collapse_trilogy`（`chain_cancel_ratio: 0.25` 串联 `boss_key_gate -> boss_key_rings -> boss_key_cleave`，收尾留出 `>=1.20s` 有效 `settle` 皇家喘息惩罚窗）。
+  - 新增 `godot/scripts/boss_overhaul_silent_crown_core.gd`：监控生命值 `<= 33%` 触发终局外侧塌陷演出，将竞技场外侧安全收缩 `24%`（完整包纳 `boss_gate` 安全入口、`STAND=260` 战斗回血核与首领原位，将外侧边缘玩家温和推回安全台并渲染碎金裂纹边界光障 `CrownCollapseBarrierSet`，首领重置/击败时 100% 复原 `[3310, 3910]` 场地边界）；三阶段同步附加高空锁孔交叉光束 `CrownKeyholeCrossBeam` 压制高空滞留且不干扰地面 `STAND=260` 回血窗，保持裸探针下 `boss_key_gate` 双垂直光门几何 100% 不变。
+- **专项契约与门禁验证**：
+  - 新增 `godot/scripts/boss_ch05_ch06_overhaul_validation.gd` 与 `.github/contracts/r7-boss-ch05-ch06.yml`，在 Godot 4.6.1 Headless 与 OpenGL3 `--verbose` 双模式下通过新增专项套件及 `boss_combat_identity`、`boss_behavior`、`boss_move_matrix_late`、`boss_heal_windows_late`、`ui_world_integration`、`silent_crown_experience`、`ai_music_pack`、`npm run test:campaign`、`contracts.py lint`、`test_contracts.py`、`build_ledger.py --validate` 全套门禁。
+
+## 2026-12-06：第一章首领「苔钟守母」与第二章首领「绯线执剪者」丝之歌级连段树、2 血重招、对空封锁与专属场地机关重塑（Wave B R7-3 / B03·C02）
+
+- **第一章首领「苔钟守母」（`rust_crown_guardian`，`22 -> 48 HP`）重塑与顶棚三悬钟谐振机关**：
+  - `godot/data/demo_ch01_moss_bell_court.json` & `godot/data/demo_ch01_boss_trial.json`：将苔钟守母生命值提升至 `48 HP`，并在锈冠殿与独立试炼房高处布置 3 口可下劈借力弹跃的青铜顶棚悬钟（`pogo_bell`，保持试炼房 `platform_total <= 4` 与全图零陷阱契约）。
+  - `godot/data/boss_combat_styles.json`、`godot/data/boss_behavior_trees.json`、`godot/scripts/boss_combat_style.gd` & `godot/scripts/boss_overhaul_rust_crown_guardian.gd`：将「钟冠重压 `boss_moss_stamp`」升级为 `damage: 2, telegraph_tier: "lethal"` 重危招式（二阶段释放双层交错地浪），使用 `chain_cancel_ratio: 0.28` 编排「苔镰横扫 `boss_moss_scythe` -> 钟冠重压 `boss_moss_stamp`」与「根冠苏醒 `boss_moss_roots` -> 迫近横扫 `boss_moss_scythe`」紧凑二连击并在收尾留足 `0.90~0.96s` `settle` 喘息回血窗；重踏落地瞬间震响顶棚 3 口青铜悬钟，延迟 `0.65s` 垂落带地面收敛预警的垂直孢子光柱（共享 `wound_receipt` 防多段叠伤，留出安全站位间隙且不阻塞 `STAND=260` 缚丝回血窗）。
+- **第二章首领「绯线执剪者」（`sunken_hammer_smith`，`26 -> 62 HP`）重塑、对空斜裁与二阶段交叉绯丝网**：
+  - `godot/data/demo_ch02_rain_foundry_canal.json`：将绯线执剪者生命值提升至 `62 HP`。
+  - `godot/data/boss_combat_styles.json`、`godot/data/boss_behavior_trees.json`、`godot/scripts/boss_combat_style.gd` & `godot/scripts/boss_overhaul_sunken_hammer_smith.gd`：补齐 `"when": "airborne"` 对空分支 `scissor_air_denial` 并在玩家滞空悬停时将 `boss_shears_thread` 动态上仰为斜上对空裁切光束（地面施放保持水平可跳越轨迹不变）；将「跃转双剪 `boss_shears_turn`」升级为 `damage: 2, telegraph_tier: "lethal"` 重危招式，并用 `chain_cancel_ratio: 0.28` 编排「合剪夹击 `boss_shears_close` -> 跃转双剪 `boss_shears_turn`」高速猎手连段与「断线结阵 `boss_shears_knots` -> 绯线封路 `boss_shears_thread`」封路连段；二阶段施放线结或裁切时在竞技场拉出带 `0.75s` 绷紧闪白预警的延迟爆裂四股交叉绯丝网（遵循 `combat_visual_policy`，共享 `wound_receipt`，随首领重置/失衡/相变/战败立即清理）。
+- **门禁验证与回归保护**：
+  - 新增 `godot/scripts/boss_ch01_ch02_overhaul_validation.gd` 与 `.github/contracts/r7-boss-ch01-ch02.yml`，通过 Headless 与 OpenGL3 双模式实机验证，并保持 `boss_combat_identity`、`boss_behavior`、`boss_move_matrix`、`boss_heal_windows`、`boss_trial`、`trap_free_world`、`npm run test:campaign`、`contracts.py lint`、`test_contracts.py` 与 `build_ledger.py --validate` 全绿。
+
+## 2026-12-06：40 种小怪四档阶梯血量、近身后跳反刺、地面主力对空挑斩、天地双槽协同与回响怪延迟残影爆裂（Wave B R7-2 / B01·C01）
+
+- **40 种非 Boss 小怪生态四档阶梯血量（`base_hp`）与测试探针零侵入兼容**：
+  - `godot/data/original_creature_combat.json`：在不改动 6 大 Boss 条目的前提下，为全部 40 种常规/精锐小怪按章节生态与体型补齐四档 `"base_hp"`（Ch1 苔钟庭轻型 `3..4`、重装钟卫 `5`；Ch2 铸雨渠 `5..6`；Ch3 盐白书库 / Ch4 断弦温室 `7..10`；Ch5 黑曜巡礼路 / Ch6 寂静王冠及 `echo_*` 回响亚种 `10..15`）。
+  - `godot/scripts/enemy_lifecycle.gd` & `godot/scripts/enemy_reactive_tactics.gd`：在 `configure()` 中仅对缺省 `"hp"` 或带章节刷怪点标记（`position` / `ch0*` ID 且携带历史遗留 `"hp": 2`）的非 Boss 刷怪实例升级为物种 `base_hp`（精英怪在此基础上叠乘 `elite.hp_mult`），使六章共 85 处刷怪点 100% 获得阶梯血量并完整展现前摇与交互，同时 100% 保留轻量单测探针显式传入的自定义 `"hp"`。
+- **远程/突刺 `min_range` 与 `<78px` 抛物线快撤反刺（`evade_hop -> riposte`）**：
+  - `godot/data/original_creature_combat.json` & `godot/scripts/enemy_lifecycle.gd`：为远程投射、扇弹、曲射、激光与长距突刺招式补齐 `"min_range": 95..135` 并在 `inherit_species_motion_policy` 中透传，同时确保每个物种至少保留 1 招近身无死角招式，杜绝贴脸发呆死锁。
+  - `godot/scripts/enemy_reactive_tactics.gd` & `godot/scripts/enemy_attack_choice.gd`：当敏捷型地面猎手/远程/长枪兵处于追击态被玩家贴近至 `< 78px` 且 `backstep_cooldown <= 0.0` 时，主动触发 `0.22s` 抛物线微后跳（受 `movement_limits()`、`enemy_motion_sweep.constrain` 实心墙体扫掠与 `chapter_terrain.floor_height` 悬崖落差三重保护，绝不穿墙或掉下平台），落地瞬间刷新 `attack_desire` 进入 `riposte` 窗口优先衔接反刺/射击，并进入 `3.2s` 冷却防止无限风筝；受击、绊倒、死亡或离场重置时立即中止并恢复地面基准高度。
+- **地面近战怪斜上对空挑斩、小队天地双槽并发协同与第 6 章 `echo_*` 延迟残影脉冲**：
+  - `godot/data/original_creature_combat.json`、`godot/scripts/enemy_attack_choice.gd` & `godot/scripts/enemy_reactive_tactics.gd`：保持全部 40 种小怪既有招式 `id` 不变，扩展主力地面近战招式上向判定框（`larva_snap`、`root_staff`、`book_bite`、`bailiff_cleave`、`vine_bite`、`imp_flurry`、`minor_lances`），并在玩家腾空位于上方 `dy < -58px` 时动态扩展地面反空候选招式的 `vertical_tolerance` 与选招评分权重，有效反制无脑下劈骑脸。
+  - `godot/scripts/enemy_attack_choice.gd`：将 `count_other_attackers` 由全员混排上限升级为「地面近战槽（上限 2）+ 空中/远程封位槽（独立上限 1）」天地双槽统计，使地面压制怪出招时飞行/远程同伴可同步发起封位，同时严格保留 `ATTACK_STAGGER_WINDOW = 0.28s` 错峰起手防同帧叠伤。
+  - `godot/scripts/enemy_effects.gd` & `godot/scripts/enemy_reactive_tactics.gd`：为第 6 章全部 `echo_*` 回响亚种在攻击释放瞬间原位生成 `0.45s` 预警延迟的苍白回响残影脉冲 `EchoAfterimagePulse`（地面椭圆波纹/空中同心环预警遵循 `combat_visual_policy` 的 `WARNING_Z` / `DANGER_Z` 层级与 UI 暂停冻结，受击中断、死亡或驻留卸载时自动清理）。
+- **门禁验证与实机回归**：
+  - 新增 `godot/scripts/reactive_enemies_anti_air_validation.gd` 与 `.github/contracts/r7-reactive-enemies.yml`，在本地 Godot 4.6.1 `--headless` 与 `--rendering-driver opengl3 --disable-render-loop --fixed-fps 60 --audio-driver Dummy --verbose` 双模式下零泄漏通过 `382` 项专项断言，并通过 `enemy_ai_behavior`、`enemy_tactical_roles`、`enemy_encounter_roles`、`minor_enemy_skill_art`、`enemy_attack_motion`、`enemy_combat_continuity`、`world_enemy_residency`、`all_chapters_demo`、`npm run test:campaign`、`contracts.py lint`、`test_contracts.py` 与 `build_ledger.py --validate`。
+
 ## 2026-12-06：全契印通用连击失衡破防（1.85s 跪地免触碰伤）、1/2 血重击分层与刀锋闪芒预警、行为树 `chain_cancel_ratio` 无缝连段框架及首领动态挂载钩子（Wave B R7-1 / B02·C01·S02）
 
 - **全流派共享 Boss 连击失衡破防与 1.85s 跪地贴身免伤窗**：
