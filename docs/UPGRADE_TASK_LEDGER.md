@@ -53,6 +53,33 @@
 | T04 | 第二新档已从原J前钟龛字节正常返程取得王冠共鸣，实际付费R接通工房、取得奖励与独立恢复通过；正式零死，校准与反向失败保留（[11-06共鸣报告](report/20261106_t04_crown_resonance_return.md)）；原西环校准1次死亡仍保留；尚未完成六区全流程 | 最终Boss与结局；当前版本完整双顺序、不同构筑与陌生玩家记录 |
 | T05 | 已有 Windows/Linux 打包、ZIP 校验、独立启动和读档写回门禁保留；发布引擎／模板增加官方 SHA512 校验重试与完整安装回执，17 项 HTTP／TLS／归档测试及摘要反向验证通过；入口场景与许可文件由 `build_release` 校验，说明里的键位与游戏默认绑定一致（`test_player_guide_bindings`）；玩家启动时先显示标题卡（继续旅途／新旅途／1–3 槽切换／设置与语言快捷入口／退出），期间世界暂停且隐藏游玩 HUD（`title_card`，11-13／11-26 `G-06`／12-03）；macOS 候选包（通用架构，未公证；已补齐 `Contents/Resources/legal/` 许可、ad-hoc `codesign` 与导出／存档合同烟测，11-15／11-26 `G-03`）；三端导出包已排除 ~682 MiB 废弃图集与 MetSys 编辑器插件（`audit_export_contents.py`，11-26 `G-02`）；设置 `config/version="1.0.0"` 与文件日志默认开启（11-26 `G-16`）；修复发行包 PCK `.remap` 六章局部环境音与普攻三音轮换（12-03／12-04）；CI 官方 action 升至 Node 24（11-15） | 最终三平台候选包的人工实机验收与签名公证（三平台候选包由 CI 自动重建）；结局说明待三结局人工验收后补写 |
 
+## 2026-12-06：通用甲壳碎屑弹药池、钟龛自动补满战具、首领级进攻战具与方向键直发及物理掉落封蜡经济（WP-R6-4 / E02·C03·G01）
+
+- **通用甲壳碎屑池（`shell_shards`）+ 坐钟龛自动补满已装备战具 + 末章跨区材料兑换**：
+  - `godot/scripts/level_encounters.gd`、`godot/scripts/level_catalogue.gd`：全 6 章常规敌（`+4`）与精英敌（`+10`）击败时稳定产出通用甲壳碎屑 `inventory_counts["shell_shards"]`（上限 `400`，完全复用顶层存档 `inventory_counts` 白名单并与 `inventory_materials` 同步，零顶层未知键）。
+  - `godot/scripts/build_system.gd`、`godot/scripts/build_transactions.gd`、`godot/scripts/level_activation.gd`：在 `activate_save_point()` 安坐钟龛时，若持有甲壳碎屑且已装备战具存在缺口，自动按每发 `3` 枚 `shell_shards` 零松脂补给已装备战具并给出补给提示（存档写入失败严格回滚；既有手动付费 `quote_resupply` / `resupply_tools` 原样保留，100% 兼容既有补给预算与收据合同）。
+  - `godot/data/material_exchange.json`、`tools/audit_material_exchange.py`、`tools/test_material_exchange.py`：在保留原有 12 条邻区环路顺序基础上，新增第 5/6 区向中前期的 6 条跨区材料兑换通道（共 18 条，严格满足单次净减材料与碎钱的无套利约束）。
+- **首领级进攻战具（`tri_pin` / `spike_sphere`）+ 上下方向键直发槽位 + 交战热路径异步脏存档**：
+  - `godot/data/build_catalog.json`、`godot/scripts/player_tool_effect.gd`、`godot/scripts/build_persistence.gd`：新增 `tri_pin`（**三连飞针**，扇形瞬发 3 枚高速穿刺钢针，远距/对空全额首领伤害）与 `spike_sphere`（**棘刺悬球**，投出后半空悬停 `3.5s`，敌人或首领触碰引爆三段全额穿刺伤害），并为旧构筑快照兼容回填 `0` 初始库存。
+  - `godot/scripts/level_build.gd`、`godot/scripts/level_world_start.gd`、`godot/scripts/level_overlays.gd`、`godot/scripts/level_ground.gd`：支持 `aim_up + tool_cast` 直发战具槽 `0`、`aim_down + tool_cast` 直发战具槽 `1`（无上下输入保持 `active_tool_slot`）；当房间内存在活跃交战敌人且不在钟龛旁时，`use_tool` 仅标记 `build_tool_save_dirty` 消除按键瞬间同步磁盘 I/O 卡顿，并在安坐钟龛、切房、力竭倒下、跨区与打开构筑/行囊/设置面板时统一落盘。
+- **战场物理弹跳珠屑对象池（`physical_drop_pickup.gd`）+ `pilgrim_braid` 磁吸 + 封蜡松脂串（`120 -> 100` 防掉落）**：
+  - `godot/scripts/physical_drop_pickup.gd`、`godot/scripts/level_rooms.gd`：构建 16 槽位场景内对象池物理掉落（受 `combat_visual_policy` 层级与次级特效负载约束），带抛物线弹跳、地面摩擦与金属叮当音效；佩戴 `pilgrim_braid`（巡礼辫结）触发 `340px` 大范围加速磁吸飞向主角，切房/安坐/超时自动吸纳结清，保底收益即时入账确保无头回归零丢钱。
+  - `godot/scripts/material_exchange.gd`、`godot/scripts/material_exchange_desk.gd`、`godot/scripts/field_transaction.gd`：在钟龛兑换台与工坊工匠旁支持将 `120` 枚散装碎钱封存为死亡绝不掉落的 `sealed_resin_strand`（随时可拆封返还 `100` 枚碎钱，接入 `field_transaction` 原子提交与收支回执）。
+- **验证与合同门禁**：
+  - 新增 `godot/scripts/shards_economy_validation.gd` 与 `.github/contracts/r6-shards-tools-economy.yml`，本地通过全部交易/补给/收据/存档备份沙盒合同、Godot 4.6.1 回归套件及 CI 合同与台账静态校验。
+
+## 2026-12-06：长按常态疾奔（364.8 px/s）、急刹转身背跃跳与战斗钩针刺敌腾空（WP-R6-3）
+
+- **长按常态疾奔（Hold-Sprint `1.28x = 364.8 px/s`）与惯性缓冲平滑交接（`godot/scripts/player_controller.gd`、`godot/scripts/player_animation.gd`、`godot/scripts/player_traversal.gd`）**：
+  - 在保持普通裸跑 `285.0 px/s`、点按冲刺中性收尾 `<= 0.55x` 及同向点按冲刺收尾 `1.22x~1.25x`（`#868` `swift_stepping`）断言一字不差全绿的前提下，新增 `HOLD_SPRINT_SPEED_MULT = 1.28` 与 `hold_sprinting` 常态疾奔机能：当玩家地面冲刺收尾时持续按住 `dash` 键与同向方向键（或地面跑动中长按 `dash` 跨越冲刺并保持按住），无缝进入并持续维持 `364.8 px/s` 常态疾奔；松开 `dash` 键时无损交接回 `swift_stepping` 与 `0.06s` 释放宽限缓冲窗。
+  - 疾奔期间复用分层躯干节点 `grounded_run.body` 微前倾表现，严格保持 `player.sprite` 基准 `sprite_base_scale = (0.66, 0.66)`、`sprite_base_position.y = -58.08` 与零整图旋转。
+- **疾奔急刹转身背跃跳（Skid-Backflip）（`godot/scripts/player_controller.gd`）**：
+  - 在地面常态疾奔中反向推方向键时立即开启 `0.14s` 急刹窗口（`sprint_skid_timer`）并扬起急刹尘烟；窗口内按下 `jump` 触发灵巧转身背跃弧线跳，水平方向立即赋予新朝向 `speed * 1.18`（`336.3 px/s`）冲量，垂直起跳初速严格受单跳上限 `-710.0` 钳制，满按单跳 60Hz 峰高严格锁在 `[140.5, 142.4]px`（实测 `142.23px`）内绝不顶头越界逃课。
+- **战斗钩针刺敌腾空（Combat Needle-Harpoon）与防穿门地形射线门禁（`godot/scripts/player_traversal.gd`、`godot/scripts/grapple_path.gd`）**：
+  - 扩展 `try_start_grapple(player)` 双优先级目标选择：第一优先级 100% 维持既有 `grapple_anchor` 解谜铜环扫描（`430px`、零丝耗）不变；第二优先级在前方无可用解谜锚点且 `player.energy >= 12` 时，扫描前方锥角（`dot >= 0.40`、射程 `80..380px`）内可见、存活（`not dying`、`hp > 0`、`world_residency_active`）且 `grapple_path.enemy_clear` 畅通（无实心墙 bit 1 / 岩石阻挡、且线段绝不穿过任何未开启 `locked_gate` 或 `phase_gate`）的 `"enemy"` 节点（完整支持地面怪、高空飞行怪与 Boss）。
+  - 锁定敌方目标后扣除 `12` 绯线，牵引全程维持 `>= 0.30s` 接触伤免疫（`enemy_contact_guard_timer`），以 `1050 px/s` 高速拉向目标身前 `36px`；抵达目标（距离 `<= 46px` 或超时/目标失效）瞬间对有效可受击目标造成 `1` 点钩针穿刺伤（`take_hit(1, dir)`），赋予抵达后 `>= 0.18s` 脱离接触伤宽容窗，并立即触发 **Harpoon Vault** 向上高弹跃起（`vy = -560.0, vx = dir * 115.0, jump_apex_eligible = true`），同步刷新 `air_jump_available = true` 与 `dash_cooldown = minf(dash_cooldown, 0.08)`。
+- **专项实机物理回归与合同门禁（`godot/scripts/ability_movement_validation.gd`、`.github/contracts/r6-sprint-harpoon.yml`）**：扩充长按 `364.8 px/s` 疾奔巡航与松键交接、`0.14s` 急刹背跃跳与峰高红线、空中钩针刺敌扣丝穿刺弹跃刷新二段跳及实心墙/`locked_gate` 防隔墙逃课实机物理断言，并新增 `r6-sprint-harpoon.yml` 合同通过 Headless / OpenGL3 Verbose 零泄漏与全套路线/镜头/Python 门禁验证。
+
 ## 2026-12-06：《丝之歌》级精锻寒铁绯丝线轴纹章、尖拱/黄铜菱形战具镶座与极简呼吸微章 HUD 重铸（WP-R5-6 / U01·U03）
 
 - **左上角：双层八角铆钉寒铁契印护符座 + 旋转缠绕绯丝线轴鼓轮（Silk Spool）+ 浮雕骨针面具与捻丝导槽**：
