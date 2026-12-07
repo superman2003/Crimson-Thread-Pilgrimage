@@ -933,6 +933,7 @@ func _check_r3_hierarchy_kick_recoil_and_aoe(arena: Node2D, player: ProbePlayer,
     feel.add_kick(Vector2.RIGHT, 7.0, 0.09)
     _check(cam.offset.x > 6.5 and is_equal_approx(cam.offset.y, 0.0) and cam.zoom == Vector2(1.25, 1.25),
         "FeelKit.add_kick applies directional offset without touching camera.zoom")
+    feel.clock_usec += 45000
     feel._process(0.045)
     _check(cam.offset.x > 0.0 and cam.offset.x < 6.5, "FeelKit.add_kick decays smoothly over decay_s")
     feel.set_accessibility({"camera_shake": 0.0})
@@ -973,10 +974,28 @@ func _check_r3_hierarchy_kick_recoil_and_aoe(arena: Node2D, player: ProbePlayer,
     _check(feel.starts.size() == 1 and feel.starts[0].weak >= 0.40 and feel.starts[0].duration <= 0.09,
         "Boss kill triggers bounded heavy controller rumble")
     boss.free()
-    feel.cancel_hitstop()
-    feel._process(0.20)
-    _check(feel._kick_remaining > 0.04 and feel._kick_offset.x > 0.0,
+    var kill_usec := feel.clock_usec
+    # Godot can deliver the pre-physics scale's delta on the frame that
+    # the hit sets time_scale to 0.06. Use one real 60 Hz frame of clock time.
+    feel.clock_usec = kill_usec + 16667
+    feel._process(1.0 / 60.0)
+    _check(absf(feel._kick_remaining - 0.243333) < 0.00001 and feel._kick_offset.x > 6.0
+        and is_equal_approx(Engine.time_scale, 0.06),
+        "Boss kill kick survives the first callback carrying the pre-hitstop scale")
+    feel.clock_usec = kill_usec + 33334
+    feel._process(0.06 / 60.0)
+    _check(absf(feel._kick_remaining - 0.226666) < 0.00001 and feel._kick_offset.x > 5.0
+        and is_equal_approx(Engine.time_scale, 0.06),
+        "Boss kill kick decays during steady slowed frames")
+    feel.clock_usec = kill_usec + 200000
+    feel._process(0.06 / 60.0)
+    _check(absf(feel._kick_remaining - 0.06) < 0.00001 and feel._kick_offset.x > 0.0
+        and is_equal_approx(Engine.time_scale, 1.0),
         "Boss kill camera kick retains directional offset when emerging from 200ms freeze")
+    feel.clock_usec = kill_usec + 260000
+    feel._process(1.0 / 60.0)
+    _check(is_zero_approx(feel._kick_remaining) and feel._kick_offset == Vector2.ZERO,
+        "Boss kill kick expires at 260ms on the restored clock")
     feel._clear_camera_shake()
 
     # 3. Elite kill hierarchy: +35ms hitstop, +0.08 trauma, 5.5px kick.
