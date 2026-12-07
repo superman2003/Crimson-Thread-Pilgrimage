@@ -473,6 +473,60 @@
           ]
         },
         {
+          "id": "sky_mirror_intercept",
+          "when": "airborne",
+          "opening": [
+            "boss_bride_mirror",
+            "boss_bride_crescent"
+          ],
+          "steps": [
+            {
+              "moves": [
+                "boss_bride_mirror",
+                "boss_bride_crescent"
+              ],
+              "chain_cancel_ratio": 0.28
+            },
+            {
+              "moves": [
+                "boss_bride_crescent"
+              ],
+              "response": "approach",
+              "optional": true
+            },
+            {
+              "task": "settle",
+              "duration": 0.74
+            }
+          ]
+        },
+        {
+          "id": "skim_then_echo_pools",
+          "when": "retreat",
+          "phase": 2,
+          "opening": [
+            "boss_bride_dash"
+          ],
+          "steps": [
+            {
+              "moves": [
+                "boss_bride_dash"
+              ],
+              "chain_cancel_ratio": 0.28
+            },
+            {
+              "moves": [
+                "boss_bride_pools"
+              ],
+              "optional": true
+            },
+            {
+              "task": "settle",
+              "duration": 0.88
+            }
+          ]
+        },
+        {
           "id": "echo_then_intercept",
           "when": "committed",
           "opening": [
@@ -482,18 +536,20 @@
             {
               "moves": [
                 "boss_bride_pools"
-              ]
+              ],
+              "chain_cancel_ratio": 0.28
             },
             {
               "moves": [
-                "boss_bride_dash"
+                "boss_bride_dash",
+                "boss_bride_crescent"
               ],
               "response": "retreat",
               "optional": true
             },
             {
               "task": "settle",
-              "duration": 0.38
+              "duration": 0.78
             }
           ]
         },
@@ -505,24 +561,20 @@
           ],
           "steps": [
             {
-              "task": "guard",
-              "duration": 0.24
-            },
-            {
               "moves": [
                 "boss_bride_mirror"
-              ]
+              ],
+              "chain_cancel_ratio": 0.28
             },
             {
               "moves": [
                 "boss_bride_crescent"
               ],
-              "response": "approach",
               "optional": true
             },
             {
               "task": "settle",
-              "duration": 0.36
+              "duration": 0.8
             }
           ]
         },
@@ -538,7 +590,7 @@
           "steps": [
             {
               "task": "approach",
-              "duration": 0.36
+              "duration": 0.28
             },
             {
               "moves": [
@@ -546,15 +598,19 @@
                 "boss_bride_mirror",
                 "boss_bride_pools",
                 "boss_bride_dash"
-              ]
+              ],
+              "chain_cancel_ratio": 0.28
             },
             {
-              "task": "backstep",
-              "duration": 0.3
+              "moves": [
+                "boss_bride_crescent"
+              ],
+              "response": "approach",
+              "optional": true
             },
             {
               "task": "settle",
-              "duration": 0.3
+              "duration": 0.76
             }
           ]
         }
@@ -582,20 +638,19 @@
           ]
         },
         {
-          "id": "keys_cover_escape",
-          "when": "retreat",
+          "id": "crown_air_judgement",
+          "when": "airborne",
           "opening": [
-            "boss_key_return"
+            "boss_key_return",
+            "boss_key_gate"
           ],
           "steps": [
             {
-              "task": "guard",
-              "duration": 0.3
-            },
-            {
               "moves": [
-                "boss_key_return"
-              ]
+                "boss_key_return",
+                "boss_key_gate"
+              ],
+              "chain_cancel_ratio": 0.25
             },
             {
               "moves": [
@@ -606,7 +661,75 @@
             },
             {
               "task": "settle",
-              "duration": 0.45
+              "duration": 0.82
+            }
+          ]
+        },
+        {
+          "id": "crown_collapse_trilogy",
+          "when": "grounded",
+          "phase": 3,
+          "opening": [
+            "boss_key_gate"
+          ],
+          "steps": [
+            {
+              "moves": [
+                "boss_key_gate"
+              ],
+              "chain_cancel_ratio": 0.25
+            },
+            {
+              "moves": [
+                "boss_key_rings"
+              ],
+              "chain_cancel_ratio": 0.25,
+              "optional": true
+            },
+            {
+              "task": "approach",
+              "duration": 0.26
+            },
+            {
+              "moves": [
+                "boss_key_cleave",
+                "boss_key_return"
+              ],
+              "optional": true
+            },
+            {
+              "task": "settle",
+              "duration": 1.54
+            }
+          ]
+        },
+        {
+          "id": "keys_cover_escape",
+          "when": "retreat",
+          "opening": [
+            "boss_key_return"
+          ],
+          "steps": [
+            {
+              "task": "guard",
+              "duration": 0.24
+            },
+            {
+              "moves": [
+                "boss_key_return"
+              ],
+              "chain_cancel_ratio": 0.25
+            },
+            {
+              "moves": [
+                "boss_key_cleave"
+              ],
+              "response": "approach",
+              "optional": true
+            },
+            {
+              "task": "settle",
+              "duration": 0.78
             }
           ]
         },
@@ -621,7 +744,8 @@
             {
               "moves": [
                 "boss_key_gate"
-              ]
+              ],
+              "chain_cancel_ratio": 0.25
             },
             {
               "moves": [
@@ -632,7 +756,7 @@
             },
             {
               "task": "settle",
-              "duration": 0.3
+              "duration": 0.92
             }
           ]
         },
@@ -648,7 +772,7 @@
           "steps": [
             {
               "task": "approach",
-              "duration": 0.5
+              "duration": 0.42
             },
             {
               "moves": [
@@ -660,7 +784,7 @@
             },
             {
               "task": "settle",
-              "duration": 0.3
+              "duration": 0.84
             }
           ]
         }
