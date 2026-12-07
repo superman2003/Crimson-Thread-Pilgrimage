@@ -121,10 +121,10 @@
       "moves": {
         "boss_mantis_guard": {
           "boss_pattern": "duel_parry",
-          "windup": 0.62,
-          "active": 0.46,
+          "windup": 0.60,
+          "active": 0.44,
           "recover": 0.66,
-          "cooldown": 3.6
+          "cooldown": 3.4
         },
         "boss_mantis_lunge": {
           "boss_pattern": "duel_thrust",
@@ -132,26 +132,31 @@
           "windup": 0.58,
           "active": 0.34,
           "recover": 0.82,
-          "cooldown": 2.4,
-          "lunge_speed": 470
+          "cooldown": 2.2,
+          "lunge_speed": 475
         },
         "boss_mantis_overhead": {
           "contact_window": [0.28, 0.72],
           "boss_pattern": "duel_overhead",
           "face_after_plant": 0.32,
-          "windup": 0.96,
+          "windup": 0.72,
           "active": 0.26,
           "recover": 1.02,
-          "cooldown": 3.1
+          "cooldown": 2.8,
+          "range": 225,
+          "hit_height": 176,
+          "offset_y": -68,
+          "damage": 2,
+          "telegraph_tier": "lethal"
         },
         "boss_mantis_flurry": {
           "boss_pattern": "duel_three_beats",
           "face_after_plant": 0.32,
-          "windup": 0.76,
+          "windup": 0.74,
           "active": 1.08,
           "recover": 1.24,
-          "cooldown": 4.8,
-          "lunge_speed": 170,
+          "cooldown": 4.5,
+          "lunge_speed": 175,
           "combo_beats": [
             0.14,
             0.46,
@@ -180,7 +185,10 @@
           "windup": 0.88,
           "active": 0.28,
           "recover": 0.96,
-          "cooldown": 3.3
+          "cooldown": 3.3,
+          "range": 215,
+          "damage": 2,
+          "telegraph_tier": "lethal"
         },
         "boss_bishop_seeds": {
           "boss_pattern": "garden_seed_fan",
