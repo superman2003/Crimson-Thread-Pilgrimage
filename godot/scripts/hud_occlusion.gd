@@ -56,7 +56,9 @@ static func effect_rect(effect: Node2D) -> Rect2:
 	var radius: Variant = effect.get("radius")
 	var reach := maxf(24.0, float(radius)) if (radius is int or radius is float) and is_finite(float(radius)) else 24.0
 	var area := Rect2(effect.global_position - Vector2.ONE * reach, Vector2.ONE * reach * 2.0)
-	if String(effect.get("effect_kind")) == "beam":
+	# Group-only hostile hazards need not implement EnemyAttackEffect's kind.
+	var kind: Variant = effect.get("effect_kind")
+	if (kind is String or kind is StringName) and String(kind) == "beam":
 		var heading: Variant = effect.get("heading")
 		var length: Variant = effect.get("length")
 		if heading is Vector2 and heading.is_finite() and (length is float or length is int) and is_finite(float(length)):
