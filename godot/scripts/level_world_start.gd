@@ -227,6 +227,7 @@ static func save_world(level: Node) -> bool:
             level._toast("归途记录暂未写入，当前旅途进度仍保留。")
         return false
     level.world_state.data = candidate # transfer the fully persisted, privately owned tree.
+    level.set_meta("build_tool_save_dirty", false)
     if level.journey_clock != null:
         level.journey_clock.flush()
     if level.achievements == null:

@@ -60,14 +60,18 @@
           {
             "compatible": [
               "shard",
-              "mine"
+              "mine",
+              "tri_pin",
+              "spike_sphere"
             ]
           },
           {
             "compatible": [
               "mine",
               "fog",
-              "lure"
+              "lure",
+              "tri_pin",
+              "spike_sphere"
             ],
             "requires_mechanism": "crimson"
           }
@@ -211,14 +215,18 @@
           {
             "compatible": [
               "mine",
-              "fog"
+              "fog",
+              "tri_pin",
+              "spike_sphere"
             ]
           },
           {
             "compatible": [
               "shard",
               "mine",
-              "lure"
+              "lure",
+              "tri_pin",
+              "spike_sphere"
             ],
             "requires_mechanism": "bell"
           }
@@ -364,13 +372,17 @@
             "compatible": [
               "fog",
               "lure",
-              "shard"
+              "shard",
+              "tri_pin",
+              "spike_sphere"
             ]
           },
           {
             "compatible": [
               "shard",
-              "mine"
+              "mine",
+              "tri_pin",
+              "spike_sphere"
             ],
             "requires_mechanism": "salt"
           }
@@ -851,6 +863,66 @@
         "currency": 5,
         "materials": {
           "pollen_wax": 1
+        }
+      }
+    },
+    "tri_pin": {
+      "name": "三连飞针",
+      "description": "扇形瞬发三枚高速穿刺钢针，兼顾远距点杀与对空拦截，对首领造成全额伤害。钟龛可用碎钱与黑曜裂片或甲壳碎屑补给。",
+      "kind": "fan_pins",
+      "damage": 2,
+      "pierce": 2,
+      "range": 520,
+      "duration": 0.9,
+      "capacity": 3,
+      "max_instances": 3,
+      "boss_immune_control": true,
+      "unlock_flag": "tool_tri_pin_found",
+      "unlock_boss_flag": "boss_down_ch05",
+      "unlock_item": "relic_tool_tri_pin",
+      "origin_region": "demo_ch05_obsidian_pilgrim_road",
+      "refill_rule": "钟龛补给：安坐自动耗3甲壳碎屑/份，或手动耗4松脂碎片与1黑曜裂片",
+      "icon": "res://assets/ui/seals/needle.svg",
+      "source": "黑曜古道护路匠以劈裂火山玻璃与钢芯锻合的三联发针匣。",
+      "unlock_hint": "击败黑曜古道守门首领或发现遗物后解锁",
+      "risk": "扇形扩散在极远距离仅单针命中窄小目标；耗尽后须回钟龛补给。",
+      "synergy": "可按上或下加战具键瞬发指定槽位，对首领与飞行敌人造成全额穿刺伤害。",
+      "practice": "练习傀儡区可免费试射扇形弹道，不消耗携带次数。",
+      "encounter": "黑曜古道·裂风长阶：扇形三针可同时封住高处振翅敌与近前追兵。",
+      "resupply": {
+        "currency": 4,
+        "materials": {
+          "obsidian_splinter": 1
+        }
+      }
+    },
+    "spike_sphere": {
+      "name": "棘刺悬球",
+      "description": "向前投出悬浮半空 3.5 秒的张力机关球，敌人或首领触碰即引爆三段穿刺伤害。钟龛可用碎钱与王冠残响或甲壳碎屑补给。",
+      "kind": "hover_mine",
+      "damage": 2,
+      "pierce": 3,
+      "range": 96,
+      "duration": 3.5,
+      "capacity": 2,
+      "max_instances": 2,
+      "boss_immune_control": true,
+      "unlock_flag": "tool_spike_sphere_found",
+      "unlock_boss_flag": "boss_down_ch06",
+      "unlock_item": "relic_tool_spike_sphere",
+      "origin_region": "demo_ch06_silent_crown_core",
+      "refill_rule": "钟龛补给：安坐自动耗3甲壳碎屑/份，或手动耗5松脂碎片与1王冠残响",
+      "icon": "res://assets/ui/seals/mine.svg",
+      "source": "无声王座旧卫戍工坊的悬丝张力刺球，触碰崩断主弦时向四周连环迸刺。",
+      "unlock_hint": "击败无声王座守门首领或发现遗物后解锁",
+      "risk": "场上最多同时保留两枚，首领免疫控制但承受全额多段穿刺；耗尽后须回钟龛补给。",
+      "synergy": "在首领冲刺或跃起路径预置悬球，可稳健触发全额三段穿刺爆发。",
+      "practice": "练习傀儡区可免费测试悬停引爆距离，不消耗携带次数。",
+      "encounter": "无声王座·回音长廊：将悬球布在半空要道，拦截俯冲与突进强敌。",
+      "resupply": {
+        "currency": 5,
+        "materials": {
+          "crown_echo_shard": 1
         }
       }
     }
@@ -1631,6 +1703,16 @@
     "tool_lure_found": {
       "tools": [
         "lure"
+      ]
+    },
+    "tool_tri_pin_found": {
+      "tools": [
+        "tri_pin"
+      ]
+    },
+    "tool_spike_sphere_found": {
+      "tools": [
+        "spike_sphere"
       ]
     },
     "charm_reflux_found": {

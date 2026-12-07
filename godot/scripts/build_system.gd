@@ -12,6 +12,9 @@ const FAMILY_TABLES := {"tool": "tools", "combat_accessory": "passives", "travel
 const PART_RULES := 2
 const FAMILY_CAPACITIES := {"tool": 2, "combat_accessory": 3, "travel_accessory": 3, "thread_skill": 2}
 const FAMILY_NAMES := {"tool": "战具", "combat_accessory": "战斗饰件", "travel_accessory": "行旅饰件", "thread_skill": "线技"}
+const SHELL_SHARDS_ITEM := "shell_shards"
+const SHELL_SHARDS_CAP := 400
+const SHARD_AUTO_RESUPPLY_COST := 3
 var catalog: Dictionary = {}
 var state: Dictionary = {}
 var cooldowns: Dictionary = {}
@@ -92,8 +95,9 @@ func sync_progress(inventory_counts: Dictionary, _region_id: String = "", story_
         for id in catalog[table]:
             var item: Dictionary = catalog[table][id]
             var flag := String(item.get("unlock_flag", ""))
+            var boss_flag := String(item.get("unlock_boss_flag", ""))
             var relic := String(item.get("unlock_item", ""))
-            if (not flag.is_empty() and story_flags.get(flag, false) == true) or (not relic.is_empty() and int(inventory_counts.get(relic, 0)) > 0):
+            if (not flag.is_empty() and story_flags.get(flag, false) == true) or (not boss_flag.is_empty() and story_flags.get(boss_flag, false) == true) or (not relic.is_empty() and int(inventory_counts.get(relic, 0)) > 0):
                 _unlock(tables[table], id)
     for id in catalog.crests:
         if story_flags.get(String(catalog.crests[id].mechanism_flag), false) == true:
@@ -491,6 +495,11 @@ func quote_resupply(wallet: Dictionary, plan: Variant = {}) -> Dictionary:
 
 func resupply_tools(wallet: Dictionary, at_bell: bool, plan: Variant = {}) -> Dictionary:
     var result := BUILD_TRANSACTIONS.resupply_tools(self, wallet, at_bell, plan)
+    if bool(result.get("ok", false)): _touch_state()
+    return result
+
+func auto_resupply_equipped_tools(inventory_counts: Dictionary) -> Dictionary:
+    var result := BUILD_TRANSACTIONS.auto_resupply_equipped_tools(self, inventory_counts)
     if bool(result.get("ok", false)): _touch_state()
     return result
 

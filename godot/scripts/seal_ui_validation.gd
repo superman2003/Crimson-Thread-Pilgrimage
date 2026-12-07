@@ -57,7 +57,7 @@ func run() -> void:
     check(ui.build_detail.text.contains("动作风险") and ui.build_detail.text.contains("契印协同"),"Skill detail exposes risk and seal collaboration")
     ui.build_category="战具"
     ui.refresh_build()
-    check(ui.build_grid.get_child_count()==4,"Four finite-use tools have actual UI entries")
+    check(ui.build_grid.get_child_count()==6,"Six finite-use tools have actual UI entries")
     check(ui.build_slot_buttons.size()==2 and not ui.build_slot_buttons[0].text.contains("🔒") and not ui.build_slot_buttons[1].text.contains("🔒"),"Bell mechanism unlocks two compatible equipment locations")
     check(click_id(ui,"fog"),"First tool slot accepts a catalog-compatible fog tool by actual button")
     ui.build_slot_buttons[1].pressed.emit()
