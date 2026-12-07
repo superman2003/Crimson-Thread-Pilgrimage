@@ -92,6 +92,13 @@ static func tick_boss_phase(director: Node, enemies: Array) -> void:
         var enemy_node := enemy_variant as Node
         if enemy_node == null or not is_instance_valid(enemy_node) or enemy_node.get("is_boss") != true:
             continue
+        if director.active_boss_id == director.FINAL_BOSS_ID:
+            if enemy_node.get("kind") != director.FINAL_BOSS_ID:
+                continue
+            # Crown's controller commits each phase against its authored
+            # thresholds; don't lead that transition via a separate HP rule.
+            director.set_boss_phase(int(enemy_node.get("battle_phase")))
+            return
         var hp_value: Variant = enemy_node.get("hp")
         var max_hp_value: Variant = enemy_node.get("max_hp")
         if typeof(hp_value) != TYPE_INT or typeof(max_hp_value) != TYPE_INT:

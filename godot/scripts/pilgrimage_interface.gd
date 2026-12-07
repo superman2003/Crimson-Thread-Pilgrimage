@@ -1163,12 +1163,10 @@ func _refresh_location_and_toast(delta: float, bindings_changed: bool = true) ->
 func _boss_movement_label(actor: Node) -> String:
     var kind := String(actor.get("kind")) if "kind" in actor else ""
     if kind == "silent_crown_core":
-        var ratio := float(actor.hp) / maxf(1.0, float(actor.max_hp))
-        if ratio <= 1.0 / 3.0:
-            return "第三乐章"
-        if ratio <= 2.0 / 3.0:
-            return "第二乐章"
-        return "第一乐章"
+        match int(actor.battle_phase):
+            3: return "第三乐章"
+            2: return "第二乐章"
+            _: return "第一乐章"
     return "第二乐章" if int(actor.battle_phase) == 2 else "第一乐章"
 
 
@@ -1178,6 +1176,16 @@ func _boss_phase_threshold(actor: Node) -> float:
         if typeof(raw) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(raw)):
             return clampf(float(raw), 0.05, 0.95)
     return 0.55
+
+
+func _boss_phase_marks(actor: Node) -> PackedFloat32Array:
+    var second := _boss_phase_threshold(actor)
+    var kind: Variant = actor.get("kind")
+    if kind == "silent_crown_core" and "ai_profile" in actor and actor.ai_profile is Dictionary:
+        var third: Variant = actor.ai_profile.get("phase_three_threshold", 0.0)
+        if (third is int or third is float) and is_finite(float(third)) and float(third) > 0.0 and float(third) < second:
+            return PackedFloat32Array([float(third), second])
+    return PackedFloat32Array([second])
 
 
 func _refresh_boss_intro(delta: float, show_boss: bool, actor: Node, movement: String) -> void:
@@ -1248,9 +1256,9 @@ func _refresh_boss_and_pinned_hud(delta: float = 0.0) -> void:
         var actor_kind := String(actor.get("kind")) if "kind" in actor else ""
         var hp_ratio := clampf(float(actor.hp) / maxf(1.0, float(actor.max_hp)), 0.0, 1.0)
         var movement := _boss_movement_label(actor)
-        var phase_threshold := _boss_phase_threshold(actor)
+        var phase_marks := _boss_phase_marks(actor)
         _refresh_boss_intro(delta, true, actor, movement)
-        var boss_sig := [actor_id, actor_kind, int(actor.battle_phase), int(actor.hp), int(actor.max_hp), phase_threshold]
+        var boss_sig := [actor_id, actor_kind, int(actor.battle_phase), int(actor.hp), int(actor.max_hp), phase_marks]
         if boss_sig != _last_boss_sig:
             _last_boss_sig = boss_sig
             var next_boss: String = String(level._boss_display_name(level.config.get("boss", {}))) + "  ·  " + movement
@@ -1259,7 +1267,7 @@ func _refresh_boss_and_pinned_hud(delta: float = 0.0) -> void:
             boss_bar.max_value = actor.max_hp
             boss_bar.value = actor.hp
             if is_instance_valid(boss_bar_chrome):
-                boss_bar_chrome.phase_marks = PackedFloat32Array([1.0 / 3.0, 2.0 / 3.0]) if actor_kind == "silent_crown_core" else PackedFloat32Array([phase_threshold])
+                boss_bar_chrome.phase_marks = phase_marks
                 boss_bar_chrome.hp_ratio = hp_ratio
                 boss_bar_chrome.queue_redraw()
         if actor_id != _boss_trail_actor_id:
