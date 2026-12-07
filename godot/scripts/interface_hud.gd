@@ -12,6 +12,10 @@ const QUICK_ACTION_DIM_ALPHA := 0.70
 const QUICK_ACTION_RECENT_SECONDS := 2.0
 const MEDALLION_COMBAT_ALPHA := 0.26
 const MEDALLION_IDLE_ALPHA := 0.46
+const MEDALLION_SMALL_COMBAT_ALPHA := 0.70
+const MEDALLION_SMALL_IDLE_ALPHA := 0.76
+const MEDALLION_FULL_SCALE := 0.75 # 960×540 on the authored 1280×720 canvas.
+const MEDALLION_SMALL_SCALE := 0.50 # 640×360.
 const MEDALLION_REST_ALPHA := 0.88
 const TUTORIAL_MOVING_ALPHA := 0.12
 const TUTORIAL_REST_ALPHA := 0.48
@@ -436,6 +440,17 @@ static func apply_compact_hud(ui: Node, compact: bool, delta: float = 0.0) -> vo
     var step := maxf(delta, 0.0) if is_finite(delta) else 0.0
     var engaged := is_player_engaged_or_moving(ui, player)
     var near_sanctuary := is_near_sanctuary_rest(ui) and not engaged
+    # The shortcuts are only six display pixels tall at 640×360. At that
+    # scale, multiplying the normal running fade by the compact dim makes the
+    # labels nearly disappear. Lift the two background states without changing
+    # hit boxes, highlight/rest priority, or the opacity at normal HUD sizes.
+    # Canvas-items stretch can keep the logical viewport at 1280×720 even
+    # when the operating-system window is half that size.
+    var display_scale: float = ui.scale.x
+    var window: Window = ui.get_window()
+    if is_instance_valid(window) and window.size.x > 0 and window.size.y > 0:
+        display_scale = minf(display_scale, minf(window.size.x / 1280.0, window.size.y / 720.0))
+    var small_window := clampf(inverse_lerp(MEDALLION_FULL_SCALE, MEDALLION_SMALL_SCALE, display_scale), 0.0, 1.0)
     for index in ui.quick_actions.size():
         var recent := false
         if index < ui.quick_action_recent_timers.size():
@@ -450,9 +465,9 @@ static func apply_compact_hud(ui: Node, compact: bool, delta: float = 0.0) -> vo
             if highlighted or not visible_gameplay or near_sanctuary:
                 target_mod_alpha = MEDALLION_REST_ALPHA
             elif engaged:
-                target_mod_alpha = MEDALLION_COMBAT_ALPHA
+                target_mod_alpha = lerpf(MEDALLION_COMBAT_ALPHA, MEDALLION_SMALL_COMBAT_ALPHA, small_window)
             else:
-                target_mod_alpha = MEDALLION_IDLE_ALPHA
+                target_mod_alpha = lerpf(MEDALLION_IDLE_ALPHA, MEDALLION_SMALL_IDLE_ALPHA, small_window)
         if step > 0.0 and MOTION.enabled:
             button.modulate.a = move_toward(button.modulate.a, target_mod_alpha, step * 3.2)
         else:

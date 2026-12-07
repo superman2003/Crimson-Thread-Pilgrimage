@@ -625,6 +625,9 @@ func r5_filigree_spool_sockets_and_medallions(main: Node) -> void:
     var ui: Control = main.ui_shell
     var player: Node = main.player
     var saved_motion := MOTION.enabled
+    var saved_window_size := root.size
+    root.size = Vector2i(1280, 720)
+    await process_frame
     var saved_room: String = main.current_room_id
     var saved_pos: Vector2 = player.global_position
     var saved_vel: Vector2 = player.velocity
@@ -710,6 +713,30 @@ func r5_filigree_spool_sockets_and_medallions(main: Node) -> void:
     for btn: Button in ui.quick_actions:
         check(is_equal_approx(btn.modulate.a, 0.26) and is_equal_approx(btn.self_modulate.a, 0.70),
             "running/combat converges quick_actions.modulate.a to 0.26 while preserving self_modulate.a")
+    # Test actual window sizes with canvas-items stretching still enabled.
+    root.size = Vector2i(960, 540)
+    await process_frame
+    ui._process(0.0)
+    check(is_equal_approx(ui.quick_actions[0].modulate.a, 0.26), "960px-equivalent HUD preserves the running fade")
+    root.size = Vector2i(800, 450)
+    await process_frame
+    ui._process(0.0)
+    check(is_equal_approx(ui.quick_actions[0].modulate.a, 0.48), "800px-equivalent HUD interpolates the running fade")
+    root.size = Vector2i(640, 360)
+    await process_frame
+    for step in 8:
+        ui._process(0.1)
+    for btn: Button in ui.quick_actions:
+        check(is_equal_approx(btn.modulate.a * btn.self_modulate.a, 0.49) and btn.get_theme_font_size("font_size") == 12,
+            "640px-equivalent running shortcut holds effective 0.49 opacity without resizing")
+    player.velocity = Vector2.ZERO
+    ui._process(0.0)
+    check(is_equal_approx(ui.quick_actions[0].modulate.a, 0.76), "640px-equivalent idle shortcut remains below rest opacity")
+    MOTION.enabled = false
+    player.velocity = Vector2(210.0, 0.0)
+    ui._process(0.1)
+    check(is_equal_approx(ui.quick_actions[0].modulate.a, 0.70), "reduced motion applies the small-window opacity without fading")
+    MOTION.enabled = true
     player.velocity = Vector2.ZERO
     var shrine: Area2D = null
     for child in LEVEL_HOST.children(main):
@@ -724,6 +751,8 @@ func r5_filigree_spool_sockets_and_medallions(main: Node) -> void:
             "resting near Bell Shrine smoothly surfaces quick_actions medallions to 0.88")
     # Restore fixture state cleanly.
     MOTION.enabled = saved_motion
+    root.size = saved_window_size
+    await process_frame
     main.current_room_id = saved_room
     player.global_position = saved_pos
     player.velocity = saved_vel
