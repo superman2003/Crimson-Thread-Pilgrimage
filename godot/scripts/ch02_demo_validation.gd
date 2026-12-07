@@ -150,6 +150,16 @@ func _run() -> void:
     _assert(state.get("boss_spawned") == true, "CH02 boss gate spawns boss")
     _assert(state.get("boss_arena_locked") == true, "CH02 boss room locks after entry")
     _assert(LEVEL_HOST.find(scene, "boss_arena_lock_wall") != null, "CH02 boss lock wall exists")
+    var lock_wall: StaticBody2D = scene.boss_arena_lock_body
+    if is_instance_valid(lock_wall):
+        var lock_shape := lock_wall.get_child(0) as CollisionShape2D
+        if lock_shape != null and lock_shape.shape is RectangleShape2D:
+            var lock_size: Vector2 = (lock_shape.shape as RectangleShape2D).size
+            var lock_rect := Rect2(lock_shape.global_position - lock_size * 0.5, lock_size)
+            _assert(lock_rect.has_point(Vector2(lock_rect.get_center().x, boss_gate.global_position.y + 32.0)),
+                "CH02 lock collider covers the forge approach, not an upper floor at the same x")
+        else:
+            _assert(false, "CH02 lock has a rectangular collider")
     _assert(scene.boss_actor != null, "CH02 boss actor exists")
     _assert(scene.boss_actor.spawn_id == "C2_B01", "CH02 boss actor has stable spawn id")
     _assert(scene.boss_actor.kind == "sunken_hammer_smith", "CH02 boss actor uses CH02 kind")
