@@ -53,6 +53,19 @@
 | T04 | 第二新档已从原J前钟龛字节正常返程取得王冠共鸣，实际付费R接通工房、取得奖励与独立恢复通过；正式零死，校准与反向失败保留（[11-06共鸣报告](report/20261106_t04_crown_resonance_return.md)）；原西环校准1次死亡仍保留；尚未完成六区全流程 | 最终Boss与结局；当前版本完整双顺序、不同构筑与陌生玩家记录 |
 | T05 | 已有 Windows/Linux 打包、ZIP 校验、独立启动和读档写回门禁保留；发布引擎／模板增加官方 SHA512 校验重试与完整安装回执，17 项 HTTP／TLS／归档测试及摘要反向验证通过；入口场景与许可文件由 `build_release` 校验，说明里的键位与游戏默认绑定一致（`test_player_guide_bindings`）；玩家启动时先显示标题卡（继续旅途／新旅途／1–3 槽切换／设置与语言快捷入口／退出），期间世界暂停且隐藏游玩 HUD（`title_card`，11-13／11-26 `G-06`／12-03）；macOS 候选包（通用架构，未公证；已补齐 `Contents/Resources/legal/` 许可、ad-hoc `codesign` 与导出／存档合同烟测，11-15／11-26 `G-03`）；三端导出包已排除 ~682 MiB 废弃图集与 MetSys 编辑器插件（`audit_export_contents.py`，11-26 `G-02`）；设置 `config/version="1.0.0"` 与文件日志默认开启（11-26 `G-16`）；修复发行包 PCK `.remap` 六章局部环境音与普攻三音轮换（12-03／12-04）；CI 官方 action 升至 Node 24（11-15） | 最终三平台候选包的人工实机验收与签名公证（三平台候选包由 CI 自动重建）；结局说明待三结局人工验收后补写 |
 
+## 2026-12-06：万神殿级首领连战（继承构筑 + 真战死判负 + 四大束缚词缀 + 中场钟龛）、三档首领雕像与动态心愿单实机玩法（Wave A / R6-5）
+
+- **万神殿级首领连战（`godot/scripts/boss_rush.gd`）**：
+  - **继承玩家真实构筑**：从 `World` 或 `options.build_state` 进入时，完整应用当前存档的契印（`crest_id`）、线技校习分支、战具携带量、被动铭饰与永久成长上限，并在连战关卡间延续生命、绯线与战具消耗；无存档夹具环境保持原有累积常驻能力回退，确保 `run_boss_rush_contract.py` 100% 兼容。
+  - **真战死折戟结算**：监听主角战斗死亡（`hp <= 0` / `player_died`），立即终止本次连战并弹出折戟结算窗（记录止步关数与用时，支持一键重开连战或退回钟龛），消除此前 `boss_trial_mode` 无限原地满血复活的不死漏洞。
+  - **四大束缚词缀与中场钟龛休整间**：支持勾选 `needle`（针锋束缚：针击与技能伤害锁 1）、`shell`（甲壳束缚：最大生命上限锁 3）、`silk`（绯线束缚：最大绯线上限锁 50）、`craft`（器物束缚：禁用全部战具与被动铭饰）；第 3 关击败后进入独立计时的 `MidRushShrineRoom` 中场钟龛回满生命、绯线与战具，通关后将单束缚与全束缚徽章（`pantheon_binding_*` / `pantheon_all_bindings`）持久化入 `story_flags`（不改动顶层存档结构）。
+- **三档首领雕像挑战（`godot/scripts/sparring_arena.gd`、`godot/scripts/sparring_desk.gd`、`godot/data/sparring_bouts.json`）**：
+  - 为全部 6 位守门首领复演新增 `attuned`（标准：原数值）、`ascended`（进阶：首领血量 `×1.35`、玩家受击承受双倍 2 血伤害，并挂载六区专属高台与 `pogo_bell` 下劈跳点布局）与 `radiant`（无瑕：首领血量 `×1.35`、受任何未格挡伤害一击必败）三档切换与 `SparringDesk` 万神殿束缚入口，胜利后将 `statue_seal_<bout>_<tier>` 持久化入 `story_flags`。
+- **动态心愿单实机委托（`godot/scripts/optional_challenges.gd`、`godot/scripts/field_contracts.gd`、`godot/data/field_contracts.json`、`godot/scripts/wish_topics.gd`）**：
+  - 在完整保留 12 份基础巡礼契约向后兼容的前提下，新增两类《丝之歌》式动态委托：`fragile_courier`（易碎信物速递：接单激活 `courier_active` 与随身晶瓶提示，途中受击扣血或启用跨区 `shrine_return` 快速传送即震碎信物需重接，无伤徒步抵达目标房发放赏金并解锁巡礼印结算）与 `grand_hunt`（跨房负伤大狩猎：遭遇房精英生命跌至 `<= 50%` 触发阶段撤离并留下指向巢穴的地面绯红血丝踪迹，追入巢穴讨伐二阶段狂暴形态）。
+- **合同门禁与实机回归**：
+  - 新增 `godot/scripts/pantheon_and_dynamic_wishes_validation.gd` 与 `.github/contracts/r6-pantheon-and-wishes.yml`，并通过 `run_boss_rush_contract.py`、`run_practice_review_contract.py`、`run_field_contract_browser_contract.py`、`run_known_wish_contract.py`、`run_expedition_draft_contract.py`、`run_expedition_defer_contract.py` 全部沙盒合同及 `world_boss_rush_cache`、`sparring_tool_acceptance`、`sparring_hall`、`field_contracts`、`optional_challenges`、`achievements`、`save_product`、`world_save_candidate` 实机门禁与 `contracts.py lint`、`test_contracts.py`、`build_ledger.py --validate`。
+
 ## 2026-12-06：通用甲壳碎屑弹药池、钟龛自动补满战具、首领级进攻战具与方向键直发及物理掉落封蜡经济（WP-R6-4 / E02·C03·G01）
 
 - **通用甲壳碎屑池（`shell_shards`）+ 坐钟龛自动补满已装备战具 + 末章跨区材料兑换**：
@@ -79,6 +92,22 @@
   - 扩展 `try_start_grapple(player)` 双优先级目标选择：第一优先级 100% 维持既有 `grapple_anchor` 解谜铜环扫描（`430px`、零丝耗）不变；第二优先级在前方无可用解谜锚点且 `player.energy >= 12` 时，扫描前方锥角（`dot >= 0.40`、射程 `80..380px`）内可见、存活（`not dying`、`hp > 0`、`world_residency_active`）且 `grapple_path.enemy_clear` 畅通（无实心墙 bit 1 / 岩石阻挡、且线段绝不穿过任何未开启 `locked_gate` 或 `phase_gate`）的 `"enemy"` 节点（完整支持地面怪、高空飞行怪与 Boss）。
   - 锁定敌方目标后扣除 `12` 绯线，牵引全程维持 `>= 0.30s` 接触伤免疫（`enemy_contact_guard_timer`），以 `1050 px/s` 高速拉向目标身前 `36px`；抵达目标（距离 `<= 46px` 或超时/目标失效）瞬间对有效可受击目标造成 `1` 点钩针穿刺伤（`take_hit(1, dir)`），赋予抵达后 `>= 0.18s` 脱离接触伤宽容窗，并立即触发 **Harpoon Vault** 向上高弹跃起（`vy = -560.0, vx = dir * 115.0, jump_apex_eligible = true`），同步刷新 `air_jump_available = true` 与 `dash_cooldown = minf(dash_cooldown, 0.08)`。
 - **专项实机物理回归与合同门禁（`godot/scripts/ability_movement_validation.gd`、`.github/contracts/r6-sprint-harpoon.yml`）**：扩充长按 `364.8 px/s` 疾奔巡航与松键交接、`0.14s` 急刹背跃跳与峰高红线、空中钩针刺敌扣丝穿刺弹跃刷新二段跳及实心墙/`locked_gate` 防隔墙逃课实机物理断言，并新增 `r6-sprint-harpoon.yml` 合同通过 Headless / OpenGL3 Verbose 零泄漏与全套路线/镜头/Python 门禁验证。
+
+## 2026-12-06：《丝之歌》级三套契印独立动作模组、43° 四阶段斜下突刺状态机、正面盾防弹刀与 100ms 墙钟输入缓冲（WP-R6-2 / C01·C04）
+
+- **三套契印真·独立动作模组化（`godot/scripts/player_crest_movesets.gd`、`godot/scripts/player_attack.gd`、`godot/scripts/player_abilities.gd`、`godot/scripts/player_seals.gd`）**：
+  - **`crimson`（缝名·猎手型）**：平砍三连第 3 击（`combo_step == 2`）进化为**穿刺突进收针（Needle Lunge Finisher）**，攻击射程与前移中心额外 `×1.28`、赋予向前微突进冲量且命中附带 `+1` 终结增伤（第 1/2 刀帧数与伤害保持原契约不变）；在 `dash_timer > 0` 或 `swift_stepping` 期间按 `attack` 立即截断冲刺转化为高速前突疾刺斩（`crimson_dash_slash`）；空中 `aim_down + 左右` 执行 43° 恒角斜下突刺。
+  - **`bell`（司铸·收割者型）**：空中下劈重构为**宽幅垂直钟锤重劈（Reaper Downsmash）**，强制正交 `Vector2.DOWN` 无斜飘、正下方判定宽度 `>= 116px`，命中额外施加 `+0.30` 削韧（`apply_stagger`）；冲刺/疾奔中按 `attack` 挥出**冲刺钟鸣上挑斩（Dash Rising Slash）**并赋予腾空抬升（`vy = minf(vy, -220)`）；缚丝回血完成后开启 `6.0s` **收割缚丝余韵**，期间近战每次命中敌人额外回复 `+4` 绯线（`energy`）。
+  - **`salt`（校录·漫游者/学者型）**：平砍三连第 3 击（`combo_step == 2`）向前延展 `>= 140px` 窄束穿透针芒判定（高度收束至 `52px` 贯穿直线多目标）；空中下劈为极速精准正交点刺并保留 `>= 0.215s` 有效窗以兼容 `fragile_gate_crack`；冲刺/疾奔中按 `attack` 瞬发零顿足快刺（**Dash Flash-Jab**）并施加 `salt_mark`；缚丝回血完成瞬间引爆周围 `240px` 内带 `salt_mark` 敌人，造成 `2` 点共鸣伤害与 `1.0s` 定身（`apply_snare`）。
+- **43° 斜下突刺四阶段状态机与 `crimson` 下劈探深修复（`godot/scripts/player_crest_movesets.gd`、`godot/scripts/player_attack.gd`、`godot/scripts/player_abilities.gd`）**：
+  - 在朝下攻击尺寸与中心偏移计算中引入 `down_reach := maxf(0.95, reach)`，解除 `crimson`（`reach = 0.80`）的下劈反向惩罚，使脚底有效探深恢复至 `+74.4px`（`>= +74px`），同时保持朝上挥砍原比例缩放。
+  - 锁定恒定 **43° 对角单位向量 `(±0.731, 0.682)`** 与恒速对角突刺（`530 px/s`），彻底修复解锁 `thorn_downstrike` 后突变为 66° 直坠的问题（保留 `thorn_downstrike` 破除 `fragile_terrain` 与重落地表现），全程赋予 `0.26s` `enemy_contact_guard_timer` 躯干接触伤护体（同步修复 `player_abilities.gd` 中技能施放将 `enemy_contact_guard_timer` 清零的漏洞，改为 `maxf(..., 0.22)`）；命中敌人、`pogo_bell` 或尖刺瞬间归零下刺锁定，弹起进入后空翻跃升并在 4 帧后开放二段跳、冲刺与再出刀全取消。
+- **正面砍盾（`front_guard`）弹刀后坐力与重击第 0 帧挽针前摇音（`godot/scripts/player_attack.gd`）**：
+  - 在 `apply_attack_hits` 中识别 `front_guard` 格挡拒绝命中：水平挥砍注入 `-hit_dir * 185 px/s` 弹刀后退速度，朝下劈中保持 `velocity.y > 0.0` 不弹起；启动 `attack_2` 第 0 帧播放轻柔低沉的蓄力挽针前摇音（`player_heavy_windup`），消除 `100ms` 静音空窗。
+- **100ms 真实墙钟输入缓冲与轻量探针兼容（`godot/scripts/player_input_buffer.gd`）**：
+  - 采用 `Time.get_ticks_usec()` 记录 `100_000 usec`（`100ms`）缓冲截止时间戳并在 `Engine.time_scale < 0.99` 顿帧期跨帧护持，彻底免疫 `Engine.time_scale = 0.05` 吞键；放宽 `skill_1` 在冲刺尾段、空中、挥空后摇与 C01 `attack_cancel_lock` 欠债期的入队缓冲（严守欠债还清后才出招），新增 `heal` 缓冲消费，并对全部读取字段使用安全 `player.get(...)` 判空以兼容轻量探针。
+- **门禁验证与合同**：
+  - 新增 `godot/scripts/crest_movesets_dive_validation.gd` 与 `.github/contracts/r6-crest-movesets-dive.yml`，本地通过 Godot 4.6.1 Headless 与 OpenGL3 Verbose 双模式全套实测（`crest_movesets_dive`、`melee_recovery`、`fragile_gate_crack`、`player_action_sfx_sync`、`player_action_buffer`、`seal_combat`、`ability_movement`、`player_melee_feedback` 全部 0 失败、0 `ERROR:`、0 退出资源泄漏）及 `contracts.py lint`、`test_contracts.py`、`build_ledger.py --validate`。
 
 ## 2026-12-06：《丝之歌》级精锻寒铁绯丝线轴纹章、尖拱/黄铜菱形战具镶座与极简呼吸微章 HUD 重铸（WP-R5-6 / U01·U03）
 
@@ -107,6 +136,17 @@
   - Headless 回归套件通过（`suites=8 failures=0`）：`world_passage`（`131 checks` PASS）、`world_residency_inventory`（`checks=754 failures=0`）、`world_staged_build`（`checks=198 failures=0`）、`world_streaming`（`3231 checks` PASS）、`world_material`（`regions=6 checks=3261 failures=0`）、`world_neighbor_gameplay_live`（`checks=52 failures=0`）、`melee_recovery`（`checks=73` PASS）、`grounded_run`（`checks=20200 failures=0`）。
   - Real-GL (`opengl3`) 严苛像素锁与实机套件通过：`validate_region_commit_pixels`（`probes=10 failures=0`）、`validate_neighbor_gameplay_pixels`（`probes=6 failures=0`）、`player_idle_motion`（`checks=233 failures=0`）、`player_layered_idle`（`checks=214 failures=0`）、`enemy_hit_feedback`（`checks=623 failures=0 characters=46`）。
   - Python 静态门禁通过：`audit_export_contents.py`（`reachable=529 errors=0`）、`build_ledger.py --validate`（`LEDGER_FILES_OK`）、`contracts.py lint`（`errors=0`）、`test_contracts.py`（`OK`）。
+
+## 2026-12-06：非对称无三角手绘板岩采样与六章墨线地表生态溢边系统（WP-R5-4 / V03 / W02）
+
+- **三处字节级同步升级 `ROCK_SAMPLE_BEGIN..END` 与洞窟边缘无镜像无三角采样（V03）**：
+  - `godot/shaders/world_rock.gdshader`、`godot/shaders/ink_cave_edge.gdshader`、`godot/shaders/passage_support.gdshader`：废除 `rock_stone` 内原奇偶双格镜像折叠（`1.0 - abs(mod(uv, 2.0) - 1.0)`）造成的 `1254px` 罗夏墨迹对称蝴蝶纹，改用零 `sin`/`cos` 纯代数哈希 `rock_hash2` 为每个网格生成确定性非镜像 UV 平移，配合三角波微幅扭曲与格边窄带 Hermite 双采样混合（`> 77%` 网格内部仅执行单次 `textureLod` 采样，兼顾硬件 GPU 与 CI Mesa `llvmpipe` 软件光栅化极速帧率），叠加基于亮度的深石隙环境光遮蔽（`crevice_ao`）与斜向手绘板岩层理暗脉（`dark_vein`）；三文件 `// ROCK_SAMPLE_BEGIN .. // ROCK_SAMPLE_END` 保持逐字节完全恒等。
+  - `godot/shaders/ink_cave_edge.gdshader`：同步以纯代数无三角窄带双格错位采样替代原 `1536px` 水平镜像折叠，适度释放地面手绘石冠起伏（`max(silhouette_relief, 0.26)`）并在 `join_body` 过渡区按需平滑融入岩体采样。
+- **新建六章专属手绘墨线地表生态与石脊溢边批绘系统（W02 / V03）**：
+  - `godot/scripts/world_surface_foliage.gd` & `godot/scripts/level_scenery.gd`：新增零子节点、零 `Polygon2D`、零碰撞体的视口自适应 `512px` 分桶批绘器 `WorldSurfaceFoliage`，由 `level_scenery.gd:background_shade` 直接挂载于 `LEVEL_HOST.region_parent(level)`（保持 `ChapterTerrain` 直接子节点 100% 仅为 `StaticBody2D` 及流式地形像素一致性契约；后层 `SurfaceFoliageBack` `z = -1` 位于地形节点之后自然覆压 `1.4px` `WalkableContour` 直线并保留 `FIRST_COURT.edge_color` 契约，前层 `SurfaceFoliageFront` `z = 13` 稀疏轻掠角色脚踝），确定性生长六章手绘墨线地表生态（苔庭羽状蕨叶/三叶苔草/青苔卵石/铜铃残片/微光小伞菌、铸雨铆钉护板/六角螺母栓/排水格栅齿/破损铜管头/反光积水、书库卷角羊皮页/白蜡烛根/斜生盐晶簇/雕花压顶线脚、温室卷曲藤须/粉钟花苞/落瓣堆/盘根木节、黑曜柱状玄武岩碎齿/倾斜断戟残铁/余烬灰堆/焦黑石桩、王冠象牙细骨棘/银冠骨针/缠绕暗绯丝线）。
+  - 严格接入 `DecorativeMotion` `30Hz` 节流与叠层/加载/死亡/减弱动态即刻冻结契约：主角在 `< 56px` 内高速跑过、冲刺或挥刃时，近身草簇、书页、花穗与绯丝以 `30Hz` 顺着移动方向自然压弯并阻尼回弹；远距静止态微风重绘自动节流至 `12Hz`（纯静态石铁桶零重绘）。
+- **门禁扩充与全套实机回归验证**：
+  - `godot/scripts/world_rim_validation.gd`：新增三文件 `ROCK_SAMPLE` 字节恒等、零三角函数与无镜像随机采样契约检查、`ChapterTerrain` 纯 `StaticBody2D` 子节点与六章地表生态零 `Polygon2D`/零碰撞体/斜坡法线对齐校验，以及玩家冲刺掠草弹性压弯与 `DecorativeMotion` 地图叠层/减弱动态冻结单元测试。
 
 ## 2026-12-06：远景去雾消接缝、全游 20 钟龛/25 NPC 手绘建筑剧场与 1.36x/1.52x 柔焦掠屏最前景（WP-R5-3）
 
