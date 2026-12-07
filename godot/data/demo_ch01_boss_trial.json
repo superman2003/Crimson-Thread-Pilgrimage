@@ -593,7 +593,7 @@
       1020,
       720
     ],
-    "hp": 22,
+    "hp": 48,
     "damage": 1,
     "patrol": 260,
     "sprite": "res://assets/sprites/original_creatures/rust_crown_guardian/motion_redraw_manifest.json",
@@ -668,5 +668,31 @@
     },
     "repeat_rule": "avoid matching nearby platforms; preserve end caps; vary long-platform middle segments",
     "background": "res://assets/sprites/flat_maps/moss_cavern/background.png"
-  }
+  },
+  "pogo_bells": [
+    {
+      "id": "bell_trial_canopy_w",
+      "position": [
+        540,
+        616
+      ],
+      "kind": "bell_clapper"
+    },
+    {
+      "id": "bell_trial_canopy_c",
+      "position": [
+        840,
+        616
+      ],
+      "kind": "bell_clapper"
+    },
+    {
+      "id": "bell_trial_canopy_e",
+      "position": [
+        1140,
+        616
+      ],
+      "kind": "bell_clapper"
+    }
+  ]
 }

@@ -5,8 +5,8 @@
       "identity": "苔钟守母：镰扫迫近、低跳地浪、高抛孢雨与追地根刺",
       "profile": {
         "preferred_range": 155,
-        "move_speed": 58,
-        "attack_desire_gain": 0.95,
+        "move_speed": 62,
+        "attack_desire_gain": 1.0,
         "max_press_time": 1.15
       },
       "moves": {
@@ -20,20 +20,23 @@
         },
         "boss_moss_stamp": {
           "boss_pattern": "canopy_pulses",
+          "damage": 2,
+          "telegraph_tier": "lethal",
           "face_after_landing": 0.32,
           "windup": 0.86,
           "active": 0.3,
           "recover": 0.95,
           "cooldown": 3.4,
           "shot_count": 2,
-          "projectile_speed": 190
+          "projectile_speed": 190,
+          "speed_step": 45
         },
         "boss_moss_spores": {
           "boss_pattern": "canopy_rain",
-          "windup": 1.05,
+          "windup": 0.92,
           "active": 0.3,
           "recover": 0.84,
-          "cooldown": 4.3,
+          "cooldown": 4.1,
           "shot_count": 5,
           "projectile_speed": 145,
           "gravity": 250
@@ -55,27 +58,28 @@
       "identity": "绯线执剪者：钳剪近身、斜线裁切、线结封路与后撤回剪",
       "profile": {
         "preferred_range": 190,
-        "move_speed": 72,
-        "attack_desire_gain": 0.88,
+        "move_speed": 76,
+        "attack_desire_gain": 0.94,
         "max_press_time": 0.92,
-        "reposition_speed_multiplier": 1.15
+        "reposition_speed_multiplier": 1.18
       },
       "moves": {
         "boss_shears_close": {
           "contact_window": [0.26, 0.76],
           "boss_pattern": "scissor_pincer",
-          "windup": 0.78,
+          "windup": 0.72,
           "active": 0.26,
-          "recover": 0.88,
-          "cooldown": 2.7
+          "recover": 0.84,
+          "cooldown": 2.5
         },
         "boss_shears_thread": {
           "boss_pattern": "scissor_crosscut",
-          "windup": 1.1,
+          "windup": 0.96,
           "active": 0.28,
-          "recover": 1.0,
-          "cooldown": 4.1,
-          "hazard_life": 0.44
+          "recover": 0.96,
+          "cooldown": 3.8,
+          "hazard_life": 0.44,
+          "vertical_tolerance": 320
         },
         "boss_shears_knots": {
           "animation": "attack",
@@ -84,7 +88,7 @@
           "windup": 0.9,
           "active": 0.28,
           "recover": 1.1,
-          "cooldown": 4.7,
+          "cooldown": 4.5,
           "shot_count": 3,
           "spacing": 125,
           "radius": 32,
@@ -93,6 +97,8 @@
         },
         "boss_shears_turn": {
           "boss_pattern": "scissor_reversal",
+          "damage": 2,
+          "telegraph_tier": "lethal",
           "windup": 0.76,
           "active": 0.8,
           "recover": 0.82,
