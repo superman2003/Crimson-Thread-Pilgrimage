@@ -3306,6 +3306,32 @@
       "material": "glassvine_bridge",
       "collision_role": "one_way",
       "route_role": "branch"
+    },
+    {
+      "id": "dome_trellis_west",
+      "rect": [
+        5728,
+        722,
+        62,
+        18
+      ],
+      "color": "3f5e3a",
+      "material": "glassvine_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "dome_trellis_east",
+      "rect": [
+        6130,
+        722,
+        62,
+        18
+      ],
+      "color": "3f5e3a",
+      "material": "glassvine_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
     }
   ],
   "locked_gates": [],
@@ -4079,7 +4105,7 @@
       6070,
       792
     ],
-    "hp": 22,
+    "hp": 78,
     "damage": 1,
     "patrol": 260,
     "reward_item": "silent_mark_greenhouse",

@@ -337,6 +337,32 @@
           ]
         },
         {
+          "id": "aerial_crown_drop",
+          "when": "airborne",
+          "opening": [
+            "boss_mantis_overhead"
+          ],
+          "steps": [
+            {
+              "moves": [
+                "boss_mantis_overhead"
+              ],
+              "chain_cancel_ratio": 0.26
+            },
+            {
+              "moves": [
+                "boss_mantis_flurry"
+              ],
+              "response": "grounded",
+              "optional": true
+            },
+            {
+              "task": "settle",
+              "duration": 0.76
+            }
+          ]
+        },
+        {
           "id": "bait_and_riposte",
           "when": "committed",
           "opening": [
@@ -344,28 +370,28 @@
           ],
           "steps": [
             {
-              "task": "guard",
-              "duration": 0.24
-            },
-            {
               "moves": [
                 "boss_mantis_guard"
-              ]
+              ],
+              "chain_cancel_ratio": 0.26
             },
             {
               "moves": [
                 "boss_mantis_overhead"
               ],
-              "response": "approach",
+              "response": "airborne",
               "optional": true
             },
             {
-              "task": "backstep",
-              "duration": 0.32
+              "moves": [
+                "boss_mantis_lunge"
+              ],
+              "response": "retreat",
+              "optional": true
             },
             {
               "task": "settle",
-              "duration": 0.26
+              "duration": 0.68
             }
           ]
         },
@@ -377,13 +403,17 @@
           ],
           "steps": [
             {
-              "task": "approach",
-              "duration": 0.26
+              "moves": [
+                "boss_mantis_lunge"
+              ],
+              "chain_cancel_ratio": 0.26
             },
             {
               "moves": [
-                "boss_mantis_lunge"
-              ]
+                "boss_mantis_overhead"
+              ],
+              "response": "airborne",
+              "optional": true
             },
             {
               "moves": [
@@ -394,7 +424,7 @@
             },
             {
               "task": "settle",
-              "duration": 0.4
+              "duration": 0.78
             }
           ]
         },
@@ -409,28 +439,28 @@
           ],
           "steps": [
             {
-              "task": "guard",
-              "duration": 0.28
-            },
-            {
               "task": "approach",
-              "duration": 0.4
+              "duration": 0.18
             },
             {
               "moves": [
+                "boss_mantis_lunge",
                 "boss_mantis_overhead",
                 "boss_mantis_flurry",
-                "boss_mantis_lunge",
                 "boss_mantis_guard"
-              ]
+              ],
+              "chain_cancel_ratio": 0.26
             },
             {
-              "task": "backstep",
-              "duration": 0.26
+              "moves": [
+                "boss_mantis_overhead"
+              ],
+              "response": "airborne",
+              "optional": true
             },
             {
               "task": "settle",
-              "duration": 0.26
+              "duration": 0.78
             }
           ]
         }
@@ -458,6 +488,34 @@
           ]
         },
         {
+          "id": "canopy_seed_barrage",
+          "when": "airborne",
+          "opening": [
+            "boss_bishop_seeds",
+            "boss_bishop_roots"
+          ],
+          "steps": [
+            {
+              "moves": [
+                "boss_bishop_seeds",
+                "boss_bishop_roots"
+              ],
+              "chain_cancel_ratio": 0.28
+            },
+            {
+              "moves": [
+                "boss_bishop_staff"
+              ],
+              "response": "approach",
+              "optional": true
+            },
+            {
+              "task": "settle",
+              "duration": 1.24
+            }
+          ]
+        },
+        {
           "id": "cage_and_exit",
           "when": "retreat",
           "opening": [
@@ -467,7 +525,8 @@
             {
               "moves": [
                 "boss_bishop_cage"
-              ]
+              ],
+              "chain_cancel_ratio": 0.28
             },
             {
               "moves": [
@@ -478,7 +537,7 @@
             },
             {
               "task": "settle",
-              "duration": 0.42
+              "duration": 1.96
             }
           ],
           "phase": 2
@@ -491,13 +550,10 @@
           ],
           "steps": [
             {
-              "task": "guard",
-              "duration": 0.22
-            },
-            {
               "moves": [
                 "boss_bishop_roots"
-              ]
+              ],
+              "chain_cancel_ratio": 0.28
             },
             {
               "moves": [
@@ -508,7 +564,7 @@
             },
             {
               "task": "settle",
-              "duration": 0.4
+              "duration": 1.88
             }
           ]
         },
@@ -535,8 +591,15 @@
               ]
             },
             {
+              "moves": [
+                "boss_bishop_staff"
+              ],
+              "response": "approach",
+              "optional": true
+            },
+            {
               "task": "settle",
-              "duration": 0.45
+              "duration": 1.28
             }
           ]
         }

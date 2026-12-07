@@ -125,6 +125,7 @@ static func spawn(actor: Node2D, command: Dictionary, warning: bool) -> bool:
             return true
         "garden_staggered_roots":
             var wound_receipt: Array[bool] = [false]
+            load("res://scripts/boss_overhaul_broken_string_gardener.gd").notify_style_spawn(actor, command, warning)
             var radius := float(command.get("radius", 25.0))
             var spacing := float(command.get("spacing", 120.0))
             var order := [0, 3, 1, 2]
@@ -141,6 +142,7 @@ static func spawn(actor: Node2D, command: Dictionary, warning: bool) -> bool:
             return true
         "garden_side_cage":
             var wound_receipt: Array[bool] = [false]
+            load("res://scripts/boss_overhaul_broken_string_gardener.gd").notify_style_spawn(actor, command, warning)
             var radius := float(command.get("radius", 32.0))
             var cage_xs := _fit_side_cage(actor.attack_target.x, [-240.0, -125.0, 125.0, 240.0], _arena_hazard_bounds(actor, radius), maxf(radius * 2.0, 64.0))
             for x: float in cage_xs:
@@ -148,6 +150,9 @@ static func spawn(actor: Node2D, command: Dictionary, warning: bool) -> bool:
                 if pool != null:
                     pool.shared_wound_receipt = wound_receipt
             return true
+        "duel_parry", "duel_thrust", "duel_overhead", "duel_three_beats":
+            load("res://scripts/boss_overhaul_saltwhite_contract_judge.gd").ensure_attached(actor)
+            return false
         "mirror_position_echo":
             var wound_receipt: Array[bool] = [false]
             var radius := float(command.get("radius", 31.0))
