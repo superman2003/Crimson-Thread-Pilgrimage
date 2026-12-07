@@ -134,6 +134,12 @@ static func update_patrol_or_aggro(actor: Node, delta: float, target: CharacterB
             return
         if actor._try_start_attack(target):
             return
+        # An attack window just beyond the territory does not authorize pursuit.
+        # On a short deck, approaching can destroy the runway for that very attack.
+        if not actor.is_boss and actor.locomotion == "ground" and actor.tactical_role == "patrol" and actor.leash_radius > 0.0 and absf(target.global_position.x - actor.spawn_position.x) > actor.leash_radius:
+            actor.last_ai_decision = "leash:hold"
+            actor._set_enemy_animation("idle")
+            return
         actor._move_in_combat(delta, target)
         return
     if actor.boss_brain != null:actor.boss_brain.reset_plan()
