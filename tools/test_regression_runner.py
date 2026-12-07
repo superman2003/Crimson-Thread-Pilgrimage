@@ -64,8 +64,8 @@ class CompletionContractTests(unittest.TestCase):
             ) as launch:
                 failures = runner.run_suites('godot', ['world_neighbor_gameplay', 'enemy_visibility'],
                                              None, logs, root / 'scratch', False, {})
-                self.assertEqual([call.kwargs['timeout'] for call in launch.call_args_list], [300, 180])
-                self.assertEqual(failures, ['world_neighbor_gameplay: timeout after 300s',
+                self.assertEqual([call.kwargs['timeout'] for call in launch.call_args_list], [480, 180])
+                self.assertEqual(failures, ['world_neighbor_gameplay: timeout after 480s',
                                             'enemy_visibility: timeout after 180s'])
                 launch.reset_mock()
                 failures = runner.run_suites('godot', ['world_neighbor_gameplay'],
