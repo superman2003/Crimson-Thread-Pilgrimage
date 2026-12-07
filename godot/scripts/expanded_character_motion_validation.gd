@@ -267,15 +267,17 @@ func _check_live_playback(stage: Node2D) -> void:
         check(seen.size() == sprite.sprite_frames.get_frame_count(sprite.animation), "live phase presents every "+pair[1]+" pose")
         enemy._pose_sprite(pair[0],command)
         check(sprite.frame == 0 and sprite.is_playing(), "repeated phase restarts "+pair[1])
-    var receiving_animation: StringName=enemy.animated_sprite.animation
-    var receiving_frame: int=enemy.animated_sprite.frame
-    var receiving_scale: Vector2=enemy.sprite.scale
+    enemy.hit_clock_override_usec = 5_000_000
     enemy.take_hit(1,1)
-    check(enemy.animated_sprite.animation==receiving_animation and enemy.animated_sprite.frame==receiving_frame and enemy.sprite.scale==receiving_scale, "hit overlays current pose without a size or frame pop")
-    await create_timer(0.10).timeout
-    receiving_frame=enemy.animated_sprite.frame
+    var hurt_scale: Vector2 = enemy.sprite_base_scale
+    check(String(enemy.animated_sprite.animation).begins_with("hurt") and enemy.sprite.scale.is_equal_approx(hurt_scale*enemy.HIT_SQUASH_PEAK), "non-armored hit presents authored hurt pose with transient squash")
+    enemy.hit_clock_override_usec = 5_100_000
+    enemy._process(0.016)
+    enemy.hit_clock_override_usec = -1
+    check(enemy.sprite.scale.is_equal_approx(enemy.sprite_base_scale) and enemy.sprite.position.is_equal_approx(enemy.sprite_base_position) and not enemy.is_processing(), "80ms wall-clock squash/shake restores exact base transform and sleeps _process")
     enemy.take_hit(1,-1)
-    check(enemy.animated_sprite.frame==receiving_frame and enemy.sprite.scale==receiving_scale, "second hit keeps current body size and animation phase")
+    hurt_scale = enemy.sprite_base_scale
+    check(String(enemy.animated_sprite.animation).begins_with("hurt") and enemy.sprite.scale.is_equal_approx(hurt_scale*enemy.HIT_SQUASH_PEAK), "second hit replays hurt pose and transient squash")
     enemy._begin_death_dissolve()
     check(enemy.animated_sprite.animation == &"death", "death sequence starts")
     var death_seen := {}

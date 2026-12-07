@@ -5,7 +5,7 @@ import run_godot_regressions as runner
 class ShardCoverageTests(unittest.TestCase):
     def test_all_registered_suites_are_covered_once(self):
         suites = runner.DEFAULT_SUITES + runner.NARRATIVE_SUITES
-        parts = [runner.select_shard(suites, index, 3) for index in range(1, 4)]
+        parts = [runner.select_shard(suites, index, 4) for index in range(1, 5)]
         flattened = [suite for part in parts for suite in part]
         self.assertCountEqual(flattened, suites)
         self.assertEqual(len(flattened), len(set(flattened)))
@@ -19,9 +19,9 @@ class ShardCoverageTests(unittest.TestCase):
         self.assertEqual(runner.select_shard(suites, 1, 1), suites)
 
     def test_invalid_or_empty_shards_cannot_report_success(self):
-        for index, count in [(0, 3), (4, 3), (1, 0), (-1, 3), (1, -2), (1, 4)]:
+        for index, count in [(0, 4), (5, 4), (1, 0), (-1, 4), (1, -2), (1, 5)]:
             with self.subTest(index=index, count=count), self.assertRaises(ValueError):
-                runner.select_shard(['a', 'b', 'c'], index, count)
+                runner.select_shard(['a', 'b', 'c', 'd'], index, count)
 
 if __name__ == '__main__':
     unittest.main()

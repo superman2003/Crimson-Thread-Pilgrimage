@@ -9,6 +9,7 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const ORIGINAL_ART := preload("res://scripts/hand_drawn_assets.gd")
 const SWEEP := preload("res://scripts/enemy_motion_sweep.gd")
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
+const BLADE_CLASH := preload("res://scripts/combat_blade_clash.gd")
 
 static func configure(actor: Node, data: Dictionary, sprite_path: String, boss_flag: bool = false, profile: Dictionary = {}) -> void:
     actor.spawn_id = String(data.get("id", "enemy"))
@@ -88,6 +89,10 @@ static func configure(actor: Node, data: Dictionary, sprite_path: String, boss_f
         actor.cooldowns[String(command.get("id", "attack"))] = float(command.get("start_cooldown", 0.0))
     actor.tactical_role = "boss" if actor.is_boss else String(actor.ai_profile.get("tactical_role", "patrol"))
     if not actor.TACTICAL_ROLES.has(actor.tactical_role): actor.tactical_role = "patrol"
+    actor.weight_class = BLADE_CLASH.resolve_weight_class(actor)
+    actor.body_material = BLADE_CLASH.resolve_body_material(actor)
+    if not actor.body_material.is_empty():
+        actor.death_sfx_key = BLADE_CLASH.death_sfx_for_material(actor.body_material, actor.death_sfx_key)
 
 
 static func inherit_species_motion_policy(overrides: Array, species_attacks: Array) -> Array:
@@ -141,7 +146,10 @@ static func contact_visual_call_serial(actor: Node) -> int:
 static func hit_is_armored(actor: Node) -> bool:
     # Poise: after being chained, the next attack shrugs off interruption.
     # Elites keep poise through every strike once it has begun.
-    return (actor.poise_timer > 0.0 and actor.state in ["windup", "active"]) or (actor.is_elite and actor.state == "active")
+    # Heavy enemies retain light super-armor during committed active strikes against 1-damage pokes.
+    if (actor.poise_timer > 0.0 and actor.state in ["windup", "active"]) or (actor.is_elite and actor.state == "active"):
+        return true
+    return actor.weight_class == "heavy" and actor.state == "active" and int(actor.last_hit_amount) < 2
 
 
 static func react_to_hit(actor: Node, hit_direction: int) -> void:
@@ -166,7 +174,7 @@ static func react_to_hit(actor: Node, hit_direction: int) -> void:
     actor.pose_loop_fit = 0.0
     actor.state = "recover"
     actor.state_timer = 0.16
-    if not actor.original_visual:actor._fit_animation_duration(actor.state_timer)
+    actor._fit_animation_duration(actor.state_timer)
     actor._clear_telegraph()
     if actor.recent_hit_times.size() >= 3 and actor.poise_cooldown <= 0.0:
         actor.poise_timer = 1.8
@@ -174,8 +182,8 @@ static func react_to_hit(actor: Node, hit_direction: int) -> void:
         actor.attack_desire = maxf(actor.attack_desire, actor._attack_desire_threshold())
         if actor.status_cues != null and is_instance_valid(actor.status_cues):
             actor.status_cues.wake()
-    # Close-range ground fighters hop clear of a combo instead of eating it.
-    var close_fighter = actor.locomotion == "ground" and float(actor.ai_profile.get("preferred_range", 54.0)) < 120.0
+    # Close-range nimble ground fighters hop clear of a combo instead of eating it.
+    var close_fighter = actor.locomotion == "ground" and actor.weight_class not in ["heavy", "colossus"] and float(actor.ai_profile.get("preferred_range", 54.0)) < 120.0
     if close_fighter and actor.recent_hit_times.size() >= 2 and actor.backstep_cooldown <= 0.0:
         actor.knockback_velocity = float(hit_direction) * 560.0
         actor.backstep_cooldown = 3.0
@@ -216,6 +224,7 @@ static func begin_death_dissolve(actor: Node) -> void:
     # 契约碎页散开——纸页撕裂与低频钟声叠层（同走独立宿主避免截断）。
     if actor.is_boss and actor.kind == "saltwhite_contract_judge":
         actor._play_detached_sfx("ch03_beat_contract_break", -8.0)
+    actor._clear_hit_visuals(true)
     actor.pose_loop_animation = ""
     actor._set_enemy_animation("death")
     actor._pose_sprite("death")
@@ -404,6 +413,10 @@ static func tick_timers(actor: Node, delta: float) -> void:
     actor.poise_cooldown = maxf(0.0, actor.poise_cooldown - delta)
     actor.backstep_cooldown = maxf(0.0, actor.backstep_cooldown - delta)
     actor.patrol_pause_timer = maxf(0.0, actor.patrol_pause_timer - delta)
+    if actor.hurt_pose_timer > 0.0:
+        actor.hurt_pose_timer = maxf(0.0, actor.hurt_pose_timer - delta)
+        if actor.hurt_pose_timer <= 0.0 and actor.is_boss and actor.state == "patrol" and actor.animated_sprite != null and String(actor.animated_sprite.animation).begins_with("hurt"):
+            actor._set_enemy_animation("idle")
     if actor.salt_mark_timer > 0.0 or actor.snare_timer > 0.0 or actor.trip_timer > 0.0 or actor.interference_timer > 0.0 or actor.lure_timer > 0.0 or actor.poise_timer > 0.0:
         if actor.status_cues != null and is_instance_valid(actor.status_cues) and not actor.status_cues.is_processing():
             actor.status_cues.wake()
@@ -417,6 +430,14 @@ static func tick_timers(actor: Node, delta: float) -> void:
         if absf(actor.knockback_velocity) < 8.0:
             actor.knockback_velocity = 0.0
         actor._clamp_movement_bounds()
+    if absf(actor.knockback_velocity_y) > 0.0:
+        var decay_y = exp(-maxf(0.0, delta) / actor.KNOCKBACK_TAU)
+        var start_y = actor.global_position
+        var finish_y = start_y + Vector2(0.0, actor.knockback_velocity_y * actor.KNOCKBACK_TAU * (1.0 - decay_y))
+        actor.global_position = SWEEP.constrain(actor, start_y, finish_y, false, true) if actor.is_inside_tree() else finish_y
+        actor.knockback_velocity_y = 0.0 if absf(actor.global_position.y - finish_y.y) > 0.01 else actor.knockback_velocity_y * decay_y
+        if absf(actor.knockback_velocity_y) < 8.0:
+            actor.knockback_velocity_y = 0.0
     var cooldown_rate := 1.15 if actor.is_boss and actor.battle_phase >= 2 else 1.0
     for key in actor.cooldowns.keys():
         actor.cooldowns[key] = maxf(0.0, float(actor.cooldowns[key]) - delta * cooldown_rate)
@@ -544,6 +565,11 @@ static func reset_for_respawn(actor: Node) -> void:
         actor.cooldowns[String(command.get("id", "attack"))] = float(command.get("start_cooldown", 0.0))
     actor.hp = actor.max_hp
     actor.knockback_velocity = 0.0
+    actor.knockback_velocity_y = 0.0
+    actor.hurt_pose_timer = 0.0
+    actor._clear_hit_visuals(true)
+    if actor.has_meta(BLADE_CLASH.LAST_CLASH_TOKEN_META):
+        actor.remove_meta(BLADE_CLASH.LAST_CLASH_TOKEN_META)
     if actor.ground_body != null:
         actor.ground_body.velocity = Vector2.ZERO
         actor.ground_body.reset_vault_landing()

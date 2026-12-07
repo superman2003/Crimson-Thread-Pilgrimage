@@ -4,6 +4,7 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const ENEMY_PLACEMENT := preload("res://scripts/enemy_placement.gd")
+const BLADE_CLASH := preload("res://scripts/combat_blade_clash.gd")
 
 static func platform_under_position(level: Node, position_value: Vector2, clearance: float = 40.0) -> String:
     var expected_top := position_value.y + clearance
@@ -143,7 +144,9 @@ static func enemy(level: Node, data: Dictionary) -> Area2D:
     # Collision clearance and support depend on the active destination, never
     # on the region in which the detached actor was prepared.
     enemy.position = level._resolve_enemy_spawn_position(data)
-    enemy.set("death_sfx_key", level._enemy_death_sfx_key())
+    var species_material := BLADE_CLASH.resolve_body_material(enemy)
+    var chapter_sfx: String = level._enemy_death_sfx_key()
+    enemy.set("death_sfx_key", BLADE_CLASH.death_sfx_for_material(species_material, chapter_sfx))
     var floor_platform_id: String = level._platform_under_position(enemy.position, clearance)
     if level.world_platforms != null:
         level._hold_actor_support(floor_platform_id)

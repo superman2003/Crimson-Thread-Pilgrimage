@@ -424,15 +424,19 @@ func run() -> void:
     check(sprite.flip_h==initial_flip,"paused reverse pivot completes in its captured direction")
     face(actor,not initial_flip)
     check(actor.motion_transitions.active==&"turn","latest facing can start the following pivot")
-    var hit_texture := current_texture(actor)
+    actor.hit_clock_override_usec = 5_000_000
     actor.take_hit(1,1)
     actor.motion_transitions.tick(actor,Vector2.ZERO,"patrol")
-    check(current_texture(actor)==hit_texture and sprite.animation==&"turn","hit overlays the exact gesture pose already visible")
+    check(actor.motion_transitions.active.is_empty() and String(sprite.animation).begins_with("hurt") and sprite.flip_h!=initial_flip,"non-armored hit interrupts cosmetic pivot into authored hurt pose and commits target facing")
     check(actor.flash_timer>0 and actor.knockback_velocity>0,"accepted hit retains production flash and knockback")
-    check(sprite.scale==rig_scale and sprite.position==rig_position,"accepted hit cannot resize or shift the local art rig")
-    await finish(actor)
+    actor.hit_clock_override_usec = 5_100_000
+    actor._process(0.016)
+    actor.hit_clock_override_usec = -1
+    check(sprite.scale.is_equal_approx(actor.sprite_base_scale) and sprite.position.is_equal_approx(actor.sprite_base_position),"wall-clock squash/shake restores exact local art rig")
     actor.state="patrol"
     actor.active_attack={}
+    actor.hurt_pose_timer=0.0
+    actor._set_enemy_animation("idle")
 
     # The actual measured movement feeds the presentation controller; no AI
     # timers or actor displacement are owned by that controller.

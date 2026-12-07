@@ -10,6 +10,7 @@ const HOOK_ART := preload("res://scripts/player_hook_art.gd")
 const HURT_ART := preload("res://scripts/player_hurt_art.gd")
 const INCOMING_DIRECTION_META := &"_incoming_attack_direction"
 const GUARD_SOURCE_META := &"_incoming_guard_source_position"
+const INCOMING_ATTACKER_META := &"_incoming_attacker_node"
 const GUARD_OVERLAP_TOLERANCE_X := 18.0
 
 static func _is_debug_invulnerable(player: Node) -> bool:
@@ -38,6 +39,12 @@ static func take_damage(player: Node, amount: int, source_position: Vector2, blo
         if raw_guard_source is Vector2:
             guard_source = raw_guard_source
         player.remove_meta(GUARD_SOURCE_META)
+    var attacker_node: Node = null
+    if player.has_meta(INCOMING_ATTACKER_META):
+        var raw_attacker: Variant = player.get_meta(INCOMING_ATTACKER_META, null)
+        if raw_attacker is Node and is_instance_valid(raw_attacker):
+            attacker_node = raw_attacker
+        player.remove_meta(INCOMING_ATTACKER_META)
     if player.arrival_guard_timer > 0.0:
         return false
     if _is_debug_invulnerable(player):
@@ -69,6 +76,12 @@ static func take_damage(player: Node, amount: int, source_position: Vector2, blo
             # Guard refund stays below its payment: no repeatable energy source.
             player.gain_energy(4 if not from_defense_skill else 0)
             player.ability_action.emit("bell_guard", player.global_position, Vector2(player.facing, 0))
+            if attacker_node != null and is_instance_valid(attacker_node) and not attacker_node.is_queued_for_deletion() and not bool(attacker_node.get("dying")):
+                var counter_dir: int = -signi(attack_dir) if attack_dir != 0 else (1 if attacker_node is Node2D and (attacker_node as Node2D).global_position.x >= player.global_position.x else -1)
+                if String(attacker_node.get("locomotion")) != "stationary" and not bool(attacker_node.get("is_boss")) and String(attacker_node.get("weight_class")) != "colossus":
+                    attacker_node.set("knockback_velocity", float(counter_dir) * 240.0)
+                if attacker_node.has_method("apply_stagger"):
+                    attacker_node.apply_stagger(0.55)
             if player.feel != null:
                 player.feel.hitstop(55.0)
                 player._add_trauma(0.18)
@@ -267,6 +280,10 @@ static func _clear_combat_restoration_state(player: Node, clear_build_cooldowns:
     player.enemy_contact_guard_timer = 0.0
     player.hazard_pogo_guard_timer = 0.0
     player.self_flash_timer = 0.0
+    if player.has_meta(&"_blade_clash_last_usec"):
+        player.remove_meta(&"_blade_clash_last_usec")
+    if player.has_meta(&"_blade_clash_chain"):
+        player.remove_meta(&"_blade_clash_chain")
     if player.flash_material != null:
         player.flash_material.set_shader_parameter("flash_amount", 0.0)
     if clear_build_cooldowns and player.build_system != null and player.build_system.get("cooldowns") is Dictionary:

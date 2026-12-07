@@ -204,11 +204,19 @@ class PlayerBladeArc extends Node2D:
 			return 4
 		return 5
 
+	func _should_advance_hitstop_cel(player: Node) -> bool:
+		if Engine.time_scale > 0.001 and Engine.time_scale < 0.95:
+			return true
+		return player != null and is_instance_valid(player) and bool(player.get("attack_hit_confirmed"))
+
 	func _sync_visual_state() -> void:
+		var player: Node = owner_ref.get_ref() if owner_ref != null else null
 		if reduced_flash:
 			current_cel = 3
 			current_alpha = minf(REDUCED_MAX_ALPHA, 0.38 * clampf((DURATION - age) / 0.045, 0.0, 1.0))
 		else:
+			if age < 0.036 and _should_advance_hitstop_cel(player):
+				age = 0.036
 			current_cel = _cel_for_age(maxf(0.0, age))
 			current_alpha = 0.94 * clampf((DURATION - age) / 0.04, 0.0, 1.0)
 		var mat: ShaderMaterial = select_material.call(crest_id, reduced_flash)
@@ -224,8 +232,9 @@ class PlayerBladeArc extends Node2D:
 		if not _is_player_swing_valid(player):
 			deactivate()
 			return
+		var wall_dt := maxf(0.0, delta) / maxf(Engine.time_scale, 0.001) if is_finite(delta) else 0.0
 		if sampled:
-			age += maxf(0.0, delta)
+			age += wall_dt
 		else:
 			sampled = true
 		if age >= DURATION:

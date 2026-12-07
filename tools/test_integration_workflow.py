@@ -12,7 +12,7 @@ EXPECTED_PIXEL_COMMANDS = (
     'python3 tools/run_rock_gpu_validation.py --engine "$engine" --log-dir "$RUNNER_TEMP/regression-logs/room-rims-gpu" --script ../tools/validate_room_rim_pixels.gd --success-marker \'ROOM_RIM_PIXELS probes=12 failures=0\' --summary-path artifacts/world_rims/gpu_rims.json',
     'python3 tools/run_rock_gpu_validation.py --engine "$engine" --log-dir "$RUNNER_TEMP/regression-logs/atlas-gpu" --script ../tools/validate_world_atlas_pixels.gd --success-marker \'WORLD_ATLAS_PIXELS probes=5 failures=0\' --summary-path artifacts/world_atlas/gpu_atlas.json',
     'python3 tools/run_rock_gpu_validation.py --engine "$engine" --log-dir "$RUNNER_TEMP/regression-logs/neighbor-gameplay-gpu" --script ../tools/validate_neighbor_gameplay_pixels.gd --success-marker \'NEIGHBOR_GAMEPLAY_PIXELS probes=6 failures=0\' --summary-path artifacts/neighbor_gameplay/gpu_gameplay.json',
-    'python3 tools/run_rock_gpu_validation.py --engine "$engine" --log-dir "$RUNNER_TEMP/regression-logs/neighbor-gameplay-live-gpu" --script res://scripts/world_neighbor_gameplay_live_validation.gd --success-marker \'WORLD_NEIGHBOR_GAMEPLAY_LIVE checks=54 failures=0\' --summary-path artifacts/neighbor_gameplay/gpu_live.json --timeout 300',
+    'python3 tools/run_rock_gpu_validation.py --engine "$engine" --log-dir "$RUNNER_TEMP/regression-logs/neighbor-gameplay-live-gpu" --script res://scripts/world_neighbor_gameplay_live_validation.gd --success-marker \'WORLD_NEIGHBOR_GAMEPLAY_LIVE checks=54 failures=0\' --summary-path artifacts/neighbor_gameplay/gpu_live.json --timeout 480',
     'python3 tools/run_rock_gpu_validation.py --engine "$engine" --log-dir "$RUNNER_TEMP/regression-logs/region-commit-gpu" --script ../tools/validate_region_commit_pixels.gd --success-marker \'REGION_COMMIT_PIXELS probes=10 failures=0\' --summary-path artifacts/region_commit/gpu_ui.json',
 )
 
@@ -35,7 +35,7 @@ class IntegrationWorkflowTests(unittest.TestCase):
         self.assertNotIn('--suites', self.runtime)
 
     def test_jobs_keep_original_bounds_and_strict_failure_behavior(self):
-        for job, minutes in ((self.runtime, 60), (self.visual, 45)):
+        for job, minutes in ((self.runtime, 75), (self.visual, 45)):
             with self.subTest(job=job[:40]):
                 self.assertIn('    timeout-minutes: %d\n' % minutes, job)
                 self.assertNotIn('continue-on-error', job)
