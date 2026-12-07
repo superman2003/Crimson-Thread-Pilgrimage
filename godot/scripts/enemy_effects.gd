@@ -373,6 +373,8 @@ static func spawn_windup_vfx(actor: Node, command: Dictionary) -> void:
 
 
 static func spawn_attack_burst_vfx(actor: Node, command: Dictionary) -> void:
+    if not actor.is_boss:
+        REACTIVE_TACTICS.try_spawn_echo_afterimage(actor, command)
     if BOSS_SKILL_ART.spawn(actor, command, "execution"): return
     if MINOR_SKILL_ART.spawn(actor,command,"execution"): return
     if actor.original_visual:
@@ -452,6 +454,7 @@ static func spawn_hit_spark(actor: Node, hit_direction: int, contact_call: int =
     CONTACT_ART.receiver_hit(actor, hit_direction, contact_call)
 
 
+const REACTIVE_TACTICS := preload("res://scripts/enemy_reactive_tactics.gd")
 const DEATH_BURST_PALETTES := {
     "death_moss": [Color("6f8a58"), Color("c4b898"), Color("4a5c3d")],
     "death_copper": [Color("b87e4a"), Color("5f9a8d"), Color("e2c07a")],
@@ -622,6 +625,7 @@ class EnemyDeathBurst extends Node2D:
 
 
 static func cancel_attack_effects(actor: Node) -> void:
+    REACTIVE_TACTICS.cancel_echo_pulses(actor, false)
     for effect in actor.owned_attack_effects:
         if is_instance_valid(effect) and not effect.is_queued_for_deletion():
             effect.cancel()
@@ -635,6 +639,7 @@ static func cancel_attack_effects(actor: Node) -> void:
 
 
 static func cancel_unarmed_attack_effects(actor: Node) -> void:
+    REACTIVE_TACTICS.cancel_echo_pulses(actor, true)
     # Interruptions cancel owned effect objects only while age < arm_delay.
     # This includes visible warning shapes and delayed floor hazards; a
     # projectile/wave with arm_delay == 0 is already emerged and remains live.
