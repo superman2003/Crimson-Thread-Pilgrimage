@@ -7,6 +7,8 @@ const GUARD_ART := preload("res://scripts/player_guard_art.gd")
 const HEAL_ART := preload("res://scripts/player_heal_art.gd")
 const PLAYER_INPUT_BUFFER := preload("res://scripts/player_input_buffer.gd")
 const PLAYER_SEALS := preload("res://scripts/player_seals.gd")
+const CREST_MOVESETS := preload("res://scripts/player_crest_movesets.gd")
+const PLAYER_TOOL_EFFECT := preload("res://scripts/player_tool_effect.gd")
 const HEAL_COMPLETE_FLASH_COLOR := Color(1.0, 0.96, 0.88, 1.0)
 
 static func get_cast_readiness(player: Node, skill_id: String = "") -> Dictionary:
@@ -52,12 +54,15 @@ static func cast_selected_skill(player: Node, slot: int = -1) -> bool:
         return false
     player.gain_energy(-cost)
     var old_velocity = player.velocity
+    player.set_meta(&"_suppress_heavy_windup_sfx", true)
     player._start_attack(&"attack_2", false)
+    if player.has_meta(&"_suppress_heavy_windup_sfx"):
+        player.remove_meta(&"_suppress_heavy_windup_sfx")
     player.velocity = old_velocity
     player.attack_bell_pressure_spent = 0
     player.bell_pressure_hit_confirmed = false
     player.active_skill = payload.duplicate(true)
-    player.enemy_contact_guard_timer = 0.0
+    player.enemy_contact_guard_timer = maxf(player.enemy_contact_guard_timer, 0.22)
     player.attack_damage = maxi(1, int(payload.get("damage", 2)))
     player.active_skill["empowered"] = player.line_stacks >= 3 and player._crest() == "crimson" and player._seal_mechanism_ready()
     if bool(player.active_skill.empowered):
@@ -202,7 +207,10 @@ static func update_heal(player: Node, delta: float) -> void:
             if player.feel.has_method("melee_rumble"):
                 player.feel.melee_rumble(&"heal", heavy_heal, Vector2.UP)
         # Settle the paid build before HP listeners can replace that build.
+        player.set_meta(CREST_MOVESETS.META_PAID_HEAL_COMPLETING, true)
         player._seal_heal_completed()
+        if player.has_meta(CREST_MOVESETS.META_PAID_HEAL_COMPLETING):
+            player.remove_meta(CREST_MOVESETS.META_PAID_HEAL_COMPLETING)
         HEAL_ART.completed(player)
         player.hp_changed.emit(player.hp)
         if player.heal_reservation_generation==completed_generation:
@@ -266,7 +274,10 @@ static func apply_build_stats(player: Node, stats: Dictionary) -> void:
     player.status_resist_timer = 0.0
     player.attack_timer = 0.0
     player.attack_cancel_lock = 0.0
+    player.attack_pogo_paid = false
     player.active_skill.clear()
+    CREST_MOVESETS.clear_attack_state(player)
+    CREST_MOVESETS.clear_seal_runtime_state(player)
     if player.has_meta(&"pending_hit_recoil_x"):
         player.remove_meta(&"pending_hit_recoil_x")
     if player.has_meta(&"pending_hit_recoil_gen"):
@@ -330,7 +341,10 @@ static func try_resonance(player: Node) -> bool:
     player._release_guard_contact_grace()
     player.gain_energy(-20)
     player.resonance_cooldown = 1.4
+    player.set_meta(&"_suppress_heavy_windup_sfx", true)
     player._start_attack(&"attack_2", false)
+    if player.has_meta(&"_suppress_heavy_windup_sfx"):
+        player.remove_meta(&"_suppress_heavy_windup_sfx")
     player.attack_bell_pressure_spent = 0
     player.bell_pressure_hit_confirmed = false
     player.active_skill = {"kind": "resonance", "range": 160.0, "damage": 1}
@@ -426,7 +440,7 @@ static func cast_tool(player: Node, payload: Dictionary) -> bool:
             if field.get("owner_player") == player:
                 field.queue_free()
     var projectile := Node2D.new()
-    projectile.set_script(load("res://scripts/player_tool_effect.gd"))
+    projectile.set_script(PLAYER_TOOL_EFFECT)
     var effect_payload:=payload.duplicate(true)
     if bool(payload.get("skill_effect",false)):
         effect_payload["practice_skill_id"]=String(player.active_skill.get("id",""))

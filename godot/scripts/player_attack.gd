@@ -5,9 +5,11 @@ extends RefCounted
 const HAZARD_POGO := preload("res://scripts/hazard_pogo.gd")
 const HOOK_ART := preload("res://scripts/player_hook_art.gd")
 const PLAYER_SEALS := preload("res://scripts/player_seals.gd")
+const CREST_MOVESETS := preload("res://scripts/player_crest_movesets.gd")
 const BOSS_KILL_FLASH_COLOR := Color(1.0, 0.94, 0.76, 1.0)
 const ELITE_KILL_FLASH_COLOR := Color(1.0, 0.96, 0.86, 1.0)
 const RECOIL_BACKSPEED_CAP := 200.0
+const FRONT_GUARD_DEFLECT_RECOIL := 185.0
 
 static func has_floor_ahead(player: Node, dir: int, ahead_px: float = 14.0) -> bool:
     if not player.is_inside_tree():
@@ -35,6 +37,7 @@ static func start_attack(player: Node, animation: StringName, allow_traversal_ac
     player._clear_action_buffer()
     player.grapple_recovery_timer = 0.0
     player.attack_started_as_basic = animation == &"attack_1"
+    var from_dash_or_sprint: bool = CREST_MOVESETS.consume_dash_for_attack(player) if (bool(player.attack_started_as_basic) and allow_traversal_action) else false
     if animation == &"attack_1" and player._crest() == "bell":
         animation = &"attack_2"
     player.active_skill.clear()
@@ -110,13 +113,23 @@ static func start_attack(player: Node, animation: StringName, allow_traversal_ac
     if animation == &"attack_1":
         player.attack_windup = 0.035 / speed_mult
         player.attack_active_time = (0.215 if airborne_down_slash else 0.125) / speed_mult
-        if &"combo_window_timer" in player:
-            var raw_cwt: Variant = player.get("COMBO_WINDOW_TIME")
-            var cwt: float = float(raw_cwt) if (raw_cwt is float or raw_cwt is int) else 0.45
-            player.set(&"combo_window_timer", player.attack_duration + cwt)
     else:
         player.attack_windup = minf(0.10 if animation == &"attack_2" else 0.06, player.attack_duration * 0.25)
         player.attack_active_time = player.attack_duration * 0.52
+    CREST_MOVESETS.configure_attack_moveset(
+        player,
+        player.attack_started_as_basic,
+        allow_traversal_action,
+        from_dash_or_sprint,
+        airborne_now,
+        reach,
+        speed_mult,
+        func(p: Node, dir: int, ahead_px: float) -> bool: return has_floor_ahead(p, dir, ahead_px)
+    )
+    if animation == &"attack_1" and &"combo_window_timer" in player:
+        var raw_cwt: Variant = player.get("COMBO_WINDOW_TIME")
+        var cwt: float = float(raw_cwt) if (raw_cwt is float or raw_cwt is int) else 0.45
+        player.set(&"combo_window_timer", player.attack_duration + cwt)
     player.traversal_downstrike_active = allow_traversal_action and player.current_attack_direction.y > 0.5 and animation != &"hook_throw" and player.thorn_downstrike_unlocked and airborne_now
     if player.traversal_downstrike_active:
         player.ability_action.emit("thorn_downstrike", player.global_position, Vector2.DOWN)
@@ -134,6 +147,7 @@ static func start_attack(player: Node, animation: StringName, allow_traversal_ac
     player.set_meta(&"_attack_elite_kill_feedback_paid", false)
     player.set_meta(&"_attack_recoil_queued", false)
     player.set_meta(&"_attack_heavy_hit_sfx_paid", false)
+    player.set_meta(&"_guard_deflect_recoil_paid", false)
     if player.has_meta(&"pending_hit_recoil_x"):
         player.remove_meta(&"pending_hit_recoil_x")
     if player.has_meta(&"pending_hit_recoil_gen"):
@@ -145,7 +159,10 @@ static func start_attack(player: Node, animation: StringName, allow_traversal_ac
     player._play(animation, true)
     if animation == &"hook_throw":
         player._play_sfx("hook", -6.0)
-    elif animation != &"attack_2":
+    elif animation == &"attack_2":
+        if not bool(player.get_meta(&"_suppress_heavy_windup_sfx", false)):
+            player._play_sfx("hook_reel", -16.5, 0.68, "player_heavy_windup")
+    else:
         player._play_attack_swing_sfx()
 
 
@@ -189,8 +206,10 @@ static func update_attack(player: Node, delta: float) -> void:
             player.velocity.x = next_vx
     if player.attack_timer <= 0.0:
         player.attack_shape.disabled = true
+        player.attack_pogo_paid = false
         player.active_skill.clear()
         player.skill_effect_started = false
+        CREST_MOVESETS.clear_attack_state(player)
         return
 
     if not is_finite(delta) or delta <= 0.0: return
@@ -202,14 +221,15 @@ static func update_attack(player: Node, delta: float) -> void:
     var active: bool = player.attack_timer > 0 and window.contains(elapsed, player.attack_windup, player.attack_active_time)
     var special: bool = not player.active_skill.is_empty() and String(player.active_skill.get("kind", "melee")) not in ["melee", "thrust", "crosscut"]
     var entered_active: bool = crossed and not player.attack_vfx_started
+    var is_crest_dive: bool = CREST_MOVESETS.current_move_id(player) == &"crimson_dive"
     if entered_active:
         player.attack_vfx_started = true
-        if player.traversal_downstrike_active:
+        if player.traversal_downstrike_active and not is_crest_dive:
             player.velocity.y = maxf(player.velocity.y, 760.0)
-        if player.active_skill.is_empty() and player.current_attack != &"hook_throw" and player.current_attack_direction.y > 0.5 and absf(player.current_attack_direction.x) > 0.1 and not player.is_on_floor():
+        if not is_crest_dive and player.active_skill.is_empty() and player.current_attack != &"hook_throw" and player.current_attack_direction.y > 0.5 and absf(player.current_attack_direction.x) > 0.1 and not player.is_on_floor():
             var dive_dir := signf(player.current_attack_direction.x)
-            player.velocity.x = dive_dir * maxf(absf(player.velocity.x), player.speed * 1.18)
-            player.velocity.y = maxf(player.velocity.y, 760.0 if player.traversal_downstrike_active else 380.0)
+            var dive_vec := CREST_MOVESETS.diagonal_dive_vector(dive_dir)
+            player.velocity = dive_vec * CREST_MOVESETS.DIVE_SPEED
         if not player.active_skill.is_empty():
             var explicit_skill_id := String(player.active_skill.get("id", ""))
             var skill_id := explicit_skill_id if not explicit_skill_id.is_empty() else "cleave"
@@ -220,7 +240,7 @@ static func update_attack(player: Node, delta: float) -> void:
     if crossed and special and not player.skill_effect_started:
         player.skill_effect_started = true
         player._apply_special_skill()
-    player.attack_shape.disabled = not active or special
+    player.attack_shape.disabled = not active or special or CREST_MOVESETS.is_dive_vault_committing(player)
     if crossed and not special:
         if String(player.active_skill.get("id", "")) == "cleave":
             var progress := clampf((elapsed - player.attack_windup) / maxf(0.01, player.attack_active_time), 0.0, 1.0)
@@ -233,6 +253,8 @@ static func update_attack(player: Node, delta: float) -> void:
             for terrain in player.get_tree().get_nodes_in_group("fragile_terrain"):
                 if is_instance_valid(terrain) and terrain is Node2D and terrain.is_visible_in_tree() and terrain.has_method("receive_ability_action") and terrain.global_position.distance_to(player.global_position) < 100.0:
                     terrain.receive_ability_action("thorn_downstrike", player.global_position, Vector2.DOWN)
+    if player.attack_timer > 0.0 and player.active_skill.is_empty():
+        CREST_MOVESETS.update_active_moveset_motion(player, elapsed, active)
     if entered_active and player.current_attack == &"attack_2" and player.active_skill.is_empty():
         # Heavy swing carries blade wind on the strike frame; full heavy impact only
         # plays on accepted contact, while a whiff keeps a subdued air-heft tail.
@@ -253,8 +275,28 @@ static func update_attack(player: Node, delta: float) -> void:
             player.bell_pressure_hit_confirmed = false
             PLAYER_SEALS.sync_aura(player, false)
         player.attack_bell_pressure_spent = 0
+        player.attack_pogo_paid = false
         player.active_skill.clear()
         player.skill_effect_started = false
+        CREST_MOVESETS.clear_attack_state(player)
+
+
+static func _is_front_guard_rejection(node: Node, hit_dir: int) -> bool:
+    if not is_instance_valid(node):
+        return false
+    if node.get("front_guard") == true:
+        return true
+    var profile: Variant = node.get("ai_profile")
+    if profile is Dictionary and bool(profile.get("front_guard", false)):
+        var raw_state: Variant = node.get("state")
+        var state_name := String(raw_state) if raw_state != null else ""
+        var raw_attack: Variant = node.get("active_attack")
+        var attack_type := String(raw_attack.get("type", "")) if raw_attack is Dictionary else ""
+        var raw_dir: Variant = node.get("direction")
+        var dir_matches: bool = not (raw_dir is int or raw_dir is float) or hit_dir == -int(raw_dir)
+        if attack_type == "guard" and state_name in ["windup", "active"] and dir_matches:
+            return true
+    return false
 
 
 static func apply_attack_hits(player: Node) -> void:
@@ -288,9 +330,17 @@ static func apply_attack_hits(player: Node) -> void:
             var target_is_elite: bool = raw_elite is bool and raw_elite
             var solid_enemy: bool = not practice_contact and (target_is_boss or node is CollisionObject2D or node.get("body_size") is Vector2)
             var contact_call: int = int(node.contact_visual_call_serial()) + 1 if node.has_method("contact_visual_call_serial") else -1
-            node.take_hit(player.attack_damage, attack_hit_direction(player))
+            var hit_dir: int = attack_hit_direction(player)
+            var strike_damage: int = int(player.attack_damage) + CREST_MOVESETS.bonus_strike_damage(player)
+            node.take_hit(strike_damage, hit_dir)
             var accepted := is_instance_valid(node) and int(node.get("hp")) < target_hp_before
             if not accepted:
+                if _is_front_guard_rejection(node, hit_dir) and absf(player.current_attack_direction.y) <= 0.5 \
+                        and not bool(player.get_meta(&"_guard_deflect_recoil_paid", false)):
+                    player.set_meta(&"_guard_deflect_recoil_paid", true)
+                    if player.has_meta(&"pending_hit_recoil_x"):
+                        player.remove_meta(&"pending_hit_recoil_x")
+                    player.velocity.x = -float(hit_dir) * FRONT_GUARD_DEFLECT_RECOIL
                 continue
             if player.attack_started_as_basic and player.active_skill.is_empty() and player.is_on_floor() \
                 and absf(player.current_attack_direction.y) <= 0.5:
@@ -309,8 +359,9 @@ static func apply_attack_hits(player: Node) -> void:
             var killed := not is_instance_valid(node) or int(node.get("hp")) <= 0
             player.combat_observed.emit({"kind":"strike","damage":maxi(0,target_hp_before-maxi(0,int(node.get("hp"))) if is_instance_valid(node) else target_hp_before),"killed":killed,
                 "boss":target_is_boss,"practice":practice_contact})
+            var crest_bonus_energy := CREST_MOVESETS.on_accepted_melee_hit(player, node)
             if player.active_skill.is_empty():
-                player.gain_energy(player.energy_per_hit,practice_contact)
+                player.gain_energy(player.energy_per_hit + crest_bonus_energy, practice_contact)
                 player._basic_seal_hit()
             elif String(player.active_skill.get("id", "")) == "crosscut" and bool(player.active_skill.get("empowered", false)) and not player.crosscut_refund_paid:
                 player.gain_energy(mini(10, maxi(0, int(player.active_skill.get("energy_cost", 30)) - 1)),practice_contact)
@@ -534,10 +585,10 @@ static func sync_attack_hitbox(player: Node) -> void:
 static func read_attack_direction(player: Node) -> Vector2:
     if not player.ui_input_locked and Input.is_action_pressed("aim_down"):
         var down_axis: float = player._move_axis()
-        var jumped_now := bool(player.get("jumped_this_frame"))
+        var jumped_now: bool = player.get("jumped_this_frame") == true
         var airborne_now: bool = not player.is_on_floor() or jumped_now or player.velocity.y < -100.0
-        if airborne_now and absf(down_axis) > 0.1:
-            return Vector2(signf(down_axis) * 0.55, 0.835).normalized()
+        if airborne_now and absf(down_axis) > 0.1 and CREST_MOVESETS.uses_diagonal_dive(player):
+            return CREST_MOVESETS.diagonal_dive_vector(down_axis)
         return Vector2.DOWN
     if not player.ui_input_locked and Input.is_action_pressed("aim_up"):
         return Vector2.UP
@@ -556,17 +607,31 @@ static func move_axis(player: Node) -> float:
 static func attack_size(player: Node) -> Vector2:
     if player.current_attack != &"hook_throw" and absf(player.current_attack_direction.y) > 0.5:
         var reach := maxf(0.25, float(player.build_profile.get("attack_reach_mult", 1.0)))
+        if player.current_attack_direction.y < -0.5:
+            if player.current_attack == &"attack_2":
+                return Vector2(104.0, 144.0) * reach
+            return Vector2(82.0, 120.0) * reach
+        var down_reach := maxf(0.95, reach)
         if player.current_attack == &"attack_2":
-            return Vector2(104.0, 144.0) * reach
-        return Vector2(82.0, 120.0) * reach
+            var down_w := 104.0 * down_reach
+            if CREST_MOVESETS.crest_id(player) == "bell":
+                down_w = maxf(CREST_MOVESETS.BELL_MIN_DOWN_WIDTH, 116.0 * down_reach)
+            return Vector2(down_w, 144.0 * down_reach)
+        if CREST_MOVESETS.crest_id(player) == "salt" and CREST_MOVESETS.current_move_id(player) == &"salt_precision_downthrust":
+            return Vector2(68.0, 120.0) * down_reach
+        var base_down_h := 125.0 if reach < 0.95 else 120.0
+        return Vector2(82.0, base_down_h) * down_reach
     return Vector2(player.attack_range, player.attack_height)
 
 
 static func attack_center_offset(player: Node) -> Vector2:
     if player.current_attack != &"hook_throw" and absf(player.current_attack_direction.y) > 0.5:
         var reach := maxf(0.25, float(player.build_profile.get("attack_reach_mult", 1.0)))
-        var vertical_offset := -60.0 * reach if player.current_attack_direction.y < -0.5 else 60.0 * reach
-        var forward_shift := 24.0 * signf(player.current_attack_direction.x) * reach if player.current_attack_direction.y > 0.5 and absf(player.current_attack_direction.x) > 0.1 else 0.0
+        if player.current_attack_direction.y < -0.5:
+            return Vector2(0.0, -42.0 - 60.0 * reach)
+        var down_reach := maxf(0.95, reach)
+        var vertical_offset := 60.0 * down_reach
+        var forward_shift := 24.0 * signf(player.current_attack_direction.x) * down_reach if absf(player.current_attack_direction.x) > 0.1 else 0.0
         return Vector2(forward_shift, -42.0 + vertical_offset)
     return Vector2(player.attack_forward_offset * player.facing, -42.0)
 
@@ -586,7 +651,8 @@ static func apply_downslash_bounce(player: Node, _target_position: Vector2) -> v
         player.set(&"mantle_air_armed", true)
     if &"min_air_feet_y" in player:
         player.set(&"min_air_feet_y", player.global_position.y)
-    player.velocity.y = player.downslash_bounce_velocity * float(player.build_profile.get("downstrike_bounce_mult", 1.0))
+    var bounce_mult := float(player.build_profile.get("downstrike_bounce_mult", player.build_profile.get("pogo_bounce_mult", 1.0)))
+    player.velocity.y = player.downslash_bounce_velocity * bounce_mult
     if absf(player.current_attack_direction.x) > 0.1:
         var bounce_axis: float = player._move_axis()
         if absf(bounce_axis) > 0.1:
@@ -606,6 +672,7 @@ static func apply_downslash_bounce(player: Node, _target_position: Vector2) -> v
     # 下劈命中反弹时叠短促木质裂声。
     if player.footstep_material == "fiber":
         player._play_sfx("ch04_beat_thorn_downstrike", -11.0)
+    CREST_MOVESETS.on_downslash_bounce(player)
 
 
 static func play_pogo_squash(player: Node) -> void:
