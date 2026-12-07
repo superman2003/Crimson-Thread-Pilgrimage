@@ -10,6 +10,7 @@ const ORIGINAL_ART := preload("res://scripts/hand_drawn_assets.gd")
 const SWEEP := preload("res://scripts/enemy_motion_sweep.gd")
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
 const BLADE_CLASH := preload("res://scripts/combat_blade_clash.gd")
+const REACTIVE_TACTICS := preload("res://scripts/enemy_reactive_tactics.gd")
 
 static func configure(actor: Node, data: Dictionary, sprite_path: String, boss_flag: bool = false, profile: Dictionary = {}) -> void:
     actor.spawn_id = String(data.get("id", "enemy"))
@@ -55,6 +56,9 @@ static func configure(actor: Node, data: Dictionary, sprite_path: String, boss_f
         if not actor.is_boss and overrides is Array:
             actor.ai_profile["attacks"] = inherit_species_motion_policy(overrides, original_profile.get("attacks", []))
     if actor.is_boss:actor.ai_profile=BOSS_STYLE.apply(actor.kind,actor.ai_profile)
+    if REACTIVE_TACTICS.should_apply_species_base_hp(actor, data):
+        actor.hp = maxi(1, int(actor.ai_profile.get("base_hp", actor.hp)))
+        actor.max_hp = actor.hp
     actor.locomotion = String(actor.ai_profile.get("locomotion",data.get("locomotion","ground")))
     actor.hover_height = float(actor.ai_profile.get("hover_height",95)) if actor.locomotion=="flight" else 0.0
     actor.speed = float(actor.ai_profile.get("move_speed",actor.speed))
@@ -113,7 +117,7 @@ static func inherit_species_motion_policy(overrides: Array, species_attacks: Arr
                     var policy: Variant = authored.get(policy_key)
                     if not command.has(policy_key) and policy is bool:
                         command[policy_key] = policy
-                for numeric_key in ["min_runway", "face_after_plant", "face_after_landing", "face_after_landing_min_dx"]:
+                for numeric_key in ["min_runway", "min_range", "face_after_plant", "face_after_landing", "face_after_landing_min_dx"]:
                     var numeric_policy: Variant = authored.get(numeric_key)
                     var valid_number := (numeric_policy is int or numeric_policy is float) and is_finite(float(numeric_policy))
                     if not command.has(numeric_key) and valid_number and (float(numeric_policy) >= 0.0 if numeric_key == "min_runway" else float(numeric_policy) > 0.0):
@@ -164,6 +168,7 @@ static func react_to_hit(actor: Node, hit_direction: int) -> void:
     if hit_is_armored(actor):
         actor.knockback_velocity *= 0.35
         return
+    REACTIVE_TACTICS.abort_hop(actor)
     actor._cancel_unarmed_attack_effects()
     actor.attack_recovery=false
     actor.recovery_velocity_x=0.0
@@ -193,6 +198,7 @@ static func begin_death_dissolve(actor: Node) -> void:
     if actor.dying or actor.is_queued_for_deletion():
         return
     actor.dying = true
+    REACTIVE_TACTICS.clear_state(actor)
     if actor.boss_brain != null:actor.boss_brain.reset_plan()
     actor.active_attack = {}
     actor.windup_elapsed = INF
@@ -489,6 +495,7 @@ static func clamp_to_arena(actor: Node) -> void:
 
 
 static func clamp_movement_bounds(actor: Node) -> void:
+    REACTIVE_TACTICS.enforce_hop_pose(actor)
     clamp_to_arena(actor)
     if actor.is_boss:
         return
@@ -530,6 +537,7 @@ static func reset_for_respawn(actor: Node) -> void:
     actor.paid_body_or_strike_serial = -1
     CONTACT_ART.clear_receiver(actor)
     VISUAL_POLICY.clear_secondary(actor)
+    REACTIVE_TACTICS.clear_state(actor)
     actor._cancel_attack_effects()
     actor._clear_telegraph()
     actor._stop_parade_layer()

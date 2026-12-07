@@ -39,7 +39,7 @@
             "recover": 0.55,
             "cooldown": 2.1,
             "hit_width": 66,
-            "hit_height": 70,
+            "hit_height": 112,
             "offset": 48,
             "damage": 1,
             "telegraph": "c99558",
@@ -47,7 +47,8 @@
             "animation": "attack",
             "desire_cost": 0.7,
             "mechanic": "抬头咬击",
-            "blockable": true
+            "blockable": true,
+            "offset_y": -46
           },
           "look": "Attack identity larva_snap (抬头咬击); a sharp RIGHT-facing contact bite or weapon cut matching the attack name; use a tall rising cut when hit offset_y is high, a broad horizontal cleave when its width is wide; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -72,7 +73,7 @@
             "recover": 0.55,
             "cooldown": 2.1,
             "hit_width": 66,
-            "hit_height": 70,
+            "hit_height": 112,
             "offset": 48,
             "damage": 1,
             "telegraph": "c99558",
@@ -80,7 +81,8 @@
             "animation": "attack",
             "desire_cost": 0.7,
             "mechanic": "抬头咬击",
-            "blockable": true
+            "blockable": true,
+            "offset_y": -46
           },
           "look": "Attack identity larva_snap (抬头咬击); a sharp RIGHT-facing contact bite or weapon cut matching the attack name; use a tall rising cut when hit offset_y is high, a broad horizontal cleave when its width is wide; clearly ACTIVE release and follow-through, not an anticipation hold.",
           "plan": [
@@ -196,7 +198,8 @@
             "spread": 0.5,
             "projectile_speed": 190,
             "skin": "spore",
-            "blockable": true
+            "blockable": true,
+            "min_range": 95
           },
           "look": "Attack identity bell_spores (孢子扇射); a small LOCAL clustered muzzle/casting tension with a few closed pods or folded fragments; no launched shots and no fan of predicted trajectories; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -347,7 +350,8 @@
             "spread": 0.72,
             "projectile_speed": 170,
             "skin": "pollen",
-            "blockable": true
+            "blockable": true,
+            "min_range": 95
           },
           "look": "Attack identity moth_dust (翼粉弧射); a small LOCAL clustered muzzle/casting tension with a few closed pods or folded fragments; no launched shots and no fan of predicted trajectories; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -457,7 +461,8 @@
             "animation": "attack",
             "desire_cost": 0.7,
             "mechanic": "齿矛长刺",
-            "blockable": true
+            "blockable": true,
+            "min_range": 95
           },
           "look": "Attack identity gear_spear (齿矛长刺); a sharp RIGHT-facing contact bite or weapon cut matching the attack name; use a tall rising cut when hit offset_y is high, a broad horizontal cleave when its width is wide; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -490,7 +495,8 @@
             "animation": "attack",
             "desire_cost": 0.7,
             "mechanic": "齿矛长刺",
-            "blockable": true
+            "blockable": true,
+            "min_range": 95
           },
           "look": "Attack identity gear_spear (齿矛长刺); a sharp RIGHT-facing contact bite or weapon cut matching the attack name; use a tall rising cut when hit offset_y is high, a broad horizontal cleave when its width is wide; clearly ACTIVE release and follow-through, not an anticipation hold.",
           "plan": [
@@ -752,7 +758,7 @@
             "recover": 0.5,
             "cooldown": 2.1,
             "hit_width": 118,
-            "hit_height": 100,
+            "hit_height": 132,
             "offset": 48,
             "damage": 1,
             "telegraph": "c99558",
@@ -760,7 +766,8 @@
             "animation": "attack",
             "desire_cost": 0.7,
             "mechanic": "铃杖敲击",
-            "blockable": true
+            "blockable": true,
+            "offset_y": -52
           },
           "look": "Attack identity root_staff (铃杖敲击); a sharp RIGHT-facing contact bite or weapon cut matching the attack name; use a tall rising cut when hit offset_y is high, a broad horizontal cleave when its width is wide; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -785,7 +792,7 @@
             "recover": 0.5,
             "cooldown": 2.1,
             "hit_width": 118,
-            "hit_height": 100,
+            "hit_height": 132,
             "offset": 48,
             "damage": 1,
             "telegraph": "c99558",
@@ -793,7 +800,8 @@
             "animation": "attack",
             "desire_cost": 0.7,
             "mechanic": "铃杖敲击",
-            "blockable": true
+            "blockable": true,
+            "offset_y": -52
           },
           "look": "Attack identity root_staff (铃杖敲击); a sharp RIGHT-facing contact bite or weapon cut matching the attack name; use a tall rising cut when hit offset_y is high, a broad horizontal cleave when its width is wide; clearly ACTIVE release and follow-through, not an anticipation hold.",
           "plan": [
@@ -1026,7 +1034,8 @@
             "projectile_speed": 185,
             "skin": "metal",
             "impact_pool": true,
-            "blockable": false
+            "blockable": false,
+            "min_range": 120
           },
           "look": "Attack identity pipe_mortar (管弹曲射); a small LOCAL pressure knot, rusty collar scraps and curled steam; no flying canister and no predicted parabola; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -1190,7 +1199,8 @@
             "projectile_speed": 270,
             "skin": "wheel",
             "radius": 17,
-            "blockable": true
+            "blockable": true,
+            "min_range": 120
           },
           "look": "Attack identity wheel_return (返轮刃); a small LOCAL muzzle/casting tension, with one tight material bud or nocked fragment; no projectile path or giant target zone; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -1308,7 +1318,8 @@
             "mechanic": "锈枪跃刺",
             "jump_height": 135,
             "lunge_speed": 250,
-            "blockable": false
+            "blockable": false,
+            "min_range": 95
           },
           "look": "Attack identity diver_vault (锈枪跃刺); a compact curled RIGHT-facing upward-turning blade/ram tension; no landing target or drawn travel arc; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -1343,7 +1354,8 @@
             "mechanic": "锈枪跃刺",
             "jump_height": 135,
             "lunge_speed": 250,
-            "blockable": false
+            "blockable": false,
+            "min_range": 95
           },
           "look": "Attack identity diver_vault (锈枪跃刺); a compact curled RIGHT-facing upward-turning blade/ram active released strike; no landing target or drawn travel arc; clearly ACTIVE release and follow-through, not an anticipation hold.",
           "plan": [
@@ -1426,7 +1438,8 @@
             "projectile_speed": 150,
             "steering": 135,
             "skin": "light",
-            "blockable": true
+            "blockable": true,
+            "min_range": 105
           },
           "look": "Attack identity mote_seek (缓追钟珠); a small LOCAL muzzle/casting tension, with one tight material bud or nocked fragment; no projectile path or giant target zone; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -1607,7 +1620,8 @@
             "beam_length": 300,
             "radius": 13,
             "hazard_life": 0.4,
-            "blockable": false
+            "blockable": false,
+            "min_range": 100
           },
           "look": "Attack identity valve_vent (排汽横扫); a horizontal RIGHT-facing seamless repeating warning corridor tile made of woven/overlapping material; flat side-view, no end caps, no arrow, no perspective and no long full-screen line; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -1657,7 +1671,8 @@
             "gravity": 130,
             "skin": "pollen",
             "snare": 0.55,
-            "blockable": true
+            "blockable": true,
+            "min_range": 100
           },
           "look": "Attack identity censer_rain (雨香落弹); a small LOCAL clustered muzzle/casting tension with a few closed pods or folded fragments; no launched shots and no fan of predicted trajectories; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -1799,7 +1814,7 @@
             "recover": 0.5,
             "cooldown": 2.1,
             "hit_width": 62,
-            "hit_height": 70,
+            "hit_height": 108,
             "offset": 48,
             "damage": 1,
             "telegraph": "c99558",
@@ -1807,7 +1822,8 @@
             "animation": "attack",
             "desire_cost": 0.7,
             "mechanic": "啮页咬",
-            "blockable": true
+            "blockable": true,
+            "offset_y": -44
           },
           "look": "Attack identity book_bite (啮页咬); a sharp RIGHT-facing contact bite or weapon cut matching the attack name; use a tall rising cut when hit offset_y is high, a broad horizontal cleave when its width is wide; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -1832,7 +1848,7 @@
             "recover": 0.5,
             "cooldown": 2.1,
             "hit_width": 62,
-            "hit_height": 70,
+            "hit_height": 108,
             "offset": 48,
             "damage": 1,
             "telegraph": "c99558",
@@ -1840,7 +1856,8 @@
             "animation": "attack",
             "desire_cost": 0.7,
             "mechanic": "啮页咬",
-            "blockable": true
+            "blockable": true,
+            "offset_y": -44
           },
           "look": "Attack identity book_bite (啮页咬); a sharp RIGHT-facing contact bite or weapon cut matching the attack name; use a tall rising cut when hit offset_y is high, a broad horizontal cleave when its width is wide; clearly ACTIVE release and follow-through, not an anticipation hold.",
           "plan": [
@@ -1888,7 +1905,8 @@
             "spread": 0.35,
             "projectile_speed": 245,
             "skin": "page",
-            "blockable": true
+            "blockable": true,
+            "min_range": 105
           },
           "look": "Attack identity index_pages (索引页扇); a small LOCAL clustered muzzle/casting tension with a few closed pods or folded fragments; no launched shots and no fan of predicted trajectories; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -2036,7 +2054,8 @@
             "desire_cost": 0.7,
             "mechanic": "双段追刺",
             "lunge_speed": 175,
-            "blockable": false
+            "blockable": false,
+            "min_range": 95
           },
           "look": "Attack identity page_combo (双段追刺); three successive different short RIGHT-facing cutting contours: rising diagonal, falling diagonal, and horizontal finishing slash; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -2070,7 +2089,8 @@
             "desire_cost": 0.7,
             "mechanic": "双段追刺",
             "lunge_speed": 175,
-            "blockable": false
+            "blockable": false,
+            "min_range": 95
           },
           "look": "Attack identity page_combo (双段追刺); three successive different short RIGHT-facing cutting contours: rising diagonal, falling diagonal, and horizontal finishing slash; clearly ACTIVE release and follow-through, not an anticipation hold.",
           "plan": [
@@ -2188,7 +2208,8 @@
             "mechanic": "熔蜡冲枪",
             "lunge_speed": 300,
             "trail": true,
-            "blockable": true
+            "blockable": true,
+            "min_range": 115
           },
           "look": "Attack identity wax_charge (熔蜡冲枪); a low elongated RIGHT-facing thrust/ram edge with material streaming backward LEFT; one pointed front, no complete predicted travel lane; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -2223,7 +2244,8 @@
             "mechanic": "熔蜡冲枪",
             "lunge_speed": 300,
             "trail": true,
-            "blockable": true
+            "blockable": true,
+            "min_range": 115
           },
           "look": "Attack identity wax_charge (熔蜡冲枪); a low elongated RIGHT-facing thrust/ram edge with material streaming backward LEFT; one pointed front, no complete predicted travel lane; clearly ACTIVE release and follow-through, not an anticipation hold.",
           "plan": [
@@ -2351,7 +2373,7 @@
             "recover": 1,
             "cooldown": 2.1,
             "hit_width": 175,
-            "hit_height": 110,
+            "hit_height": 140,
             "offset": 48,
             "damage": 1,
             "telegraph": "c99558",
@@ -2359,7 +2381,8 @@
             "animation": "attack",
             "desire_cost": 0.7,
             "mechanic": "断页大刀",
-            "blockable": true
+            "blockable": true,
+            "offset_y": -54
           },
           "look": "Attack identity bailiff_cleave (断页大刀); a sharp RIGHT-facing contact bite or weapon cut matching the attack name; use a tall rising cut when hit offset_y is high, a broad horizontal cleave when its width is wide; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -2384,7 +2407,7 @@
             "recover": 1,
             "cooldown": 2.1,
             "hit_width": 175,
-            "hit_height": 110,
+            "hit_height": 140,
             "offset": 48,
             "damage": 1,
             "telegraph": "c99558",
@@ -2392,7 +2415,8 @@
             "animation": "attack",
             "desire_cost": 0.7,
             "mechanic": "断页大刀",
-            "blockable": true
+            "blockable": true,
+            "offset_y": -54
           },
           "look": "Attack identity bailiff_cleave (断页大刀); a sharp RIGHT-facing contact bite or weapon cut matching the attack name; use a tall rising cut when hit offset_y is high, a broad horizontal cleave when its width is wide; clearly ACTIVE release and follow-through, not an anticipation hold.",
           "plan": [
@@ -2428,7 +2452,8 @@
             "beam_length": 455,
             "radius": 18,
             "hazard_life": 0.36,
-            "blockable": false
+            "blockable": false,
+            "min_range": 135
           },
           "look": "Attack identity bailiff_erase (擦除直线); a horizontal RIGHT-facing seamless repeating warning corridor tile made of woven/overlapping material; flat side-view, no end caps, no arrow, no perspective and no long full-screen line; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -2647,7 +2672,7 @@
             "recover": 0.5,
             "cooldown": 2.1,
             "hit_width": 82,
-            "hit_height": 70,
+            "hit_height": 112,
             "offset": 48,
             "damage": 1,
             "telegraph": "c99558",
@@ -2655,7 +2680,8 @@
             "animation": "attack",
             "desire_cost": 0.7,
             "mechanic": "藤口咬",
-            "blockable": true
+            "blockable": true,
+            "offset_y": -46
           },
           "look": "Attack identity vine_bite (藤口咬); a sharp RIGHT-facing contact bite or weapon cut matching the attack name; use a tall rising cut when hit offset_y is high, a broad horizontal cleave when its width is wide; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -2680,7 +2706,7 @@
             "recover": 0.5,
             "cooldown": 2.1,
             "hit_width": 82,
-            "hit_height": 70,
+            "hit_height": 112,
             "offset": 48,
             "damage": 1,
             "telegraph": "c99558",
@@ -2688,7 +2714,8 @@
             "animation": "attack",
             "desire_cost": 0.7,
             "mechanic": "藤口咬",
-            "blockable": true
+            "blockable": true,
+            "offset_y": -46
           },
           "look": "Attack identity vine_bite (藤口咬); a sharp RIGHT-facing contact bite or weapon cut matching the attack name; use a tall rising cut when hit offset_y is high, a broad horizontal cleave when its width is wide; clearly ACTIVE release and follow-through, not an anticipation hold.",
           "plan": [
@@ -2726,7 +2753,8 @@
             "warning": 0.55,
             "hazard_life": 0.5,
             "radius": 24,
-            "blockable": false
+            "blockable": false,
+            "min_range": 95
           },
           "look": "Attack identity vine_roots (三段根刺); a low flat branching fissure made of folded material at the ground baseline; fixed full horizontal footprint, NO risen spikes; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -2774,7 +2802,8 @@
             "skin": "thorn",
             "radius": 14,
             "snare": 1.2,
-            "blockable": true
+            "blockable": true,
+            "min_range": 110
           },
           "look": "Attack identity cage_net (根网投掷); a small LOCAL muzzle/casting tension, with one tight material bud or nocked fragment; no projectile path or giant target zone; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -2999,7 +3028,8 @@
             "spread": 0.22,
             "projectile_speed": 310,
             "skin": "thorn",
-            "blockable": true
+            "blockable": true,
+            "min_range": 110
           },
           "look": "Attack identity bee_stingers (双针连射); a small LOCAL clustered muzzle/casting tension with a few closed pods or folded fragments; no launched shots and no fan of predicted trajectories; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -3084,7 +3114,8 @@
             "warning": 0.8,
             "radius": 24,
             "hazard_life": 0.75,
-            "blockable": false
+            "blockable": false,
+            "min_range": 95
           },
           "look": "Attack identity thorn_wall (根墙封路); a low flat branching fissure made of folded material at the ground baseline; fixed full horizontal footprint, NO risen spikes; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -3133,7 +3164,8 @@
             "projectile_speed": 145,
             "skin": "pollen",
             "snare": 0.85,
-            "blockable": true
+            "blockable": true,
+            "min_range": 100
           },
           "look": "Attack identity pollen_arcs (弦音花粉); a small LOCAL clustered muzzle/casting tension with a few closed pods or folded fragments; no launched shots and no fan of predicted trajectories; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -3220,7 +3252,8 @@
             "targeted": true,
             "warning": 0.7,
             "radius": 25,
-            "blockable": false
+            "blockable": false,
+            "min_range": 105
           },
           "look": "Attack identity bloom_seeds (花种落刺); a low flat branching fissure made of folded material at the ground baseline; fixed full horizontal footprint, NO risen spikes; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -3596,7 +3629,8 @@
             "spread": 0.42,
             "projectile_speed": 200,
             "skin": "thorn",
-            "blockable": true
+            "blockable": true,
+            "min_range": 110
           },
           "look": "Attack identity censor_fan (审灯三刃); a small LOCAL clustered muzzle/casting tension with a few closed pods or folded fragments; no launched shots and no fan of predicted trajectories; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -3833,7 +3867,8 @@
             "spread": 0.6,
             "projectile_speed": 250,
             "skin": "metal",
-            "blockable": true
+            "blockable": true,
+            "min_range": 115
           },
           "look": "Attack identity bugle_volley (无声号阵); a small LOCAL clustered muzzle/casting tension with a few closed pods or folded fragments; no launched shots and no fan of predicted trajectories; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -3917,7 +3952,8 @@
             "spread": 0.15,
             "projectile_speed": 350,
             "skin": "thorn",
-            "blockable": true
+            "blockable": true,
+            "min_range": 130
           },
           "look": "Attack identity crossbow_burst (锁线三矢); a small LOCAL clustered muzzle/casting tension with a few closed pods or folded fragments; no launched shots and no fan of predicted trajectories; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -3989,7 +4025,7 @@
             "recover": 0.55,
             "cooldown": 2.1,
             "hit_width": 98,
-            "hit_height": 70,
+            "hit_height": 118,
             "offset": 48,
             "damage": 1,
             "telegraph": "c99558",
@@ -3998,7 +4034,8 @@
             "desire_cost": 0.7,
             "mechanic": "旗枪三连",
             "lunge_speed": 95,
-            "blockable": false
+            "blockable": false,
+            "offset_y": -48
           },
           "look": "Attack identity imp_flurry (旗枪三连); three successive different short RIGHT-facing cutting contours: rising diagonal, falling diagonal, and horizontal finishing slash; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -4023,7 +4060,7 @@
             "recover": 0.55,
             "cooldown": 2.1,
             "hit_width": 98,
-            "hit_height": 70,
+            "hit_height": 118,
             "offset": 48,
             "damage": 1,
             "telegraph": "c99558",
@@ -4032,7 +4069,8 @@
             "desire_cost": 0.7,
             "mechanic": "旗枪三连",
             "lunge_speed": 95,
-            "blockable": false
+            "blockable": false,
+            "offset_y": -48
           },
           "look": "Attack identity imp_flurry (旗枪三连); three successive different short RIGHT-facing cutting contours: rising diagonal, falling diagonal, and horizontal finishing slash; clearly ACTIVE release and follow-through, not an anticipation hold.",
           "plan": [
@@ -4522,7 +4560,8 @@
             "radius": 39,
             "warning": 1.15,
             "hazard_life": 0.55,
-            "blockable": false
+            "blockable": false,
+            "min_range": 100
           },
           "look": "Attack identity echo_larva_mark (迟发苔音); a material-woven danger perimeter with a transparent centre, built from folded/clumped material at a fixed outer footprint; not a plain circle; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -4607,7 +4646,8 @@
             "radius": 22,
             "warning": 0.85,
             "hazard_life": 0.6,
-            "blockable": false
+            "blockable": false,
+            "min_range": 95
           },
           "look": "Attack identity echo_thorn_roots (间隔根刺); a low flat branching fissure made of folded material at the ground baseline; fixed full horizontal footprint, NO risen spikes; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -4655,7 +4695,8 @@
             "spread": 0.3,
             "projectile_speed": 225,
             "skin": "page",
-            "blockable": true
+            "blockable": true,
+            "min_range": 110
           },
           "look": "Attack identity echo_scribe_pages (冠页斜射); a small LOCAL clustered muzzle/casting tension with a few closed pods or folded fragments; no launched shots and no fan of predicted trajectories; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -4807,7 +4848,8 @@
             "spread": 0.52,
             "projectile_speed": 210,
             "skin": "metal",
-            "blockable": true
+            "blockable": true,
+            "min_range": 105
           },
           "look": "Attack identity clapper_wave (钟浪斜射); a small LOCAL clustered muzzle/casting tension with a few closed pods or folded fragments; no launched shots and no fan of predicted trajectories; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -4926,7 +4968,8 @@
             "radius": 36,
             "warning": 1.2,
             "hazard_life": 0.6,
-            "blockable": false
+            "blockable": false,
+            "min_range": 100
           },
           "look": "Attack identity shadow_echo (影落封圈); a material-woven danger perimeter with a transparent centre, built from folded/clumped material at a fixed outer footprint; not a plain circle; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -4962,7 +5005,7 @@
             "recover": 0.95,
             "cooldown": 2.1,
             "hit_width": 165,
-            "hit_height": 70,
+            "hit_height": 124,
             "offset": 83,
             "damage": 1,
             "telegraph": "c99558",
@@ -4971,7 +5014,8 @@
             "desire_cost": 0.7,
             "mechanic": "巡礼三枪",
             "lunge_speed": 175,
-            "blockable": false
+            "blockable": false,
+            "offset_y": -50
           },
           "look": "Attack identity minor_lances (巡礼三枪); three successive different short RIGHT-facing cutting contours: rising diagonal, falling diagonal, and horizontal finishing slash; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -4996,7 +5040,7 @@
             "recover": 0.95,
             "cooldown": 2.1,
             "hit_width": 165,
-            "hit_height": 70,
+            "hit_height": 124,
             "offset": 83,
             "damage": 1,
             "telegraph": "c99558",
@@ -5005,7 +5049,8 @@
             "desire_cost": 0.7,
             "mechanic": "巡礼三枪",
             "lunge_speed": 175,
-            "blockable": false
+            "blockable": false,
+            "offset_y": -50
           },
           "look": "Attack identity minor_lances (巡礼三枪); three successive different short RIGHT-facing cutting contours: rising diagonal, falling diagonal, and horizontal finishing slash; clearly ACTIVE release and follow-through, not an anticipation hold.",
           "plan": [
@@ -5043,7 +5088,8 @@
             "radius": 22,
             "warning": 0.7,
             "hazard_life": 0.6,
-            "blockable": false
+            "blockable": false,
+            "min_range": 120
           },
           "look": "Attack identity minor_banner (军旗落阵); a low flat branching fissure made of folded material at the ground baseline; fixed full horizontal footprint, NO risen spikes; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
@@ -5166,7 +5212,8 @@
             "radius": 48,
             "warning": 1.0,
             "hazard_life": 0.8,
-            "blockable": false
+            "blockable": false,
+            "min_range": 105
           },
           "look": "Attack identity lumen_focus (延迟聚光); a material-woven danger perimeter with a transparent centre, built from folded/clumped material at a fixed outer footprint; not a plain circle; ANTICIPATION ONLY, never completed impact or released attack.",
           "plan": [
