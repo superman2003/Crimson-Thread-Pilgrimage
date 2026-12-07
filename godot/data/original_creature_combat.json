@@ -3,6 +3,7 @@
     "locomotion": "ground",
     "weight_class": "light",
     "body_material": "flesh",
+    "base_hp": 3,
     "combat_identity": "短促咬击；蜷壳蓄力后扑身",
     "tactical_role": "patrol",
     "move_speed": 62,
@@ -23,7 +24,7 @@
         "recover": 0.55,
         "cooldown": 2.1,
         "hit_width": 66,
-        "hit_height": 70,
+        "hit_height": 112,
         "offset": 48,
         "damage": 1,
         "telegraph": "c99558",
@@ -31,7 +32,8 @@
         "animation": "attack",
         "desire_cost": 0.7,
         "mechanic": "抬头咬击",
-        "blockable": true
+        "blockable": true,
+        "offset_y": -46
       },
       {
         "id": "larva_curl",
@@ -63,6 +65,7 @@
     "locomotion": "stationary",
     "weight_class": "medium",
     "body_material": "flesh",
+    "base_hp": 4,
     "combat_identity": "驻足摇铃，孢子扇射与延迟菌圈",
     "tactical_role": "alarm",
     "move_speed": 62,
@@ -95,7 +98,8 @@
         "spread": 0.5,
         "projectile_speed": 190,
         "skin": "spore",
-        "blockable": true
+        "blockable": true,
+        "min_range": 95
       },
       {
         "id": "bell_fungus",
@@ -128,6 +132,7 @@
     "locomotion": "flight",
     "weight_class": "light",
     "body_material": "chitin",
+    "base_hp": 3,
     "combat_identity": "横向掠飞后锁定俯冲，翼粉呈弧形散开",
     "recovery_face_moves": {
       "moth_dust": 0.22,
@@ -184,7 +189,8 @@
         "spread": 0.72,
         "projectile_speed": 170,
         "skin": "pollen",
-        "blockable": true
+        "blockable": true,
+        "min_range": 95
       }
     ],
     "hover_height": 95,
@@ -194,6 +200,7 @@
     "locomotion": "ground",
     "weight_class": "medium",
     "body_material": "armor",
+    "base_hp": 5,
     "combat_identity": "架盾诱击后盾突，长矛保持距离",
     "tactical_role": "guard",
     "move_speed": 62,
@@ -242,7 +249,8 @@
         "animation": "attack",
         "desire_cost": 0.7,
         "mechanic": "齿矛长刺",
-        "blockable": true
+        "blockable": true,
+        "min_range": 95
       }
     ],
     "front_guard": true,
@@ -283,6 +291,7 @@
     "locomotion": "ground",
     "weight_class": "heavy",
     "body_material": "armor",
+    "base_hp": 5,
     "combat_identity": "笨重冲撞与近身震地，收招较长",
     "tactical_role": "patrol",
     "move_speed": 38,
@@ -379,6 +388,7 @@
     "locomotion": "ground",
     "weight_class": "medium",
     "body_material": "flesh",
+    "base_hp": 4,
     "combat_identity": "铃杖近击与双向低空钟波",
     "tactical_role": "patrol",
     "move_speed": 62,
@@ -399,7 +409,7 @@
         "recover": 0.5,
         "cooldown": 2.1,
         "hit_width": 118,
-        "hit_height": 100,
+        "hit_height": 132,
         "offset": 48,
         "damage": 1,
         "telegraph": "c99558",
@@ -407,7 +417,8 @@
         "animation": "attack",
         "desire_cost": 0.7,
         "mechanic": "铃杖敲击",
-        "blockable": true
+        "blockable": true,
+        "offset_y": -52
       },
       {
         "id": "root_bell_wave",
@@ -438,6 +449,7 @@
     "locomotion": "ground",
     "weight_class": "light",
     "body_material": "flesh",
+    "base_hp": 5,
     "combat_identity": "低位潜咬吸血，弧跃贴近目标",
     "tactical_role": "ambush",
     "move_speed": 62,
@@ -503,6 +515,7 @@
     "locomotion": "stationary",
     "weight_class": "medium",
     "body_material": "armor",
+    "base_hp": 5,
     "combat_identity": "向上抛射管弹，落地溅出短暂危险区",
     "tactical_role": "ranged",
     "move_speed": 62,
@@ -536,7 +549,8 @@
         "projectile_speed": 185,
         "skin": "metal",
         "impact_pool": true,
-        "blockable": false
+        "blockable": false,
+        "min_range": 120
       },
       {
         "id": "pipe_backblast",
@@ -568,6 +582,7 @@
     "locomotion": "ground",
     "weight_class": "heavy",
     "body_material": "armor",
+    "base_hp": 6,
     "combat_identity": "轮盾冲锋，回旋刃飞出后返身",
     "tactical_role": "patrol",
     "move_speed": 62,
@@ -622,7 +637,8 @@
         "projectile_speed": 270,
         "skin": "wheel",
         "radius": 17,
-        "blockable": true
+        "blockable": true,
+        "min_range": 120
       }
     ],
     "lure_eligible": true,
@@ -663,6 +679,7 @@
     "locomotion": "ground",
     "weight_class": "medium",
     "body_material": "armor",
+    "base_hp": 6,
     "combat_identity": "跳刺后落地水波，腾空时可绕到身后",
     "tactical_role": "patrol",
     "move_speed": 62,
@@ -698,7 +715,8 @@
         "jump_height": 135,
         "lunge_speed": 250,
         "blockable": false,
-        "min_runway": 40
+        "min_runway": 40,
+        "min_range": 95
       },
       {
         "id": "diver_splash",
@@ -730,6 +748,7 @@
     "locomotion": "flight",
     "weight_class": "light",
     "body_material": "armor",
+    "base_hp": 5,
     "recovery_face_moves": {
       "mote_peck": 0.29
     },
@@ -765,7 +784,8 @@
         "projectile_speed": 150,
         "steering": 135,
         "skin": "light",
-        "blockable": true
+        "blockable": true,
+        "min_range": 105
       },
       {
         "id": "mote_peck",
@@ -795,6 +815,7 @@
     "locomotion": "ground",
     "weight_class": "medium",
     "body_material": "armor",
+    "base_hp": 6,
     "combat_identity": "滚阀靠近，停下排出水平蒸汽",
     "tactical_role": "patrol",
     "move_speed": 62,
@@ -848,7 +869,8 @@
         "beam_length": 300,
         "radius": 13,
         "hazard_life": 0.4,
-        "blockable": false
+        "blockable": false,
+        "min_range": 100
       }
     ],
     "lure_eligible": true
@@ -857,6 +879,7 @@
     "locomotion": "flight",
     "weight_class": "light",
     "body_material": "armor",
+    "base_hp": 5,
     "combat_identity": "悬空撒落香灰弹，持续迫使玩家移动",
     "tactical_role": "aerial",
     "move_speed": 62,
@@ -891,7 +914,8 @@
         "gravity": 130,
         "skin": "pollen",
         "snare": 0.55,
-        "blockable": true
+        "blockable": true,
+        "min_range": 100
       },
       {
         "id": "censer_cloud",
@@ -924,6 +948,7 @@
     "locomotion": "ground",
     "weight_class": "light",
     "body_material": "crystal",
+    "base_hp": 7,
     "combat_identity": "伏低钻行突咬，纸壳前摇明显",
     "tactical_role": "ambush",
     "move_speed": 62,
@@ -968,7 +993,7 @@
         "recover": 0.5,
         "cooldown": 2.1,
         "hit_width": 62,
-        "hit_height": 70,
+        "hit_height": 108,
         "offset": 48,
         "damage": 1,
         "telegraph": "c99558",
@@ -976,7 +1001,8 @@
         "animation": "attack",
         "desire_cost": 0.7,
         "mechanic": "啮页咬",
-        "blockable": true
+        "blockable": true,
+        "offset_y": -44
       }
     ],
     "lure_eligible": true
@@ -985,6 +1011,7 @@
     "locomotion": "stationary",
     "weight_class": "medium",
     "body_material": "chitin",
+    "base_hp": 8,
     "combat_identity": "纸页横扇与脚下索引封印",
     "tactical_role": "ranged",
     "move_speed": 62,
@@ -1017,7 +1044,8 @@
         "spread": 0.35,
         "projectile_speed": 245,
         "skin": "page",
-        "blockable": true
+        "blockable": true,
+        "min_range": 105
       },
       {
         "id": "index_seal",
@@ -1050,6 +1078,7 @@
     "locomotion": "ground",
     "weight_class": "medium",
     "body_material": "chitin",
+    "base_hp": 8,
     "combat_identity": "虚晃短刺后退，双段追刺",
     "tactical_role": "patrol",
     "move_speed": 62,
@@ -1100,7 +1129,8 @@
         "mechanic": "双段追刺",
         "lunge_speed": 175,
         "blockable": false,
-        "recover_on_travel_block": true
+        "recover_on_travel_block": true,
+        "min_range": 95
       }
     ],
     "lure_eligible": true,
@@ -1140,6 +1170,7 @@
     "locomotion": "ground",
     "weight_class": "medium",
     "body_material": "chitin",
+    "base_hp": 9,
     "combat_identity": "蜡枪冲刺留下地面烛蜡，需跃过尾迹",
     "tactical_role": "patrol",
     "move_speed": 62,
@@ -1173,7 +1204,8 @@
         "recover_on_travel_block": true,
         "share_body_and_strike_contact": true,
         "trail": true,
-        "blockable": true
+        "blockable": true,
+        "min_range": 115
       },
       {
         "id": "wax_high",
@@ -1203,6 +1235,7 @@
     "locomotion": "ground",
     "weight_class": "heavy",
     "body_material": "chitin",
+    "base_hp": 10,
     "combat_identity": "慢刀断页与蓄力擦除光束",
     "tactical_role": "patrol",
     "move_speed": 40,
@@ -1223,7 +1256,7 @@
         "recover": 1,
         "cooldown": 2.1,
         "hit_width": 175,
-        "hit_height": 110,
+        "hit_height": 140,
         "offset": 48,
         "damage": 1,
         "telegraph": "c99558",
@@ -1231,7 +1264,8 @@
         "animation": "attack",
         "desire_cost": 0.7,
         "mechanic": "断页大刀",
-        "blockable": true
+        "blockable": true,
+        "offset_y": -54
       },
       {
         "id": "bailiff_erase",
@@ -1254,7 +1288,8 @@
         "beam_length": 455,
         "radius": 18,
         "hazard_life": 0.36,
-        "blockable": false
+        "blockable": false,
+        "min_range": 135
       }
     ],
     "lure_eligible": true,
@@ -1291,6 +1326,7 @@
     "locomotion": "flight",
     "weight_class": "light",
     "body_material": "flesh",
+    "base_hp": 7,
     "combat_identity": "绕飞纸刃散射后俯掠",
     "recovery_face_moves": {
       "page_skim": 0.29
@@ -1355,6 +1391,7 @@
     "locomotion": "ground",
     "weight_class": "light",
     "body_material": "chitin",
+    "base_hp": 7,
     "combat_identity": "藤口咬击，身前三段根刺依次冒出",
     "tactical_role": "ambush",
     "move_speed": 62,
@@ -1375,7 +1412,7 @@
         "recover": 0.5,
         "cooldown": 2.1,
         "hit_width": 82,
-        "hit_height": 70,
+        "hit_height": 112,
         "offset": 48,
         "damage": 1,
         "telegraph": "c99558",
@@ -1383,7 +1420,8 @@
         "animation": "attack",
         "desire_cost": 0.7,
         "mechanic": "藤口咬",
-        "blockable": true
+        "blockable": true,
+        "offset_y": -46
       },
       {
         "id": "vine_roots",
@@ -1408,7 +1446,8 @@
         "warning": 0.55,
         "hazard_life": 0.5,
         "radius": 24,
-        "blockable": false
+        "blockable": false,
+        "min_range": 95
       }
     ],
     "lure_eligible": true
@@ -1417,6 +1456,7 @@
     "locomotion": "ground",
     "weight_class": "medium",
     "body_material": "chitin",
+    "base_hp": 9,
     "combat_identity": "投出根网减速，再长距离扑刺",
     "tactical_role": "patrol",
     "move_speed": 62,
@@ -1449,7 +1489,8 @@
         "skin": "thorn",
         "radius": 14,
         "snare": 1.2,
-        "blockable": true
+        "blockable": true,
+        "min_range": 110
       },
       {
         "id": "cage_pounce",
@@ -1517,6 +1558,7 @@
     "locomotion": "flight",
     "weight_class": "light",
     "body_material": "chitin",
+    "base_hp": 7,
     "combat_identity": "快速蜂刺俯冲，双针封住后撤方向",
     "recovery_face_moves": {
       "bee_dive": 0.32
@@ -1573,7 +1615,8 @@
         "spread": 0.22,
         "projectile_speed": 310,
         "skin": "thorn",
-        "blockable": true
+        "blockable": true,
+        "min_range": 110
       }
     ],
     "hover_height": 125,
@@ -1583,6 +1626,7 @@
     "locomotion": "stationary",
     "weight_class": "medium",
     "body_material": "chitin",
+    "base_hp": 10,
     "combat_identity": "守住根床，放射荆针与横向根墙",
     "tactical_role": "guard",
     "move_speed": 62,
@@ -1639,7 +1683,8 @@
         "warning": 0.8,
         "radius": 24,
         "hazard_life": 0.75,
-        "blockable": false
+        "blockable": false,
+        "min_range": 95
       }
     ],
     "lure_eligible": true
@@ -1648,6 +1693,7 @@
     "locomotion": "stationary",
     "weight_class": "medium",
     "body_material": "flesh",
+    "base_hp": 8,
     "combat_identity": "拨弦散出缓速花粉，错位落圈",
     "tactical_role": "ranged",
     "move_speed": 62,
@@ -1681,7 +1727,8 @@
         "projectile_speed": 145,
         "skin": "pollen",
         "snare": 0.85,
-        "blockable": true
+        "blockable": true,
+        "min_range": 100
       },
       {
         "id": "pollen_spots",
@@ -1715,6 +1762,7 @@
     "locomotion": "flight",
     "weight_class": "light",
     "body_material": "flesh",
+    "base_hp": 8,
     "combat_identity": "花心投种，落点生刺；近处吐针",
     "tactical_role": "aerial",
     "move_speed": 62,
@@ -1748,7 +1796,8 @@
         "targeted": true,
         "warning": 0.7,
         "radius": 25,
-        "blockable": false
+        "blockable": false,
+        "min_range": 105
       },
       {
         "id": "bloom_needle",
@@ -1780,6 +1829,8 @@
     "locomotion": "ground",
     "weight_class": "medium",
     "body_material": "crystal",
+    "base_hp": 12,
+    "reactive_backstep": true,
     "combat_identity": "长枪平刺与上挑，攻击距离不同",
     "tactical_role": "patrol",
     "move_speed": 62,
@@ -1873,6 +1924,7 @@
     "locomotion": "flight",
     "weight_class": "light",
     "body_material": "crystal",
+    "base_hp": 10,
     "combat_identity": "前摇标记位置，闪到侧面投出弯刃",
     "tactical_role": "aerial",
     "move_speed": 62,
@@ -1928,7 +1980,8 @@
         "spread": 0.42,
         "projectile_speed": 200,
         "skin": "thorn",
-        "blockable": true
+        "blockable": true,
+        "min_range": 110
       }
     ],
     "hover_height": 80,
@@ -1938,6 +1991,7 @@
     "locomotion": "ground",
     "weight_class": "heavy",
     "body_material": "armor",
+    "base_hp": 14,
     "combat_identity": "战车重冲，抛出灰钉形成暂时路障",
     "tactical_role": "patrol",
     "move_speed": 40,
@@ -2034,6 +2088,7 @@
     "locomotion": "stationary",
     "weight_class": "medium",
     "body_material": "armor",
+    "base_hp": 11,
     "combat_identity": "号音扇弹与贴身钟波，不能追击",
     "tactical_role": "alarm",
     "move_speed": 62,
@@ -2066,7 +2121,8 @@
         "spread": 0.6,
         "projectile_speed": 250,
         "skin": "metal",
-        "blockable": true
+        "blockable": true,
+        "min_range": 115
       },
       {
         "id": "bugle_pulse",
@@ -2098,6 +2154,7 @@
     "locomotion": "stationary",
     "weight_class": "medium",
     "body_material": "crystal",
+    "base_hp": 11,
     "combat_identity": "跪姿瞄准后窄幅三连射，瞄准阶段可脱离射线",
     "tactical_role": "ranged",
     "move_speed": 62,
@@ -2130,7 +2187,8 @@
         "spread": 0.15,
         "projectile_speed": 350,
         "skin": "thorn",
-        "blockable": true
+        "blockable": true,
+        "min_range": 130
       },
       {
         "id": "crossbow_low",
@@ -2162,6 +2220,7 @@
     "locomotion": "ground",
     "weight_class": "light",
     "body_material": "chitin",
+    "base_hp": 10,
     "combat_identity": "举旗引导为附近受伤同伴回一格；击中可打断，独处仍用旗枪连击与退刺",
     "tactical_role": "support",
     "move_speed": 62,
@@ -2183,7 +2242,7 @@
         "recover": 0.55,
         "cooldown": 2.1,
         "hit_width": 98,
-        "hit_height": 70,
+        "hit_height": 118,
         "offset": 48,
         "damage": 1,
         "telegraph": "c99558",
@@ -2192,7 +2251,8 @@
         "desire_cost": 0.7,
         "mechanic": "旗枪三连",
         "lunge_speed": 95,
-        "blockable": false
+        "blockable": false,
+        "offset_y": -48
       },
       {
         "id": "imp_retreat",
@@ -2222,6 +2282,7 @@
     "locomotion": "ground",
     "weight_class": "heavy",
     "body_material": "crystal",
+    "base_hp": 13,
     "combat_identity": "钟轮冲身，双向低波逼迫起跳",
     "tactical_role": "patrol",
     "move_speed": 62,
@@ -2284,6 +2345,7 @@
     "locomotion": "ground",
     "weight_class": "heavy",
     "body_material": "armor",
+    "base_hp": 15,
     "combat_identity": "回声盾反击，交替快慢波",
     "tactical_role": "guard",
     "move_speed": 62,
@@ -2379,6 +2441,7 @@
     "locomotion": "ground",
     "weight_class": "light",
     "body_material": "crystal",
+    "base_hp": 11,
     "combat_identity": "潜壳长扑，迟发回声落点",
     "tactical_role": "ambush",
     "move_speed": 62,
@@ -2433,7 +2496,8 @@
         "radius": 39,
         "warning": 1.15,
         "hazard_life": 0.55,
-        "blockable": false
+        "blockable": false,
+        "min_range": 100
       }
     ],
     "lure_eligible": true
@@ -2442,6 +2506,7 @@
     "locomotion": "stationary",
     "weight_class": "medium",
     "body_material": "crystal",
+    "base_hp": 13,
     "combat_identity": "双环荆针，间隔根刺留下穿行空隙",
     "tactical_role": "guard",
     "move_speed": 62,
@@ -2498,7 +2563,8 @@
         "radius": 22,
         "warning": 0.85,
         "hazard_life": 0.6,
-        "blockable": false
+        "blockable": false,
+        "min_range": 95
       }
     ],
     "lure_eligible": true
@@ -2507,6 +2573,7 @@
     "locomotion": "flight",
     "weight_class": "light",
     "body_material": "crystal",
+    "base_hp": 12,
     "combat_identity": "悬浮封印师，低位纸页与脚下封圈",
     "tactical_role": "aerial",
     "move_speed": 62,
@@ -2539,7 +2606,8 @@
         "spread": 0.3,
         "projectile_speed": 225,
         "skin": "page",
-        "blockable": true
+        "blockable": true,
+        "min_range": 110
       },
       {
         "id": "echo_scribe_seals",
@@ -2574,6 +2642,7 @@
     "locomotion": "flight",
     "weight_class": "heavy",
     "body_material": "armor",
+    "base_hp": 14,
     "combat_identity": "高悬钟舌先标记俯冲，再放低位钟浪",
     "recovery_face_moves": {
       "clapper_fall": 0.35
@@ -2630,7 +2699,8 @@
         "spread": 0.52,
         "projectile_speed": 210,
         "skin": "metal",
-        "blockable": true
+        "blockable": true,
+        "min_range": 105
       }
     ],
     "hover_height": 175,
@@ -2640,6 +2710,7 @@
     "locomotion": "flight",
     "weight_class": "light",
     "body_material": "flesh",
+    "base_hp": 11,
     "combat_identity": "闪位后的迟发影刃，位置预警保留到出手",
     "tactical_role": "aerial",
     "move_speed": 62,
@@ -2694,7 +2765,8 @@
         "radius": 36,
         "warning": 1.2,
         "hazard_life": 0.6,
-        "blockable": false
+        "blockable": false,
+        "min_range": 100
       }
     ],
     "hover_height": 60,
@@ -2704,6 +2776,7 @@
     "locomotion": "ground",
     "weight_class": "heavy",
     "body_material": "armor",
+    "base_hp": 15,
     "combat_identity": "长枪连段与军旗落阵，攻后停顿明显",
     "tactical_role": "alarm",
     "move_speed": 48,
@@ -2726,7 +2799,7 @@
         "recover": 0.95,
         "cooldown": 2.1,
         "hit_width": 165,
-        "hit_height": 70,
+        "hit_height": 124,
         "offset": 83,
         "damage": 1,
         "telegraph": "c99558",
@@ -2735,7 +2808,8 @@
         "desire_cost": 0.7,
         "mechanic": "巡礼三枪",
         "lunge_speed": 175,
-        "blockable": false
+        "blockable": false,
+        "offset_y": -50
       },
       {
         "id": "minor_banner",
@@ -2760,7 +2834,8 @@
         "radius": 22,
         "warning": 0.7,
         "hazard_life": 0.6,
-        "blockable": false
+        "blockable": false,
+        "min_range": 120
       }
     ],
     "lure_eligible": true,
@@ -2802,6 +2877,7 @@
     "locomotion": "flight",
     "weight_class": "light",
     "body_material": "crystal",
+    "base_hp": 11,
     "combat_identity": "微光环弹与延迟聚光，弹体可以斩回",
     "tactical_role": "aerial",
     "move_speed": 62,
@@ -2856,7 +2932,8 @@
         "radius": 48,
         "warning": 1.0,
         "hazard_life": 0.8,
-        "blockable": false
+        "blockable": false,
+        "min_range": 105
       }
     ],
     "hover_height": 130,

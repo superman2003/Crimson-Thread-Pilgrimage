@@ -3,6 +3,7 @@ extends RefCounted
 ## Moved out of enemy_actor.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const SWEEP := preload("res://scripts/enemy_motion_sweep.gd")
+const REACTIVE_TACTICS := preload("res://scripts/enemy_reactive_tactics.gd")
 const DEFAULT_GROUND_VAULT_MIN_RUNWAY := 40.0
 const ATTACK_STAGGER_WINDOW := 0.28
 
@@ -132,10 +133,10 @@ static func attack_can_reach_target(actor: Node, command: Dictionary, target: Ch
     if int(command.get("phase",1))>actor.battle_phase:
         return false
     var id := String(command.get("id", "attack"))
-    if not ignore_cooldown and float(actor.cooldowns.get(id, 0.0)) > 0.0:
+    if not ignore_cooldown and (REACTIVE_TACTICS.is_hopping(actor) or float(actor.cooldowns.get(id, 0.0)) > 0.0):
         return false
     var signed_dx: float = target.global_position.x - actor.global_position.x
-    if String(command.get("type", "")) == "vault" and not actor.is_boss and actor.locomotion == "ground":
+    if String(command.get("type", "")) == "vault" and not actor.is_boss and actor.get("locomotion") == "ground":
         # Ground vaults require horizontal runway inside the actor's own limits
         # and clear of forward solid terrain instead of hopping in place.
         var raw_runway: Variant = command.get("min_runway", DEFAULT_GROUND_VAULT_MIN_RUNWAY)
@@ -152,8 +153,9 @@ static func attack_can_reach_target(actor: Node, command: Dictionary, target: Ch
     var dx := absf(signed_dx)
     var dy := absf(target.global_position.y - actor.global_position.y)
     var max_range := float(command.get("range", 70.0))
-    var min_range := float(command.get("min_range", 0.0))
-    return dx <= max_range and dx >= min_range and dy <= actor._command_vertical_tolerance(command)
+    var min_range := float(command.get("min_range", 0.0)) if REACTIVE_TACTICS.should_enforce_min_range(actor, command, ignore_cooldown, target) else 0.0
+    var vert_tol: float = REACTIVE_TACTICS.effective_vertical_tolerance(actor, command, float(actor._command_vertical_tolerance(command)), target)
+    return dx <= max_range and dx >= min_range and dy <= vert_tol
 
 
 static func _has_vault_terrain_runway(actor: Node, aim: int, minimum_runway: float) -> bool:
@@ -170,7 +172,8 @@ static func command_vertical_tolerance(actor: Node, command: Dictionary) -> floa
     var fallback := maxf(72.0, float(command.get("hit_height", 58.0)) * 0.95)
     if actor.is_boss:
         fallback = maxf(132.0, float(command.get("hit_height", 110.0)) * 0.98)
-    return float(command.get("vertical_tolerance", actor.ai_profile.get("attack_vertical_tolerance", fallback)))
+    var base := float(command.get("vertical_tolerance", actor.ai_profile.get("attack_vertical_tolerance", fallback)))
+    return REACTIVE_TACTICS.effective_vertical_tolerance(actor, command, base)
 
 
 static func max_attack_range(actor: Node, ready_only: bool = false) -> float:
@@ -193,6 +196,8 @@ static func attack_desire_threshold(actor: Node) -> float:
 
 static func update_attack_desire(actor: Node, delta: float, target: CharacterBody2D, engaged: bool) -> void:
     if target == null or not engaged:
+        if REACTIVE_TACTICS.is_hopping(actor):
+            REACTIVE_TACTICS.tick_reactive_hop(actor, delta, target, false)
         actor.attack_desire = maxf(0.0, actor.attack_desire - delta * float(actor.ai_profile.get("attack_desire_decay", 0.78)))
         return
     var aggro_range := maxf(1.0, float(actor.ai_profile.get("aggro_range", 220.0 if not actor.is_boss else 460.0)))
@@ -202,6 +207,7 @@ static func update_attack_desire(actor: Node, delta: float, target: CharacterBod
     var gain := float(actor.ai_profile.get("attack_desire_gain", 1.12 if actor.is_boss else 0.96))
     var max_desire := float(actor.ai_profile.get("attack_desire_max", 2.4 if actor.is_boss else 1.8))
     actor.attack_desire = clampf(actor.attack_desire + delta * (gain + close_pressure + command_pressure), 0.0, max_desire)
+    REACTIVE_TACTICS.tick_reactive_hop(actor, delta, target, engaged)
 
 
 static func player_command_pressure(actor: Node, command: String) -> float:
@@ -222,9 +228,11 @@ static func attack_candidate_score(actor: Node, command: Dictionary, target: Cha
     var max_range := maxf(1.0, float(command.get("range", 70.0)))
     score += clampf(1.0 - absf(max_range * 0.55 - dx) / max_range, 0.0, 1.0) * 2.2
     # Answer what the player is doing with the attack built for it.
-    var airborne = ["jump", "fall", "falling_attack", "slash_up"].has(actor.last_player_command) or target.global_position.y < actor.global_position.y - 70.0
+    var airborne = ["jump", "fall", "falling_attack", "slash_up"].has(actor.last_player_command) or target.global_position.y < actor.global_position.y + REACTIVE_TACTICS.ANTI_AIR_DY_THRESHOLD
     if airborne and actor._attack_has_role(command, "anti_air"):
         score += 3.0
+    score += REACTIVE_TACTICS.anti_air_score_bonus(actor, command, target)
+    score += REACTIVE_TACTICS.riposte_score_bonus(actor, command)
     if ["slash_forward", "slash_down", "dash_toward", "hook", "skill"].has(actor.last_player_command) and dx < 180.0 and actor._attack_has_role(command, "counter"):
         score += 3.0
     if actor.last_player_command == "heal" and actor._attack_has_role(command, "punish"):
@@ -245,13 +253,17 @@ static func attack_candidate_score(actor: Node, command: Dictionary, target: Cha
 static func attack_has_role(actor: Node, command: Dictionary, role: String) -> bool:
     if command.has("roles"):
         return Array(command.roles).has(role)
-    if role == "anti_air" and String(command.get("mechanic", "")).contains("截空"):
-        return true
+    if role == "anti_air":
+        if REACTIVE_TACTICS.is_upward_anti_air_slash(command):
+            return true
+        if not actor.is_boss and actor.get("locomotion") == "ground" and String(command.get("type", "")) == "vault":
+            return true
     return actor.ATTACK_ROLES.get(role, []).has(String(command.get("type", "melee")))
 
 
 static func choose_attack(actor: Node, candidates: Array, target: CharacterBody2D) -> Dictionary:
     if candidates.size() == 1:
+        REACTIVE_TACTICS.consume_riposte(actor)
         return candidates[0]
     var scores: Array[float] = []
     var best := -INF
@@ -259,6 +271,7 @@ static func choose_attack(actor: Node, candidates: Array, target: CharacterBody2
         var value: float = actor._attack_candidate_score(command, target)
         scores.append(value)
         best = maxf(best, value)
+    REACTIVE_TACTICS.consume_riposte(actor)
     # Softmax over scores: the best answer usually wins, close seconds still appear.
     var weights: Array[float] = []
     var total := 0.0
@@ -275,18 +288,7 @@ static func choose_attack(actor: Node, candidates: Array, target: CharacterBody2
 
 
 static func count_other_attackers(actor: Node, target: CharacterBody2D) -> int:
-    var count := 0
-    for node in actor.get_tree().get_nodes_in_group("enemy"):
-        if node == actor or not is_instance_valid(node) or not (node is Node2D) or node.get("is_boss") == true:
-            continue
-        if node.has_method("world_residency_active") and not node.world_residency_active():
-            continue
-        var node_state: Variant = node.get("state")
-        if not (node_state is String and node_state in ["windup", "active"]):
-            continue
-        if (node as Node2D).global_position.distance_to(target.global_position) <= actor.ATTACKER_COORDINATION_RADIUS:
-            count += 1
-    return count
+    return REACTIVE_TACTICS.count_slot_attackers_for_cap(actor, target)
 
 
 static func ally_recently_started_windup(actor: Node, target: CharacterBody2D) -> bool:
