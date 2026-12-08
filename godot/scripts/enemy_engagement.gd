@@ -92,6 +92,13 @@ static func update_patrol_or_aggro(actor: Node, delta: float, target: CharacterB
     var tracking = actor.memory_timer > 0.0
     var engage_range = actor._fresh_engage_range(aggro_range) if not tracking else aggro_range
     var engaged = target != null and actor._target_inside_leash(target) and actor._target_in_engage_window(target, engage_range) and actor._has_line_of_sight(target)
+    # Brief jumps can put the same visible bank above the normal sight
+    # window. Keep a started lookout during existing memory, without
+    # refreshing that memory while the target is actually out of sight.
+    var remember_bank: bool = tracking and (actor.last_ai_decision == "bank:retreat" or actor.last_ai_decision == "bank:watch")
+    if target != null and (engaged or (remember_bank and actor._target_inside_leash(target))) \
+            and _watch_across_bank(actor, delta, target, engaged):
+        return
     if engaged and actor._search_owns_facing():
         actor._face_target(target)
     if engaged and not actor.engage_announced:
@@ -159,6 +166,40 @@ static func update_patrol_or_aggro(actor: Node, delta: float, target: CharacterB
         return
     actor.last_ai_decision = "patrol"
     actor._patrol(delta)
+
+
+# Some authored ground patrols cannot pursue a player past the end of
+# their bank. Yield to an interior lookout instead of showing a failed leap.
+static func _watch_across_bank(actor: Node, delta: float, target: CharacterBody2D, sighted: bool = true) -> bool:
+    if actor.is_boss or actor.locomotion != "ground" or not actor.ai_profile.has("bank_watch_x") or not actor.ai_profile.has("bank_edge_x"):
+        return false
+    var edge := float(actor.ai_profile.bank_edge_x)
+    var lookout := float(actor.ai_profile.bank_watch_x)
+    if not is_finite(edge) or not is_finite(lookout) or is_equal_approx(edge, lookout):
+        return false
+    var direction := signf(edge - lookout)
+    if (target.global_position.x - edge) * direction < 0.0:
+        return false
+    var bounds: Vector2 = actor.movement_limits()
+    if bounds.x >= bounds.y or lookout <= bounds.x or lookout >= bounds.y:
+        return false
+    actor.waiting_for_turn = false
+    actor.alarm_search = false
+    if sighted:
+        actor.memory_timer = actor.TARGET_MEMORY_SECONDS
+        actor.last_seen_position = target.global_position
+    actor._update_attack_desire(delta, target, false)
+    var to_post: float = lookout - actor.global_position.x
+    var still_braking: bool = actor.ground_body != null and absf(actor.ground_body.velocity.x) >= 0.6
+    if absf(to_post) > 1.0 or still_braking:
+        actor.last_ai_decision = "bank:retreat"
+        var step_speed: float = minf(actor._movement_speed(), absf(to_post) / maxf(delta, 0.001))
+        actor.walk_horizontally(signf(to_post) * step_speed, delta, lookout)
+    else:
+        actor.last_ai_decision = "bank:watch"
+        actor.walk_horizontally(0.0, delta, lookout)
+        actor._face_target(target)
+    return true
 
 
 static func fresh_engage_range(actor: Node, aggro_range: float) -> float:
