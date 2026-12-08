@@ -452,6 +452,8 @@ func _validate_ch06_runtime() -> void:
 		_check(camera.limit_left < camera.limit_right and camera.limit_top < camera.limit_bottom, "Ch06 Spire zone %s maintains ordered camera limits" % expected_zone)
 		_check(screen.has_point(pt + Vector2(0.0, -40.0)) and screen.has_point(pt + Vector2(0.0, 15.0)), "Ch06 Spire zone %s frames player body and footing without clipping" % expected_zone)
 
+	await _check_spire_handoff(world)
+
 	# Verify physical standing + summit title announcement on High Crown Belfry (-1900px)
 	_warm_world_at(world, Vector2(2890.0, -1900.0))
 	await _frames(10)
@@ -462,6 +464,49 @@ func _validate_ch06_runtime() -> void:
 	_check(belfry_pickup != null or bool(world.world_collected_ids.get("col_ch06_high_crown_belfry", false)), "High Crown Belfry summit reward crown_echo_shard is present and collectable")
 
 	await _retire_world(world)
+
+
+
+func _check_spire_handoff(world: Node) -> void:
+	var player: CharacterBody2D = world.player
+	var gear := "upgrade_ch06_spire_gear_gallery"
+	var nave := "upgrade_ch06_spire_lower_nave"
+	var hp: int = player.hp
+	var visits: Array[String] = []
+	var last_zone := ""
+	var previous := Vector2.INF
+	var peak := 0.0
+	var upper_bottom := -INF
+	var landed := false
+	_warm_world_at(world, Vector2(2520.0, -300.0))
+	for frame in 165:
+		if frame == 85: Input.action_press("jump")
+		if frame == 105: Input.action_release("jump")
+		await _frames(1)
+		var zone: String = player.room_camera.current.get("id", "")
+		var bounds: Rect2 = player.room_camera.display_bounds
+		var ends := Vector2(bounds.position.y, bounds.end.y)
+		if zone != last_zone:
+			visits.append(zone)
+			last_zone = zone
+		if frame >= 4:
+			var step := (ends - previous).abs()
+			peak = maxf(peak, maxf(step.x, step.y))
+			if visits.size() == 1:
+				upper_bottom = maxf(upper_bottom, ends.y)
+		if zone == nave and player.is_on_floor() and absf(player.global_position.y - 44.0) < 1.0:
+			landed = true
+		previous = ends
+	Input.action_release("jump")
+	_check(visits == [gear, nave, gear, nave], "Spire fall and real jump cross only the intended camera seams")
+	_check(peak <= 26.0, "Spire seam continuous camera bounds movement is bounded (peak %.1f)" % peak)
+	_check(upper_bottom <= 61.0, "Spire upper vertical framing bounds stay unchanged before room handoff")
+	_check(landed and player.is_on_floor() and player.hp == hp, "Spire preserves physical foundation and health through handoffs")
+	_warm_world_at(world, Vector2(3125.0, -300.0))
+	await _frames(64)
+	_check(player.room_camera.current.get("id", "") == gear and player.is_on_floor()
+		and absf(player.global_position.y + 148.0) < 4.0 and player.room_camera.display_bounds.end.y <= 61.0,
+		"Spire adjacent landing retains the gear gallery bounds")
 
 
 func _write_summary() -> void:
