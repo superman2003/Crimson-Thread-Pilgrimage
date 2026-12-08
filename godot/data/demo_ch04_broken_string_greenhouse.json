@@ -491,9 +491,9 @@
       ],
       "camera_bounds": [
         3560,
-        400,
+        48,
         1270,
-        790
+        1142
       ]
     },
     {
@@ -543,9 +543,9 @@
       ],
       "camera_bounds": [
         2460,
-        400,
+        48,
         1180,
-        790
+        1142
       ]
     },
     {
@@ -652,9 +652,9 @@
       ],
       "camera_bounds": [
         2880,
-        550,
+        48,
         1050,
-        1150
+        1652
       ]
     },
     {
@@ -1005,6 +1005,86 @@
         270,
         1020,
         800
+      ]
+    },
+    {
+      "id": "canopy_shaft",
+      "name": "巨树冠层竖井",
+      "floor_id": "crown_shaft",
+      "floor_name": "冠层竖井",
+      "range": [
+        2640,
+        4380
+      ],
+      "depth": -1,
+      "kind": "vertical",
+      "archetype": "vertical",
+      "layout_rect": [
+        2640,
+        360,
+        1740,
+        356
+      ],
+      "map_rect": [
+        840,
+        0,
+        236,
+        168
+      ],
+      "objective": "拨响绷紧的巨型琴弦弹射索，击绽绯丝花苞攀入日光花穹。",
+      "guide": "花苞受击后瞬息绽开宽阔花瓣台，留意凋谢前的微颤提示及时起跳。",
+      "danger": "花瓣落脚台只维持数秒，连跳前先看清上方的铜环与枝台。",
+      "next": "树冠日光花穹",
+      "setpiece": "巨树琴弦冠层竖井",
+      "traversal_focus": "交替运用琴弦弹射索与受击绽放花苞向高空树冠攀升",
+      "pacing_role": "ecological_vertical_ascent",
+      "visit_rects": [
+        [
+          2640,
+          360,
+          1740,
+          422
+        ]
+      ]
+    },
+    {
+      "id": "crown_sun_belfry",
+      "name": "树冠日光花穹",
+      "floor_id": "crown_apex",
+      "floor_name": "日光花穹",
+      "range": [
+        2840,
+        4180
+      ],
+      "depth": -1,
+      "kind": "overlook",
+      "archetype": "overlook",
+      "layout_rect": [
+        2840,
+        112,
+        1340,
+        240
+      ],
+      "map_rect": [
+        280,
+        0,
+        236,
+        168
+      ],
+      "objective": "抵达巨树最高处的琉璃天窗枝冠，远眺整座断弦温室。",
+      "guide": "冠顶花苞与回响铜环相连，可从容横越天窗拱梁。",
+      "danger": "穹顶高悬于树心之上，踏稳主枝台再观察下方路径。",
+      "next": "树冠东道",
+      "setpiece": "琉璃天窗母株顶冠",
+      "traversal_focus": "借高空绽放花苞与铜环登上母株顶冠",
+      "pacing_role": "high_canopy_overlook",
+      "visit_rects": [
+        [
+          2840,
+          112,
+          1340,
+          240
+        ]
       ]
     }
   ],
@@ -3332,6 +3412,125 @@
       "material": "glassvine_bridge",
       "collision_role": "one_way",
       "route_role": "branch"
+    },
+    {
+      "id": "canopy_shaft_vine_e0",
+      "rect": [
+        3960,
+        796,
+        170,
+        22
+      ],
+      "color": "5f754e",
+      "material": "glassvine_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "canopy_shaft_bough_e1",
+      "rect": [
+        4060,
+        692,
+        230,
+        24
+      ],
+      "color": "4b5d3f",
+      "material": "greenhouse_loam",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "canopy_shaft_bough_w1",
+      "rect": [
+        2760,
+        612,
+        230,
+        24
+      ],
+      "color": "4b5d3f",
+      "material": "greenhouse_loam",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "canopy_shaft_bough_mid",
+      "rect": [
+        3380,
+        566,
+        260,
+        26
+      ],
+      "color": "4b5d3f",
+      "material": "greenhouse_loam",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "canopy_shaft_bough_high_w",
+      "rect": [
+        2980,
+        446,
+        210,
+        24
+      ],
+      "color": "5f754e",
+      "material": "glassvine_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "canopy_shaft_bough_high_e",
+      "rect": [
+        3860,
+        438,
+        210,
+        24
+      ],
+      "color": "5f754e",
+      "material": "glassvine_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "sun_belfry_west",
+      "rect": [
+        2960,
+        312,
+        230,
+        24
+      ],
+      "color": "5f754e",
+      "material": "glassvine_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "sun_belfry_east",
+      "rect": [
+        3740,
+        306,
+        230,
+        24
+      ],
+      "color": "5f754e",
+      "material": "glassvine_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "sun_belfry_apex",
+      "rect": [
+        3390,
+        198,
+        290,
+        28
+      ],
+      "color": "4b5d3f",
+      "material": "greenhouse_loam",
+      "collision_role": "one_way",
+      "route_role": "branch",
+      "safe_landing": true,
+      "gameplay_clearance": 116
     }
   ],
   "locked_gates": [],
@@ -3375,6 +3574,16 @@
       "room_id": "root_vault",
       "platform_id": "vault_floor",
       "reward_role": "optional_exploration"
+    },
+    {
+      "id": "col_canopy_shaft_crown",
+      "kind": "item",
+      "item_id": "pollen_wax",
+      "position": [
+        3535,
+        158
+      ],
+      "room_id": "crown_sun_belfry"
     }
   ],
   "interactives": [
@@ -4489,6 +4698,42 @@
       "bidirectional": true,
       "action": "walk_jump",
       "shortcut_id": ""
+    },
+    {
+      "from": "canopy_west",
+      "to": "canopy_shaft",
+      "type": "passage",
+      "edge_kind": "passage",
+      "bidirectional": true,
+      "action": "walk_jump",
+      "shortcut_id": ""
+    },
+    {
+      "from": "tree_crown",
+      "to": "canopy_shaft",
+      "type": "passage",
+      "edge_kind": "passage",
+      "bidirectional": true,
+      "action": "walk_jump",
+      "shortcut_id": ""
+    },
+    {
+      "from": "canopy_east",
+      "to": "canopy_shaft",
+      "type": "passage",
+      "edge_kind": "passage",
+      "bidirectional": true,
+      "action": "walk_jump",
+      "shortcut_id": ""
+    },
+    {
+      "from": "canopy_shaft",
+      "to": "crown_sun_belfry",
+      "type": "passage",
+      "edge_kind": "passage",
+      "bidirectional": true,
+      "action": "walk_jump",
+      "shortcut_id": ""
     }
   ],
   "runtime_geometry": {
@@ -4830,6 +5075,30 @@
           236,
           168
         ]
+      },
+      {
+        "id": "canopy_shaft",
+        "room_type": "V",
+        "layer": 0,
+        "span_u": 5,
+        "map_rect": [
+          840,
+          0,
+          236,
+          168
+        ]
+      },
+      {
+        "id": "crown_sun_belfry",
+        "room_type": "O",
+        "layer": 0,
+        "span_u": 4,
+        "map_rect": [
+          280,
+          0,
+          236,
+          168
+        ]
       }
     ],
     "edges": [
@@ -4985,6 +5254,42 @@
         "bidirectional": true,
         "action": "walk_jump",
         "shortcut_id": ""
+      },
+      {
+        "from": "canopy_west",
+        "to": "canopy_shaft",
+        "type": "passage",
+        "edge_kind": "passage",
+        "bidirectional": true,
+        "action": "walk_jump",
+        "shortcut_id": ""
+      },
+      {
+        "from": "tree_crown",
+        "to": "canopy_shaft",
+        "type": "passage",
+        "edge_kind": "passage",
+        "bidirectional": true,
+        "action": "walk_jump",
+        "shortcut_id": ""
+      },
+      {
+        "from": "canopy_east",
+        "to": "canopy_shaft",
+        "type": "passage",
+        "edge_kind": "passage",
+        "bidirectional": true,
+        "action": "walk_jump",
+        "shortcut_id": ""
+      },
+      {
+        "from": "canopy_shaft",
+        "to": "crown_sun_belfry",
+        "type": "passage",
+        "edge_kind": "passage",
+        "bidirectional": true,
+        "action": "walk_jump",
+        "shortcut_id": ""
       }
     ],
     "main_visit_order": [
@@ -5010,13 +5315,14 @@
       "victory_terrace"
     ],
     "graph_fingerprint": {
-      "vertices": 16,
-      "edges": 17,
-      "cycle_rank": 2,
-      "maximum_degree": 4,
+      "vertices": 18,
+      "edges": 21,
+      "cycle_rank": 4,
+      "maximum_degree": 5,
       "degree_sequence": [
         1,
         1,
+        1,
         2,
         2,
         2,
@@ -5028,9 +5334,10 @@
         2,
         2,
         2,
-        3,
-        3,
-        4
+        4,
+        4,
+        4,
+        5
       ]
     },
     "forbidden_motifs": [
@@ -5787,12 +6094,24 @@
         -256,
         -256,
         8096,
-        672
+        352
       ],
       [
         -256,
+        96,
+        2880,
+        448
+      ],
+      [
+        4416,
+        96,
+        3424,
+        320
+      ],
+      [
+        4416,
         416,
-        5344,
+        672,
         32
       ],
       [
@@ -5814,9 +6133,9 @@
         32
       ],
       [
-        -256,
+        4416,
         448,
-        5120,
+        448,
         32
       ],
       [
@@ -5838,9 +6157,9 @@
         32
       ],
       [
-        -256,
+        4416,
         480,
-        4992,
+        320,
         32
       ],
       [
@@ -5850,9 +6169,9 @@
         32
       ],
       [
-        -256,
+        4416,
         512,
-        4928,
+        256,
         32
       ],
       [
@@ -5870,31 +6189,19 @@
       [
         2464,
         544,
-        384,
+        160,
         32
       ],
       [
-        3168,
+        4416,
         544,
-        480,
-        32
-      ],
-      [
-        3872,
-        544,
-        736,
+        192,
         32
       ],
       [
         -256,
         576,
         2144,
-        32
-      ],
-      [
-        4128,
-        576,
-        64,
         32
       ],
       [
@@ -6851,51 +7158,19 @@
           576.0
         ],
         [
-          2848.0,
+          2624.0,
           576.0
         ],
         [
-          2848.0,
-          544.0
+          2624.0,
+          96.0
         ],
         [
-          3168.0,
-          544.0
+          4416.0,
+          96.0
         ],
         [
-          3168.0,
-          576.0
-        ],
-        [
-          3648.0,
-          576.0
-        ],
-        [
-          3648.0,
-          544.0
-        ],
-        [
-          3872.0,
-          544.0
-        ],
-        [
-          3872.0,
-          576.0
-        ],
-        [
-          4128.0,
-          576.0
-        ],
-        [
-          4128.0,
-          608.0
-        ],
-        [
-          4192.0,
-          608.0
-        ],
-        [
-          4192.0,
+          4416.0,
           576.0
         ],
         [
@@ -7220,18 +7495,6 @@
         ]
       ],
       [
-        [
-          992.0,
-          1568.0
-        ],
-        [
-          864.0,
-          1568.0
-        ],
-        [
-          864.0,
-          1600.0
-        ],
         [
           928.0,
           1600.0
@@ -7711,6 +7974,18 @@
         [
           992.0,
           1568.0
+        ],
+        [
+          864.0,
+          1568.0
+        ],
+        [
+          864.0,
+          1600.0
+        ],
+        [
+          928.0,
+          1600.0
         ]
       ],
       [
@@ -7797,8 +8072,12 @@
       ],
       [
         [
+          5536.0,
+          1024.0
+        ],
+        [
           5632.0,
-          1088.0
+          1024.0
         ],
         [
           5632.0,
@@ -7818,11 +8097,7 @@
         ],
         [
           5536.0,
-          1088.0
-        ],
-        [
-          5632.0,
-          1088.0
+          1024.0
         ]
       ]
     ],
@@ -8059,6 +8334,128 @@
         2310
       ],
       "kind": "thorn_bud"
+    }
+  ],
+  "grapple_anchors": [
+    {
+      "id": "canopy_shaft_west_ring",
+      "position": [
+        2920,
+        498
+      ],
+      "room_id": "canopy_shaft",
+      "label": "冠层西枝铜环",
+      "required_ability": "echo_hook",
+      "test_from": [
+        2860,
+        612
+      ]
+    },
+    {
+      "id": "canopy_shaft_east_ring",
+      "position": [
+        3980,
+        520
+      ],
+      "room_id": "canopy_shaft",
+      "label": "冠层东枝铜环",
+      "required_ability": "echo_hook",
+      "test_from": [
+        4120,
+        692
+      ]
+    },
+    {
+      "id": "canopy_belfry_west_ring",
+      "position": [
+        3120,
+        248
+      ],
+      "room_id": "crown_sun_belfry",
+      "label": "花穹西拱铜环",
+      "required_ability": "echo_hook",
+      "test_from": [
+        3060,
+        312
+      ]
+    },
+    {
+      "id": "canopy_belfry_apex_ring",
+      "position": [
+        3535,
+        152
+      ],
+      "room_id": "crown_sun_belfry",
+      "label": "母株天窗主环",
+      "required_ability": "echo_hook",
+      "test_from": [
+        3800,
+        306
+      ]
+    }
+  ],
+  "archive_greenhouse_gimmicks": [
+    {
+      "id": "catapult_canopy_west",
+      "kind": "silk_catapult",
+      "position": [
+        3000,
+        818
+      ],
+      "span_width": 140.0,
+      "launch_velocity_y": -1060.0,
+      "room_id": "canopy_west"
+    },
+    {
+      "id": "bud_canopy_lower",
+      "kind": "bloom_bud_platform",
+      "position": [
+        3160,
+        636
+      ],
+      "stem_length": 62.0,
+      "room_id": "canopy_shaft"
+    },
+    {
+      "id": "bud_canopy_east",
+      "kind": "bloom_bud_platform",
+      "position": [
+        3820,
+        594
+      ],
+      "stem_length": 58.0,
+      "room_id": "canopy_shaft"
+    },
+    {
+      "id": "catapult_canopy_heart",
+      "kind": "silk_catapult",
+      "position": [
+        3510,
+        456
+      ],
+      "span_width": 144.0,
+      "launch_velocity_y": -1180.0,
+      "room_id": "canopy_shaft"
+    },
+    {
+      "id": "bud_canopy_upper_w",
+      "kind": "bloom_bud_platform",
+      "position": [
+        3240,
+        378
+      ],
+      "stem_length": 52.0,
+      "room_id": "canopy_shaft"
+    },
+    {
+      "id": "bud_sun_belfry_crown",
+      "kind": "bloom_bud_platform",
+      "position": [
+        3360,
+        286
+      ],
+      "stem_length": 48.0,
+      "room_id": "crown_sun_belfry"
     }
   ]
 }

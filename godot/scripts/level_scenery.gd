@@ -89,6 +89,7 @@ static func background_cave_surface(level: Node) -> void:
         level.cave_world.finish_surface()
     if level.world_mode and is_instance_valid(level.chapter_terrain) and is_instance_valid(level.flat_map_art):
         preload("res://scripts/greenhouse_rootrun_art.gd").attach(level.chapter_terrain, level.flat_map_art, level.config)
+    preload("res://scripts/kinetic_archive_greenhouse.gd").attach(LEVEL_HOST.region_parent(level), level.config, level._art_theme_id())
 
 
 static func background_shade(level: Node) -> void:
