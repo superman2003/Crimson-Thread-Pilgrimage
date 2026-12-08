@@ -3225,6 +3225,136 @@
       "material": "ember_bridge",
       "collision_role": "one_way",
       "route_role": "branch"
+    },
+    {
+      "id": "ridge_west_boarding_plinth",
+      "rect": [
+        1640,
+        636,
+        150,
+        22
+      ],
+      "material": "ember_bridge",
+      "color": "5c3a30",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "ridge_west_overlook_perch",
+      "rect": [
+        1520,
+        424,
+        136,
+        22
+      ],
+      "material": "obsidian_basalt",
+      "color": "241f26",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "ridge_west_summit_deck",
+      "rect": [
+        2100,
+        396,
+        190,
+        22
+      ],
+      "material": "obsidian_basalt",
+      "color": "241f26",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "ridge_gale_perch_a",
+      "rect": [
+        2430,
+        336,
+        175,
+        22
+      ],
+      "material": "ember_bridge",
+      "color": "5c3a30",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "ridge_gale_perch_b",
+      "rect": [
+        2770,
+        304,
+        180,
+        22
+      ],
+      "material": "ember_bridge",
+      "color": "5c3a30",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "ridge_mid_relay_perch",
+      "rect": [
+        3010,
+        468,
+        150,
+        22
+      ],
+      "material": "ember_bridge",
+      "color": "5c3a30",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "ridge_crest_sanctum_deck",
+      "rect": [
+        3130,
+        276,
+        240,
+        24
+      ],
+      "material": "obsidian_basalt",
+      "color": "241f26",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "ridge_east_crest_perch",
+      "rect": [
+        3535,
+        306,
+        180,
+        22
+      ],
+      "material": "ember_bridge",
+      "color": "5c3a30",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "ridge_east_station_deck",
+      "rect": [
+        3735,
+        344,
+        120,
+        22
+      ],
+      "material": "obsidian_basalt",
+      "color": "241f26",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "ridge_east_boarding_plinth",
+      "rect": [
+        3785,
+        524,
+        124,
+        22
+      ],
+      "material": "ember_bridge",
+      "color": "5c3a30",
+      "collision_role": "one_way",
+      "route_role": "branch"
     }
   ],
   "locked_gates": [],
@@ -3283,6 +3413,21 @@
       "label": "沉默军令",
       "reward_role": "optional_exploration",
       "note": "朝圣者冢碑列平台上的旧军令，按 {key:interact} 收取后可交付逃旗手。"
+    },
+    {
+      "id": "col_ch05_wind_ridge_crest",
+      "kind": "item",
+      "item_id": "obsidian_splinter",
+      "amount": 3,
+      "position": [
+        3250,
+        276
+      ],
+      "room_id": "watch_tower",
+      "platform_id": "ridge_crest_sanctum_deck",
+      "label": "风脊黑曜残片",
+      "reward_role": "optional_exploration",
+      "note": "风脊高台探索奖励"
     }
   ],
   "interactives": [
@@ -5646,24 +5791,24 @@
         -256,
         -256,
         7648,
-        544
+        352
       ],
       [
         -256,
-        288,
-        4224,
-        32
+        96,
+        1696,
+        384
+      ],
+      [
+        4288,
+        96,
+        3104,
+        192
       ],
       [
         4672,
         288,
         2720,
-        32
-      ],
-      [
-        -256,
-        320,
-        3936,
         32
       ],
       [
@@ -5679,40 +5824,10 @@
         96
       ],
       [
-        -256,
-        352,
-        3584,
-        32
-      ],
-      [
-        -256,
-        384,
-        3456,
-        32
-      ],
-      [
-        -256,
-        416,
-        2208,
-        32
-      ],
-      [
-        2368,
-        416,
-        448,
-        32
-      ],
-      [
         5408,
         416,
         1984,
         64
-      ],
-      [
-        -256,
-        448,
-        1920,
-        32
       ],
       [
         -256,
@@ -6850,67 +6965,19 @@
           480.0
         ],
         [
-          1664.0,
+          1440.0,
           480.0
         ],
         [
-          1664.0,
-          448.0
+          1440.0,
+          96.0
         ],
         [
-          1952.0,
-          448.0
+          4288.0,
+          96.0
         ],
         [
-          1952.0,
-          416.0
-        ],
-        [
-          2368.0,
-          416.0
-        ],
-        [
-          2368.0,
-          448.0
-        ],
-        [
-          2816.0,
-          448.0
-        ],
-        [
-          2816.0,
-          416.0
-        ],
-        [
-          3200.0,
-          416.0
-        ],
-        [
-          3200.0,
-          384.0
-        ],
-        [
-          3328.0,
-          384.0
-        ],
-        [
-          3328.0,
-          352.0
-        ],
-        [
-          3680.0,
-          352.0
-        ],
-        [
-          3680.0,
-          320.0
-        ],
-        [
-          3968.0,
-          320.0
-        ],
-        [
-          3968.0,
+          4288.0,
           288.0
         ],
         [
@@ -7596,6 +7663,14 @@
       ],
       [
         [
+          832.0,
+          2176.0
+        ],
+        [
+          832.0,
+          2432.0
+        ],
+        [
           864.0,
           2432.0
         ],
@@ -7662,21 +7737,9 @@
         [
           832.0,
           2176.0
-        ],
-        [
-          832.0,
-          2432.0
-        ],
-        [
-          864.0,
-          2432.0
         ]
       ],
       [
-        [
-          1568.0,
-          2432.0
-        ],
         [
           1568.0,
           2400.0
@@ -7692,9 +7755,25 @@
         [
           1568.0,
           2432.0
+        ],
+        [
+          1568.0,
+          2400.0
         ]
       ],
       [
+        [
+          2624.0,
+          1472.0
+        ],
+        [
+          2592.0,
+          1472.0
+        ],
+        [
+          2592.0,
+          1504.0
+        ],
         [
           2368.0,
           1504.0
@@ -7918,21 +7997,13 @@
         [
           2624.0,
           1472.0
-        ],
-        [
-          2592.0,
-          1472.0
-        ],
-        [
-          2592.0,
-          1504.0
-        ],
-        [
-          2368.0,
-          1504.0
         ]
       ],
       [
+        [
+          3680.0,
+          2240.0
+        ],
         [
           3680.0,
           1984.0
@@ -7948,15 +8019,15 @@
         [
           3680.0,
           2240.0
-        ],
-        [
-          3680.0,
-          1984.0
         ]
       ],
       [
         [
           3680.0,
+          2432.0
+        ],
+        [
+          3680.0,
           2368.0
         ],
         [
@@ -7970,10 +8041,6 @@
         [
           3680.0,
           2432.0
-        ],
-        [
-          3680.0,
-          2368.0
         ]
       ]
     ],
@@ -8184,5 +8251,183 @@
       ],
       "kind": "ember_brazier"
     }
-  ]
+  ],
+  "grapple_anchors": [
+    {
+      "id": "ch05_ridge_hook_01",
+      "position": [
+        1690,
+        476
+      ],
+      "required_ability": "echo_hook"
+    },
+    {
+      "id": "ch05_ridge_hook_02",
+      "position": [
+        2355,
+        286
+      ],
+      "required_ability": "echo_hook"
+    },
+    {
+      "id": "ch05_ridge_hook_03",
+      "position": [
+        2690,
+        250
+      ],
+      "required_ability": "echo_hook"
+    },
+    {
+      "id": "ch05_ridge_hook_04",
+      "position": [
+        3040,
+        228
+      ],
+      "required_ability": "echo_hook"
+    },
+    {
+      "id": "ch05_ridge_hook_05",
+      "position": [
+        3455,
+        238
+      ],
+      "required_ability": "echo_hook"
+    },
+    {
+      "id": "ch05_ridge_hook_06",
+      "position": [
+        3790,
+        244
+      ],
+      "required_ability": "echo_hook"
+    },
+    {
+      "id": "ch05_ridge_hook_07",
+      "position": [
+        3245,
+        520
+      ],
+      "required_ability": "echo_hook"
+    },
+    {
+      "id": "ch05_ridge_hook_08",
+      "position": [
+        3100,
+        336
+      ],
+      "required_ability": "echo_hook"
+    }
+  ],
+  "obsidian_crown_gimmicks": [
+    {
+      "id": "ch05_funicular_west",
+      "kind": "funicular_carriage",
+      "start": [
+        1880,
+        636
+      ],
+      "end": [
+        2020,
+        396
+      ],
+      "deck_width": 144,
+      "deck_height": 22,
+      "speed": 230.0,
+      "dwell_time": 0.9
+    },
+    {
+      "id": "ch05_funicular_east",
+      "kind": "funicular_carriage",
+      "start": [
+        3985,
+        524
+      ],
+      "end": [
+        3930,
+        344
+      ],
+      "deck_width": 128,
+      "deck_height": 22,
+      "speed": 215.0,
+      "dwell_time": 0.9
+    },
+    {
+      "id": "ch05_gale_tailwind_west",
+      "kind": "gale_gust_zone",
+      "rect": [
+        2240,
+        160,
+        680,
+        240
+      ],
+      "dir_x": 1.0,
+      "strength": 155.0,
+      "tailwind_boost": 165.0,
+      "headwind_drag": 78.0,
+      "period": 4.6,
+      "active_ratio": 0.72,
+      "phase_offset": 0.0
+    },
+    {
+      "id": "ch05_gale_headwind_crest",
+      "kind": "gale_gust_zone",
+      "rect": [
+        3040,
+        145,
+        520,
+        215
+      ],
+      "dir_x": -1.0,
+      "strength": 140.0,
+      "tailwind_boost": 145.0,
+      "headwind_drag": 82.0,
+      "period": 5.0,
+      "active_ratio": 0.66,
+      "phase_offset": 0.35
+    },
+    {
+      "id": "ch05_gale_tailwind_east",
+      "kind": "gale_gust_zone",
+      "rect": [
+        3620,
+        175,
+        520,
+        225
+      ],
+      "dir_x": 1.0,
+      "strength": 150.0,
+      "tailwind_boost": 160.0,
+      "headwind_drag": 74.0,
+      "period": 4.4,
+      "active_ratio": 0.74,
+      "phase_offset": 0.6
+    }
+  ],
+  "spiral_crown_spire": {
+    "camera_zones": [
+      {
+        "id": "upgrade_ch05_wind_ridge_crest",
+        "visit_rects": [
+          [
+            1500,
+            110,
+            2060,
+            415
+          ],
+          [
+            3560,
+            110,
+            680,
+            345
+          ]
+        ],
+        "camera_bounds": [
+          1400,
+          20,
+          2940,
+          660
+        ]
+      }
+    ]
+  }
 }
