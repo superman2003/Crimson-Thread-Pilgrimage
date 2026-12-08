@@ -172,7 +172,11 @@ static func spawn(actor: Node2D, command: Dictionary, warning: bool) -> bool:
             return true
         "mirror_committed_shift":
             preload("res://scripts/boss_skill_art.gd").spawn_departure(actor,command)
-            BLINK_LANDING.arrive_and_fire(actor, command, actor.boss_blink_destination, 290.0, 2.2)
+            var blink_receipt: Array[bool] = [false]
+            actor.boss_blink_wound_receipt = blink_receipt
+            var mirror_shot := BLINK_LANDING.arrive_and_fire(actor, command, actor.boss_blink_destination, 290.0, 2.2)
+            if mirror_shot != null:
+                mirror_shot.shared_wound_receipt = actor.boss_blink_wound_receipt
             preload("res://scripts/boss_overhaul_silent_pilgrim_commander.gd").notify_spawn(actor, command, warning)
             return true
         "mirror_crescent", "mirror_low_skim":

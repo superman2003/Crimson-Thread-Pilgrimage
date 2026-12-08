@@ -51,6 +51,7 @@ var boss_target_history: Array[Vector2] = []
 var boss_attack_history: Array[Vector2] = []
 var boss_history_clock := 0.0
 var boss_blink_destination := Vector2.ZERO
+var boss_blink_wound_receipt: Array[bool] = []
 var combo_visual_stage := ""
 var combo_origin_direction := 1
 var attack_start_position := Vector2.ZERO
@@ -1105,6 +1106,7 @@ func set_platform_movement_bounds(min_x: float, max_x: float) -> void:
 
 func reset_for_respawn() -> void:
     ENEMY_LIFECYCLE.reset_for_respawn(self)
+    boss_blink_wound_receipt = []
     boss_stagger_idle_timer = 0.0
     boss_phase_three_shift_played = false
     if is_boss:
@@ -1359,6 +1361,14 @@ func _on_body_entered(body: Node) -> void:
         contact_timer = 0.12
         return
     if body.has_method("take_damage"):
+        if state == "active" and not boss_blink_wound_receipt.is_empty() and String(active_attack.get("boss_pattern", "")) == "mirror_committed_shift":
+            # Landing on the player belongs to the same committed blink as its mirrored shot.
+            contact_timer = 0.65
+            if not boss_blink_wound_receipt[0]:
+                boss_blink_wound_receipt[0] = true
+                if not DAMAGE_CONTACT.apply(body, damage, global_position, false):
+                    boss_blink_wound_receipt[0] = false
+            return
         if shares_body_and_strike_contact():
             if paid_body_or_strike_serial == attack_execution_serial:
                 return

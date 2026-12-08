@@ -174,6 +174,8 @@ func on_pattern_spawn(command: Dictionary, warning: bool) -> void:
 			slash_dir = 1 if target_node.global_position.x > origin.x else -1
 
 	var shared_receipt: Array[bool] = [false]
+	if move_id == "boss_bride_mirror" and not actor.boss_blink_wound_receipt.is_empty():
+		shared_receipt = actor.boss_blink_wound_receipt
 	var clone_delay := CLONE_DELAY_SECONDS
 	if String(command.get("type", "")) == "vault":
 		# Vault contact activates after progress > 0.60; fire the origin echo 0.32s after mid-skim pass.

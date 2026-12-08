@@ -231,6 +231,8 @@ static func begin_attack(actor: Node, command: Dictionary) -> void:
     actor.combo_origin_direction=actor.attack_direction
     actor.combo_visual_stage=""
     actor.boss_attack_history=actor.boss_target_history.duplicate()
+    var no_blink_receipt: Array[bool] = []
+    actor.boss_blink_wound_receipt = no_blink_receipt
     if String(command.get("boss_pattern",""))=="mirror_committed_shift":actor.boss_blink_destination=BOSS_STYLE.blink_destination(actor,command)
     actor.last_attack_id = String(command.get("id", "attack"))
     actor.last_ai_decision = "attack:" + actor.last_attack_id
