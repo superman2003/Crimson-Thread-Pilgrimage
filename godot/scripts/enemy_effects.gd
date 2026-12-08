@@ -102,9 +102,9 @@ static func spawn_command_effects(actor: Node, command: Dictionary, warning: boo
         var warn := float(command.get("windup",.6)) if warning else .05
         actor._effect("beam",origin,aim,command,warn,float(command.get("hazard_life",.4)))
     elif type in ["pool","rootline"]:
-        var eruption_wound_receipt: Array[bool] = []
-        if type == "rootline" and bool(command.get("single_wound_per_release", false)):
-            eruption_wound_receipt.append(false)
+        var ground_wound_receipt: Array[bool] = []
+        if bool(command.get("single_wound_per_release", false)):
+            ground_wound_receipt.append(false)
         for i in range(count):
             var x = actor.attack_target.x+(i-(count-1)*.5)*float(command.get("spacing",90))
             var floor_y = actor.attack_target.y+42
@@ -117,8 +117,8 @@ static func spawn_command_effects(actor: Node, command: Dictionary, warning: boo
                 if is_finite(sampled):floor_y=sampled
             var delay: float = (float(command.get("windup",.6)) if warning else 0.0)+float(command.get("warning",.65))+i*(.12 if type=="rootline" else 0.0)
             var hazard: Node2D = actor._effect("eruption" if type=="rootline" else "pool",Vector2(x,floor_y-5),Vector2.ZERO,command,delay,float(command.get("hazard_life",.7)))
-            if hazard != null and not eruption_wound_receipt.is_empty():
-                hazard.shared_wound_receipt = eruption_wound_receipt
+            if hazard != null and not ground_wound_receipt.is_empty():
+                hazard.shared_wound_receipt = ground_wound_receipt
     elif type=="blink":
         BOSS_SKILL_ART.spawn_departure(actor,command)
         MINOR_SKILL_ART.spawn_departure(actor,command)
