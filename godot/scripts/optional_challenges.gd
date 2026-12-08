@@ -980,13 +980,6 @@ static func _tick_fragile_courier(level: Node, flags: Dictionary) -> void:
         flags["courier_active"] = false
         flags["courier_active_id"] = ""
         return
-    var loader: Variant = level.get("world_loader")
-    var shrine_tp := level.has_meta("shrine_return_request") \
-        or String(level.get("active_overlay")) == "shrine_return" \
-        or (loader != null and loader.get("shrine_return_request") is Dictionary and not (loader.get("shrine_return_request") as Dictionary).is_empty())
-    if shrine_tp:
-        shatter_fragile_courier(level, cid, "fast_travel")
-        return
     var p: Node = level.get("player")
     if not is_instance_valid(p):
         return

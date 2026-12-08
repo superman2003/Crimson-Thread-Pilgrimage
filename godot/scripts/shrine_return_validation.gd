@@ -237,6 +237,9 @@ func source_save_checks() -> void:
         host.world_loader=loader
         loader.invalidate=invalidate
         host.save_ok=false
+        host.story_flags["courier_active"]=true
+        host.story_flags["courier_active_id"]="courier_01"
+        host.story_flags["field_contract_courier_01_accepted"]=true
         var quote:=NETWORK.quote(host,key())
         host.world_portal_request_pending=true
         var token: RefCounted=loader.request_shrine_return_transition(host,key(),ROUTES.cached_config_path(B),quote.target.position,quote.fingerprint)
@@ -248,6 +251,9 @@ func source_save_checks() -> void:
         check(host.player.velocity==Vector2(13,-4) and host.player.hp==3 and host.player.energy==37,"failed preflight preserves source velocity and resources exactly")
         check(loader.phase=="idle" and host.process_mode==Node.PROCESS_MODE_INHERIT and not host.world_portal_request_pending,"failed strict departure restores process mode and clears owned pending state")
         check(host.saves==(0 if invalidate else 1),"authorization is rechecked after asynchronous preflight before the one source write")
+        check(bool(host.story_flags["courier_active"]) and bool(host.story_flags["field_contract_courier_01_accepted"])
+            and not bool(host.story_flags.get("field_contract_courier_01_shattered",false)),
+            "stale authorization or failed source save preserves the active fragile courier")
         host.free()
         await process_frame
 

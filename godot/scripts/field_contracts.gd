@@ -40,6 +40,23 @@ static func flag(id: String, suffix: String) -> String:
 static func marked(flags: Dictionary, key: String) -> bool:
 	return flags.get(key) is bool and flags[key]
 
+## These flags are applied only at the region loader's successful shrine
+## arrival boundary, never while an authorization quote is still pending.
+static func courier_shatter_on_shrine_arrival(flags: Dictionary) -> Dictionary:
+	if not marked(flags, "courier_active"):
+		return {}
+	var cid := String(flags.get("courier_active_id", ""))
+	var contract := dynamic_contract(cid)
+	if String(contract.get("kind", "")) != "fragile_courier":
+		return {}
+	return {
+		"courier_active": false,
+		"courier_active_id": "",
+		flag(cid, "accepted"): false,
+		flag(cid, "shattered"): true,
+	}
+
+
 static func known(level: Node, region: String) -> bool:
 	return String(level.config.id) == region or level.world_state.data.regions.has(region)
 
