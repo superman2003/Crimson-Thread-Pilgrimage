@@ -349,9 +349,9 @@
       },
       "camera_bounds": [
         2400,
-        1080,
+        64,
         1160,
-        1800
+        2816
       ]
     },
     {
@@ -504,9 +504,9 @@
       ],
       "camera_bounds": [
         3500,
-        820,
+        64,
         1430,
-        790
+        1546
       ]
     },
     {
@@ -938,6 +938,86 @@
         2130,
         1020,
         750
+      ]
+    },
+    {
+      "id": "upper_archive_tiers",
+      "name": "上层藏书塔廊",
+      "floor_id": "upper",
+      "floor_name": "书库高层",
+      "range": [
+        3320,
+        4540
+      ],
+      "depth": 1,
+      "kind": "vertical",
+      "archetype": "vertical",
+      "layout_rect": [
+        3320,
+        520,
+        1220,
+        616
+      ],
+      "map_rect": [
+        560,
+        210,
+        236,
+        168
+      ],
+      "objective": "敲击黄铜导轨藏书架并借配重天平逐层攀向天顶灯阁。",
+      "guide": "书架沿铜轨滑移后会化作书阶，站稳天平低盘即可抬起对侧高盘。",
+      "danger": "高处风穿盐页，起跳前先看清天平配重回落节奏。",
+      "next": "天顶藏书灯阁",
+      "setpiece": "三层黄铜配重书塔",
+      "traversal_focus": "挥针推动滑轨藏书架，联动双盘配重天平向高空攀升",
+      "pacing_role": "vertical_puzzle_ascent",
+      "visit_rects": [
+        [
+          3320,
+          520,
+          1244,
+          720
+        ]
+      ]
+    },
+    {
+      "id": "archive_spire_lantern",
+      "name": "天顶藏书灯阁",
+      "floor_id": "spire",
+      "floor_name": "天顶书阁",
+      "range": [
+        3380,
+        4460
+      ],
+      "depth": 0,
+      "kind": "overlook",
+      "archetype": "overlook",
+      "layout_rect": [
+        3380,
+        160,
+        1080,
+        352
+      ],
+      "map_rect": [
+        560,
+        0,
+        236,
+        168
+      ],
+      "objective": "登临书库最高处的盐晶天顶台，俯瞰整座中庭书塔。",
+      "guide": "穹顶铜环可牵引飞针横越挑空梁廊。",
+      "danger": "高空梁台狭窄，借铜环摆荡时留好落点。",
+      "next": "天顶盐桥",
+      "setpiece": "盐晶天顶观书台",
+      "traversal_focus": "以回响铜环与错层书台抵达书库之巅",
+      "pacing_role": "high_altitude_overlook",
+      "visit_rects": [
+        [
+          3380,
+          160,
+          1080,
+          352
+        ]
       ]
     }
   ],
@@ -2991,6 +3071,216 @@
       "material": "vellum_bridge",
       "collision_role": "one_way",
       "route_role": "branch"
+    },
+    {
+      "id": "uar_atrium_loft_a",
+      "rect": [
+        3320,
+        1296,
+        150,
+        22
+      ],
+      "color": "c9bfae",
+      "material": "vellum_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "uar_atrium_loft_b",
+      "rect": [
+        3430,
+        1192,
+        156,
+        22
+      ],
+      "color": "c9bfae",
+      "material": "vellum_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "uar_tier1_west",
+      "rect": [
+        3360,
+        1086,
+        230,
+        26
+      ],
+      "color": "d8d2c5",
+      "material": "salt_marble",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "uar_tier1_mid",
+      "rect": [
+        3680,
+        1042,
+        210,
+        24
+      ],
+      "color": "c9bfae",
+      "material": "vellum_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "uar_tier1_east",
+      "rect": [
+        4020,
+        1086,
+        360,
+        26
+      ],
+      "color": "d8d2c5",
+      "material": "salt_marble",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "uar_tier2_west",
+      "rect": [
+        3380,
+        772,
+        230,
+        26
+      ],
+      "color": "d8d2c5",
+      "material": "salt_marble",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "uar_tier2_mid",
+      "rect": [
+        3720,
+        756,
+        250,
+        26
+      ],
+      "color": "d8d2c5",
+      "material": "salt_marble",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "uar_tier2_east",
+      "rect": [
+        4040,
+        868,
+        220,
+        24
+      ],
+      "color": "c9bfae",
+      "material": "vellum_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "uar_tier2_crest_link",
+      "rect": [
+        4300,
+        824,
+        210,
+        24
+      ],
+      "color": "c9bfae",
+      "material": "vellum_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "uar_tier3_entry",
+      "rect": [
+        3920,
+        548,
+        220,
+        24
+      ],
+      "color": "c9bfae",
+      "material": "vellum_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "uar_spire_west",
+      "rect": [
+        3440,
+        448,
+        220,
+        24
+      ],
+      "color": "c9bfae",
+      "material": "vellum_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "uar_spire_mid",
+      "rect": [
+        3740,
+        468,
+        210,
+        24
+      ],
+      "color": "d8d2c5",
+      "material": "salt_marble",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "uar_spire_east",
+      "rect": [
+        4040,
+        438,
+        230,
+        24
+      ],
+      "color": "c9bfae",
+      "material": "vellum_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "uar_spire_balcony_w",
+      "rect": [
+        3540,
+        344,
+        200,
+        24
+      ],
+      "color": "c9bfae",
+      "material": "vellum_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "uar_spire_balcony_e",
+      "rect": [
+        3920,
+        336,
+        200,
+        24
+      ],
+      "color": "c9bfae",
+      "material": "vellum_bridge",
+      "collision_role": "one_way",
+      "route_role": "branch"
+    },
+    {
+      "id": "uar_spire_apex",
+      "rect": [
+        3680,
+        246,
+        280,
+        28
+      ],
+      "color": "d8d2c5",
+      "material": "salt_marble",
+      "collision_role": "floor",
+      "route_role": "branch",
+      "safe_landing": true,
+      "gameplay_clearance": 116
     }
   ],
   "locked_gates": [],
@@ -3034,6 +3324,16 @@
       "room_id": "wax_seal_vault",
       "platform_id": "vault_floor",
       "reward_role": "optional_exploration"
+    },
+    {
+      "id": "col_upper_archive_spire",
+      "kind": "item",
+      "item_id": "salt_crystal_shard",
+      "position": [
+        3820,
+        206
+      ],
+      "room_id": "archive_spire_lantern"
     }
   ],
   "interactives": [
@@ -4141,6 +4441,42 @@
       "bidirectional": true,
       "action": "walk_jump",
       "shortcut_id": ""
+    },
+    {
+      "from": "atrium_shaft",
+      "to": "upper_archive_tiers",
+      "type": "passage",
+      "edge_kind": "passage",
+      "bidirectional": true,
+      "action": "walk_jump",
+      "shortcut_id": ""
+    },
+    {
+      "from": "inverse_page_gallery",
+      "to": "upper_archive_tiers",
+      "type": "passage",
+      "edge_kind": "passage",
+      "bidirectional": true,
+      "action": "walk_jump",
+      "shortcut_id": ""
+    },
+    {
+      "from": "upper_archive_tiers",
+      "to": "crest_bridge",
+      "type": "passage",
+      "edge_kind": "passage",
+      "bidirectional": true,
+      "action": "walk_jump",
+      "shortcut_id": ""
+    },
+    {
+      "from": "upper_archive_tiers",
+      "to": "archive_spire_lantern",
+      "type": "passage",
+      "edge_kind": "passage",
+      "bidirectional": true,
+      "action": "walk_jump",
+      "shortcut_id": ""
     }
   ],
   "runtime_geometry": {
@@ -4456,6 +4792,30 @@
           236,
           168
         ]
+      },
+      {
+        "id": "upper_archive_tiers",
+        "room_type": "V",
+        "layer": 1,
+        "span_u": 5,
+        "map_rect": [
+          560,
+          210,
+          236,
+          168
+        ]
+      },
+      {
+        "id": "archive_spire_lantern",
+        "room_type": "O",
+        "layer": 0,
+        "span_u": 4,
+        "map_rect": [
+          560,
+          0,
+          236,
+          168
+        ]
       }
     ],
     "edges": [
@@ -4611,6 +4971,42 @@
         "bidirectional": true,
         "action": "walk_jump",
         "shortcut_id": ""
+      },
+      {
+        "from": "atrium_shaft",
+        "to": "upper_archive_tiers",
+        "type": "passage",
+        "edge_kind": "passage",
+        "bidirectional": true,
+        "action": "walk_jump",
+        "shortcut_id": ""
+      },
+      {
+        "from": "inverse_page_gallery",
+        "to": "upper_archive_tiers",
+        "type": "passage",
+        "edge_kind": "passage",
+        "bidirectional": true,
+        "action": "walk_jump",
+        "shortcut_id": ""
+      },
+      {
+        "from": "upper_archive_tiers",
+        "to": "crest_bridge",
+        "type": "passage",
+        "edge_kind": "passage",
+        "bidirectional": true,
+        "action": "walk_jump",
+        "shortcut_id": ""
+      },
+      {
+        "from": "upper_archive_tiers",
+        "to": "archive_spire_lantern",
+        "type": "passage",
+        "edge_kind": "passage",
+        "bidirectional": true,
+        "action": "walk_jump",
+        "shortcut_id": ""
       }
     ],
     "main_visit_order": [
@@ -4631,16 +5027,15 @@
       "salt_dock"
     ],
     "graph_fingerprint": {
-      "vertices": 15,
-      "edges": 17,
-      "cycle_rank": 3,
-      "maximum_degree": 5,
+      "vertices": 17,
+      "edges": 21,
+      "cycle_rank": 5,
+      "maximum_degree": 6,
       "degree_sequence": [
         1,
         1,
         1,
-        2,
-        2,
+        1,
         2,
         2,
         2,
@@ -4650,7 +5045,10 @@
         3,
         3,
         3,
-        5
+        3,
+        3,
+        4,
+        6
       ]
     },
     "forbidden_motifs": [
@@ -5321,12 +5719,24 @@
         -256,
         -256,
         8064,
-        800
+        352
       ],
       [
         -256,
+        96,
+        3552,
+        992
+      ],
+      [
+        4544,
+        96,
+        3264,
+        448
+      ],
+      [
+        4544,
         544,
-        5024,
+        224,
         32
       ],
       [
@@ -5336,10 +5746,10 @@
         32
       ],
       [
-        -256,
+        4544,
         576,
-        4832,
-        320
+        32,
+        128
       ],
       [
         5312,
@@ -5384,34 +5794,10 @@
         256
       ],
       [
-        -256,
-        896,
-        4896,
+        4544,
+        928,
+        96,
         64
-      ],
-      [
-        -256,
-        960,
-        4224,
-        32
-      ],
-      [
-        4224,
-        960,
-        416,
-        32
-      ],
-      [
-        -256,
-        992,
-        4032,
-        32
-      ],
-      [
-        4384,
-        992,
-        64,
-        32
       ],
       [
         4640,
@@ -5420,21 +5806,9 @@
         32
       ],
       [
-        -256,
-        1024,
-        3808,
-        32
-      ],
-      [
         5088,
         1024,
         32,
-        32
-      ],
-      [
-        -256,
-        1056,
-        3584,
         32
       ],
       [
@@ -6535,72 +6909,24 @@
           1088.0
         ],
         [
-          3328.0,
+          3296.0,
           1088.0
         ],
         [
-          3328.0,
-          1056.0
+          3296.0,
+          96.0
         ],
         [
-          3552.0,
-          1056.0
+          4544.0,
+          96.0
         ],
         [
-          3552.0,
-          1024.0
-        ],
-        [
-          3776.0,
-          1024.0
-        ],
-        [
-          3776.0,
-          992.0
-        ],
-        [
-          3968.0,
-          992.0
-        ],
-        [
-          3968.0,
-          960.0
-        ],
-        [
-          4224.0,
-          960.0
-        ],
-        [
-          4224.0,
-          992.0
-        ],
-        [
-          4384.0,
-          992.0
-        ],
-        [
-          4384.0,
-          1024.0
-        ],
-        [
-          4448.0,
-          1024.0
-        ],
-        [
-          4448.0,
-          992.0
-        ],
-        [
-          4640.0,
-          992.0
-        ],
-        [
-          4640.0,
-          896.0
+          4544.0,
+          704.0
         ],
         [
           4576.0,
-          896.0
+          704.0
         ],
         [
           4576.0,
@@ -6949,10 +7275,6 @@
       ],
       [
         [
-          4352.0,
-          1376.0
-        ],
-        [
           4160.0,
           1376.0
         ],
@@ -7191,6 +7513,32 @@
         [
           4352.0,
           1376.0
+        ],
+        [
+          4160.0,
+          1376.0
+        ]
+      ],
+      [
+        [
+          4640.0,
+          992.0
+        ],
+        [
+          4640.0,
+          928.0
+        ],
+        [
+          4544.0,
+          928.0
+        ],
+        [
+          4544.0,
+          992.0
+        ],
+        [
+          4640.0,
+          992.0
         ]
       ],
       [
@@ -7319,6 +7667,124 @@
         1168
       ],
       "kind": "archive_censer"
+    }
+  ],
+  "grapple_anchors": [
+    {
+      "id": "archive_tier1_brass_ring",
+      "position": [
+        3610,
+        910
+      ],
+      "room_id": "upper_archive_tiers",
+      "label": "上书廊配重铜环",
+      "required_ability": "echo_hook",
+      "test_from": [
+        3480,
+        1086
+      ]
+    },
+    {
+      "id": "archive_tier2_brass_ring",
+      "position": [
+        4120,
+        668
+      ],
+      "room_id": "upper_archive_tiers",
+      "label": "二层藏书索环",
+      "required_ability": "echo_hook",
+      "test_from": [
+        4120,
+        868
+      ]
+    },
+    {
+      "id": "archive_spire_east_ring",
+      "position": [
+        4140,
+        318
+      ],
+      "room_id": "archive_spire_lantern",
+      "label": "灯阁挑梁铜环",
+      "required_ability": "echo_hook",
+      "test_from": [
+        4140,
+        438
+      ]
+    },
+    {
+      "id": "archive_spire_apex_ring",
+      "position": [
+        3645,
+        222
+      ],
+      "room_id": "archive_spire_lantern",
+      "label": "天顶盐灯吊环",
+      "required_ability": "echo_hook",
+      "test_from": [
+        3590,
+        344
+      ]
+    }
+  ],
+  "archive_greenhouse_gimmicks": [
+    {
+      "id": "bookcase_tier1_gate",
+      "kind": "sliding_bookcase",
+      "rect": [
+        4180,
+        970,
+        124,
+        116
+      ],
+      "slide_dx": -148.0,
+      "slide_speed": 290.0,
+      "step_side": 1,
+      "room_id": "upper_archive_tiers"
+    },
+    {
+      "id": "scale_tier1_central",
+      "kind": "counterweight_scale",
+      "position": [
+        3660,
+        790
+      ],
+      "arm_half_span": 140.0,
+      "hang_length": 156.0,
+      "max_travel": 90.0,
+      "pan_width": 118.0,
+      "sink_speed": 108.0,
+      "hold_time": 0.85,
+      "room_id": "upper_archive_tiers"
+    },
+    {
+      "id": "bookcase_tier2_alcove",
+      "kind": "sliding_bookcase",
+      "rect": [
+        3740,
+        642,
+        120,
+        114
+      ],
+      "slide_dx": 136.0,
+      "slide_speed": 285.0,
+      "step_side": -1,
+      "room_id": "upper_archive_tiers"
+    },
+    {
+      "id": "scale_tier2_west",
+      "kind": "counterweight_scale",
+      "position": [
+        3580,
+        520
+      ],
+      "arm_half_span": 132.0,
+      "hang_length": 150.0,
+      "max_travel": 88.0,
+      "pan_width": 116.0,
+      "sink_speed": 108.0,
+      "hold_time": 0.85,
+      "room_id": "upper_archive_tiers"
     }
   ]
 }

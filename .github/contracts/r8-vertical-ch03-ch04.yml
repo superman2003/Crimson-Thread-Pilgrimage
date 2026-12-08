@@ -1,0 +1,87 @@
+name: R8 Ch03 Upper Archive Tiers and Ch04 Great-Tree Canopy Shaft
+
+on:
+  pull_request:
+    paths:
+      - 'godot/scripts/kinetic_archive_greenhouse.gd'
+      - 'godot/scripts/level_scenery.gd'
+      - 'godot/data/demo_ch03_saltwhite_archive.json'
+      - 'godot/data/demo_ch04_broken_string_greenhouse.json'
+      - 'godot/data/completion_totals.json'
+      - 'godot/data/ui_en_story.json'
+      - 'godot/scripts/vertical_ch03_ch04_validation.gd'
+      - '.github/contracts/r8-vertical-ch03-ch04.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r8-vertical-ch03-ch04-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  focused-regressions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the exact PR head and hydrate runtime assets
+        env:
+          VALIDATION_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git init .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          GIT_LFS_SKIP_SMUDGE=1 git fetch --depth=1 origin "$VALIDATION_SHA"
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach FETCH_HEAD
+          git lfs install --skip-smudge
+          git lfs pull --include='godot/assets/**'
+      - name: Install Godot and software GL support
+        run: |
+          GH_TOKEN="${{ github.token }}" gh release download 4.6.1-stable -R godotengine/godot -p "Godot_v4.6.1-stable_linux.x86_64.zip" -O "$RUNNER_TEMP/godot.zip" --clobber || curl --fail --location --retry 8 --retry-delay 15 --retry-all-errors --connect-timeout 30 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/4.6.1-stable/Godot_v4.6.1-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+      - name: Import resources with strict error checks
+        run: |
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          python3 tools/run_godot_import.py --engine "$engine" --recovery-mode \
+            --timeout 600 --log-dir "$RUNNER_TEMP/r8-vertical-ch03-ch04-logs/import"
+      - name: Validate Ch03/Ch04 vertical towers, ecological gimmicks, and regressions
+        run: |
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          mkdir -p "$RUNNER_TEMP/r8-vertical-ch03-ch04-logs"
+          "$engine" --headless --fixed-fps 60 --audio-driver Dummy --path godot \
+            --script res://scripts/vertical_ch03_ch04_validation.gd 2>&1 \
+            | tee "$RUNNER_TEMP/r8-vertical-ch03-ch04-logs/vertical_ch03_ch04_headless.log"
+          ! grep -E '^\s*(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/r8-vertical-ch03-ch04-logs/vertical_ch03_ch04_headless.log"
+          grep -E '^VERTICAL_CH03_CH04_PASS checks=[1-9][0-9]* failures=0$' "$RUNNER_TEMP/r8-vertical-ch03-ch04-logs/vertical_ch03_ch04_headless.log"
+          python3 - "$engine" "$RUNNER_TEMP/r8-vertical-ch03-ch04-logs" <<'PY'
+          import os, re, subprocess, sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path("tools").resolve()))
+          from software_gl import software_gl
+          engine, log_dir = sys.argv[1], Path(sys.argv[2])
+          with software_gl(log_dir / "xvfb") as gl_env:
+              env = dict(os.environ, **gl_env)
+              res = subprocess.run(
+                  [engine, "--display-driver", "x11", "--rendering-driver", "opengl3",
+                   "--disable-render-loop", "--fixed-fps", "60", "--audio-driver", "Dummy",
+                   "--verbose", "--path", "godot", "--script", "res://scripts/vertical_ch03_ch04_validation.gd"],
+                  env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180
+              )
+          (log_dir / "vertical_ch03_ch04_opengl3.log").write_text(res.stdout, encoding="utf-8")
+          print(res.stdout, end="")
+          if res.returncode != 0 or re.search(r"^\s*(SCRIPT ERROR|ERROR|USER ERROR):|ObjectDB instances leaked|Resources still in use", res.stdout, re.M) or not re.search(r"^VERTICAL_CH03_CH04_PASS checks=[1-9][0-9]* failures=0$", res.stdout, re.M):
+              raise SystemExit(1)
+          PY
+          "$engine" --headless --fixed-fps 60 --audio-driver Dummy --path godot \
+            --script res://scripts/trap_free_world_validation.gd 2>&1 \
+            | tee "$RUNNER_TEMP/r8-vertical-ch03-ch04-logs/trap_free_headless.log"
+          grep -E '^TRAP_FREE_WORLD checks=[1-9][0-9]* failures=0 chapters=6$' "$RUNNER_TEMP/r8-vertical-ch03-ch04-logs/trap_free_headless.log"
+          python3 tools/build_completion_totals.py --check
+      - name: Preserve regression logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: r8-vertical-ch03-ch04-logs
+          path: ${{ runner.temp }}/r8-vertical-ch03-ch04-logs
+          if-no-files-found: ignore
