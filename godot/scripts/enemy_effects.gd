@@ -76,9 +76,9 @@ static func spawn_command_effects(actor: Node, command: Dictionary, warning: boo
     var projectile_speed := float(command.get("projectile_speed",220))
     if type in ["projectile","fan","nova","mortar","wave"]:
         var wound_receipt: Array[bool] = []
-        # Opt-in for a simultaneous fan whose first wound can knock the
+        # Opt-in for simultaneous shots whose first wound can knock the
         # player into trailing sibling shots. Visibility and flight stay intact.
-        if type == "fan" and bool(command.get("single_wound_per_release", false)):
+        if type in ["fan", "nova"] and bool(command.get("single_wound_per_release", false)):
             wound_receipt.append(false)
         for i in range(count):
             var velocity_value = aim*projectile_speed
