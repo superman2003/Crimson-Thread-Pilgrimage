@@ -24,6 +24,17 @@ const TOOL_EFFECT := preload("res://scripts/player_tool_effect.gd")
 
 const SAVE := "user://secret_walls_cartographer_validation.json"
 
+class PierceProbe extends Area2D:
+	var hp := 5
+	var dying := false
+	var is_boss := false
+	var is_elite := false
+	func take_hit(amount: int, _direction: int) -> void:
+		hp -= amount
+	func get_hurtbox_rect() -> Rect2:
+		return Rect2(global_position - Vector2(4, 4), Vector2(8, 8))
+
+
 var checks := 0
 var failures := 0
 
@@ -167,6 +178,17 @@ func _verify_pure_cartography_knowledge() -> void:
 		"draft_trunk_links includes a secret room connection once that secret room is charted")
 
 
+func _wall_probe_needle(player: Node2D, at: Vector2, direction: int) -> Node2D:
+	var needle := TOOL_EFFECT.new()
+	needle.owner_player = player
+	needle.direction = direction
+	needle.payload = {"id": "tri_pin", "kind": "projectile", "damage": 1, "range": 320.0, "duration": 1.2, "fan_subprojectile": true}
+	player.get_parent().add_child(needle)
+	needle.global_position = at
+	needle.set_physics_process(false)
+	return needle
+
+
 func _verify_world_walls_and_cartographer() -> void:
 	var scene: Node = load("res://scenes/World.tscn").instantiate()
 	scene.world_resume = false
@@ -296,18 +318,64 @@ func _verify_world_walls_and_cartographer() -> void:
 		attic_wall._physics_process(0.03)
 	check(attic_wall.hits_taken == 1, "single melee swing never multi-hits across active frames")
 
-	# Hit 2: Flying needle projectile (`tri_pin` in `player_combat_effect`) striking the wall!
-	var needle := TOOL_EFFECT.new()
-	needle.owner_player = scene.player
-	needle.direction = 1
-	needle.payload = {"id": "tri_pin", "kind": "projectile", "damage": 1, "range": 320.0, "duration": 1.2, "fan_subprojectile": true}
-	needle.global_position = attic_wall.global_position + Vector2(-18.0, 0.0)
-	scene.player.get_parent().add_child(needle)
-	attic_wall._physics_process(0.016)
+	# Hit 2: test actual needle advancement, not a manually asserted hit.
+	var seam: Rect2 = attic_wall.get_hit_rect()
+	var center := seam.get_center()
+	var outgoing := _wall_probe_needle(scene.player, Vector2(seam.end.x + 20.0, center.y), 1)
+	attic_wall._poll_combat_effects(scene.player)
+	outgoing._advance_tri_pin(0.05)
+	check(attic_wall.hits_taken == 1 and not attic_wall.is_broken,
+		"An outward needle outside the real seam never cracks it, even inside the old proximity margin")
+	outgoing.free()
+	var inside_outgoing := _wall_probe_needle(scene.player, center + Vector2(18.0, 0.0), 1)
+	inside_outgoing._advance_tri_pin(0.06)
+	check(attic_wall.hits_taken == 1, "A needle starting inside the volume must not count when it moves outward")
+	inside_outgoing.free()
+	check(not attic_wall.accept_tri_pin_travel(Vector2(seam.end.x, center.y), Vector2(seam.end.x + 8.0, center.y), false, scene.player) and attic_wall.hits_taken == 1,
+		"A needle starting on the outward edge and leaving does not register a zero-time hit")
+
+	var ground_stop := StaticBody2D.new()
+	var stop_shape := CollisionShape2D.new()
+	var barrier := RectangleShape2D.new()
+	barrier.size = Vector2(8.0, 54.0)
+	stop_shape.shape = barrier
+	ground_stop.add_child(stop_shape)
+	scene.player.get_parent().add_child(ground_stop)
+	ground_stop.global_position = Vector2(seam.end.x + 20.0, center.y - 25.0)
+	await tick(2)
+	var occluded := _wall_probe_needle(scene.player, Vector2(seam.end.x + 44.0, center.y - 25.0), -1)
+	occluded._advance_tri_pin(0.10)
+	check(occluded.is_queued_for_deletion() and occluded.global_position.x > seam.end.x and attic_wall.hits_taken == 1,
+		"Actual solid terrain retires the inbound needle before it can reach the seam")
+	ground_stop.free()
+	await tick(2)
+
+	var pierce_targets: Array[PierceProbe] = []
+	for dx in [38.0, 64.0]:
+		var dummy := PierceProbe.new()
+		dummy.add_to_group("enemy")
+		scene.player.get_parent().add_child(dummy)
+		dummy.global_position = Vector2(seam.end.x + dx, center.y - 25.0)
+		pierce_targets.append(dummy)
+	var spent_needle := _wall_probe_needle(scene.player, Vector2(seam.end.x + 99.0, center.y - 25.0), -1)
+	spent_needle._advance_tri_pin(0.16)
+	check(pierce_targets[0].hp == 4 and pierce_targets[1].hp == 4 and spent_needle.is_queued_for_deletion(),
+		"The needle still damages two enemies and is retired by its existing pierce limit")
+	check(spent_needle.global_position.x > seam.end.x and attic_wall.hits_taken == 1,
+		"A pierce-exhausted needle never checks the untravelled path through the seam")
+	for dummy in pierce_targets:
+		dummy.free()
+
+	var needle := _wall_probe_needle(scene.player, center + Vector2(-18.0, -24.0), 1)
+	needle._advance_tri_pin(0.012)
+	check(attic_wall.hits_taken == 1, "A needle spawning inside does not crack the wall before reaching the seam")
+	needle._advance_tri_pin(0.025)
 	check(attic_wall.hits_taken == 2 and not attic_wall.is_broken and attic_wall.last_hit_source == "flying_needle",
-		"Hit 2: flying needle (`tri_pin`) deepens fractures to stage 2 without shattering early")
+		"Hit 2: travelling through the seam deepens fractures without shattering early")
 	check(attic_wall.total_debris_spawned >= 20 and attic_wall.sfx_event_count == 2 and not bool(scene.story_flags.get("secret_wall_broken_" + attic_id, false)),
 		"Hit 2: spawns deeper stage-2 debris & echo while withholding broken flag until hit 3")
+	needle._advance_tri_pin(0.016)
+	check(attic_wall.hits_taken == 2, "The same needle cannot score another impact as it exits the seam")
 	if is_instance_valid(needle):
 		needle.free()
 

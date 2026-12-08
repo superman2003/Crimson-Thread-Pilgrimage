@@ -14,6 +14,7 @@ const FLAG_PREFIX := "secret_wall_broken_"
 const MAX_HITS := 3
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
+const SWEEP := preload("res://scripts/attack_sweep.gd")
 
 const MATERIAL_PROFILES := {
 	"ch01": {
@@ -535,17 +536,40 @@ func _poll_combat_effects(player: Node) -> void:
 			continue
 		var payload: Variant = effect.get("payload")
 		var pid := String(payload.get("id", "")) if payload is Dictionary else ""
-		if pid in ["fog", "lure"]:
+		# Tri-pins report the actual travelled path themselves, even on retirement.
+		if pid in ["fog", "lure", "tri_pin"]:
 			continue
 		var epos := (effect as Node2D).global_position
 		if not box.grow(18.0).has_point(epos):
 			continue
 		_struck_effect_ids[eid] = true
-		var kind := "flying_needle" if pid == "tri_pin" else ("thread_skill" if not String(effect.get("art_family")).is_empty() else "projectile")
+		var kind := "thread_skill" if not String(effect.get("art_family")).is_empty() else "projectile"
 		var d := float(effect.get("direction")) if effect.get("direction") != null else hidden_sign_x
 		register_weapon_hit(kind, Vector2(d, 0.0), player)
 		if is_broken:
 			return
+
+
+## Use the existing hit rectangle, never a radius around a live effect.
+## A needle spawned inside the generous wall volume must move inward and
+## actually reach the seam. Merely moving away from the seam is not a hit.
+func accept_tri_pin_travel(start: Vector2, finish: Vector2, blocked_end: bool, player: Node) -> bool:
+	if is_broken or not start.is_finite() or not finish.is_finite() or start.is_equal_approx(finish):
+		return false
+	var box := get_hit_rect()
+	var step := finish - start
+	var time := SWEEP.rect_time(start, finish, box)
+	if start.x >= box.position.x and start.x <= box.end.x and start.y >= box.position.y and start.y <= box.end.y:
+		var axis := 1 if wall_orientation == "floor_seam" else 0
+		var offset := box.get_center()[axis] - start[axis]
+		if is_zero_approx(offset) or offset * step[axis] <= 0.0:
+			return false
+		time = offset / step[axis]
+		if time > 1.0 or not box.has_point(start.lerp(finish, time)):
+			return false
+	if not is_finite(time) or (blocked_end and is_equal_approx(time, 1.0)):
+		return false
+	return register_weapon_hit("flying_needle", step.normalized(), player)
 
 
 func register_weapon_hit(source_kind: String = "melee", strike_dir: Vector2 = Vector2.RIGHT, player: Node = null) -> bool:
