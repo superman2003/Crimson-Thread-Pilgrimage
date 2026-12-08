@@ -11,6 +11,7 @@ const RETIRE := preload("res://scripts/audio_retirement.gd")
 
 static func run(harness: SceneTree) -> void:
 	await _check_iss13_single_wound_real_physics(harness)
+	_check_wax_bee_stinger_release(harness)
 	await _check_iss14_player_vs_wall_and_guard(harness)
 	await _check_iss15_vault_kinematics_real_physics(harness)
 	await _check_iss11_pose_loop_role_and_phase_cleanup(harness)
@@ -54,6 +55,39 @@ static func _find_command(actor: Node, move_id: String) -> Dictionary:
 		if String(cmd.get("id", "")) == move_id:
 			return cmd
 	return {}
+
+
+static func _check_wax_bee_stinger_release(harness: SceneTree) -> void:
+	var stage := FIXTURES.MotionStage.new()
+	harness.root.add_child(stage)
+	var target := FIXTURES.PaidTarget.new()
+	stage.add_child(target)
+	var bee := FIXTURES.Enemy.new()
+	bee.configure({"id": "bee_stinger_receipt", "kind": "wax_bee", "hp": 7}, "")
+	stage.add_child(bee)
+	bee.attack_direction = 1
+	bee.attack_target = Vector2(250, 40)
+	var cmd := _find_command(bee, "bee_stingers")
+	bee._spawn_command_effects(cmd, false)
+	var first := bee.owned_attack_effects.duplicate()
+	harness.check(first.size() == 2, "wax bee still fires two stingers")
+	if first.size() == 2:
+		harness.check(first[0].velocity != first[1].velocity, "wax bee retains spread")
+		target.reject_next = true
+		first[0]._apply_player_contact(target, first[0].position)
+		first[1]._apply_player_contact(target, first[1].position)
+		harness.check(target.hp == 19, "a rejected stinger does not spend the volley wound")
+		first[0]._apply_player_contact(target, first[0].position)
+		harness.check(target.hp == 19 and not first[0].hit_player,
+			"same-release sibling travels through after the first wound")
+		bee._spawn_command_effects(cmd, false)
+		var next := bee.owned_attack_effects.slice(first.size())
+		harness.check(next.size() == 2, "a later release still fires both stingers")
+		if next.size() == 2:
+			var hp_before_next := target.hp
+			next[0]._apply_player_contact(target, next[0].position)
+			harness.check(target.hp == hp_before_next - 1, "later stinger release gets a fresh wound")
+	stage.queue_free()
 
 
 static func _check_iss13_single_wound_real_physics(harness: SceneTree) -> void:
