@@ -53,6 +53,12 @@
 | T04 | 第二新档已从原J前钟龛字节正常返程取得王冠共鸣，实际付费R接通工房、取得奖励与独立恢复通过；正式零死，校准与反向失败保留（[11-06共鸣报告](report/20261106_t04_crown_resonance_return.md)）；原西环校准1次死亡仍保留；尚未完成六区全流程 | 最终Boss与结局；当前版本完整双顺序、不同构筑与陌生玩家记录 |
 | T05 | 已有 Windows/Linux 打包、ZIP 校验、独立启动和读档写回门禁保留；发布引擎／模板增加官方 SHA512 校验重试与完整安装回执，17 项 HTTP／TLS／归档测试及摘要反向验证通过；入口场景与许可文件由 `build_release` 校验，说明里的键位与游戏默认绑定一致（`test_player_guide_bindings`）；玩家启动时先显示标题卡（继续旅途／新旅途／1–3 槽切换／设置与语言快捷入口／退出），期间世界暂停且隐藏游玩 HUD（`title_card`，11-13／11-26 `G-06`／12-03）；macOS 候选包（通用架构，未公证；已补齐 `Contents/Resources/legal/` 许可、ad-hoc `codesign` 与导出／存档合同烟测，11-15／11-26 `G-03`）；三端导出包已排除 ~682 MiB 废弃图集与 MetSys 编辑器插件（`audit_export_contents.py`，11-26 `G-02`）；设置 `config/version="1.0.0"` 与文件日志默认开启（11-26 `G-16`）；修复发行包 PCK `.remap` 六章局部环境音与普攻三音轮换（12-03／12-04）；CI 官方 action 升至 Node 24（11-15） | 最终三平台候选包的人工实机验收与签名公证（三平台候选包由 CI 自动重建）；结局说明待三结局人工验收后补写 |
 
+## 2026-12-08：暗墙只响应实际飞针命中
+
+- 三连飞针沿真实飞行路径检测暗墙，不再用武器节点与暗墙的扩大邻域计击。飞针在墙内出发时要飞向并穿过裂缝；背射、擦边未到、被实体墙拦住或提前耗尽穿透均不计。每枚针在同一堵墙只计一次；不重新定义三枚真实命中如何累计。
+- CH01 顶阁原房用普通战具输入复验背射不会碎墙或污染存档，正射仍可击中；三次挥砍仍按三段开裂并在重启后保留。制图师纸页和其他攻击通道不变。
+- 暗墙和制图 97 项、投射物命中 30 项通过；实体遮挡和穿透终止纳入原专项合同。
+
 ## 2026-12-08：平滑王冠圣塔两层之间的镜头交接（#728）
 
 - 齿轮回廊和下层正厅交接时，镜头边界相差 680 游戏像素，实测第一帧跳 85。只给这一对相邻镜头区加垂直边界速率上限；进房前不扩大视野，其他镜头区、落脚平台和首领封门都不改。
@@ -63,6 +69,11 @@
 - 第六章西环实机，从正常取得的下环灯存档进入黑曜回声室。原版 `007ecc43` 的 E12 同批 10 枚飞针把玩家击退进同一轮的另一枚；29 个物理帧内，生命先 3→2，再 2→1。后来的独立落阵和副统攻击不是这两次飞针。
 - 只给 `echo_thorn_double` 同批飞针使用已有的单次受伤记录。保留 10 枚的飞行、第一下伤害与击退、下一轮攻击和别的招式。
 - 最新 `9f016b3e` 候选图形键盘实机：第 2 轮 n5239 放出，n5243 第一枚照常扣 1 并击退；n5310 同批另一枚从角色中心 12.36 px 处穿过，已超过受击冷却，生命仍为 2。之后的死亡由另一个敌招造成。新 main 原版实机已核对首发与十枚；旧版两次扣血及新候选同批第二枚实际穿过为两条独立实机记录。相同专项基线 926/927（第二枚可再扣），候选 927/927。
+
+## 2026-12-08：修正回声荆棘哨卫的荆针旅记提示（第六章实机验收）
+
+- 最新 `007ecc43` 实机，从正常取得的下环灯存档翻过西环廊到营地，从东面接近 E12。该哨卫的荆针在一次施法的同一帧发出一圈共 10 枚；同帧近身脉冲不是第二圈飞针。随后观测到的落阵和长枪脉冲属于 E08 副统，不是同一施法的后续环。
+- 旅记不再让玩家等不存在的第二圈，改为躲荆针、走根刺空隙，复盘和英文同步。不改攻击、判定、伤害、动画或地图。微光异体另由 #908 处理。
 
 ## 2026-12-08：修正微光异体环弹的旅记提示（第六章实机验收）
 
@@ -192,6 +203,21 @@
 - **专项契约与全量回归验证**：
   - 新增 `godot/scripts/spiral_crown_ch05_ch06_validation.gd`（99 项断言）与 `.github/contracts/r8-spiral-ch05-ch06.yml`，本地通过 Godot 4.6.1 专项验证及 `trap_free_world`、`obsidian_experience`、`silent_crown_experience`、`ch06_hidden_route`、`room_camera_stability`、`six_region_route_redesign` 回归与全部 Python 静态/CI 合同/台账门禁。
 
+## 2026-12-06：第 3 章「三层挑高藏书塔廊」与第 4 章「巨树冠层竖井及动态生态机关」丝之歌级纵向扩建（Wave C R8-3）
+
+- **Ch03/Ch04 专属非伤害纵向与生态交互机关模块（`godot/scripts/kinetic_archive_greenhouse.gd`）**：
+  - 仅在 `salt_archive` 与 `string_greenhouse` 主题激活，读取 `config.get("archive_greenhouse_gimmicks", [])` 并在 `godot/scripts/level_scenery.gd:background_cave_surface` 末尾以单行内联 `preload(...).attach(...)` 零冲突挂载（严守无陷阱铁律，零 `"hazard"` / `"pogo_surface"` 分组、零接触伤害、零越界粒子预算）：
+  - `"sliding_bookcase"`（Ch03 盐白书库）：带黄铜导轨与旋转滑轮的巨型藏书架（`AnimatableBody2D`），受玩家侧向挥针敲击后沿导轨平滑滑移到位，伴随滑轮摩擦咬合音效与程序化盐尘微粒，化作可攀登书阶并揭开上层塔道。
+  - `"counterweight_scale"`（Ch03 盐白书库）：双盘黄铜配重天平升降台，玩家站上一侧托盘时该盘下沉、对侧托盘按绳索守恒同步抬升，并在离盘起跳瞬间保留短暂驻停窗口以支撑纵向接力攀爬。
+  - `"bloom_bud_platform"`（Ch04 断弦温室）：闭合绯丝花苞，受玩家挥针、下劈或飞针（`hook_throw` / `player_combat_effect`）命中后经 `0.15s` 舒展绽放为直径 `110px` 的宽大花瓣落脚台并维持 `3.5s`，启用单向 `CollisionShape2D` 承载站立与起跳，且在凋谢前 `0.85s` 呈现清晰微颤与花粉飘散提示。
+  - `"silk_catapult"`（Ch04 断弦温室）：绷紧的巨型琴弦弹射索，玩家接触或挥砍拨弦时触发竖琴泛音与声波弧线，将玩家向高空树冠竖井强力托举弹射并刷新空中二段跳。
+- **Ch03 上层藏书塔廊 & Ch04 巨树冠层竖井高空扩展（100% 保留既有坐标）**：
+  - `godot/data/demo_ch03_saltwhite_archive.json`：在完全不改动任何既有平台、地面、门洞、NPC、钟龛与首领坐标的前提下，于中庭书塔与反页廊上方高空挖掘并建造「上层藏书塔廊（`upper_archive_tiers`）」与「天顶藏书灯阁（`archive_spire_lantern`）」，将可攀登塔顶拉升至 `y = 246`（总纵向跨度达 `2502px`），配置 2 座滑轨藏书架、2 组双盘配重天平、4 枚高空黄铜 `grapple_anchor` 吊环与塔顶盐晶碎片收集品。
+  - `godot/data/demo_ch04_broken_string_greenhouse.json`：在树冠步道与树冠之心上方高空挖掘并建造「巨树冠层竖井（`canopy_shaft`）」与「树冠日光花穹（`crown_sun_belfry`）」，将母株可探索冠顶拉升至 `y = 198`（总纵向跨度达 `2288px`），配置 2 道巨型琴弦弹射索、4 株绯丝绽放花苞、4 枚高空树冠铜环与冠顶花粉蜂蜡收集品。
+  - 同步更新 `godot/data/completion_totals.json`（仅 Ch03/Ch04 区块）与 `godot/data/ui_en_story.json` 英文译文。
+- **门禁验证与实机回归**：
+  - 新增 `godot/scripts/vertical_ch03_ch04_validation.gd` 与 `.github/contracts/r8-vertical-ch03-ch04.yml`，通过 Headless 与 OpenGL3 双模式专项验证、`trap_free_world_validation`、`salt_archive_experience_validation`、`greenhouse_experience_validation`、`room_camera_stability_validation`、`six_region_route_redesign_validation` 及全套静态与合同门禁。
+
 ## 2026-12-06：通用非伤害动态空间机关框架与第一章「苔钟庭」、第二章「铸雨渠」高低支线实装（Wave C R8-2 / W01·W02）
 
 - **通用非伤害动态空间机关框架（`godot/scripts/kinetic_gimmicks.gd` & `godot/scripts/level_scenery.gd`）**：
@@ -207,6 +233,17 @@
   - `godot/data/demo_ch02_rain_foundry_canal.json`：在阀顶眺台、泵房中庭竖井与钩环回廊挑高空腔增设 6 处动态机关（`ch02_valve_steam_updraft`、`ch02_atrium_steam_updraft`、`ch02_foundry_float_bridge`、`ch02_foundry_swing_bell`、`ch02_foundry_resonance_gate`、`ch02_valve_flip_plate`）、2 处铆接铜梁高台（`kg_ch02_steam_loft`、`kg_ch02_foundry_cache_ledge`）及可选探索奖励 `col_kinetic_foundry_chitin`，并同步更新 `godot/data/completion_totals.json`（仅 Ch01/Ch02 拾取项）与 `godot/data/ui_en_hints.json` 末尾双语文案。
 - **门禁验证与回归保护**：
   - 新增 `godot/scripts/kinetic_gimmicks_ch01_ch02_validation.gd` 与 `.github/contracts/r8-kinetic-ch01-ch02.yml`，通过 Headless 与 OpenGL3 双模式实机验证，并保持 `trap_free_world`、`first_court_experience`、`rain_foundry_experience`、`room_camera_stability`、`six_region_route_redesign` 及静态门禁全绿。
+
+## 2026-12-06：真实物理捷径门闩与断绳吊桥、第 6 条跨区实体补给索廊及钟道铜铃站台网络（Wave C R8-1 / W00·W02·A01·V03）
+
+- **真实物理捷径铁栅门与断绳落桥（`godot/scripts/physical_shortcut_gate.gd`、`godot/scripts/level_props.gd`、`godot/scripts/level_activation.gd`）**：
+  - 新增 `PhysicalShortcutGate`（`AnimatableBody2D`），支持 `portcullis`（铸铁齿条啮合齿轮、配重铁锤锁链与 `0.45s` 升门缓动）与 `drop_bridge`（铰接铜木桥面、断绳回弹与 `0.45s` 落桥承载）两种实体门闩机构，并在 `level_props.gd:lever()`、`level_activation.gd:open_shortcut()` / `open_all_shortcuts()` 自动挂载与开闭同步。
+  - 显式配置 `"gate_rect"` / `"gate_kind"` 的拉杆生成 `WORLD_SOLID_LAYER = 1` 真实碰撞门体/桥体（`portcullis` 开启前物理阻挡通行、开启后移除碰撞升起；`drop_bridge` 开启前竖起悬空、断绳后落平接通深渊地面）；既有六章拉杆在旁侧拱门挂载独立 `MECHANISM_LAYER` 实体门栓机构，配合机械咬合音效、受 `camera_shake` 约束的轻微镜头震颤（camera nudge）、`opened_shortcuts` 存档恢复及区域/世界地图 `⊣ → ⇆` 状态联动，且 100% 保持全部既有走图证书与无陷阱合同畅通。
+- **第 6 条跨区物理贯通走廊与钟道铜铃站台（`godot/data/world_passages.json`、`godot/scripts/world_passage.gd`、`tools/validate_world_passages.py`）**：
+  - 核查全图跨区端口坡度与跨度后，将坡度平缓可双向步行的黑曜营地↔铸雨渠连接口（`upgrade_obsidian_rain_return_a` ↔ `upgrade_obsidian_rain_return_b`，`obsidian_rain_supply_conduit`，坡度 `0.097 < 1.0`、跨度 `17211px`）升级注册进 `world_passages.json` 与 `STAGED_PASSAGES` 后台预构筑管线，并在抵达终点时原子提交远侧门闩 `world_shortcut_obsidian_rain_service`；同步更新 `world_passage_network_validation.gd`、`world_route_manifest_walk_helper.gd`、`godot_suite_success_markers.json` 及像素探针合同计数（`5 → 6` 条通道、`15 → 18` 探针）。
+  - 在 `world_passage.gd` 中新增 `BellwayStationRig`（钟道铜铃站台），为非实体走廊类的跨区远距路线与升降索道/沉睡钟站点统一绘制双轨青铜钟架、悬吊铜铃拉绳、封锁止音栓与站台铭牌，并在发车交互时触发 `0.52s` 三重金色声波环、钟舌摆荡与钟鸣反馈；新增英文词条写入 `godot/data/ui_en_game.json`。
+- **门禁验证**：
+  - 新增 `godot/scripts/physical_shortcuts_deportal_validation.gd` 与 `.github/contracts/r8-physical-shortcuts.yml`，本地通过该专项验证及 `world_passage_network_validation.gd`、`world_route_walk_validation.gd`、`validate_passage_network_pixels.gd`、`chapter_route_regression_validation.gd`、`shrine_exit_routes_validation.gd`、`trap_free_world_validation.gd`、`six_region_route_redesign_validation.gd` 与全套 Python / CI 合同静态检查。
 
 ## 2026-12-06：第五章「镜池新娘」双影延迟夹击与第六章「百钥王冠」真三阶段缩台决战重塑（Wave B R7-5 / B02·B03·S02）
 
