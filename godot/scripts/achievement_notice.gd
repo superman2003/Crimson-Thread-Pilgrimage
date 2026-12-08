@@ -15,6 +15,8 @@ static func show_on(host: Node, names: Array) -> void:
 
 func _ready() -> void:
     label=Label.new();label.name="Text";label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+    # Wrap localized batches so their minimum width cannot push past the right edge.
+    label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
     label.offset_left=-420;label.offset_right=-20;label.offset_top=150;label.offset_bottom=178
     label.add_theme_font_size_override("font_size",TYPE.TITLE);label.mouse_filter=Control.MOUSE_FILTER_IGNORE
