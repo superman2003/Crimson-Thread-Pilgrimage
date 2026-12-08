@@ -4,6 +4,7 @@ extends Node2D
 ## zero per-frame CPU overhead (static one-shot _draw()).
 
 const RIMS := preload("res://scripts/cave_rim_geometry.gd")
+const INK_ART := preload("res://scripts/world_structural_ink_art.gd")
 
 const KIND_WALL_CORBEL := "wall_corbel"
 const KIND_FLOOR_PIER := "floor_pier"
@@ -71,6 +72,7 @@ var entries: Array[Dictionary] = []
 var eligible_platform_total := 0
 var view_bounds := Rect2()
 var has_view := false
+var last_ink_draw_count := 0
 
 const VIEW_MARGIN := 192.0
 const VIEW_QUANTUM := 256.0
@@ -454,6 +456,7 @@ static func _ray_up(x: float, from_y: float, near_solids: PackedInt32Array, soli
 func _draw() -> void:
     if entries.is_empty() or not is_visible_in_tree():
         return
+    last_ink_draw_count = 0
     if not has_view:
         _update_view_bounds()
     var pal: Dictionary = PALETTES.get(theme_id, PALETTES["moss_cavern"])
@@ -646,6 +649,8 @@ func _draw_wall_corbel(rect: Rect2, wall_x: float, side: float, seed_val: int, p
                 var moss_x := wall_x + reach_dir * span * 0.55
                 var moss_y := under_y + drop * 0.32
                 draw_line(Vector2(moss_x, moss_y), Vector2(moss_x, moss_y + 13.0), trim, 2.0, true)
+    INK_ART.draw_corbel_ink_details(self, theme_id, rect, wall_x, side, seed_val, pal)
+    last_ink_draw_count += 1
 
 
 ## Class B: Twin floor stone piers / timber-iron trestle bents sitting on solid ground or lower deck.
@@ -656,7 +661,7 @@ func _draw_floor_piers(
     floor_y_l: float,
     floor_y_r: float,
     is_trestle: bool,
-    _seed_val: int,
+    seed_val: int,
     pal: Dictionary
 ) -> void:
     var alpha_scale := 0.68 if is_trestle else 0.92
@@ -724,6 +729,8 @@ func _draw_floor_piers(
             ])
             draw_polyline(arch_pts, dark, 4.2, true)
             draw_polyline(arch_pts, trim, 1.5, true)
+    INK_ART.draw_pier_ink_details(self, theme_id, rect, leg_l, leg_r, floor_y_l, floor_y_r, is_trestle, seed_val, pal)
+    last_ink_draw_count += 1
 
 
 ## Class C: Twin ceiling suspension chains / vine cables / brass rods / bone chains with anchor rings.
@@ -733,17 +740,19 @@ func _draw_ceiling_hangers(
     hang_r: float,
     ceil_y_l: float,
     ceil_y_r: float,
-    _seed_val: int,
+    seed_val: int,
     pal: Dictionary
 ) -> void:
     var attach_y := rect.position.y + 2.0
+    var idx := 0
     for pair in [[hang_l, ceil_y_l], [hang_r, ceil_y_r]]:
         var hx := float(pair[0])
         var cy := minf(attach_y - 6.0, float(pair[1]))
-        _draw_single_hanger(hx, cy, attach_y, pal, false)
+        _draw_single_hanger(hx, cy, attach_y, pal, false, seed_val + idx * 3)
+        idx += 1
 
 
-func _draw_single_hanger(hx: float, top_y: float, bot_y: float, pal: Dictionary, fade_top: bool) -> void:
+func _draw_single_hanger(hx: float, top_y: float, bot_y: float, pal: Dictionary, fade_top: bool, seed_val: int = 0) -> void:
     var dark: Color = pal.dark
     var chain: Color = pal.chain
     var accent: Color = pal.accent
@@ -808,6 +817,8 @@ func _draw_single_hanger(hx: float, top_y: float, bot_y: float, pal: Dictionary,
             var link_w := 4.2 if (i % 2 == 0) else 2.2
             draw_line(Vector2(hx, y0), Vector2(hx, y1), c_dark, link_w + 1.4)
             draw_line(Vector2(hx, y0 + 1.0), Vector2(hx, y1 - 1.0), c_main, link_w * 0.65)
+    INK_ART.draw_hanger_ink_details(self, theme_id, hx, top_y, bot_y, seed_val, pal, fade_top)
+    last_ink_draw_count += 1
 
 
 ## Class D: Mid-shaft high suspension cables fading 0.78 -> 0.0 into upper mist + rear shadow arch.

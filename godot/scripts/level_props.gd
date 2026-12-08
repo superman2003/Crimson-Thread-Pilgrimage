@@ -9,6 +9,7 @@ const ORIGINAL_ART := preload("res://scripts/hand_drawn_assets.gd")
 const WORLD_STATE_SCRIPT := preload("res://scripts/world_state.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 const PHYSICAL_SHORTCUT_GATE := preload("res://scripts/physical_shortcut_gate.gd")
+const INK_ART := preload("res://scripts/world_structural_ink_art.gd")
 
 
 static func _theme_id_for_level(level: Node) -> String:
@@ -258,6 +259,7 @@ class ChapterBossGateVisual extends Node2D:
 
         # Threshold step stone
         draw_rect(Rect2(-w - 10.0, bot_y - 4.0, (w + 10.0) * 2.0, 8.0), stone_hi)
+        INK_ART.draw_boss_gate_ink_details(self, _canonical_theme(), is_exit, is_ending, w, top_y, bot_y, shimmer, pal)
 
 
 class ChapterExitGlow extends Line2D:
