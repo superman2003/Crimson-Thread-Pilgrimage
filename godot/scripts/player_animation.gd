@@ -3,7 +3,13 @@ extends RefCounted
 ## Moved out of player_controller.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 
+const ACROBATICS_RIG := preload("res://scripts/player_acrobatics_rig.gd")
 const RUN_BODY_MAX_LEAN_DEG := 4.0
+
+static func _sync_acrobatics_rig(player: Node) -> void:
+    var rig := ACROBATICS_RIG.get_rig(player)
+    if rig != null and rig.has_method("sync"):
+        rig.sync(player)
 
 static func update_ground_motion(player: Node, delta: float, platform_motion: Vector2 = Vector2.ZERO, input_axis: float = 0.0) -> void:
     player.ground_turn_time = maxf(0.0, player.ground_turn_time - delta)
@@ -163,6 +169,7 @@ static func sync_sprite_pose_anchor(player: Node) -> void:
                 run_body.offset = Vector2.ZERO
                 run_body.rotation = 0.0
                 run_body.scale = Vector2.ONE
+    _sync_acrobatics_rig(player)
 
 
 static func update_animation(player: Node, _input_axis: float) -> void:
@@ -203,6 +210,7 @@ static func update_animation(player: Node, _input_axis: float) -> void:
         player._pose_progress(&"jump_start", 1.0 - mantle_timer / maxf(mantle_dur, 0.01))
     elif not player.is_on_floor():
         if player.velocity.y < 0.0 and player.sprite.animation == &"jump_start" and player.sprite.is_playing():
+            _sync_acrobatics_rig(player)
             return # Preserve takeoff instead of replacing it on the same tick.
         var air_pose: StringName = &"jump_loop" if player.velocity.y < 0.0 else &"fall"
         if player.sprite.animation != air_pose:
