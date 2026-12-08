@@ -14,6 +14,20 @@ const META_LAST_SAMPLE_USEC := &"_action_buffer_last_sample_usec"
 const META_OWNED_TIMER := &"_action_buffer_owned_timer"
 
 
+## A press used to close PauseMenu can still own the next physics edge,
+## despite its held state being released. Ignore only that exact event.
+static func just_pressed_for_gameplay(player: Node, action: StringName) -> bool:
+	if not Input.is_action_just_pressed(action):
+		return false
+	var ancestor: Node = player.get_parent() if is_instance_valid(player) else null
+	while ancestor != null:
+		if ancestor.has_meta(&"pause_resume_input_event"):
+			var event := ancestor.get_meta(&"pause_resume_input_event") as InputEvent
+			return event == null or not Input.is_action_just_pressed_by_event(action, event)
+		ancestor = ancestor.get_parent()
+	return true
+
+
 static func _fget(player: Node, prop: StringName, fallback: float = 0.0) -> float:
 	if player == null:
 		return fallback
@@ -168,7 +182,7 @@ static func sample_action_input(player: Node, delta: float) -> void:
 	# Preserve the existing dash priority when both buttons arrive in one tick.
 	var resumed: bool = player.has_method("_just_resumed_from_pause") and bool(player.call("_just_resumed_from_pause"))
 	var action: StringName = &""
-	if not resumed and Input.is_action_just_pressed("dash") and _bget(player, &"dash_unlocked", false):
+	if not resumed and just_pressed_for_gameplay(player, &"dash") and _bget(player, &"dash_unlocked", false):
 		action = &"dash"
 	elif not resumed and Input.is_action_just_pressed("bell_guard") and _bget(player, &"bell_guard_unlocked", false):
 		action = &"bell_guard"
@@ -180,7 +194,7 @@ static func sample_action_input(player: Node, delta: float) -> void:
 		action = &"hook"
 	elif not resumed and Input.is_action_just_pressed("skill_1") and _can_queue_skill(player):
 		action = &"skill_1"
-	elif not resumed and Input.is_action_just_pressed("heal") and _can_queue_heal(player):
+	elif not resumed and just_pressed_for_gameplay(player, &"heal") and _can_queue_heal(player):
 		action = &"heal"
 	if action == &"":
 		return

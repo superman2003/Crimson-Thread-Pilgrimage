@@ -18,6 +18,8 @@ class HurtProbe extends Node2D:
     func take_hit(damage: int, _direction: int) -> void:
         hp -= damage
 
+const PAUSE := preload("res://scripts/pause_menu.gd")
+
 var checks := 0
 var failures: Array[String] = []
 var player: ProbePlayer
@@ -453,6 +455,8 @@ func _run() -> void:
     for action in ["attack", "dash", "hook", "skill_1", "bell_guard", "jump", "aim_up", "aim_down", "move_left", "move_right"]:
         Input.action_release(action)
     await _verify_r2_guard_airjump_tool()
+    await _verify_pause_resume_heal()
+    await _verify_start_resume_does_not_start_heal()
     # Native skill tests can create real voices even when _play_sfx is stubbed.
     var retirement := preload("res://scripts/audio_retirement.gd")
     retirement.retire_tree(player)
@@ -464,6 +468,100 @@ func _run() -> void:
     for failure in failures: push_error(failure)
     print("PLAYER_ACTION_BUFFER checks=%d failures=%d" % [checks, failures.size()])
     quit(0 if failures.is_empty() else 1)
+
+
+func _resume_button(down: bool, index: JoyButton = JOY_BUTTON_B) -> void:
+    var event := InputEventJoypadButton.new()
+    event.device = 0
+    event.button_index = index
+    event.pressed = down
+    Input.parse_input_event(event)
+    Input.flush_buffered_events()
+
+
+func _verify_pause_resume_heal() -> void:
+    for repress in [false, true]:
+        await _reset()
+        player.dash_unlocked = true
+        player.hp = player.max_hp - 1
+        player.energy = player.max_energy
+        var hp_before := player.hp
+        var energy_after := player.max_energy - player.heal_energy_cost
+        Input.action_press("heal")
+        await _frames(2)
+        Input.action_release("heal")
+        var frozen_timer := player.heal_timer
+        _check(frozen_timer > 0.0 and player.energy == energy_after, "A real heal starts and reserves thread before pause")
+        var menu := PAUSE.open(root)
+        await _frames(6)
+        _check(is_instance_valid(menu) and paused and is_equal_approx(player.heal_timer, frozen_timer), "Pause preserves the reserved heal and freezes its timer")
+        _resume_button(true)
+        await _frames(2)
+        _check(not paused and player.heal_timer > 0.0 and player.energy == energy_after and player.dash_count == 0,
+            "The B press that resumes play neither interrupts the heal nor dashes")
+        _resume_button(false)
+        await _frames(2)
+        if repress:
+            _resume_button(true)
+            await _frames(2)
+            _resume_button(false)
+            _check(player.heal_timer == 0.0 and player.hp == hp_before, "A fresh B press after resume can still interrupt a heal")
+        else:
+            await _frames(65)
+            _check(player.hp == hp_before + player.heal_amount and player.energy == energy_after,
+                "Resumed heal finishes and restores HP with exactly one reservation")
+        for key in [&"pause_resume_input_event", &"pause_resume_physics_frame", &"pause_suppress_frame", &"gamepad_chord_frame"]:
+            if root.has_meta(key):
+                root.remove_meta(key)
+
+
+func _verify_start_resume_does_not_start_heal() -> void:
+    await _reset()
+    var start_binding := InputEventJoypadButton.new()
+    start_binding.button_index = JOY_BUTTON_START
+    InputMap.action_add_event(&"heal", start_binding)
+    player.hp = player.max_hp - 1
+    player.energy = player.max_energy
+    PAUSE.open(root)
+    await _frames(6)
+    _check(paused and player.heal_timer == 0.0, "Remapped Start fixture begins paused without a heal")
+    _resume_button(true, JOY_BUTTON_START)
+    await _frames(3)
+    _check(not paused and player.energy == player.max_energy and player.heal_timer == 0.0 and player.heal_reserved_cost == 0,
+        "Start used to resume does not start its remapped heal or reserve thread")
+    _resume_button(false, JOY_BUTTON_START)
+    await _frames(3)
+    _resume_button(true, JOY_BUTTON_START)
+    await _frames(3)
+    _check(player.heal_timer > 0.0 and player.energy == player.max_energy - player.heal_energy_cost,
+        "A fresh remapped Start press still starts healing")
+    _resume_button(false, JOY_BUTTON_START)
+    await _frames(75)
+    await _reset()
+    player.hp = player.max_hp - 1
+    player.energy = player.max_energy
+    _check(bool(player.get_heal_readiness().available), "Independent Heal control starts ready")
+    var independent := InputEventKey.new()
+    independent.physical_keycode = KEY_F7
+    InputMap.action_add_event(&"heal", independent)
+    PAUSE.open(root)
+    await _frames(6)
+    _resume_button(true, JOY_BUTTON_START)
+    var press := independent.duplicate() as InputEventKey
+    press.pressed = true
+    Input.parse_input_event(press)
+    Input.flush_buffered_events()
+    await _frames(3)
+    _check(not paused and player.heal_timer > 0.0 and player.energy == player.max_energy - player.heal_energy_cost,
+        "An independent keyboard Heal after Start in the same tick still reserves thread")
+    _resume_button(false, JOY_BUTTON_START)
+    Input.parse_input_event(independent)
+    Input.flush_buffered_events()
+    InputMap.action_erase_event(&"heal", independent)
+    InputMap.action_erase_event(&"heal", start_binding)
+    for key in [&"pause_resume_input_event", &"pause_resume_physics_frame", &"pause_suppress_frame", &"gamepad_chord_frame"]:
+        if root.has_meta(key):
+            root.remove_meta(key)
 
 
 func _verify_r2_guard_airjump_tool() -> void:
