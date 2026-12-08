@@ -35,6 +35,7 @@ var _detonating := false
 var _detonate_elapsed := 0.0
 var _burst_index := 0
 var _boss_stagger_receipt: Array = []
+var _tri_pin_secret_walls: Dictionary = {}
 
 func _ready() -> void:
     add_to_group("player_combat_effect")
@@ -545,14 +546,17 @@ func _advance_tri_pin(delta: float) -> void:
         global_position = start.lerp(finish, contact.time)
         _apply_contact(enemy)
         _pierce_hits += 1
-        if is_queued_for_deletion():
+        if is_queued_for_deletion() or cancelled:
+            _notify_secret_wall_travel(start, global_position, true)
             return
         if _pierce_hits >= max_pierce:
+            _notify_secret_wall_travel(start, global_position, true)
             travelled += start.distance_to(global_position)
             elapsed += seconds * contact.time
             _finish_skill("hit", global_position)
             return
     global_position = wall.position if not wall.is_empty() else finish
+    _notify_secret_wall_travel(start, global_position, not wall.is_empty())
     travelled += start.distance_to(global_position)
     elapsed += seconds
     if not wall.is_empty():
@@ -560,6 +564,17 @@ func _advance_tri_pin(delta: float) -> void:
     elif elapsed >= lifetime or travelled >= reach:
         _finish_skill("expiry", global_position)
     queue_redraw()
+
+
+func _notify_secret_wall_travel(start: Vector2, finish: Vector2, blocked_end: bool) -> void:
+    if start.distance_squared_to(finish) < 0.000001 or not is_instance_valid(owner_player):
+        return
+    for wall in get_tree().get_nodes_in_group("breakable_secret_wall"):
+        if wall.is_queued_for_deletion():
+            continue
+        var key := wall.get_instance_id()
+        if not _tri_pin_secret_walls.has(key) and wall.accept_tri_pin_travel(start, finish, blocked_end, owner_player):
+            _tri_pin_secret_walls[key] = true
 
 
 func _prune_excess_spike_spheres() -> void:
