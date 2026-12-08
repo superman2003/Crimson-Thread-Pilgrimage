@@ -157,6 +157,27 @@ func dying_quit_and_pause_guard(scene: Node) -> void:
     check(not pm._save_if_ready() and scene.currency_count == 80 and not scene.death_recorded,
         "blocked save while dying fails closed without mutating currency or recording death")
     scene.world_save_blocked = false
+    # Preserve an existing, unclaimed knot when a second death loses no coins.
+    # Both exit paths must still atomically persist a respawn-safe snapshot.
+    var older_knot := {"region_id": "demo_ch06_silent_crown", "position": [271.0, 641.0], "currency": 50}
+    for coins in [0, 1]:
+        for via_pause in [false, true]:
+            scene.world_state.data["death_cache"] = older_knot.duplicate(true)
+            scene.currency_count = coins
+            scene.death_recorded = false
+            var route := "pause menu" if via_pause else "application close"
+            var label := "%s, %d coins" % [route, coins]
+            var ok: bool = pm._save_if_ready() if via_pause else close_script.save_world_for_close(scene)
+            var persisted = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+            var saved_knot: Dictionary = persisted.get("death_cache", {}) if persisted is Dictionary else {}
+            check(ok and saved_knot.get("region_id", "") == older_knot.region_id
+                and saved_knot.get("position", []) == older_knot.position
+                and int(saved_knot.get("currency", -1)) == int(older_knot.currency),
+                label + ": a zero-loss death preserves the older knot on disk")
+            check(scene.death_recorded and scene.currency_count == coins
+                and persisted is Dictionary and int(persisted.get("currency", -1)) == coins
+                and int(persisted.get("hp", 0)) == scene.player.max_hp and int(persisted.get("energy", -1)) == 0,
+                label + ": saves a respawn-safe snapshot without charging the wallet")
     scene.player.hp = scene.player.max_hp
     scene.player.death_timer = 0.0
     pm.free()

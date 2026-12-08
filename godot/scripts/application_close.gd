@@ -62,7 +62,8 @@ static func _flush_dying_respawn_snapshot(target_level: Node) -> bool:
         var config: Variant = target_level.get("config")
         var region_id := String(config.get("id", "")) if config is Dictionary else ""
         patch["currency"] = currency - lost
-        if not region_id.is_empty():
+        # A death that costs nothing must not replace an unclaimed knot.
+        if lost > 0 and not region_id.is_empty():
             patch["death_cache"] = {"region_id": region_id, "position": [recovery.x, recovery.y], "currency": lost}
     var result: Dictionary = target_level.call("_persist_world_change", patch)
     if not bool(result.get("ok", false)):
