@@ -29,6 +29,7 @@ var stands := {}
 var physics_frames := 0
 ## Height of the attacker above the Player's floor (non-zero for hovering foes).
 var stand_drop := 0.0
+var locks_only := false
 
 
 func _initialize() -> void:
@@ -59,6 +60,8 @@ func _run() -> void:
     for arg in OS.get_cmdline_user_args():
         if arg.begins_with("--only="):
             only = arg.trim_prefix("--only=")
+        elif arg == "--entrance-locks-only":
+            locks_only = true
     for path: String in _chapters():
         if not only.is_empty() and not path.contains(only):
             continue
@@ -129,6 +132,14 @@ func _run_chapter(path: String) -> Dictionary:
         scene.queue_free()
         await _frames(2)
         return {}
+    var chapter_kind := String(boss.kind)
+    if chapter_kind in ["rust_crown_guardian", "silent_crown_core", "silent_pilgrim_commander"]:
+        _check_entrance_lock(scene, player, chapter_kind)
+    if locks_only:
+        RETIRE.retire_tree(scene)
+        scene.queue_free()
+        await _frames(3)
+        return {}
     player.debug_invulnerable = false
     player.bell_guard_unlocked = true
     var home: Vector2 = boss.global_position
@@ -158,6 +169,30 @@ func _run_chapter(path: String) -> Dictionary:
     scene.queue_free()
     await _frames(3)
     return entry
+
+
+# Probe the generated body from the normal player's collision mask at the
+# authored fight floor. An instance can exist upstairs and still leave the
+# doorway open. CH05 is an unchanged computed-lock control.
+func _check_entrance_lock(scene: Node, player: CharacterBody2D, kind: String) -> void:
+    var floor_ids := {"rust_crown_guardian": "boss_floor", "silent_crown_core": "throne_floor", "silent_pilgrim_commander": "mirror_floor"}
+    var authored_floor: Dictionary = {}
+    var expected_floor := String(floor_ids[kind])
+    for platform: Dictionary in scene.config.get("platforms", []):
+        if String(platform.get("id", "")) == expected_floor:
+            authored_floor = platform
+            break
+    var floor_bounds: Rect2 = scene._rect2(authored_floor.get("rect", []))
+    var lock: StaticBody2D = scene.boss_arena_lock_body
+    _check(floor_bounds.has_area() and is_instance_valid(lock), "%s has its authored floor and generated entrance lock" % kind)
+    if not floor_bounds.has_area() or not is_instance_valid(lock):
+        return
+    var x := float(scene.config.boss.get("lock_x", 0.0))
+    var probe_y := floor_bounds.position.y - 45.0
+    var ray := PhysicsRayQueryParameters2D.create(Vector2(x + 58.0, probe_y), Vector2(x - 16.0, probe_y), player.collision_mask, [player.get_rid()])
+    var hit := player.get_world_2d().direct_space_state.intersect_ray(ray)
+    _check(hit.get("collider") == lock and (hit.get("normal", Vector2.ZERO) as Vector2).x > 0.8,
+        "%s generated entrance wall blocks return at the authored fight floor" % kind)
 
 
 func _sample_move(scene: Node, boss: Node2D, player: CharacterBody2D, command: Dictionary, home: Vector2, front: int) -> Dictionary:
