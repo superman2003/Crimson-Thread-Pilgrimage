@@ -119,6 +119,42 @@ func check_patrol_does_not_react_to_unseen_out_of_leash_target() -> void:
     knight.free()
 
 
+func check_attack_margin_allows_attacks_without_pursuit() -> void:
+    var previous_target := target.global_position
+    const DT := 1.0 / 60.0
+    for side: int in [-1, 1]:
+        var leech := spawn("drain_leech", "soft_leash_%d" % side, 1000.0)
+        leech.tactical_role = "patrol"
+        leech.leash_radius = 220.0
+        leech.platform_min_x = 890.0
+        leech.platform_max_x = 1110.0
+        var start_x := 1000.0 + side * 68.0
+        leech.position.x = start_x
+        target.position = Vector2(1000.0 + side * 250.0, 300.0)
+        var leap := command(leech, "leech_leap")
+        check(not leap.is_empty() and leech._target_inside_leash(target),
+            "a short-deck leech can reach a target only through the attack margin (%d)" % side)
+        leech.cooldowns["leech_leap"] = 1.0
+        leech.memory_timer = 1.0
+        leech.attack_desire = 1.0
+        for frame in 12:
+            leech._update_patrol_or_aggro(DT, target)
+        check(leech.last_ai_decision == "leash:hold" and is_equal_approx(leech.position.x, start_x),
+            "waiting for a leap does not chase out of its takeoff runway (%d)" % side)
+        target.position.x = 1000.0 + side * 190.0
+        leech._update_patrol_or_aggro(DT, target)
+        check(leech.last_ai_decision == "advance" and (leech.position.x-start_x)*side > 0.0,
+            "ordinary pursuit resumes inside the original territory (%d)" % side)
+        leech.position.x = start_x
+        target.position.x = 1000.0 + side * 250.0
+        leech.cooldowns["leech_leap"] = 0.0
+        leech._update_patrol_or_aggro(DT, target)
+        check(leech.state == "windup" and leech.active_attack.get("id") == "leech_leap" and leech.attack_direction == side,
+            "the existing attack selector can still commit the margin leap (%d)" % side)
+        leech.free()
+    target.global_position = previous_target
+
+
 func check_long_attack_keeps_territory_awareness() -> void:
     var previous_target := target.global_position
     const DT := 1.0 / 60.0
@@ -168,6 +204,7 @@ func run() -> void:
     check_regular_flight_hover()
     check_patrol_does_not_react_to_unseen_out_of_leash_target()
     check_long_attack_keeps_territory_awareness()
+    check_attack_margin_allows_attacks_without_pursuit()
 
     # Situational scoring.
     var moth := spawn("bronze_moth", "ai_moth", 300)
