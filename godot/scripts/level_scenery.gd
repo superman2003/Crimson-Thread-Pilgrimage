@@ -110,6 +110,7 @@ static func background_shade(level: Node) -> void:
         foliage_focus = level.active_spawn
         has_foliage_focus = true
     SURFACE_FOLIAGE_SCRIPT.attach(region_host, level.config, theme_id, foliage_focus, has_foliage_focus)
+    preload("res://scripts/kinetic_gimmicks.gd").attach(region_host, level.config, theme_id)
     var surface_vfx := SURFACE_VFX_SCRIPT.new()
     surface_vfx.configure(theme_id, level.config)
     region_host.add_child(surface_vfx)

@@ -6309,6 +6309,48 @@
       "material": "bronze_bridge",
       "collision_role": "one_way",
       "route_role": "branch"
+    },
+    {
+      "id": "kg_ch01_belfry_alcove",
+      "rect": [
+        3848,
+        2368,
+        152,
+        22
+      ],
+      "color": "6e5b3b",
+      "material": "bronze_bridge",
+      "collision_role": "one_way",
+      "room_id": "court_hub",
+      "route_role": "branch"
+    },
+    {
+      "id": "kg_ch01_belfry_west_perch",
+      "rect": [
+        3835,
+        3558,
+        128,
+        20
+      ],
+      "color": "6e5b3b",
+      "material": "bronze_bridge",
+      "collision_role": "one_way",
+      "room_id": "court_hub",
+      "route_role": "branch"
+    },
+    {
+      "id": "kg_ch01_gear_loft",
+      "rect": [
+        5135,
+        3566,
+        136,
+        20
+      ],
+      "color": "6e5b3b",
+      "material": "bronze_bridge",
+      "collision_role": "one_way",
+      "room_id": "gear_terrace",
+      "route_role": "branch"
     }
   ],
   "locked_gates": [
@@ -6602,6 +6644,21 @@
       "reward_role": "optional_exploration",
       "label": "塌穴苔壳",
       "note": "假死塌穴深处的苔壳，可选探索奖励。"
+    },
+    {
+      "id": "col_kinetic_belfry_chitin",
+      "kind": "item",
+      "item_id": "moss_chitin",
+      "amount": 4,
+      "position": [
+        3936,
+        2322
+      ],
+      "room_id": "court_hub",
+      "platform_id": "kg_ch01_belfry_alcove",
+      "reward_role": "optional_exploration",
+      "label": "悬钟高龛苔壳束",
+      "note": "敲响母钟、抢在余音散尽前跃入中庭悬钟高龛所得的苔壳，可选探索奖励。"
     }
   ],
   "interactives": [
@@ -15237,6 +15294,100 @@
         3836
       ],
       "kind": "bell_clapper"
+    }
+  ],
+  "kinetic_gimmicks": [
+    {
+      "id": "ch01_belfry_resonance_gate",
+      "kind": "resonance_bell_gate",
+      "room_id": "court_hub",
+      "bell_position": [
+        3545,
+        2432
+      ],
+      "gate_rect": [
+        3862,
+        2248,
+        26,
+        120
+      ],
+      "open_seconds": 4.5
+    },
+    {
+      "id": "ch01_hub_swing_bell",
+      "kind": "swinging_bell_platform",
+      "room_id": "court_hub",
+      "pivot": [
+        3248,
+        2248
+      ],
+      "arm_length": 138.0,
+      "platform_size": [
+        120,
+        20
+      ],
+      "idle_angle_deg": 4.0,
+      "max_angle_deg": 44.0
+    },
+    {
+      "id": "ch01_rafter_flip_plate",
+      "kind": "flip_plate",
+      "room_id": "court_hub",
+      "rect": [
+        3605,
+        2376,
+        114,
+        20
+      ],
+      "stable_seconds": 2.2,
+      "warn_seconds": 0.65,
+      "flip_seconds": 1.2,
+      "phase_offset": 0.0
+    },
+    {
+      "id": "ch01_gear_terrace_flip",
+      "kind": "flip_plate",
+      "room_id": "gear_terrace",
+      "rect": [
+        4965,
+        3618,
+        116,
+        20
+      ],
+      "stable_seconds": 2.2,
+      "warn_seconds": 0.65,
+      "flip_seconds": 1.2,
+      "phase_offset": 1.1
+    },
+    {
+      "id": "ch01_hub_updraft",
+      "kind": "steam_updraft",
+      "room_id": "court_hub",
+      "rect": [
+        3855,
+        3530,
+        84,
+        285
+      ],
+      "open_seconds": 2.6,
+      "charge_seconds": 1.4,
+      "phase_offset": 0.0
+    },
+    {
+      "id": "ch01_cistern_float_bridge",
+      "kind": "waterwheel_float_bridge",
+      "room_id": "cistern_ring",
+      "center": [
+        3620,
+        4688
+      ],
+      "size": [
+        132,
+        20
+      ],
+      "amplitude": 44.0,
+      "period": 5.0,
+      "phase": 0.4
     }
   ]
 }
