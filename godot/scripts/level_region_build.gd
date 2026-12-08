@@ -588,19 +588,30 @@ static func commit_history_prop(level: Node, area: Area2D) -> void:
     level.ui_shell.forget_dialogue_reading()
 
 
+const BREAKABLE_SECRET_WALL_SCRIPT := preload("res://scripts/breakable_secret_wall.gd")
+
+
 static func spawn_hidden_route_clues(level: Node) -> void:
     level.hidden_route_clues.clear()
     var region_id := String(level.config.get("id", ""))
+    var parent := LEVEL_HOST.region_parent(level)
     for entry in WORLD_ROUTES_SCRIPT.cached_region_list("hidden_route_plan", region_id):
+        var entry_id := String(entry.id)
+        var clue_pos: Vector2 = level._vec2(entry.clue.position)
         var clue := Node2D.new()
         clue.set_script(level.HIDDEN_ROUTE_CLUE_SCRIPT)
-        clue.name = "HiddenClue_" + String(entry.id)
-        clue.clue_id = String(entry.id)
-        clue.found = bool(level.story_flags.get("hidden_found_" + String(entry.id), false))
-        clue.position = level._vec2(entry.clue.position)
+        clue.name = "HiddenClue_" + entry_id
+        clue.clue_id = entry_id
+        clue.found = bool(level.story_flags.get("hidden_found_" + entry_id, false))
+        clue.position = clue_pos
         clue.set_meta("hidden_route", entry)
-        LEVEL_HOST.region_parent(level).add_child(clue)
+        parent.add_child(clue)
         level.hidden_route_clues.append(clue)
+        var wall := BREAKABLE_SECRET_WALL_SCRIPT.new()
+        wall.name = "SecretWall_" + entry_id
+        wall.position = clue_pos
+        wall.configure(entry, level)
+        parent.add_child(wall)
     level._sync_hidden_route_clues_with_visits()
 
 
