@@ -1029,6 +1029,7 @@ func configure(config: Dictionary, art_theme: String) -> void:
 					"bounds": zbounds,
 					"triggers": ztriggers,
 					"drop_preview": _rect2(zd.get("camera_drop_preview", [])),
+					"soft_seam": String(zd.get("camera_soft_seam", "")),
 				})
 		if belfry_rect.has_area():
 			spire_dressings = HighCrownBelfryDressing.new()

@@ -3,9 +3,11 @@ extends RefCounted
 const LOCK_ID := "exploration_room"
 const EDGE_MARGIN := 24.0
 const PREVIEW_FEATHER := 96.0
+const SOFT_SEAM_RATE := 1440.0 # World pixels/second, authored room pairs only.
 var zones: Array[Dictionary] = []
 var current: Dictionary = {}
 var display_bounds := Rect2()
+var _soft_seam_handoff := false
 
 func _rect(value: Variant) -> Rect2:
     if not value is Array or value.size() != 4:
@@ -22,6 +24,7 @@ func configure(rooms: Array, focus: RefCounted) -> void:
     zones.clear()
     current = {}
     display_bounds = Rect2()
+    _soft_seam_handoff = false
     var ids: Dictionary = {}
     for room in rooms:
         if not room is Dictionary:
@@ -78,6 +81,7 @@ func update(focus: RefCounted, point: Vector2, delta: float = 0.0) -> void:
         # retaining a stale neighbouring room within EDGE_MARGIN.
         current = {}
         display_bounds = Rect2()
+        _soft_seam_handoff = false
     var candidate: Dictionary = {}
     var area := INF
     for zone in zones:
@@ -101,12 +105,22 @@ func update(focus: RefCounted, point: Vector2, delta: float = 0.0) -> void:
         display_bounds = Rect2()
         return
     var changed := String(candidate.get("id", "")) != String(current.get("id", ""))
+    if changed:
+        var seam: String = candidate.get("soft_seam", "")
+        _soft_seam_handoff = not seam.is_empty() and seam == current.get("soft_seam", "")
     current = candidate
     var target := _framing_bounds(current, point)
     if instant or not display_bounds.has_area():
         display_bounds = target
     else:
         var weight := 1.0 - exp(-delta * 8.0)
-        display_bounds = Rect2(display_bounds.position.lerp(target.position, weight), display_bounds.size.lerp(target.size, weight))
+        var eased := Rect2(display_bounds.position.lerp(target.position, weight), display_bounds.size.lerp(target.size, weight))
+        if _soft_seam_handoff:
+            var step := SOFT_SEAM_RATE * delta
+            var top := move_toward(display_bounds.position.y, eased.position.y, step)
+            var bottom := move_toward(display_bounds.end.y, eased.end.y, step)
+            eased.position.y = top
+            eased.end.y = bottom
+        display_bounds = eased
     if changed or not focus.locks.has(LOCK_ID) or not display_bounds.is_equal_approx(focus.locks[LOCK_ID].bounds):
         focus.push_lock(LOCK_ID, display_bounds, 10, false, false, true)
