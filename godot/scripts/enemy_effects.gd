@@ -46,6 +46,8 @@ static func effect(actor: Node, effect_kind: String, point: Vector2, vel: Vector
     effect.snare=float(command.get("snare",0))
     effect.skin=String(command.get("skin","thorn"))
     effect.returning=bool(command.get("returning",false))
+    if effect.returning and String(command.get("boss_pattern","")) == "crown_returning_keys":
+        effect.return_cruise_speed = vel.length()
     effect.steering=float(command.get("steering",0))
     effect.impact_pool=bool(command.get("impact_pool",false))
     effect.owner_actor=actor

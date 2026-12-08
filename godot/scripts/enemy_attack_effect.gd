@@ -31,6 +31,7 @@ var hit_player := false
 var reflected := false
 var returning := false
 var turn_after := 0.65
+var return_cruise_speed := 0.0
 var steering := 0.0
 var heading := Vector2.RIGHT
 var tint := Color(0.84,0.33,0.25)
@@ -105,7 +106,17 @@ func _physics_process(delta: float) -> void:
     var terrain_hit: Dictionary={}
     if effect_kind == "projectile" or effect_kind == "wave":
         if returning and age > turn_after and is_instance_valid(owner_actor):
-            velocity = velocity.move_toward((owner_actor.global_position-global_position).normalized()*velocity.length(),delta*900.0)
+            # Only the Crown's authored two-pass fan opts into a fixed return
+            # target speed. A target based on the decelerating velocity loses
+            # nearly all speed while it reverses. Keep other projectiles and
+            # already deflected keys on their existing paths.
+            var to_caster := owner_actor.global_position - global_position
+            var fixed_return := return_cruise_speed > 0.0 and not reflected
+            if fixed_return and to_caster.length_squared() <= pow(maxf(radius, 10.0), 2.0):
+                cancel()
+                return
+            var speed := return_cruise_speed if fixed_return else velocity.length()
+            velocity = velocity.move_toward(to_caster.normalized()*speed,delta*900.0)
         if not reflected and steering>0 and age<0.8 and target!=null:
             var desired := (target.global_position-Vector2(0,42)-global_position).normalized()*velocity.length()
             velocity=velocity.move_toward(desired,steering*delta)
