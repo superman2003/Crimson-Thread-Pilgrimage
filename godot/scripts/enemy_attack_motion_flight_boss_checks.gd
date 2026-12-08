@@ -15,6 +15,7 @@ static func run(harness: SceneTree) -> void:
 	_check_authored_returning_projectile_spread(harness)
 	_check_silent_bugler_volley(harness)
 	_check_reflected_projectile_keeps_its_heading(harness)
+	_check_crown_key_return_cruise(harness)
 	_check_shared_body_strike_contacts(harness)
 	_check_flight_dive_settle_and_release(harness)
 	await _check_boss_settle_and_phase_sfx(harness)
@@ -681,3 +682,25 @@ static func _check_boss_settle_and_phase_sfx(harness: SceneTree) -> void:
 	stage.queue_free()
 	await harness.process_frame
 	await harness.process_frame
+
+static func _check_crown_key_return_cruise(harness: SceneTree) -> void:
+	var stage := FIXTURES.MotionStage.new()
+	harness.root.add_child(stage)
+	var caster := FIXTURES.make_enemy(stage, "fan")
+	caster.is_boss = true
+	caster.global_position = Vector2(500, 300)
+	var key_command := {"id":"boss_key_return", "boss_pattern":"crown_returning_keys", "returning":true}
+	var z := caster._effect("projectile", Vector2(240, 300), Vector2(-225, 0), key_command, 0.0, 2.5)
+	harness.check(z != null and z.velocity.x == -225, "Crown key keeps its authored outbound speed")
+	if z != null:
+		z.age = z.turn_after + 0.001
+		for n in 42:z._physics_process(1.0 / 60.0)
+		harness.check(z.velocity.x >= 210.0, "Crown key completes the turn and accelerates back instead of stalling")
+		harness.check(z.global_position.x > 270.0, "Crown key actually traverses the return lane")
+		for n in 105:
+			if z.cancelled:break
+			z._physics_process(1.0 / 60.0)
+		harness.check(z.cancelled and z.global_position.distance_to(caster.global_position) <= z.radius, "Crown keys retire when they get back to their owner")
+	var legacy := caster._effect("projectile", Vector2(240, 360), Vector2(-225, 0), {"returning":true}, 0.0, 2.5)
+	harness.check(legacy != null and legacy.returning, "other returning projectiles keep their authored return flag")
+	stage.queue_free()
