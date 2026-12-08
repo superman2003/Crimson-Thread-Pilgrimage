@@ -83,7 +83,7 @@ func run() -> void:
 	await frames(10)
 	world._close_overlays()
 	check(world.config.id == region, "Production World loaded the sixth region")
-	check(world.player.room_camera.zones.size() == 16, "All 15 main rooms plus the CH06 workshop have active camera framing")
+	check(preload("res://scripts/world_ready_validation_helper.gd").original_camera_zones(world) == 15 and world.player.room_camera.zones.any(func(z): return String(z.get("id", "")) == String(target.room_id)), "All 15 main rooms plus the CH06 workshop have active camera framing")
 	var main_rooms: Array = []
 	for room in world.config.map_rooms:
 		if not String(room.id).begins_with("upgrade_"): main_rooms.append(room)

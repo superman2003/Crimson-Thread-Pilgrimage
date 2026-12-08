@@ -1,0 +1,74 @@
+name: R8-4 Ch05 windswept obsidian ridge and Ch06 2400px Spiral Crown Spire
+
+on:
+  pull_request:
+    paths:
+      - 'godot/scripts/kinetic_obsidian_crown.gd'
+      - 'godot/scripts/level_scenery.gd'
+      - 'godot/data/demo_ch05_obsidian_pilgrim_road.json'
+      - 'godot/data/demo_ch06_silent_crown_core.json'
+      - 'godot/data/completion_totals.json'
+      - 'godot/data/ui_translations.json'
+      - 'godot/scripts/spiral_crown_ch05_ch06_validation.gd'
+      - '.github/contracts/r8-spiral-ch05-ch06.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r8-spiral-ch05-ch06-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Hydrate runtime assets
+        run: git lfs pull --include='godot/assets/**'
+      - name: Install Godot 4.6.1 and software GL support
+        run: |
+          GH_TOKEN="${{ github.token }}" gh release download 4.6.1-stable -R godotengine/godot -p "Godot_v4.6.1-stable_linux.x86_64.zip" -O "$RUNNER_TEMP/godot.zip" --clobber || curl --fail --location --retry 8 --retry-delay 15 --retry-all-errors --connect-timeout 30 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/4.6.1-stable/Godot_v4.6.1-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+      - name: Run static data and translation gates
+        run: |
+          python3 tools/build_completion_totals.py --check
+          python3 tools/check_font_coverage.py
+          python3 tools/test_ui_text_colors.py
+          python3 tools/audit_platform_geometry.py --scope active --strict
+          python3 tools/validate_world_upgrade.py
+      - name: Import Godot project resources
+        run: |
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          python3 tools/run_godot_import.py --engine "$engine" --recovery-mode --timeout 600 --log-dir "$RUNNER_TEMP/r8-spiral-ch05-ch06-logs/import"
+      - name: Validate Ch05 windswept ridge, Ch06 2400px Spiral Crown Spire, and route regressions
+        run: |
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          python3 tools/run_rock_gpu_validation.py \
+            --engine "$engine" \
+            --log-dir "$RUNNER_TEMP/r8-spiral-ch05-ch06-logs/spiral" \
+            --script res://scripts/spiral_crown_ch05_ch06_validation.gd \
+            --success-marker 'SPIRAL_CROWN_CH05_CH06_VALIDATION_PASS' \
+            --summary-path artifacts/spiral_crown_ch05_ch06/ci.json \
+            --timeout 240
+          python3 tools/run_rock_gpu_validation.py \
+            --engine "$engine" \
+            --log-dir "$RUNNER_TEMP/r8-spiral-ch05-ch06-logs/ch06-hidden" \
+            --script res://scripts/ch06_hidden_route_validation.gd \
+            --success-marker 'CH06_HIDDEN_ROUTE_VALIDATION failures=0' \
+            --summary-path artifacts/ch06_hidden_route/ci.json \
+            --timeout 240
+          python3 tools/run_godot_regressions.py --engine "$engine" --software-gl \
+            --suite trap_free_world --suite obsidian_experience \
+            --suite silent_crown_experience --suite room_camera_stability \
+            --suite six_region_route_redesign \
+            --log-dir "$RUNNER_TEMP/r8-spiral-ch05-ch06-logs/regressions"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: r8-spiral-ch05-ch06-logs
+          path: ${{ runner.temp }}/r8-spiral-ch05-ch06-logs
+          if-no-files-found: ignore
