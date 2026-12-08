@@ -1981,7 +1981,9 @@ func _forget_world_pickup(instance_id: int) -> void:
 
 
 func _on_collectible_body_entered(body: Node, area: Area2D) -> void:
+    var ritual_before: Dictionary = preload("res://scripts/ritual_setpieces.gd").capture_progress_snapshot(self)
     LEVEL_PICKUPS.on_collectible_body_entered(self, body, area)
+    preload("res://scripts/ritual_setpieces.gd").trigger_from_progress_delta(self, ritual_before)
 
 ## Workshop capacity fragments report their set progress, or the finished
 ## item when a set completes; any other pickup keeps its own label.
@@ -2155,7 +2157,11 @@ func _show_dialogue(area: Area2D, line: String) -> void:
 
 
 func _on_enemy_died(spawn_id: String, is_boss: bool, kind: String) -> void:
+    var ritual_boss_pending := is_boss and not demo_complete
+    var ritual_boss_snap: Dictionary = preload("res://scripts/ritual_setpieces.gd").capture_boss_defeat_snapshot(self, spawn_id, kind) if ritual_boss_pending else {}
     LEVEL_ENCOUNTERS.on_enemy_died(self, spawn_id, is_boss, kind)
+    if ritual_boss_pending and demo_complete:
+        preload("res://scripts/ritual_setpieces.gd").play_boss_defeat_finale(self, ritual_boss_snap)
 
 
 ## B04: an elite is an optional, harder fight. Its first defeat pays a one-time

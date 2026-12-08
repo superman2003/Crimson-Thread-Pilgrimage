@@ -1,5 +1,6 @@
 extends RefCounted
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
+const RITUAL_SETPIECES := preload("res://scripts/ritual_setpieces.gd")
 ## The build system bridge: workstations and artisans, wallet transactions, quotes, build actions and ability actions.
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
@@ -10,8 +11,10 @@ static func get_build_system(level: Node) -> RefCounted:
 
 static func sync_player_build(level: Node) -> void:
     if not level.world_mode or level.build_system == null:
+        RITUAL_SETPIECES.observe_build_and_ability_progress(level)
         return
     level.build_system.sync_progress(level.inventory_counts, String(level.config.get("id", "")), level.story_flags)
+    RITUAL_SETPIECES.observe_build_and_ability_progress(level)
     if level.player != null and is_instance_valid(level.player):
         var profile: Dictionary = level.build_system.profile()
         if profile != level.applied_build_profile:

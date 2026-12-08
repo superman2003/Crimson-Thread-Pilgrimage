@@ -130,6 +130,7 @@ static func background_shade(level: Node) -> void:
     var foreground_frame := FOREGROUND_FRAME_SCRIPT.new()
     foreground_frame.configure(theme_id, level.config)
     region_host.add_child(foreground_frame)
+    preload("res://scripts/planar_water_reflections.gd").attach(region_host, level.config, theme_id)
 
 
 static func theme_background_color(level: Node) -> Color:
