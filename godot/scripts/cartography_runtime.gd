@@ -31,13 +31,13 @@ class CartographerPaperTrail extends Node2D:
         z_index = 2
         sync_ownership()
 
-    func configure(level: Node, merchant: Area2D, reg_id: String) -> void:
+    func configure(level: Node, merchant: Area2D, reg_id: String, seller_data: Dictionary = {}) -> void:
         region_id = reg_id
         seller_pos = merchant.position
         seller_room_id = ""
         if level != null and level.has_method("_room_for_position"):
             seller_room_id = String(level._room_for_position(seller_pos).get("id", ""))
-        _build_trail(level.config if (level != null and "config" in level and level.config is Dictionary) else {})
+        _build_trail(level.config if (level != null and "config" in level and level.config is Dictionary) else {}, seller_data.get("paper_route", []))
         sync_ownership(level)
         queue_redraw()
 
@@ -69,8 +69,12 @@ class CartographerPaperTrail extends Node2D:
             set_process(not owned and is_visible_in_tree())
         return not owned
 
-    func _build_trail(config: Dictionary) -> void:
+    func _build_trail(config: Dictionary, paper_route: Variant = []) -> void:
         trail_items.clear()
+        var authored := _authored_trail(config, paper_route)
+        if not authored.is_empty():
+            _emit_trail(authored, true)
+            return
         var preferred_rooms := {}
         if not seller_room_id.is_empty():
             preferred_rooms[seller_room_id] = true
@@ -149,8 +153,6 @@ class CartographerPaperTrail extends Node2D:
                 chosen.append(pt)
                 if chosen.size() >= 10:
                     break
-        var rng := RandomNumberGenerator.new()
-        rng.seed = hash("paper_trail:" + region_id)
         if chosen.size() < 6:
             var fallback_dir := -1.0 if seller_pos.x > 900.0 else 1.0
             for idx in range(chosen.size(), 8):
@@ -158,11 +160,52 @@ class CartographerPaperTrail extends Node2D:
                 chosen.append(seller_pos + Vector2(fallback_dir * dist, sin(float(idx) * 0.8) * 10.0))
         chosen.sort_custom(func(a: Vector2, b: Vector2) -> bool:
             return a.distance_squared_to(seller_pos) > b.distance_squared_to(seller_pos))
+        _emit_trail(chosen, false)
+
+    # The seller can author a sequence on existing public floor supports.
+    # Resolve x against the live support so edits to its height stay in sync.
+    func _authored_trail(config: Dictionary, route: Variant) -> Array[Vector2]:
+        var points: Array[Vector2] = []
+        if not route is Array or route.size() < 6 or route.size() > 10:
+            return points
+        var platforms := {}
+        for platform in config.get("platforms", []):
+            if platform is Dictionary and String(platform.get("collision_role", "")) == "floor":
+                platforms[String(platform.get("id", ""))] = platform
+        var public_rooms := {}
+        for room in config.get("map_rooms", []):
+            if room is Dictionary and KNOWLEDGE.public_room(room):
+                public_rooms[String(room.get("id", ""))] = true
+        for waypoint in route:
+            if not waypoint is Dictionary or not (waypoint.get("x") is int or waypoint.get("x") is float):
+                return []
+            var support: Dictionary = platforms.get(String(waypoint.get("support", "")), {})
+            var rect: Variant = support.get("rect", [])
+            if not rect is Array or rect.size() < 4:
+                return []
+            var x := float(waypoint.x)
+            if not is_finite(x) or x < float(rect[0]) + 4.0 or x > float(rect[0]) + float(rect[2]) - 4.0:
+                return []
+            var pt := Vector2(x, float(rect[1]) - 4.0)
+            var dist := pt.distance_to(seller_pos)
+            if not pt.is_finite() or dist < 72.0 or dist > CHANT_BEACON_RANGE - 24.0 or not public_rooms.has(_owner_room_id(config, pt)):
+                return []
+            for prior in points:
+                if prior.distance_to(pt) < 96.0:
+                    return []
+            points.append(pt)
+        return points
+
+    func _emit_trail(chosen: Array[Vector2], follow_route: bool) -> void:
+        var rng := RandomNumberGenerator.new()
+        rng.seed = hash("paper_trail:" + region_id)
         for i in chosen.size():
             var wp: Vector2 = chosen[i]
             var to_seller := seller_pos - wp
             var dist := to_seller.length()
             var dir := to_seller / maxf(0.001, dist)
+            if follow_route and i + 1 < chosen.size():
+                dir = (chosen[i + 1] - wp).normalized()
             trail_items.append({
                 "offset": wp - position,
                 "world_pos": wp,
@@ -524,7 +567,7 @@ static func setup(level: Node) -> void:
         trail = CartographerPaperTrail.new()
         trail.name = "CartographerPaperTrail"
         region_parent.add_child(trail)
-    trail.configure(level, area, String(level.config.id))
+    trail.configure(level, area, String(level.config.id), seller)
     var beacon := region_parent.get_node_or_null("CartographerChantBeacon") as CartographerChantBeacon
     if beacon == null:
         beacon = CartographerChantBeacon.new()
