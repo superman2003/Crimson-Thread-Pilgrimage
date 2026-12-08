@@ -5,6 +5,7 @@ const FIXTURES := preload("res://scripts/enemy_attack_motion_fixture.gd")
 
 static func run(harness: SceneTree) -> void:
 	_check_room_attack_inheritance(harness)
+	_check_sentinel_ring_release_wound(harness)
 	_check_censer_rain_receipts(harness)
 	var stage := Node2D.new()
 	harness.root.add_child(stage)
@@ -799,3 +800,34 @@ static func _check_censer_rain_receipts(harness: SceneTree) -> void:
 		harness.check(pools[0].effect_kind == "pool" and pools[0].shared_wound_receipt.is_empty()
 			and target.hp == hp_before - 1, "censer pool is independent of rain wounds")
 	stage.queue_free()
+
+
+static func _check_sentinel_ring_release_wound(harness: SceneTree) -> void:
+	var stage := Node2D.new()
+	harness.root.add_child(stage)
+	var enemy := FIXTURES.make_enemy(stage, "nova")
+	var target := FIXTURES.PaidTarget.new()
+	stage.add_child(target)
+	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_creature_combat.json"))
+	var ring: Dictionary = catalog.echo_thorn_sentinel.attacks[0]
+	enemy._spawn_command_effects(ring, false)
+	var first_release := enemy.owned_attack_effects.duplicate()
+	harness.check(first_release.size() == 10, "Spaced Thorn Sentinel still emits exactly ten spokes")
+	if first_release.size() == 10:
+		target.reject_next = true
+		harness.check(not first_release[0]._apply_player_contact(target, Vector2.ZERO) and target.hp == 20,
+			"rejected ring contact spends no wound")
+		harness.check(first_release[1]._apply_player_contact(target, Vector2.ZERO) and target.hp == 19,
+			"the first accepted thorn spoke deals its authored wound")
+		harness.check(not first_release[2]._apply_player_contact(target, Vector2.ZERO) and target.hp == 19,
+			"a trailing spoke from the same release cannot wound again")
+		enemy._spawn_command_effects(ring, false)
+		var next_release = enemy.owned_attack_effects[10]
+		var before_next := target.hp
+		harness.check(next_release._apply_player_contact(target, Vector2.ZERO) and target.hp == before_next - 1,
+			"the next independent ring can wound again")
+	var control: Dictionary = catalog.isotope_lumen.attacks[0]
+	enemy._spawn_command_effects(control, false)
+	var unrelated = enemy.owned_attack_effects.back()
+	harness.check(unrelated.shared_wound_receipt.is_empty(), "unrelated light nova keeps its existing receipt policy")
+	stage.free()
