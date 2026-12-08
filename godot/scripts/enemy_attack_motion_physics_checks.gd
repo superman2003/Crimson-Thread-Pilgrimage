@@ -12,9 +12,58 @@ const RETIRE := preload("res://scripts/audio_retirement.gd")
 static func run(harness: SceneTree) -> void:
 	await _check_iss13_single_wound_real_physics(harness)
 	_check_wax_bee_stinger_release(harness)
+	_check_commander_rally_release(harness)
 	await _check_iss14_player_vs_wall_and_guard(harness)
 	await _check_iss15_vault_kinematics_real_physics(harness)
 	await _check_iss11_pose_loop_role_and_phase_cleanup(harness)
+
+
+static func _check_commander_rally_release(harness: SceneTree) -> void:
+	var stage := FIXTURES.MotionStage.new()
+	harness.root.add_child(stage)
+	var target := FIXTURES.PaidTarget.new()
+	stage.add_child(target)
+	var commander := FIXTURES.Enemy.new()
+	commander.configure({"id": "rally_wound", "kind": "echo_pilgrim_commander_minor", "elite": true}, "")
+	stage.add_child(commander)
+	commander.attack_direction = 1
+	var rally: Dictionary = {}
+	var ordinary: Dictionary = {}
+	for command: Dictionary in commander.ai_commands:
+		if command.get("id") == "minor_elite_rally":
+			rally = command
+		elif command.get("id") == "minor_banner":
+			ordinary = command
+	commander._spawn_command_effects(rally, true)
+	var roots: Array = commander.owned_attack_effects.duplicate()
+	harness.check(roots.size() == 6, "commander rally still spawns all six spears")
+	if roots.size() != 6:
+		stage.queue_free()
+		return
+	harness.check(roots[0].effect_kind == "eruption"
+		and is_equal_approx(roots[1].global_position.x - roots[0].global_position.x, 82.0)
+		and is_equal_approx(roots[1].arm_delay - roots[0].arm_delay, 0.12)
+		and not roots[0].get_meta("blockable", true),
+		"rally retains the spacing, stagger and unblockable spears")
+	target.reject_next = true
+	roots[0]._apply_player_contact(target, roots[0].position)
+	roots[1]._apply_player_contact(target, roots[1].position)
+	harness.check(target.hp == 18, "a rejected contact does not consume the rally wound")
+	roots[2]._apply_player_contact(target, roots[2].position)
+	harness.check(target.hp == 18 and not roots[2].hit_player, "another spear of the same rally does not wound")
+	var previous := commander.owned_attack_effects.size()
+	commander._spawn_command_effects(rally, true)
+	var later: Array = commander.owned_attack_effects.slice(previous)
+	var before_later: int = target.hp
+	if later.size() == 6:
+		later[0]._apply_player_contact(target, later[0].position)
+	harness.check(later.size() == 6 and target.hp == before_later - 2, "a later rally still wounds independently")
+	previous = commander.owned_attack_effects.size()
+	commander._spawn_command_effects(ordinary, true)
+	var banner: Array = commander.owned_attack_effects.slice(previous)
+	harness.check(banner.size() == 4 and banner[0].shared_wound_receipt.is_empty(),
+		"the ordinary banner line keeps its own original behavior")
+	stage.queue_free()
 
 
 static func _make_box_body(parent: Node, pos: Vector2, size: Vector2) -> StaticBody2D:
