@@ -97,11 +97,17 @@ func _bag_focus_flow(scene: Node) -> void:
     _assert(root.gui_get_focus_owner() == second and ui.inventory_build_selection == second_id and ui.bag_name.text == scene._item_display_name(second_id), "Joypad D-pad Right syncs bag tile preview immediately")
     await _bag_joy(JOY_BUTTON_DPAD_LEFT)
     _assert(root.gui_get_focus_owner() == first and ui.inventory_build_selection == "currency", "Joypad D-pad Left restores first tile preview")
-    ui.bag_tabs[0].grab_focus()
+    # Move down from a category whose native neighbor is not currency.
+    var category_tab: Control = ui.bag_tabs[2]
+    category_tab.grab_focus()
     await process_frame
     var sel_before_tab_down: String = ui.inventory_build_selection
     await _bag_arrow(KEY_DOWN)
-    _assert(root.gui_get_focus_owner() != ui.bag_tabs[0] and ui.inventory_build_selection == sel_before_tab_down, "KEY_DOWN on top bag tabs moves focus natively instead of stepping bag selection")
+    var landed_id := _focused_item()
+    _assert(not landed_id.is_empty() and landed_id != sel_before_tab_down,
+        "category Down keeps the native grid neighbor instead of stepping the old selection")
+    _assert(ui.inventory_build_selection == landed_id and ui.bag_name.text == scene._item_display_name(landed_id),
+        "category Down immediately previews the item that received focus")
     first.grab_focus()
     await process_frame
     await process_frame
