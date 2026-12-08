@@ -13,6 +13,7 @@ static func run(harness: SceneTree) -> void:
 	_check_elite_quake_trailing_wave(harness)
 	_check_combo_manifests(harness)
 	_check_authored_returning_projectile_spread(harness)
+	_check_silent_bugler_volley(harness)
 	_check_reflected_projectile_keeps_its_heading(harness)
 	_check_shared_body_strike_contacts(harness)
 	_check_flight_dive_settle_and_release(harness)
@@ -346,6 +347,57 @@ static func _check_wheel_contact_shares_one_accepted_wound(harness: SceneTree) -
 	wheel._on_body_entered(target)
 	harness.check(target.hp == 18, "ordinary body contact still applies outside active")
 	arena.free()
+
+
+static func _bugler_command(actor: Node, move_id: String) -> Dictionary:
+	for move: Dictionary in actor.ai_commands:
+		if move.get("id") == move_id:
+			return move
+	return {}
+
+
+static func _check_silent_bugler_volley(harness: SceneTree) -> void:
+	var stage := FIXTURES.MotionStage.new()
+	harness.root.add_child(stage)
+	var target := FIXTURES.PaidTarget.new()
+	stage.add_child(target)
+	var bugler := FIXTURES.Enemy.new()
+	bugler.configure({"id": "bugler_volley_receipt", "kind": "silent_bugbler", "hp": 7}, "")
+	stage.add_child(bugler)
+	bugler.attack_direction = 1
+	bugler.attack_target = Vector2(250, 40)
+	var cmd := _bugler_command(bugler, "bugle_volley")
+	bugler._spawn_command_effects(cmd, false)
+	var first := bugler.owned_attack_effects.duplicate()
+	harness.check(first.size() == 5, "silent bugler still fires five shots")
+	if first.size() == 5:
+		harness.check(first[0].velocity != first[1].velocity, "silent bugler retains spread")
+		target.reject_next = true
+		first[0]._apply_player_contact(target, first[0].position)
+		first[1]._apply_player_contact(target, first[1].position)
+		harness.check(target.hp == 19, "a rejected shot does not spend the volley wound")
+		first[0]._apply_player_contact(target, first[0].position)
+		harness.check(target.hp == 19 and not first[0].hit_player,
+			"same-release sibling travels through after the first wound")
+		bugler._spawn_command_effects(cmd, false)
+		var next := bugler.owned_attack_effects.slice(first.size())
+		harness.check(next.size() == 5, "a later release still fires five shots")
+		if next.size() == 5:
+			var hp_before_next := target.hp
+			next[0]._apply_player_contact(target, next[0].position)
+			harness.check(target.hp == hp_before_next - 1, "later shot release gets a fresh wound")
+	var pulse := _bugler_command(bugler, "bugle_pulse")
+	var before_pulse := bugler.owned_attack_effects.size()
+	bugler._spawn_command_effects(pulse, false)
+	var waves := bugler.owned_attack_effects.slice(before_pulse)
+	harness.check(waves.size() == 2, "bugler pulse still releases two waves")
+	if waves.size() == 2:
+		harness.check(waves[0].effect_kind == "wave" and waves[1].effect_kind == "wave"
+			and waves[0].velocity.x < 0.0 and waves[1].velocity.x > 0.0
+			and waves[0].shared_wound_receipt.is_empty() and waves[1].shared_wound_receipt.is_empty(),
+			"separate pulse remains bidirectional and outside volley accounting")
+
+	stage.queue_free()
 
 
 static func _check_authored_returning_projectile_spread(harness: SceneTree) -> void:
