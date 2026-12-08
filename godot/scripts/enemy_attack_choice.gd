@@ -77,10 +77,12 @@ static func should_return_to_spawn(actor: Node, target: CharacterBody2D, aggro_r
     # Otherwise the actor crosses its own awareness boundary every few frames.
     if target == null or actor.memory_timer <= 0.0:
         return false
-    if actor._target_inside_leash(target) and target_in_any_attack_window(actor, target):
+    if actor._target_inside_leash(target):
         return false
-    var target_near_enemy: bool = actor._target_in_engage_window(target, aggro_range)
-    return target_near_enemy and not actor._target_inside_leash(target)
+    # Once a tracked, out-of-leash target forces a return, walking home must
+    # not hand movement back to investigation just by crossing aggro range.
+    # Memory expiry or an allowed target cancels this commitment normally.
+    return actor.last_ai_decision == "return" or actor._target_in_engage_window(target, aggro_range)
 
 
 static func return_to_spawn(actor: Node, delta: float) -> void:
