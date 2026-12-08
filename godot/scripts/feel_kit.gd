@@ -30,6 +30,7 @@ var _kick_offset := Vector2.ZERO
 var _kick_peak := Vector2.ZERO
 var _kick_remaining := 0.0
 var _kick_duration := 0.09
+var _kick_deadline_usec := 0
 var _camera: Camera2D = null
 var _noise_x := FastNoiseLite.new()
 var _noise_y := FastNoiseLite.new()
@@ -88,7 +89,9 @@ func _process(delta: float) -> void:
         _noise_time += real_delta * 18.0
         has_camera_effect = _trauma > 0.0
     if _kick_remaining > 0.0:
-        _kick_remaining = maxf(0.0, _kick_remaining - real_delta)
+        # Godot may pass the pre-physics scale's delta after a physics hit
+        # has already changed time_scale. Age this envelope on our clock.
+        _kick_remaining = float(maxi(0, _kick_deadline_usec - _now_usec())) / 1000000.0
         if _kick_remaining > 0.0:
             var ratio := _kick_remaining / maxf(_kick_duration, 0.001)
             _kick_offset = _kick_peak * (ratio * ratio)
@@ -96,6 +99,7 @@ func _process(delta: float) -> void:
         else:
             _kick_offset = Vector2.ZERO
             _kick_peak = Vector2.ZERO
+            _kick_deadline_usec = 0
     if has_camera_effect:
         _apply_camera_shake()
     else:
@@ -139,6 +143,7 @@ func _clear_camera_shake() -> void:
     _kick_offset = Vector2.ZERO
     _kick_peak = Vector2.ZERO
     _kick_remaining = 0.0
+    _kick_deadline_usec = 0
     if is_instance_valid(_camera):
         _camera.offset = Vector2.ZERO
         _camera.rotation = 0.0
@@ -213,6 +218,7 @@ func add_kick(direction: Vector2, pixels: float, decay_s: float = 0.09) -> void:
     _kick_peak = _kick_offset
     _kick_duration = clampf(decay_s, 0.01, 0.35)
     _kick_remaining = _kick_duration
+    _kick_deadline_usec = _now_usec() + roundi(_kick_duration * 1000000.0)
     _apply_camera_shake()
 
 
