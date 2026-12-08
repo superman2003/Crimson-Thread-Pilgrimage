@@ -14,6 +14,63 @@ static func run(harness: SceneTree) -> void:
 	await _check_iss14_player_vs_wall_and_guard(harness)
 	await _check_iss15_vault_kinematics_real_physics(harness)
 	await _check_iss11_pose_loop_role_and_phase_cleanup(harness)
+	await _check_obsidian_bellwheel_dock(harness)
+
+
+class CampLowerTerrain extends Node:
+	func floor_height(_x: float, _reference: float, _tolerance: float) -> float:
+		# The y1878 dock is a separate StaticBody2D, not a landform.
+		return 2072.0
+
+
+static func _check_obsidian_bellwheel_dock(harness: SceneTree) -> void:
+	var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch05_obsidian_pilgrim_road.json"))
+	var entry: Dictionary = {}
+	var dock: Dictionary = {}
+	for row: Dictionary in config.enemy_spawns:
+		if row.id == "E07":entry = row
+	for row: Dictionary in config.platforms:
+		if row.id == String(entry.get("platform_id", "")):dock = row
+	harness.check(not entry.is_empty() and not dock.is_empty(), "E07 is authored on the east camp dock")
+	if entry.is_empty() or dock.is_empty():
+		return
+	var stage := FIXTURES.MotionStage.new()
+	stage.chapter_terrain = CampLowerTerrain.new()
+	stage.add_child(stage.chapter_terrain)
+	harness.root.add_child(stage)
+	var top := Rect2(float(dock.rect[0]), float(dock.rect[1]), float(dock.rect[2]), float(dock.rect[3]))
+	_make_box_body(stage, top.get_center(), top.size)
+	_make_box_body(stage, Vector2(945.0, 2082.0), Vector2(380.0, 20.0))
+	var wheel := ENEMY_ACTOR.new()
+	wheel.configure(entry, "", false, config.ai_profiles.obsidian_bellwheel)
+	wheel.position = Vector2(float(entry.position[0]), float(entry.position[1]))
+	stage.add_child(wheel)
+	wheel.set_physics_process(false)
+	var bounds: Vector2 = wheel.movement_limits()
+	harness.check(bounds.x > top.position.x and bounds.y < top.end.x, "E07 authored roll bounds stay over the flat platform")
+	var cmd: Dictionary = {}
+	for attack: Dictionary in wheel.ai_commands:
+		if attack.id == "bellwheel_roll":cmd = attack
+	harness.check(not cmd.is_empty(), "E07 resolves its real authored camp roll")
+	if not cmd.is_empty():
+		for side in [-1, 1]:
+			wheel.global_position = wheel.spawn_position
+			wheel.state = "patrol"
+			wheel.cooldowns.clear()
+			wheel.direction = side
+			wheel._begin_attack(cmd)
+			wheel._update_windup(float(cmd.windup)+0.01)
+			await harness.physics_frame
+			var first := wheel.global_position
+			var on_launch_deck := true
+			for tick in 42:
+				wheel._physics_process(1.0/60.0)
+				on_launch_deck = on_launch_deck and absf(wheel.global_position.y - first.y) < .5
+			harness.check(on_launch_deck and (wheel.global_position.x - first.x) * side > 10,
+				"E07 rolls horizontally and recovers on the actual dock, not the lower landform, direction " + str(side))
+	RETIRE.retire_tree(stage)
+	stage.queue_free()
+	await harness.process_frame
 
 
 static func _make_box_body(parent: Node, pos: Vector2, size: Vector2) -> StaticBody2D:
