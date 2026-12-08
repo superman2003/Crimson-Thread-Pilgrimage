@@ -84,6 +84,33 @@ func run() -> void:
     check(notice.label.text=="成就 · 第一缕线 · 叩开钟门","names are shown briefly")
     NOTICE.show_on(host,["八线俱全"]);await process_frame
     check(LEVEL_HOST.children(host).size()==1 and notice.label.text=="成就 · 八线俱全","a later notice reuses the banner")
+    # The standalone contract copies only its declared resources. Install one
+    # representative translated label rather than depending on the game autoload.
+    var locale_before := TranslationServer.get_locale()
+    var english := Translation.new()
+    english.locale = "en"
+    var translated_batch := "Achievement · The First Thread · Knock on the Bell Gate · Halfway Along"
+    english.add_message("成就 · 第一缕线 · 叩开钟门 · 走过半程", translated_batch)
+    TranslationServer.add_translation(english)
+    TranslationServer.set_locale("en")
+    # A bare headless project opens at 64×64. A real-sized viewport makes the
+    # layout check exercise the same constraints without resizing other fixtures.
+    var banner_view := SubViewport.new()
+    banner_view.size = Vector2i(960, 600)
+    root.add_child(banner_view)
+    var banner_host := Node.new()
+    banner_view.add_child(banner_host)
+    NOTICE.show_on(banner_host, ["第一缕线", "叩开钟门", "走过半程"])
+    await process_frame
+    await process_frame
+    var translated_notice := LEVEL_HOST.find(banner_host, "AchievementNotice")
+    var bounds: Rect2 = translated_notice.label.get_global_rect()
+    check(translated_notice.label.atr(translated_notice.label.text) == translated_batch, "notice uses the fixture translation")
+    check(translated_notice.label.get_line_count() > 1 and banner_view.get_visible_rect().encloses(bounds),
+        "the long translated notice wraps inside the viewport")
+    banner_view.queue_free()
+    TranslationServer.remove_translation(english)
+    TranslationServer.set_locale(locale_before)
     notice.left=0.01;await create_timer(0.2).timeout;await process_frame
     check(not is_instance_valid(notice) or notice.is_queued_for_deletion(),"the banner removes itself")
     host.queue_free()
