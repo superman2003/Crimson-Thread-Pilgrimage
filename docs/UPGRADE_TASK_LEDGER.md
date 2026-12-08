@@ -53,12 +53,35 @@
 | T04 | 第二新档已从原J前钟龛字节正常返程取得王冠共鸣，实际付费R接通工房、取得奖励与独立恢复通过；正式零死，校准与反向失败保留（[11-06共鸣报告](report/20261106_t04_crown_resonance_return.md)）；原西环校准1次死亡仍保留；尚未完成六区全流程 | 最终Boss与结局；当前版本完整双顺序、不同构筑与陌生玩家记录 |
 | T05 | 已有 Windows/Linux 打包、ZIP 校验、独立启动和读档写回门禁保留；发布引擎／模板增加官方 SHA512 校验重试与完整安装回执，17 项 HTTP／TLS／归档测试及摘要反向验证通过；入口场景与许可文件由 `build_release` 校验，说明里的键位与游戏默认绑定一致（`test_player_guide_bindings`）；玩家启动时先显示标题卡（继续旅途／新旅途／1–3 槽切换／设置与语言快捷入口／退出），期间世界暂停且隐藏游玩 HUD（`title_card`，11-13／11-26 `G-06`／12-03）；macOS 候选包（通用架构，未公证；已补齐 `Contents/Resources/legal/` 许可、ad-hoc `codesign` 与导出／存档合同烟测，11-15／11-26 `G-03`）；三端导出包已排除 ~682 MiB 废弃图集与 MetSys 编辑器插件（`audit_export_contents.py`，11-26 `G-02`）；设置 `config/version="1.0.0"` 与文件日志默认开启（11-26 `G-16`）；修复发行包 PCK `.remap` 六章局部环境音与普攻三音轮换（12-03／12-04）；CI 官方 action 升至 Node 24（11-15） | 最终三平台候选包的人工实机验收与签名公证（三平台候选包由 CI 自动重建）；结局说明待三结局人工验收后补写 |
 
+## 2026-12-08：平滑王冠圣塔两层之间的镜头交接（#728）
+
+- 齿轮回廊和下层正厅交接时，镜头边界相差 680 游戏像素，实测第一帧跳 85。只给这一对相邻镜头区加垂直边界速率上限；进房前不扩大视野，其他镜头区、落脚平台和首领封门都不改。
+- 连续实测落下、原地跳回、再落下，并用相邻平台做反例。新增回归覆盖区域切换、边界步进、可落脚与不掉血。不以跳转到静态测试点取代连续过缝。
+
+## 2026-12-08：回声荆棘哨卫同一圈飞针只造成一次受击
+
+- 第六章西环实机，从正常取得的下环灯存档进入黑曜回声室。原版 `007ecc43` 的 E12 同批 10 枚飞针把玩家击退进同一轮的另一枚；29 个物理帧内，生命先 3→2，再 2→1。后来的独立落阵和副统攻击不是这两次飞针。
+- 只给 `echo_thorn_double` 同批飞针使用已有的单次受伤记录。保留 10 枚的飞行、第一下伤害与击退、下一轮攻击和别的招式。
+- 最新 `9f016b3e` 候选图形键盘实机：第 2 轮 n5239 放出，n5243 第一枚照常扣 1 并击退；n5310 同批另一枚从角色中心 12.36 px 处穿过，已超过受击冷却，生命仍为 2。之后的死亡由另一个敌招造成。新 main 原版实机已核对首发与十枚；旧版两次扣血及新候选同批第二枚实际穿过为两条独立实机记录。相同专项基线 926/927（第二枚可再扣），候选 927/927。
+
+## 2026-12-08：百钥守门人飞钥回程不再原地拖行（第六章实机回归）
+
+- 基线 `007ecc43`，真实王座门前存档、图形实机普通键盘。四枚飞钥出手速度 225 px/s；多轮的未反弹飞钥调头后降到 3–6 px/s，有飞钥在回程拖行超过 100 个物理步。去程与回程各自的命中不当成同一个方向重复扣血。
+- 只让百钥守门人这套未被反弹的飞钥用发射速度作为加速回程目标，并在回到施放者身边时收回。保留原去程、开始转向的时点、弹数和伤害；其他飞弹和被反弹的分支不改。
+- 候选同一真实存档图形实机复测：原样飞出四枚；首轮留场的三枚回程都恢复到 225 px/s，在发射后约 1.76–1.81 秒抵达施放者身边并收回。敌招回归基线 901/904，候选 904/904；新增测试覆盖调头后速度、回程位移与回收。本首领三阶段尚未打完。
+
 ## 2026-12-08：审灯兵三刃同轮连扣修复（第五章上山实机回归）
 
 - 基线 `007ecc43` 的第五章 E09，用真实营地灯影沿上山路靠近。三枚飞弹同一次发射，第一枚 6→5，34 个物理步后同轮另一枚 5→4。
 - 只让「审灯三刃」同轮的飞弹共享一次实际伤害。保留三枚的弹道、首击、下一轮飞弹及独立的「侧移弯刃」。美术委托生成只排除新增的结算字段，产出不变。
 - 候选图形实机：用真实镜池前灯从塔东侧折返，另一方向的同招发出三枚，首击 4→3；保护结束后，另外两枚都穿过命中范围（最近 26.34／31.75 px），未再次扣血或击退。独立侧移飞弹仍可命中。本轮没有完成第五章首领或全路线验收。
 - 同一敌招回归基线 906/907（预期：同轮第二次扣血），候选 907/907；美术简报检查通过，40 个物种、90 个招式。
+
+## 2026-12-08：黑钟轮滚撞不再穿过巡礼营地石台（R8 第五章实机回归）
+
+- 基线 `007ecc43`，从真实营地灯影存档用普通键盘跨向东台。E07 黑钟轮开滚时，横向仅走 5 px，却在一个物理步从 y1838 直接跳到 y2032；此处横向仍在 y1878 的实心平台范围上。滚撞之后它留在下层。
+- 只给这只黑钟轮的「黑钟滚撞」保留碰撞移动已得到的高度。它的活动范围全在平平台上；不能再用不含独立平台的地貌高度表把它强制吸附到下层。不改攻击时序、伤害、击退、双向钟涟或其他单位。
+- 同一真实存档图形实机复测：钟轮从 x948.6 滚到 x900，全程保持 y1838，原地收招；玩家被滚撞照常扣 1 并被向左击退。原版双向物理回归 902/904，修复后 904/904；这是滚撞高度回归，不是营地出口或完整第五章验收。
 
 ## 2026-12-08：镜池新娘镜像侧刺同轮连扣修复（R7-5 实机回归）
 
@@ -138,6 +161,19 @@
 - Godot 4.7.2 / Linux 键盘，用同一炉前苔灯存档对比 `cc1e06e` 和候选（提交基线更新为仅改生成台账的 `f5e6559`）：第二章 E11 两次西向飞刃都命中一次，玩家生命均由 5 降至 3、停在同一位置。之后原版在 142 个追踪帧内反复切换返巢与搜寻，逻辑翻向 9 次、显示翻面 7 次；候选连续返巢，逻辑翻向 0 次、显示翻面 1 次。
 - Godot 五套回归通过（返巢 24、AI 201、搜寻朝向 633、悬停返航 118、战斗连续性 225）。此处仅验证当前点位与相关共用逻辑，不代表全敌人实机验收完成。
 
+## 2026-12-06：三段受击碎裂伪装暗墙、去 46px 剧透光圈与制图师 950px 吟唱纸页寻路升级（Wave C R8-5 / W04·U03·S03）
+
+- **三段受击碎裂伪装暗墙与前景柔和揭幕（`godot/scripts/breakable_secret_wall.gd`、`godot/scripts/level_region_build.gd`）**：
+  - 新建 `BreakableSecretWall`（`Area2D`，`collision_layer = 0`，严格不入 `hazard` / `pogo_surface` 组），并在 `level_region_build.gd:spawn_hidden_route_clues` 为全部 8 处计划隐藏入口自动挂载配对的 `SecretWall_<clue_id>`，按 `ch01..ch06` 区域特征渲染苔石（`moss_stone`）、铆钉锈铁板（`rusted_iron`）、盐白书架夹层（`bookshelf_seam`）、盘根树皮（`gnarled_bark`）、黑曜石砖（`obsidian_brick`）与王冠金丝浮雕（`crown_filigree`）伪装墙面及 `ForegroundCurtain` 前景遮罩。
+  - 支持玩家普攻挥砍（`attack_hitbox`）、飞针/投射物（`tri_pin` / `hook_throw` / `player_combat_effect`）与绯线技能（`cast_selected_skill`）命中反馈：第 1、2 击触发墙体微震、分层裂纹加深、对应材质碎屑飞溅与闷响回声；第 3 击彻底崩塌破墙、柔和渐隐前景遮罩揭开暗道，并原子写入 `story_flags["secret_wall_broken_" + clue_id] = true` 持久化保存；玩家未挥刀直接挤入时前景伪装半透明让路且不误授破墙标记，100% 兼容既有步行进入回归测试。
+- **移除 46px 同心发光大圆环剧透（`godot/scripts/hidden_route_clue.gd`）**：
+  - 删除 `hidden_route_clue.gd` 中直白暴露秘密入口的 4 层 `46px` 同心 `draw_circle` 大光圈，重绘为内敛的深色石缝凹槽背衬、细微缝隙微光、错位材质肌理与若有若无的气流微尘，保留观察探索乐趣并完整兼容 `DECORATIVE_MOTION` 与视线遮挡判定。
+- **制图师 950px 吟唱声源信标、盐墨纸页路引与底图骨架草稿（`godot/scripts/cartography_runtime.gd`、`godot/scripts/survey_map_knowledge.gd`、`godot/data/cartography_sellers.json`、`godot/data/ui_en_journal.json`）**：
+  - 对标《丝之歌》莎克拉寻路体验：未购买当前区域底图时，在制图师所在房间及邻近 `950px` 范围内激活 `CartographerChantBeacon`（三音阶清亮吟唱空间声源与金色声波脉动环、听者侧方向共鸣弧）与 `CartographerPaperTrail`（沿附近可行走平台与连通走廊散落的盐墨纸页与金粉足迹），购得底图瞬间静默信标并收起路引纸页。
+  - 在 `cartography_sellers.json` 为六区制图师补齐 `trunk_hint` 主干草稿提示（同步补全 `ui_en_journal.json` 英文译文），在 `survey_map_knowledge.gd` 与 `cartography_runtime.gd` 新增 `trunk_hint`、`chant_proximity`、`sense_cartographer_chant`、`draft_trunk_links` 查询接口及已购羊皮纸底图上的 `SurveyDraftLinks` 手绘通道草稿连线（绝不泄露未发现隐藏房）。
+- **专项契约与门禁验证**：
+  - 新增 `godot/scripts/secret_walls_cartographer_validation.gd` 与 `.github/contracts/r8-secret-walls-cartographer.yml`，通过专项验证套件、`hidden_routes`、`ch06_hidden_route`、`decorative_motion`、`cartography`、`cartographer_trade`、`survey_map_knowledge`、`world_map`、`map_control_layout`、`trap_free_world` 回归及静态契约/台账/颜色/翻译门禁。
+
 ## 2026-12-06：第五章黑曜朝圣风脊斜轨缆车与第六章 2400px+ 螺旋发条圣塔登顶扩建（Wave C R8-4）
 
 - **Ch05/Ch06 专属非伤害性风力与发条动态机关模块（`godot/scripts/kinetic_obsidian_crown.gd`）**：
@@ -149,6 +185,22 @@
   - 在 100% 保留既有 15 间主房间与全部走廊/王冠前厅原始 `(x, y)` 坐标的前提下，自王冠前厅天窗向上方负 Y 高空（`y = 584` 至 `y = -1900`，新增圣塔平台跨度 `2484px`、自前厅地面起算 `2600px >= 2400px`）建造四层多折返螺旋发条圣塔，串联 3 条 `clockwork_conveyor`、3 座 `gear_pendulum_perch`、4 座 `resonance_phase_bridge`、6 枚高空 `grapple_anchor`（`ch06_spire_hook_01..06`）、4 段负 Y 叠层平滑镜头区以及塔顶「观冠圣坛（High Crown Belfry）」与登顶收集品 `col_ch06_high_crown_belfry`，并同步更新 `completion_totals.json` 与 `ui_translations.json`。
 - **专项契约与全量回归验证**：
   - 新增 `godot/scripts/spiral_crown_ch05_ch06_validation.gd`（99 项断言）与 `.github/contracts/r8-spiral-ch05-ch06.yml`，本地通过 Godot 4.6.1 专项验证及 `trap_free_world`、`obsidian_experience`、`silent_crown_experience`、`ch06_hidden_route`、`room_camera_stability`、`six_region_route_redesign` 回归与全部 Python 静态/CI 合同/台账门禁。
+
+## 2026-12-06：通用非伤害动态空间机关框架与第一章「苔钟庭」、第二章「铸雨渠」高低支线实装（Wave C R8-2 / W01·W02）
+
+- **通用非伤害动态空间机关框架（`godot/scripts/kinetic_gimmicks.gd` & `godot/scripts/level_scenery.gd`）**：
+  - 对标《丝之歌》深坞（Deep Docks）与骸底镇（Bone Bottom）物理交互密度，构建六章主题配色自适应、手绘墨线结构与真实物理承载兼具的 100% 无陷阱空间位移机关模块（零接触/挤压伤害、零 `hazards`/`traps` 配置、零 `"hazard"`/`"pogo_surface"` 节点组，并支持 W00 跨区隐藏预载容器 `collision_layer` 隔离）：
+    1. `resonance_bell_gate`（共振母钟与限时音律石门）：挥针敲击青铜母钟迸发金色声波扩散环，远端音律石栅门滑升开启 `4.5s`，末段伴随倒计时余音微颤，且若玩家立于门框内则无伤暂缓落锁防卡死；
+    2. `swinging_bell_platform`（受击摆荡钟锤平台）：`AnimatableBody2D` 平稳水平踏板配下悬青铜钟锤，平时保持微幅钟摆，受玩家挥针敲击沿挥砍方向大幅弧线摆荡并传递起跳动量，助玩家借力跃上高台；
+    3. `steam_updraft`（雨铸间歇蒸汽上升气流井）：严格按 `2.6s 开启 / 1.4s 蓄压` 周期运作，蓄压末段仪表颤动冒出白雾预兆，喷发期托举进入气流或张开披风滑翔的玩家稳定升空并刷新空中二段跳；
+    4. `waterwheel_float_bridge`（水车联动升降浮桥）：背景旋转水轮曲柄连杆驱动铆接铜木浮桥平稳正弦升降，无滑移承载玩家上下通行；
+    5. `flip_plate`（定时齿轮翻转踏板）：翻转前发出棘轮咔哒高频抖动预警（预警期保持实体站立），随后翻转开启 `1.2s` 再自动复位。
+  - 在 `godot/scripts/level_scenery.gd` 的 `background_shade(level)` 内单行内联挂载 `preload("res://scripts/kinetic_gimmicks.gd").attach(region_host, level.config, theme_id)`，零改动顶层 `const` 与 `hazard()`。
+- **第一章「苔钟庭」与第二章「铸雨渠」动态机关与高空/侧翼探索回路实装**：
+  - `godot/data/demo_ch01_moss_bell_court.json`：在不改动任何既有平台、地面、门洞、拉杆、钟龛与 NPC 坐标的前提下，于中央钟庭高空梁架、齿轮平台与水窖环廊增设 6 处动态机关（`ch01_belfry_resonance_gate`、`ch01_hub_swing_bell`、`ch01_rafter_flip_plate`、`ch01_gear_terrace_flip`、`ch01_hub_updraft`、`ch01_cistern_float_bridge`）、3 处单向高空落脚台（`kg_ch01_belfry_alcove`、`kg_ch01_belfry_west_perch`、`kg_ch01_gear_loft`）及可选探索奖励 `col_kinetic_belfry_chitin`。
+  - `godot/data/demo_ch02_rain_foundry_canal.json`：在阀顶眺台、泵房中庭竖井与钩环回廊挑高空腔增设 6 处动态机关（`ch02_valve_steam_updraft`、`ch02_atrium_steam_updraft`、`ch02_foundry_float_bridge`、`ch02_foundry_swing_bell`、`ch02_foundry_resonance_gate`、`ch02_valve_flip_plate`）、2 处铆接铜梁高台（`kg_ch02_steam_loft`、`kg_ch02_foundry_cache_ledge`）及可选探索奖励 `col_kinetic_foundry_chitin`，并同步更新 `godot/data/completion_totals.json`（仅 Ch01/Ch02 拾取项）与 `godot/data/ui_en_hints.json` 末尾双语文案。
+- **门禁验证与回归保护**：
+  - 新增 `godot/scripts/kinetic_gimmicks_ch01_ch02_validation.gd` 与 `.github/contracts/r8-kinetic-ch01-ch02.yml`，通过 Headless 与 OpenGL3 双模式实机验证，并保持 `trap_free_world`、`first_court_experience`、`rain_foundry_experience`、`room_camera_stability`、`six_region_route_redesign` 及静态门禁全绿。
 
 ## 2026-12-06：第五章「镜池新娘」双影延迟夹击与第六章「百钥王冠」真三阶段缩台决战重塑（Wave B R7-5 / B02·B03·S02）
 
