@@ -62,6 +62,11 @@ static func update_locomotion(actor: Node, delta: float, target: CharacterBody2D
         return
     if actor.state=="active" and String(actor.active_attack.get("type",""))=="vault":
         return
+    if actor.state in ["active", "recover"] and bool(actor.active_attack.get("keep_launch_floor", false)):
+        # The authored travel bounds stay on a flat platform. The terrain
+        # height map contains landforms only, not this platform's collider.
+        # Keep the swept body's Y rather than snapping to a lower landform.
+        return
     var terrain: Node = LEVEL_HOST.of(actor).get("chapter_terrain")
     if terrain!=null:
         var clearance: float = float(actor.ground_clearance)
