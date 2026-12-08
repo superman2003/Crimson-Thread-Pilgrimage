@@ -35,7 +35,8 @@ static func quote_resupply(system: RefCounted, wallet: Dictionary, plan: Variant
     var charges := {}
     var total_cost := {"currency": 0, "materials": {}}
     var deficits := {}
-    for id in system.catalog.tools:
+    # Locked tools have capacity in the catalog, but cannot need a refill.
+    for id in request.order:
         var remaining := maxi(0, system.tool_capacity(String(id)) - int(system.state.tool_counts.get(id, 0)))
         deficits[id] = mini(remaining, int(request.limits.get(id, 0))) if request.explicit_limits else remaining
     var unaffordable_reason := "材料或碎钱不足"
