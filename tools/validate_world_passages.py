@@ -21,6 +21,8 @@ def validate(data, routes, layout):
             key = (region, portal_id)
             if key in mouths: errors.append(f'{name}: duplicate physical mouth')
             mouths.add(key)
+            if 'interact_to_enter' in end and not isinstance(end['interact_to_enter'], bool):
+                errors.append(f'{name}: interact_to_enter must be boolean')
             chapter = routes.get('chapters', {}).get(region, {})
             portal = next((p for p in chapter.get('portals', []) if p['id'] == portal_id), None)
             other = link.get('b' if side == 'a' else 'a', {})
@@ -28,6 +30,13 @@ def validate(data, routes, layout):
                 errors.append(f'{name}: missing endpoint'); continue
             if portal.get('target_config_id') != other.get('region') or portal.get('target_portal_id') != other.get('portal'):
                 errors.append(f'{name}: physical link differs from authored portal pair')
+            peer_chapter = routes.get('chapters', {}).get(other.get('region', ''), {})
+            peer = next((p for p in peer_chapter.get('portals', []) if p['id'] == other.get('portal')), None)
+            tspawn = portal.get('target_spawn', [])
+            if peer is not None and len(tspawn) == 2 and len(peer.get('position', [])) == 2:
+                if all(isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(n) for n in tspawn + peer['position']):
+                    if list(tspawn) != list(peer['position']):
+                        errors.append(f'{name}: target_spawn differs from peer portal position')
             point = portal.get('position', [])
             if len(point) != 2 or any(not isinstance(n, (int, float)) or isinstance(n, bool) or not math.isfinite(n) for n in point):
                 errors.append(f'{name}: invalid endpoint position'); continue

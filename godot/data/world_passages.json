@@ -66,6 +66,21 @@
         "region": "demo_ch06_silent_crown_core",
         "portal": "upgrade_greenhouse_crown_branch_b"
       }
+    },
+    {
+      "id": "obsidian_rain_supply_conduit",
+      "label": "旧补给索廊",
+      "material": "obsidian_pilgrim",
+      "a": {
+        "region": "demo_ch05_obsidian_pilgrim_road",
+        "portal": "upgrade_obsidian_rain_return_a",
+        "interact_to_enter": true
+      },
+      "b": {
+        "region": "demo_ch02_rain_foundry_canal",
+        "portal": "upgrade_obsidian_rain_return_b",
+        "interact_to_enter": true
+      }
     }
   ]
 }

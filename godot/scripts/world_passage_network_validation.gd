@@ -12,6 +12,8 @@ const EXPECTED_INTERACT_MOUTHS := [
     "rain_archive_riser",
     "upgrade_archive_obsidian_branch_b",
     "upgrade_greenhouse_crown_branch_b",
+    "upgrade_obsidian_rain_return_a",
+    "upgrade_obsidian_rain_return_b",
 ]
 var scene: Node
 var checks := 0
@@ -63,7 +65,7 @@ func walk(direction: int) -> bool:
     var loading_deadline := 0
     walk_loading_frames = 0
     walk_cue_hidden = false
-    while movement_frames < 4200:
+    while movement_frames < 5400:
         await frames()
         if scene.world_loader.loading_canvas != null: walk_loading_frames += 1
         if not scene.world_passage.settling:
@@ -91,7 +93,7 @@ func walk(direction: int) -> bool:
 
 func _run() -> void:
     var definitions := PASSAGE.routes()
-    check(definitions.size()==5,"Five physical links connect the six-region network")
+    check(definitions.size()==6,"Six physical links connect the six-region network")
     var interact_mouths_checked: Array[String] = []
     for route in definitions:
         var portal: Dictionary=ROUTES.portal(String(route.a.region),String(route.a.portal))
@@ -143,6 +145,11 @@ func _run() -> void:
                 Input.action_press("move_right" if direction>0 else "move_left")
                 passage.try_walk_entry()
                 check(not passage.active and scene.ui_canvas.visible,"Crown entrance stays in the chapter when walking left from the return sign")
+                release()
+            if String(mouth.portal)=="upgrade_obsidian_rain_return_a":
+                Input.action_press("move_right" if direction>0 else "move_left")
+                passage.try_walk_entry()
+                check(not passage.active and scene.ui_canvas.visible,"Obsidian camp shrine walk stays in the chapter until deliberate F entry")
                 release()
             if is_interact_mouth:
                 scene._try_interact()
