@@ -75,6 +75,11 @@ static func spawn_command_effects(actor: Node, command: Dictionary, warning: boo
     var count := int(command.get("shot_count",1))
     var projectile_speed := float(command.get("projectile_speed",220))
     if type in ["projectile","fan","nova","mortar","wave"]:
+        var wound_receipt: Array[bool] = []
+        # Opt-in for a simultaneous fan whose first wound can knock the
+        # player into trailing sibling shots. Visibility and flight stay intact.
+        if type == "fan" and bool(command.get("single_wound_per_release", false)):
+            wound_receipt.append(false)
         for i in range(count):
             var velocity_value = aim*projectile_speed
             # Returning shots can author a spread without changing to the fan attack family.
@@ -88,7 +93,9 @@ static func spawn_command_effects(actor: Node, command: Dictionary, warning: boo
             elif type=="wave":
                 velocity_value=Vector2((-1 if i%2==0 else 1)*(projectile_speed+floori(i/2)*float(command.get("speed_step",0))),0)
             var point = actor.global_position+Vector2(0,24) if type=="wave" else origin
-            actor._effect("wave" if type=="wave" else "projectile",point,velocity_value,command,0,3.0)
+            var shot: Node2D = actor._effect("wave" if type=="wave" else "projectile",point,velocity_value,command,0,3.0)
+            if shot != null and not wound_receipt.is_empty():
+                shot.shared_wound_receipt = wound_receipt
     elif type=="beam":
         var warn := float(command.get("windup",.6)) if warning else .05
         actor._effect("beam",origin,aim,command,warn,float(command.get("hazard_life",.4)))
