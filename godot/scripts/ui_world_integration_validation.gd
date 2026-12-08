@@ -181,19 +181,43 @@ func boss_hud_retirement(main: Node) -> void:
     check(ui.boss_bar_trail.trail_ratio > ui.boss_bar_trail.hp_ratio + 0.01,"Boss damage leaves a lagging gold trail behind the health bar")
     ui._process(0.40)
     check(is_equal_approx(ui.boss_bar_trail.trail_ratio, ui.boss_bar_trail.hp_ratio),"Boss damage trail settles to current health after 350ms")
-    # Final boss (silent_crown_core) aligns HUD movement label to 3 movements (2/3, 1/3) and double phase ticks.
+    # Isolated display fixture: physics is paused, so explicitly publish the
+    # same committed phase and marks as the real 125-HP Crown encounter.
+    # The separate Crown overhaul suite exercises the actor's transitions.
     var saved_kind: String = String(actor.kind)
+    var saved_max_hp: int = int(actor.max_hp)
+    var saved_phase: int = int(actor.battle_phase)
+    var saved_profile: Dictionary = actor.ai_profile
     actor.kind = "silent_crown_core"
-    actor.hp = int(actor.max_hp)
+    actor.ai_profile = {"phase_threshold": 0.66, "phase_three_threshold": 0.33}
+    actor.max_hp = 125
+    actor.hp = 125
+    actor.battle_phase = 1
     ui._process(0.016)
-    check(ui.boss_name.text.contains("第一乐章") and ui.boss_bar_chrome.phase_marks.size() == 2,"silent_crown_core full HP shows First Movement and two phase ticks")
-    actor.hp = int(round(float(actor.max_hp) * 0.5))
+    var marks: PackedFloat32Array = ui.boss_bar_chrome.phase_marks
+    check(ui.boss_name.text.contains("第一乐章") and marks.size() == 2
+        and is_equal_approx(marks[0], 0.33) and is_equal_approx(marks[1], 0.66),
+        "Crown full HP shows First Movement and the two authored phase marks")
+    actor.hp = 83
     ui._process(0.016)
-    check(ui.boss_name.text.contains("第二乐章"),"silent_crown_core mid HP shows Second Movement")
-    actor.hp = maxi(1, int(round(float(actor.max_hp) * 0.2)))
+    check(ui.boss_name.text.contains("第一乐章"), "Crown HUD stays on the actual First Movement at 83 HP")
+    actor.hp = 82
     ui._process(0.016)
-    check(ui.boss_name.text.contains("第三乐章"),"silent_crown_core low HP shows Third Movement")
+    check(ui.boss_name.text.contains("第一乐章"), "HP alone cannot move the Crown HUD before combat commits Phase II")
+    actor.battle_phase = 2
+    ui._process(0.016)
+    check(ui.boss_name.text.contains("第二乐章"), "Crown HUD shows Second Movement once combat commits Phase II")
+    actor.hp = 42
+    ui._process(0.016)
+    check(ui.boss_name.text.contains("第二乐章"), "Crown HUD holds Second Movement across 42 HP")
+    actor.hp = 41
+    actor.battle_phase = 3
+    ui._process(0.016)
+    check(ui.boss_name.text.contains("第三乐章"), "Crown HUD shows Third Movement once combat commits Phase III")
     actor.kind = saved_kind
+    actor.ai_profile = saved_profile
+    actor.max_hp = saved_max_hp
+    actor.battle_phase = saved_phase
     actor.hp = saved_hp
     ui._process(2.5)
     check(not ui.boss_intro_banner.visible,"Boss intro nameplate fades away automatically after 2.2s")

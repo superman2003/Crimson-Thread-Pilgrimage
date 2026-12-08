@@ -11,6 +11,7 @@ const BRAIN := preload("res://scripts/boss_behavior_brain.gd")
 const BRIDE_OVERHAUL := preload("res://scripts/boss_overhaul_silent_pilgrim_commander.gd")
 const CROWN_OVERHAUL := preload("res://scripts/boss_overhaul_silent_crown_core.gd")
 const AUDIO_DIRECTOR := preload("res://scripts/audio_director.gd")
+const HUD := preload("res://scripts/pilgrimage_interface.gd")
 const RETIRE := preload("res://scripts/audio_retirement.gd")
 const ART := preload("res://scripts/hand_drawn_assets.gd")
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
@@ -428,8 +429,6 @@ func _check_crown_audio_three_movements() -> void:
 	root.add_child(director)
 	director.set_process(false)
 
-	var fake_boss := Node2D.new()
-	fake_boss.set_script(GDScript.new())
 	var holder := OverhaulStage.new()
 	root.add_child(holder)
 	var ch06: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch06_silent_crown_core.json"))
@@ -438,20 +437,22 @@ func _check_crown_audio_three_movements() -> void:
 	crown.position = Vector2(3720.0, 3080.0)
 	holder.add_child(crown)
 	crown.set_physics_process(false)
+	var hud := HUD.new()
 
 	director.start_boss_music("silent_crown_core")
-	director.get_enemies_source = func() -> Array: return [crown]
-	AUDIO_DIRECTOR.AUDIO_GAME_STATE.tick_boss_phase(director, [crown])
-	_check(director.boss_phase == 1, "125/125 HP drives Movement I (boss_phase == 1)")
-	crown.hp = 82
-	AUDIO_DIRECTOR.AUDIO_GAME_STATE.tick_boss_phase(director, [crown])
-	_check(director.boss_phase == 2, "82/125 HP (<=66%) drives Movement II (boss_phase == 2)")
-	crown.hp = 41
-	AUDIO_DIRECTOR.AUDIO_GAME_STATE.tick_boss_phase(director, [crown])
-	_check(director.boss_phase == 3, "41/125 HP (<=33%) drives Movement III (boss_phase == 3)")
+	var marks := hud._boss_phase_marks(crown)
+	_check(marks.size() == 2 and is_equal_approx(marks[0], 0.33) and is_equal_approx(marks[1], 0.66),
+		"Crown health-bar marks use the authored combat thresholds")
+	for sample: Array in [[125, 1, "第一乐章"], [83, 1, "第一乐章"], [82, 2, "第二乐章"], [42, 2, "第二乐章"], [41, 3, "第三乐章"]]:
+		crown.hp = int(sample[0])
+		crown._check_boss_phase_transition()
+		AUDIO_DIRECTOR.AUDIO_GAME_STATE.tick_boss_phase(director, [crown])
+		_check(crown.battle_phase == int(sample[1]) and director.boss_phase == crown.battle_phase
+			and hud._boss_movement_label(crown) == String(sample[2]),
+			"Crown combat, HUD, and music agree at %s/125 HP" % sample[0])
 
 	director.stop_boss_music()
-	fake_boss.free()
+	hud.free()
 	RETIRE.retire_tree(holder)
 	holder.queue_free()
 	RETIRE.retire_tree(director)
