@@ -270,6 +270,44 @@ func _check_ch05_mirror_bride_overhaul() -> void:
 	bride.reset_for_respawn()
 	_check(ctrl1.active_clone_count() == 0, "Respawn clears Phase 2 pincer clone cleanly")
 
+	# 4. Both stages retain the blink shot and its first wound, but the cast pays once.
+	var blink := _find_command(bride, "boss_bride_mirror")
+	for phase in [1, 2]:
+		for body_first in [true, false]:
+			bride.reset_for_respawn()
+			bride.position = Vector2(5150.0, 660.0)
+			bride.battle_phase = phase
+			bride.direction = -1
+			bride.contact_timer = 0.0
+			player.position = Vector2(4950.0, 700.0)
+			player.hp = 10
+			player.hits.clear()
+			bride._begin_attack(blink)
+			bride._update_windup(float(blink.windup) + 0.01)
+			var shot: Node2D = null
+			for effect in get_nodes_in_group("hostile_attack"):
+				if effect.get("effect_kind") == "projectile" and effect.get("owner_actor") == bride and not effect.get("cancelled"):
+					shot = effect
+			_check(shot != null, "Mirror blink still creates its arrival projectile")
+			if shot == null:
+				continue
+			if body_first:
+				bride._on_body_entered(player)
+				shot._apply_player_contact(player, shot.global_position)
+			else:
+				shot._apply_player_contact(player, shot.global_position)
+				bride._on_body_entered(player)
+			_check(player.hp == 9 and player.hits.size() == 1,
+				"Mirror blink body and shot accept only the first wound (phase %d, body first %s)" % [phase, str(body_first)])
+			if phase == 2:
+				_check(ctrl1.active_clone_count() == 1, "Phase II blink still creates its origin afterimage")
+				if ctrl1.active_clone_count() == 1:
+					var blink_clone: Node2D = ctrl1._active_clones[0]
+					player.position = Vector2(5150.0 + 48.0 * blink_clone.slash_direction, 700.0)
+					blink_clone._physics_process(0.36)
+					_check(player.hp == 9 and blink_clone.shared_wound_receipt[0],
+						"Phase II origin afterimage respects the already paid blink wound")
+	bride.reset_for_respawn()
 	RETIRE.retire_tree(stage)
 	stage.queue_free()
 	await process_frame
