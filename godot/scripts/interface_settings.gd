@@ -575,7 +575,7 @@ static func input(ui: Node, event: InputEvent) -> void:
         if ((event is InputEventKey or event is InputEventJoypadButton) and horizontal_nav) or joy_vertical_nav:
             # Let native GUI navigation choose the neighbor first. Only an
             # actual key/d-pad movement onto a tile previews that item.
-            BAG.select_after_horizontal_focus.call_deferred(ui, BAG.item_focus_id(ui))
+            BAG.select_after_native_focus.call_deferred(ui, BAG.item_focus_id(ui))
     if ui.bag.visible and event is InputEventKey:
         var nav_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
         if nav_code in [KEY_UP,KEY_DOWN]:
@@ -590,6 +590,10 @@ static func input(ui: Node, event: InputEvent) -> void:
                     ui.get_viewport().set_input_as_handled()
                     return
                 ui.set_meta("bag_vertical_native", true)
+                if nav_code == KEY_DOWN and ui.bag_category != "旅记" and ui.bag_tabs.has(focused_ctrl):
+                    # Enter the grid at its native neighbor, then preview that
+                    # tile. Do not step selection or handle the GUI event.
+                    BAG.select_after_native_focus.call_deferred(ui, BAG.item_focus_id(ui))
     if build_pressed:
         ui._request_build_toggle()
         ui.get_viewport().set_input_as_handled()

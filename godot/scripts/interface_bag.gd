@@ -259,7 +259,7 @@ static func item_focus_id(ui: Node) -> String:
     return ""
 
 
-static func select_after_horizontal_focus(ui: Node, before: String) -> void:
+static func select_after_native_focus(ui: Node, before: String) -> void:
     if not is_instance_valid(ui.level) or not ui.bag.visible or ui.level.active_overlay != "backpack" or ui.bag_category == "旅记" or ui.has_modal_window():
         return
     var item_id := item_focus_id(ui)
