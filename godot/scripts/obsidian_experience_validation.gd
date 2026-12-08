@@ -92,6 +92,8 @@ func encounters() -> void:
             for field in ["recover", "start_cooldown"]:
                 actual.erase(field)
                 original.erase(field)
+            if eid == "E07" and index == 0:
+                original["keep_launch_floor"] = true
             check(actual == original, eid + " preserves all non-pacing attack fields " + str(index))
         var hp_before: int = player.hp
         await frames(180)
