@@ -121,7 +121,7 @@ jobs:
           engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
           python3 tools/run_rock_gpu_validation.py --engine "$engine" \
             --script ../tools/validate_passage_network_pixels.gd \
-            --success-marker 'PASSAGE_NETWORK_PIXELS probes=15 failures=0' \
+            --success-marker 'PASSAGE_NETWORK_PIXELS probes=18 failures=0' \
             --summary-path artifacts/passage_network/gpu_network.json \
             --log-dir "$RUNNER_TEMP/route-manifest-logs/passages"
       - name: Preserve validation logs

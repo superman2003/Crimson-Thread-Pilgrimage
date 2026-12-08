@@ -37,8 +37,12 @@ var support_material: ShaderMaterial
 var rear_wall: Node2D
 var ornament_texture: Texture2D
 const WAYFINDING := preload("res://scripts/world_wayfinding.gd")
+const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
+const BELLWAY_GROUP := &"bellway_station_rig"
 const CUE_CLEAR_DISTANCE := 96.0
 var source_portal_id := ""
+var source_unlock_shortcut_id := ""
+var _bellway_departed_this_request := false
 var suppressed_caption: Node2D
 var suppressed_caption_visible := false
 var passage_cue: Node2D
@@ -51,14 +55,162 @@ var last_result: Dictionary = {}
 var landing_support_key := ""
 var arrival_token: RefCounted
 var arrival_previous_player_mode: ProcessMode = Node.PROCESS_MODE_INHERIT
-## Passages whose destination is built while walking: all five (W00 stage 5).
+## Passages whose destination is built while walking: all six physical connectors.
 const STAGED_PASSAGES := ["moss_rain_drainpipe", "rain_archive_conduit", "archive_obsidian_gallery",
-    "obsidian_crown_causeway", "greenhouse_crown_roots"]
+    "obsidian_crown_causeway", "greenhouse_crown_roots", "obsidian_rain_supply_conduit"]
 ## Fixtures that test the terminal fallback load turn the hidden build off.
 var staging_enabled := true
 var staged := false
 var staged_wait_frames := 0
 var staged_wait_started := 0
+
+
+class BellwayStationRig extends Node2D:
+    const RESONANCE_DURATION := 0.52
+    const CHIME_SFX := "res://assets/audio/sfx/generated/env_shrine_wrap.ogg"
+    const BRONZE_DARK := Color("#1c1714")
+    const BRONZE_MID := Color("#7d623f")
+    const BRONZE_HI := Color("#cfa968")
+    const RAIL_IRON := Color("#23272e")
+    const RAIL_GLINT := Color("#5b6673")
+    const CORD_CRIMSON := Color("#b84349")
+    const SEAL_AMBER := Color("#d9923b")
+    const WAVE_GOLD := Color(0.95, 0.80, 0.46, 0.78)
+    var portal_id := ""
+    var region_id := ""
+    var target_region_id := ""
+    var station_title := "钟道铜铃站台"
+    var station_open := true
+    var resonance_timer := 0.0
+    var resonance_count := 0
+    var portal_area: Area2D
+
+    func _init() -> void:
+        z_index = -2
+        add_to_group(BELLWAY_GROUP)
+
+    func _ready() -> void:
+        set_process(false)
+        set_physics_process(false)
+        sync_from_portal()
+
+    func configure_station(area: Area2D, host_region: String, pdata: Dictionary) -> void:
+        portal_area = area
+        portal_id = String(pdata.get("id", area.name))
+        region_id = host_region
+        target_region_id = String(pdata.get("target_config_id", ""))
+        station_title = "钟道铜铃站台 · " + String(pdata.get("label", "旧通路"))
+        area.set_meta("bellway_station", true)
+        area.set_meta("bellway_title", station_title)
+        var wf := area.get_node_or_null("Wayfinding") as CanvasItem
+        if wf != null and not wf.draw.is_connected(sync_from_portal):
+            wf.draw.connect(sync_from_portal)
+        sync_from_portal()
+
+    func sync_from_portal() -> void:
+        if not is_instance_valid(portal_area):
+            return
+        var status: Variant = portal_area.get_meta("route_status", {})
+        var next_open := bool(status.get("open", true)) if status is Dictionary else true
+        if next_open != station_open:
+            station_open = next_open
+            queue_redraw()
+
+    func ring_departure(level: Node = null) -> void:
+        resonance_timer = RESONANCE_DURATION
+        resonance_count += 1
+        set_process(true)
+        queue_redraw()
+        var host_node := level if level != null and is_instance_valid(level) else LEVEL_HOST.of(self)
+        if host_node != null:
+            if ResourceLoader.exists("res://scripts/level_audio.gd"):
+                var level_audio: Variant = load("res://scripts/level_audio.gd")
+                if level_audio != null:
+                    level_audio.play_sfx(host_node, "shrine_wrap", -9.5, CHIME_SFX, 1.12)
+            var player_node: Node = host_node.get("player")
+            if player_node != null and is_instance_valid(player_node) and player_node.has_method("_add_trauma"):
+                player_node.call("_add_trauma", 0.10)
+
+    func _process(delta: float) -> void:
+        resonance_timer = maxf(0.0, resonance_timer - maxf(delta, 0.0))
+        queue_redraw()
+        if resonance_timer <= 0.0:
+            set_process(false)
+
+    func _draw() -> void:
+        var floor_y := 40.0
+        var arch_top := -76.0
+        # 1. Twin bronze-and-iron Bellway guide rails & floor plinths
+        for side: float in [-1.0, 1.0]:
+            var rx := side * 34.0
+            draw_rect(Rect2(rx - 7.0, floor_y - 10.0, 14.0, 10.0), RAIL_IRON)
+            draw_line(Vector2(rx - 7.0, floor_y - 10.0), Vector2(rx + 7.0, floor_y - 10.0), BRONZE_MID, 1.6, true)
+            draw_line(Vector2(rx, floor_y - 10.0), Vector2(rx, arch_top + 18.0), RAIL_IRON, 4.4, true)
+            draw_line(Vector2(rx - side * 1.1, floor_y - 12.0), Vector2(rx - side * 1.1, arch_top + 20.0), RAIL_GLINT, 1.3, true)
+        var crown_arc := PackedVector2Array([
+            Vector2(-34.0, arch_top + 18.0),
+            Vector2(-24.0, arch_top + 4.0),
+            Vector2(0.0, arch_top - 4.0),
+            Vector2(24.0, arch_top + 4.0),
+            Vector2(34.0, arch_top + 18.0),
+        ])
+        draw_polyline(crown_arc, RAIL_IRON, 6.0, true)
+        draw_polyline(crown_arc, BRONZE_MID, 2.6, true)
+        draw_line(Vector2(-32.0, arch_top + 16.0), Vector2(32.0, arch_top + 16.0), BRONZE_HI, 1.8, true)
+
+        # 2. Engraved Bellway Station nameplate on left rail post
+        var plate_c := Vector2(-34.0, -14.0)
+        draw_rect(Rect2(plate_c.x - 11.0, plate_c.y - 8.0, 22.0, 16.0), BRONZE_DARK)
+        draw_rect(Rect2(plate_c.x - 11.0, plate_c.y - 8.0, 22.0, 16.0), BRONZE_HI if station_open else SEAL_AMBER, false, 1.4)
+        draw_line(plate_c + Vector2(-7.0, -3.0), plate_c + Vector2(7.0, -3.0), BRONZE_HI, 1.3, true)
+        draw_line(plate_c + Vector2(-5.0, 2.5), plate_c + Vector2(5.0, 2.5), BRONZE_MID, 1.3, true)
+
+        # 3. Suspended bronze station chime bell & crimson silk pull-cord
+        var bell_pivot := Vector2(0.0, arch_top + 16.0)
+        var swing := 0.0
+        if resonance_timer > 0.0:
+            var p := 1.0 - (resonance_timer / RESONANCE_DURATION)
+            swing = sin(p * TAU * 3.0) * 0.30 * (1.0 - p)
+        var bell_tip := bell_pivot + Vector2(0.0, 18.0).rotated(swing)
+        var bell_col := BRONZE_HI if station_open else BRONZE_MID.darkened(0.18)
+        draw_line(bell_pivot, bell_pivot + Vector2(0.0, 5.0), BRONZE_MID, 2.2, true)
+        var bell_poly := PackedVector2Array([
+            bell_pivot + Vector2(-5.0, 5.0).rotated(swing),
+            bell_pivot + Vector2(5.0, 5.0).rotated(swing),
+            bell_pivot + Vector2(10.5, 17.5).rotated(swing),
+            bell_pivot + Vector2(-10.5, 17.5).rotated(swing),
+        ])
+        draw_colored_polygon(bell_poly, BRONZE_DARK.lerp(bell_col, 0.72))
+        draw_polyline(bell_poly, bell_col, 1.6, true)
+        draw_circle(bell_tip + Vector2(0.0, 2.8).rotated(swing * 1.35), 2.5, bell_col if station_open else SEAL_AMBER)
+        # Crimson pull-cord draped to right stanchion
+        draw_polyline(PackedVector2Array([
+            Vector2(24.0, arch_top + 16.0),
+            Vector2(26.0, -26.0),
+            Vector2(25.0, -4.0),
+        ]), CORD_CRIMSON, 1.8, true)
+        draw_circle(Vector2(25.0, -3.0), 2.4, BRONZE_HI)
+        if not station_open:
+            # Muted damper bar across the bell when locked by far-side latch or ability
+            draw_line(bell_pivot + Vector2(-11.0, 13.0), bell_pivot + Vector2(11.0, 13.0), SEAL_AMBER, 2.2, true)
+
+        # 4. Acoustic resonance soundwaves during departure ritual (or subtle harmonic cue when open)
+        var wave_origin := bell_pivot + Vector2(0.0, 13.0)
+        if resonance_timer > 0.0:
+            var progress := 1.0 - (resonance_timer / RESONANCE_DURATION)
+            for ring_idx in range(3):
+                var ring_p := clampf(progress * 1.25 - float(ring_idx) * 0.22, 0.0, 1.0)
+                if ring_p <= 0.0 or ring_p >= 1.0:
+                    continue
+                var radius := lerpf(13.0, 66.0, ring_p)
+                var alpha := (1.0 - ring_p) * 0.78
+                var col := Color(WAVE_GOLD.r, WAVE_GOLD.g, WAVE_GOLD.b, alpha)
+                draw_arc(wave_origin, radius, -PI * 0.82, -PI * 0.18, 18, col, 2.0, true)
+                draw_arc(wave_origin, radius, PI * 0.18, PI * 0.82, 18, col, 2.0, true)
+        elif station_open and DECORATIVE_MOTION.enabled:
+            var subtle := Color(WAVE_GOLD.r, WAVE_GOLD.g, WAVE_GOLD.b, 0.22)
+            draw_arc(wave_origin, 16.0, -PI * 0.25, PI * 0.25, 10, subtle, 1.3, true)
+            draw_arc(wave_origin, 16.0, PI * 0.75, PI * 1.25, 10, subtle, 1.3, true)
 
 static func routes() -> Array:
     if definitions.is_empty():
@@ -94,15 +246,129 @@ static func glyph(region: String, portal: String) -> String:
     var target := COORDINATES.to_world(String(link.target.region),Vector2(b[0],b[1]))
     return "→" if target.x > source.x else "←"
 
+static func mouth_definition(portal_id: String, region_id: String = "") -> Dictionary:
+    if portal_id.is_empty():
+        return {}
+    for passage in routes():
+        for side in ["a", "b"]:
+            var data: Dictionary = passage.get(side, {})
+            if String(data.get("portal", "")) == portal_id and (region_id.is_empty() or String(data.get("region", "")) == region_id):
+                return data.duplicate(true)
+    return {}
+
+
+static func is_bellway_station(region_id: String, data: Dictionary) -> bool:
+    var portal_id := String(data.get("id", ""))
+    if portal_id.is_empty():
+        return false
+    if not mouth_definition(portal_id, region_id).is_empty():
+        return false
+    var target_region := String(data.get("target_config_id", ""))
+    if not target_region.is_empty() and not region_id.is_empty() and target_region != region_id:
+        return true
+    return not portal_id.begins_with("upgrade_")
+
+
 func bind(owner_host: Node) -> void:
     host = owner_host
     name = "WorldPassage"
     z_index = 0
+    sync_region_portals()
+
+
+func _enter_tree() -> void:
+    var tree := get_tree()
+    if tree != null and not tree.node_added.is_connected(_on_scene_node_added):
+        tree.node_added.connect(_on_scene_node_added)
+
 
 func _exit_tree() -> void:
+    var tree := get_tree()
+    if tree != null and tree.node_added.is_connected(_on_scene_node_added):
+        tree.node_added.disconnect(_on_scene_node_added)
     # Disconnect even on removal without freeing. The loader independently
     # owns cancellation and completion after the passage leaves the tree.
     _release_arrival_token()
+
+
+func _on_scene_node_added(node: Node) -> void:
+    if node is Area2D and host != null and is_instance_valid(host) and String(node.get_meta("kind", "")) == "world_portal":
+        if LEVEL_HOST.of(node) == host:
+            _configure_portal_area(node as Area2D)
+
+
+func sync_region_portals() -> void:
+    if host == null or not is_instance_valid(host):
+        return
+    for child in LEVEL_HOST.children(host):
+        if child is Area2D and String(child.get_meta("kind", "")) == "world_portal":
+            _configure_portal_area(child as Area2D)
+
+
+func _configure_portal_area(area: Area2D) -> void:
+    if area == null or not is_instance_valid(area) or host == null or not is_instance_valid(host):
+        return
+    var pdata: Dictionary = area.get_meta("world_portal_data", {})
+    if pdata.is_empty():
+        return
+    var region_id := String(host.config.get("id", "")) if host.get("config") is Dictionary else ""
+    var portal_id := String(pdata.get("id", area.name))
+    var mouth := mouth_definition(portal_id, region_id)
+    if not mouth.is_empty():
+        if bool(mouth.get("interact_to_enter", false)) and not bool(pdata.get("interact_to_enter", false)):
+            var updated := pdata.duplicate(true)
+            updated["interact_to_enter"] = true
+            area.set_meta("world_portal_data", updated)
+            var wf := area.get_node_or_null("Wayfinding")
+            if wf != null:
+                wf.interact_to_enter = true
+                wf._last_state = []
+                wf.queue_redraw()
+            var status: Variant = area.get_meta("route_status", {})
+            if not (status is Dictionary) or bool(status.get("open", true)):
+                var shell: Variant = host.get("ui_shell")
+                var key: String = shell._short_binding("interact") if shell != null and is_instance_valid(shell) and shell.has_method("_short_binding") else "F"
+                area.set_meta("interaction_label", String(updated.get("label", "旧通路")) + " · %s 通行" % key)
+        return
+    if is_bellway_station(region_id, pdata):
+        var rig := area.get_node_or_null("BellwayStationRig") as BellwayStationRig
+        if rig == null:
+            rig = BellwayStationRig.new()
+            rig.name = "BellwayStationRig"
+            area.add_child(rig)
+        rig.configure_station(area, region_id, pdata)
+
+
+func _trigger_active_bellway_departure() -> void:
+    if host == null or not is_instance_valid(host):
+        return
+    var chosen: Area2D = host.get("nearby_interactable") as Area2D
+    if chosen == null or not is_instance_valid(chosen) or String(chosen.get_meta("kind", "")) != "world_portal":
+        var player_node: Node2D = host.get("player") as Node2D
+        if player_node != null and is_instance_valid(player_node):
+            var best_d := 160.0
+            for child in LEVEL_HOST.children(host):
+                if child is Area2D and String(child.get_meta("kind", "")) == "world_portal":
+                    var d := player_node.global_position.distance_to((child as Area2D).global_position)
+                    if d < best_d:
+                        best_d = d
+                        chosen = child as Area2D
+    if chosen != null and is_instance_valid(chosen):
+        var rig := chosen.get_node_or_null("BellwayStationRig") as BellwayStationRig
+        if rig != null:
+            rig.ring_departure(host)
+
+
+static func _commit_arrival_shortcut(host_node: Node, shortcut_id: String) -> void:
+    if shortcut_id.is_empty() or host_node == null or not is_instance_valid(host_node):
+        return
+    var flag_key := "world_shortcut_" + shortcut_id
+    if not bool(host_node.story_flags.get(flag_key, false)):
+        host_node.story_flags[flag_key] = true
+        if host_node.has_method("_refresh_world_portals"):
+            host_node._refresh_world_portals()
+        if host_node.has_method("_save_world"):
+            host_node._save_world()
 
 func _release_arrival_token() -> void:
     if arrival_token != null and arrival_token.completed.is_connected(_finish_arrival):
@@ -110,6 +376,12 @@ func _release_arrival_token() -> void:
     arrival_token = null
 
 func try_walk_entry() -> void:
+    if host != null and is_instance_valid(host) and bool(host.get("world_portal_request_pending")):
+        if not _bellway_departed_this_request:
+            _bellway_departed_this_request = true
+            _trigger_active_bellway_departure()
+        return
+    _bellway_departed_this_request = false
     if active or settling or host.world_loading or host.chapter_transitioning or host.world_portal_request_pending or not host.active_overlay.is_empty() or host.player.hp <= 0:
         return
     # The parent checks mouths before Player consumes jump input. Respect the
@@ -131,7 +403,9 @@ func try_walk_entry() -> void:
             var link := endpoint(String(data.region), String(data.portal))
             var portal: Dictionary = link.get("source_portal", {})
             # A connector on a through route needs a deliberate turn at the sign.
-            if portal.is_empty() or bool(portal.get("interact_to_enter", false)):
+            if portal.is_empty() or bool(portal.get("interact_to_enter", false)) or bool(data.get("interact_to_enter", false)):
+                continue
+            if not ROUTES.access(portal, host.inventory_counts, host.story_flags).open:
                 continue
             var start := Vector2(portal.position[0], portal.position[1])
             var other: Dictionary = passage["b" if side == "a" else "a"]
@@ -199,6 +473,7 @@ func begin(portal_id: String) -> bool:
         return false
     failed_departure_action = ""
     source_portal_id = portal_id
+    source_unlock_shortcut_id = String(portal.get("unlock_shortcut_id", ""))
     original_layer = host.player.collision_layer
     original_mask = host.player.collision_mask
     host.player.collision_layer = TRANSIT_LAYER
@@ -565,11 +840,14 @@ static func _handover_staged(passage_ref: WeakRef, entry: Vector2) -> void:
         passage._arrive()
         return
     var world_point: Vector2 = passage.terminal_world_point
+    var arrival_shortcut: String = passage.source_unlock_shortcut_id
     passage.last_result = {"arrived": true, "distance": passage.travelled, "world_position": world_point, "landing_support": passage.landing_support_key,
         "staged": true, "terminal_wait_frames": passage.staged_wait_frames}
     host_node.player.collision_layer = passage.original_layer
     host_node.player.collision_mask = passage.original_mask
     passage._clear()
+    _commit_arrival_shortcut(host_node, arrival_shortcut)
+    passage.sync_region_portals()
     host_node._configure_player_camera()
     host_node.player.reset_camera_after_arrival()
 
@@ -582,6 +860,7 @@ func _finish_arrival() -> void:
     var world_point := terminal_world_point
     host.player.process_mode = arrival_previous_player_mode
     if ok:
+        var arrival_shortcut := source_unlock_shortcut_id
         last_result = {"arrived": true, "distance": travelled, "world_position": world_point, "landing_support": landing_support_key}
         # The loader snapshots collision after preflight, which is TRANSIT while
         # riding the passage. Restore the source player's normal collision at
@@ -589,6 +868,8 @@ func _finish_arrival() -> void:
         host.player.collision_layer = original_layer
         host.player.collision_mask = original_mask
         _clear()
+        _commit_arrival_shortcut(host, arrival_shortcut)
+        sync_region_portals()
         host._configure_player_camera()
         host.player.reset_camera_after_arrival()
     else:
@@ -703,6 +984,7 @@ func _clear() -> void:
     frozen.clear()
     _restore_source_portal_caption()
     source_portal_id = ""
+    source_unlock_shortcut_id = ""
     passage_cue = null
     cue_entry_point = Vector2.ZERO
     ornament_texture = null

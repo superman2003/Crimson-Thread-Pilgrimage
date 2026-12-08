@@ -8,6 +8,7 @@ const POGO_BELL := preload("res://scripts/pogo_bell.gd")
 const ORIGINAL_ART := preload("res://scripts/hand_drawn_assets.gd")
 const WORLD_STATE_SCRIPT := preload("res://scripts/world_state.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
+const PHYSICAL_SHORTCUT_GATE := preload("res://scripts/physical_shortcut_gate.gd")
 
 
 static func _theme_id_for_level(level: Node) -> String:
@@ -405,6 +406,7 @@ static func make_lever(level: Node, data: Dictionary) -> Area2D:
     area.set_meta("requires_keys", int(data.get("requires_keys", level.max_bells)))
     area.set_meta("shortcut_id", String(data.get("shortcut_id", "")))
     area.set_meta("opens_connection", data.get("opens_connection", {}))
+    area.set_meta("lever_data", data.duplicate(true))
 
     var shape := CollisionShape2D.new()
     var rectangle := RectangleShape2D.new()
@@ -423,18 +425,22 @@ static func make_lever(level: Node, data: Dictionary) -> Area2D:
         clutch.name = "WaterwheelControl"
         clutch.z_index = 2
         area.add_child(clutch)
+    PHYSICAL_SHORTCUT_GATE.attach_to_lever_prefab(level, area, data)
     return area
 
 
 static func lever(level: Node, data: Dictionary) -> void:
+    var opened: bool = level._is_shortcut_open(String(data.get("shortcut_id", "")))
+    if data.has("gate_rect"):
+        PHYSICAL_SHORTCUT_GATE.bind_lever_in_region(level, null, data, opened)
     if level.world_mode and level.world_gameplay_residency != null and level.world_gameplay_residency.should_defer("lever", data, level):
         return
     var area: Area2D = level._take_gameplay_prefab("lever", data)
     if area == null: area = level._make_lever(data)
     area.set_meta("requires_keys", int(data.get("requires_keys", level.max_bells)))
     area.set_meta("label", String(data.get("label", "守门者通路机关" if level._combat_progression_enabled() else "捷径拉杆")))
+    area.set_meta("lever_data", data.duplicate(true))
     var lever_sprite = area.get_node_or_null("LeverSprite") as Sprite2D
-    var opened: bool = level._is_shortcut_open(String(data.get("shortcut_id", "")))
     if lever_sprite != null and opened:
         level._apply_original_prop(lever_sprite, "lever_open", 52)
     var clutch := area.get_node_or_null("WaterwheelControl") as WaterwheelControl
@@ -444,6 +450,7 @@ static func lever(level: Node, data: Dictionary) -> void:
     area.body_entered.connect(level._on_interactable_entered.bind(area))
     area.body_exited.connect(level._on_interactable_exited.bind(area))
     LEVEL_HOST.region_parent(level).add_child(area)
+    PHYSICAL_SHORTCUT_GATE.bind_lever_in_region(level, area, data, opened)
     if level.world_mode and level.world_gameplay_residency != null:
         level.world_gameplay_residency.adopt("lever", String(data.get("id", "")), area)
     if level.metsys_bridge != null:

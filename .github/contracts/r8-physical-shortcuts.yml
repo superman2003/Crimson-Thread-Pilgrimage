@@ -1,0 +1,83 @@
+name: R8-1 physical shortcut gates, Bellway stations and six-corridor network
+
+on:
+  pull_request:
+    paths:
+      - 'godot/scripts/physical_shortcut_gate.gd'
+      - 'godot/scripts/level_props.gd'
+      - 'godot/scripts/level_activation.gd'
+      - 'godot/data/world_passages.json'
+      - 'godot/scripts/world_passage.gd'
+      - 'godot/scripts/world_passage_network_validation.gd'
+      - 'godot/scripts/physical_shortcuts_deportal_validation.gd'
+      - 'tools/validate_world_passages.py'
+      - '.github/contracts/r8-physical-shortcuts.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r8-physical-shortcuts-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Hydrate runtime assets
+        run: git lfs pull --include='godot/assets/**'
+      - name: Install Godot 4.6.1 and software GL support
+        run: |
+          GH_TOKEN="${{ github.token }}" gh release download 4.6.1-stable -R godotengine/godot -p "Godot_v4.6.1-stable_linux.x86_64.zip" -O "$RUNNER_TEMP/godot.zip" --clobber || curl --fail --location --retry 8 --retry-delay 15 --retry-all-errors --connect-timeout 30 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/4.6.1-stable/Godot_v4.6.1-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+      - name: Validate passage schema and UI palette contracts
+        run: |
+          python3 tools/validate_world_passages.py
+          python3 tools/test_world_passages.py
+          python3 tools/test_ui_text_colors.py
+      - name: Import Godot project resources
+        run: |
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          python3 tools/run_godot_import.py --engine "$engine" --recovery-mode --timeout 600 --log-dir "$RUNNER_TEMP/r8-physical-shortcuts-logs/import"
+      - name: Validate physical shortcut gates, Bellway stations and cross-region passages
+        run: |
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          mkdir -p "$RUNNER_TEMP/r8-physical-shortcuts-logs"
+          "$engine" --headless --fixed-fps 60 --audio-driver Dummy --path godot --script res://scripts/physical_shortcuts_deportal_validation.gd 2>&1 | tee "$RUNNER_TEMP/r8-physical-shortcuts-logs/headless.log"
+          ! grep -E '^\s*(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/r8-physical-shortcuts-logs/headless.log"
+          grep -F 'PHYSICAL_SHORTCUTS_DEPORTAL_VALIDATION_PASS' "$RUNNER_TEMP/r8-physical-shortcuts-logs/headless.log"
+          python3 - "$engine" "$RUNNER_TEMP/r8-physical-shortcuts-logs" <<'PY'
+          import os, re, subprocess, sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path("tools").resolve()))
+          from software_gl import software_gl
+          engine, log_dir = sys.argv[1], Path(sys.argv[2])
+          with software_gl(log_dir / "xvfb") as gl_env:
+              env = dict(os.environ, **gl_env)
+              for script_name, pass_token in [
+                  ("physical_shortcuts_deportal_validation.gd", "PHYSICAL_SHORTCUTS_DEPORTAL_VALIDATION_PASS"),
+                  ("chapter_route_regression_validation.gd", "CHAPTER_ROUTE_REGRESSION_PASS"),
+                  ("shrine_exit_routes_validation.gd", "SHRINE_EXIT_ROUTES checks="),
+              ]:
+                  res = subprocess.run(
+                      [engine, "--display-driver", "x11", "--rendering-driver", "opengl3",
+                       "--disable-render-loop", "--fixed-fps", "60", "--audio-driver", "Dummy",
+                       "--verbose", "--path", "godot", "--script", f"res://scripts/{script_name}"],
+                      env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=300
+                  )
+                  (log_dir / f"{script_name}.opengl3.log").write_text(res.stdout, encoding="utf-8")
+                  print(res.stdout, end="")
+                  if res.returncode != 0 or re.search(r"^\s*(SCRIPT ERROR|ERROR|USER ERROR):", res.stdout, re.M) or pass_token not in res.stdout or "Leaked instance" in res.stdout or "resources still in use" in res.stdout:
+                      raise SystemExit(1)
+          PY
+          python3 tools/run_godot_regressions.py --engine "$engine" --software-gl --suite trap_free_world --log-dir "$RUNNER_TEMP/r8-physical-shortcuts-logs/regressions"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: r8-physical-shortcuts-logs
+          path: ${{ runner.temp }}/r8-physical-shortcuts-logs
+          if-no-files-found: ignore

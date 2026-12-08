@@ -197,7 +197,7 @@ func _run() -> void:
     # Real GL still draws; pixel/style acceptance remains the separate 15 probes.
     root.size = Vector2i(384, 216)
     var definitions := PASSAGE.routes()
-    _check(definitions.size() == 5, "modern registry retains all five physical links")
+    _check(definitions.size() == 6, "modern registry retains all six physical links")
     var matched := 0
     var completed := true
     for route in definitions:
