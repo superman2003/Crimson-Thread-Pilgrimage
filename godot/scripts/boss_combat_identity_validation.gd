@@ -80,6 +80,8 @@ func run() -> void:
     for emission in garden.emissions:
         check(absf(emission.point.x-garden.attack_target.x)>=125,"root cage leaves the indicated central exit")
 
+    check_garden_seed_fan(stage,target,profiles["broken_string_gardener"])
+
     var shears: Node=actors.sunken_hammer_smith
     shears.attack_target=target.global_position-Vector2(0,42);shears.attack_direction=1
     shears._spawn_command_effects(command(shears,"boss_shears_knots"),true)
@@ -159,6 +161,48 @@ func run() -> void:
     check(await RETIRE.drain(self),"identity fixture retires native audio")
     print("BOSS_COMBAT_IDENTITY checks=%d failures=%d bosses=6 patterns=24" % [checks,failures])
     quit(0 if failures==0 else 1)
+
+func check_garden_seed_fan(stage: Stage, target: Target, profile: Dictionary) -> void:
+    var boss := ENEMY.new()
+    boss.configure({"kind":"broken_string_gardener","id":"live_seed_fan","hp":78},"",true,profile)
+    boss.position=Vector2(350,350)
+    stage.add_child(boss)
+    boss.set_physics_process(false)
+    boss.attack_direction=1
+    boss.attack_target=target.global_position-Vector2(0,42)
+    var move := command(boss,"boss_bishop_seeds")
+    boss._spawn_command_effects(move,false)
+    var first: Array=boss.owned_attack_effects.duplicate()
+    check(first.size()==5,"garden seed fan still launches five projectiles")
+    if first.size()!=5:
+        boss.queue_free()
+        return
+    var directions: Dictionary={}
+    for shot in first:
+        shot.set_physics_process(false)
+        directions[shot.velocity]=true
+    check(directions.size()==5,"garden seed fan keeps five distinct trajectories")
+    var initial_hp := target.hp
+    target.reject_damage=true
+    first[0]._apply_player_contact(target,first[0].position)
+    target.reject_damage=false
+    first[1]._apply_player_contact(target,first[1].position)
+    check(target.hp==initial_hp-int(move.damage),"rejected contact does not spend the volley wound")
+    first[2]._apply_player_contact(target,first[2].position)
+    first[3]._apply_player_contact(target,first[3].position)
+    check(target.hp==initial_hp-int(move.damage),"delayed sibling seeds do not wound again after the first accepted hit")
+    check(not first[2].hit_player and not first[3].hit_player,"suppressed siblings keep travelling instead of disappearing on contact")
+
+    boss._spawn_command_effects(move,false)
+    var next: Array=boss.owned_attack_effects.slice(first.size())
+    check(next.size()==5,"the next seed fan still launches five projectiles")
+    if next.size()==5:
+        var hp_before_next := target.hp
+        next[0]._apply_player_contact(target,next[0].position)
+        check(target.hp==hp_before_next-int(move.damage),"a later release gets its own wound")
+    boss._cancel_attack_effects()
+    target.hp=initial_hp
+    boss.queue_free()
 
 func check_scissor_row_contact(stage: Stage, target: Target, profile: Dictionary) -> void:
     var boss := ENEMY.new()
