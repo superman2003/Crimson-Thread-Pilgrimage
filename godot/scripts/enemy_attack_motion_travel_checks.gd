@@ -5,6 +5,7 @@ const FIXTURES := preload("res://scripts/enemy_attack_motion_fixture.gd")
 
 static func run(harness: SceneTree) -> void:
 	_check_room_attack_inheritance(harness)
+	_check_censer_rain_receipts(harness)
 	var stage := Node2D.new()
 	harness.root.add_child(stage)
 	var target := FIXTURES.Target.new()
@@ -733,3 +734,68 @@ static func _check_minor_blink_motion(harness: SceneTree) -> void:
 	shadow._cancel_attack_effects()
 	shadow.free()
 	stage.free()
+
+
+class CenserTarget extends CharacterBody2D:
+	var hp := 10
+	var snare_seconds := 0.0
+	var snare_count := 0
+
+	func take_damage(amount: int, _point: Vector2, _blockable: bool) -> bool:
+		hp -= amount
+		return true
+
+	func apply_snare(seconds: float) -> void:
+		snare_seconds = seconds
+		snare_count += 1
+
+
+static func _check_censer_rain_receipts(harness: SceneTree) -> void:
+	var stage := FIXTURES.MotionStage.new()
+	harness.root.add_child(stage)
+	var target := CenserTarget.new()
+	stage.add_child(target)
+	var censer := FIXTURES.Enemy.new()
+	censer.configure({"id": "censer_rain_receipt", "kind": "rain_censer_mote", "hp": 5}, "")
+	stage.add_child(censer)
+	censer.attack_direction = 1
+	censer.attack_target = Vector2(250, 40)
+	var rain: Dictionary = {}
+	var cloud: Dictionary = {}
+	for move: Dictionary in censer.ai_commands:
+		if move.get("id") == "censer_rain":
+			rain = move
+		elif move.get("id") == "censer_cloud":
+			cloud = move
+	censer._spawn_command_effects(rain, false)
+	var shots := censer.owned_attack_effects.duplicate()
+	harness.check(shots.size() == 4, "censer rain still fires four shots")
+	if shots.size() != 4:
+		stage.queue_free()
+		return
+	harness.check(shots[0].velocity != shots[1].velocity
+		and is_equal_approx(shots[0].gravity, 130.0), "censer rain retains spread and fall arc")
+	shots[0]._apply_player_contact(target, shots[0].position)
+	harness.check(target.hp == 9 and target.snare_count == 1
+		and is_equal_approx(target.snare_seconds, 0.55), "first rain wound still inflicts the authored slow")
+	shots[1]._apply_player_contact(target, shots[1].position)
+	harness.check(target.hp == 9 and target.snare_count == 1 and not shots[1].hit_player,
+		"same-rain sibling does not wound or restart the slow")
+	var before_later := censer.owned_attack_effects.size()
+	censer._spawn_command_effects(rain, false)
+	var next := censer.owned_attack_effects.slice(before_later)
+	harness.check(next.size() == 4, "next rain still fires four shots")
+	if next.size() == 4:
+		var hp_before := target.hp
+		next[0]._apply_player_contact(target, next[0].position)
+		harness.check(target.hp == hp_before - 1, "next rain release can still wound")
+	var before_pool := censer.owned_attack_effects.size()
+	censer._spawn_command_effects(cloud, false)
+	var pools := censer.owned_attack_effects.slice(before_pool)
+	harness.check(pools.size() == 1, "the separate censer pool still appears")
+	if pools.size() == 1:
+		var hp_before := target.hp
+		pools[0]._apply_player_contact(target, pools[0].position)
+		harness.check(pools[0].effect_kind == "pool" and pools[0].shared_wound_receipt.is_empty()
+			and target.hp == hp_before - 1, "censer pool is independent of rain wounds")
+	stage.queue_free()
