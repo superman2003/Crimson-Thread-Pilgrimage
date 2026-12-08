@@ -1,6 +1,7 @@
 extends RefCounted
 ## Pure knowledge and map-marker rules shared by regional and world maps.
 const JOURNAL := preload("res://scripts/pilgrimage_cartography.gd")
+const CHANT_BEACON_RANGE := 950.0
 
 static func public_room(room: Dictionary) -> bool:
 	return String(room.get("kind","")) not in ["secret","reward","treasure","exit"] and not bool(room.get("hidden",false)) and not String(room.get("id","")).begins_with("upgrade_")
@@ -121,6 +122,112 @@ static func shortcut_records(config: Dictionary, flags: Dictionary, region_id: S
 		records.append({"kind":"shortcut", "id":shortcut, "rect":rect, "room_id":String(room.get("id", "")), "open":is_open,
 			"text":"⇆" if is_open else "⊣", "tooltip":("捷径已接通：" if is_open else "捷径未接通，拉杆在此：") + joins})
 	return records
+
+## Returns the cartographer's trunk-route skeleton hint without disclosing any secret room.
+static func trunk_hint(seller: Dictionary, config: Dictionary = {}) -> String:
+	var authored: Variant = seller.get("trunk_hint", "")
+	if authored is String and not String(authored).strip_edges().is_empty():
+		return String(authored)
+	var names: Array[String] = []
+	for room in config.get("map_rooms", []):
+		if not (room is Dictionary) or not public_room(room):
+			continue
+		var rname := String(room.get("name", room.get("id", "")))
+		if not rname.is_empty() and not names.has(rname):
+			names.append(rname)
+			if names.size() >= 3:
+				break
+	return " → ".join(names)
+
+## Pure distance & room-aware acoustic/visual sensing for an unpurchased region's cartographer.
+static func chant_proximity(player_pos: Vector2, seller_pos: Vector2, flags: Dictionary, region_id: String, in_seller_room: bool = false, max_range: float = CHANT_BEACON_RANGE) -> Dictionary:
+	var owned := JOURNAL.owned(flags, region_id)
+	if not player_pos.is_finite() or not seller_pos.is_finite() or not is_finite(max_range) or max_range <= 0.0:
+		return {
+			"active": false,
+			"owned": owned,
+			"distance": INF,
+			"max_range": max_range,
+			"in_range": false,
+			"in_seller_room": false,
+			"strength": 0.0,
+			"direction": Vector2.ZERO,
+			"band": "silent",
+		}
+	var dist := player_pos.distance_to(seller_pos)
+	var in_range := dist <= max_range
+	var active := (not owned) and (in_range or in_seller_room)
+	var raw_strength := clampf(1.0 - dist / max_range, 0.0, 1.0)
+	var strength := 0.0 if not active else (maxf(0.24, raw_strength) if in_seller_room else raw_strength)
+	var dir := (seller_pos - player_pos).normalized() if dist > 0.001 else Vector2.ZERO
+	var band := "silent"
+	if active:
+		band = "close" if dist <= 280.0 else ("clear" if dist <= 620.0 else "faint")
+	return {
+		"active": active,
+		"owned": owned,
+		"distance": dist,
+		"max_range": max_range,
+		"in_range": in_range,
+		"in_seller_room": in_seller_room,
+		"strength": strength,
+		"direction": dir,
+		"band": band,
+	}
+
+## Public/charted trunk connections for the hand-drawn parchment draft; never leaks unvisited hidden rooms.
+static func draft_trunk_links(config: Dictionary, flags: Dictionary, region_id: String) -> Array[Dictionary]:
+	var links: Array[Dictionary] = []
+	if not JOURNAL.owned(flags, region_id):
+		return links
+	var known_rects: Dictionary = {}
+	for room in config.get("map_rooms", []):
+		if not (room is Dictionary):
+			continue
+		var rid := String(room.get("id", ""))
+		if rid.is_empty():
+			continue
+		if public_room(room) or JOURNAL.charted(flags, region_id, rid):
+			var r := _room_rect(room)
+			if r.size.x > 0.0 and r.size.y > 0.0:
+				known_rects[rid] = r
+	var seen := {}
+	for conn in config.get("connections", []):
+		if not (conn is Dictionary):
+			continue
+		var a := String(conn.get("from", ""))
+		var b := String(conn.get("to", ""))
+		if a.is_empty() or b.is_empty() or a == b:
+			continue
+		if not known_rects.has(a) or not known_rects.has(b):
+			continue
+		var pair_key := (a + "|" + b) if a < b else (b + "|" + a)
+		if seen.has(pair_key):
+			continue
+		seen[pair_key] = true
+		var ra: Rect2 = known_rects[a]
+		var rb: Rect2 = known_rects[b]
+		var ca := ra.get_center()
+		var cb := rb.get_center()
+		var dir := (cb - ca).normalized() if ca.distance_to(cb) > 0.01 else Vector2.RIGHT
+		var p_from := _rect_border_point(ra, dir)
+		var p_to := _rect_border_point(rb, -dir)
+		links.append({
+			"from": a,
+			"to": b,
+			"from_point": p_from,
+			"to_point": p_to,
+			"is_shortcut": not String(conn.get("shortcut_id", "")).is_empty(),
+		})
+	return links
+
+static func _rect_border_point(rect: Rect2, dir: Vector2) -> Vector2:
+	var c := rect.get_center()
+	var half := rect.size * 0.5
+	var sx := INF if absf(dir.x) < 0.0001 else half.x / absf(dir.x)
+	var sy := INF if absf(dir.y) < 0.0001 else half.y / absf(dir.y)
+	var t := minf(sx, sy)
+	return c + dir * (t if is_finite(t) else 0.0)
 
 static func _room_rect(room: Dictionary) -> Rect2:
 	var value: Array = room.get("layout_rect", room.get("play_rect", []))

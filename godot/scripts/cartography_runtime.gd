@@ -5,7 +5,490 @@ const SURFACE := preload("res://scripts/survey_map_surface.gd")
 const INK := preload("res://scripts/hand_drawn_map_room.gd")
 const KNOWLEDGE := preload("res://scripts/survey_map_knowledge.gd")
 const STATE := preload("res://scripts/world_state.gd")
+const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 const COMPASS_PRICE := 15
+const CHANT_BEACON_RANGE := KNOWLEDGE.CHANT_BEACON_RANGE
+
+
+class CartographerPaperTrail extends Node2D:
+    const GROUP := "cartographer_paper_trail"
+    const VELLUM := Color("efe3c6")
+    const VELLUM_SHADOW := Color("cbb792")
+    const SALT_INK := Color("2b231c")
+    const RULE_INK := Color("6e5943")
+    const GOLD_DUST := Color("f2d580")
+
+    var region_id: String = ""
+    var seller_pos: Vector2 = Vector2.ZERO
+    var seller_room_id: String = ""
+    var trail_items: Array[Dictionary] = []
+    var elapsed: float = 0.0
+    var _motion := DECORATIVE_MOTION.new()
+    var _last_owned: bool = false
+
+    func _ready() -> void:
+        add_to_group(GROUP)
+        z_index = 2
+        sync_ownership()
+
+    func configure(level: Node, merchant: Area2D, reg_id: String) -> void:
+        region_id = reg_id
+        seller_pos = merchant.position
+        seller_room_id = ""
+        if level != null and level.has_method("_room_for_position"):
+            seller_room_id = String(level._room_for_position(seller_pos).get("id", ""))
+        _build_trail(level.config if (level != null and "config" in level and level.config is Dictionary) else {})
+        sync_ownership(level)
+        queue_redraw()
+
+    func trail_count() -> int:
+        return trail_items.size()
+
+    func max_trail_distance() -> float:
+        var best := 0.0
+        for item in trail_items:
+            best = maxf(best, float(item.distance))
+        return best
+
+    func min_trail_distance() -> float:
+        if trail_items.is_empty():
+            return 0.0
+        var best := INF
+        for item in trail_items:
+            best = minf(best, float(item.distance))
+        return best if is_finite(best) else 0.0
+
+    func sync_ownership(explicit_host: Node = null) -> bool:
+        var host := explicit_host if is_instance_valid(explicit_host) else LEVEL_HOST.of(self)
+        var owned := false
+        if is_instance_valid(host) and "story_flags" in host and host.story_flags is Dictionary and not region_id.is_empty():
+            owned = JOURNAL.owned(host.story_flags, region_id)
+        _last_owned = owned
+        visible = not owned
+        if is_inside_tree():
+            set_process(not owned and is_visible_in_tree())
+        return not owned
+
+    func _build_trail(config: Dictionary) -> void:
+        trail_items.clear()
+        var preferred_rooms := {}
+        if not seller_room_id.is_empty():
+            preferred_rooms[seller_room_id] = true
+            for conn in config.get("connections", []):
+                if not (conn is Dictionary):
+                    continue
+                var a := String(conn.get("from", ""))
+                var b := String(conn.get("to", ""))
+                if a == seller_room_id and not b.is_empty():
+                    preferred_rooms[b] = true
+                elif b == seller_room_id and not a.is_empty():
+                    preferred_rooms[a] = true
+        var candidates: Array[Vector2] = []
+        var secondary: Array[Vector2] = []
+        for plat in config.get("platforms", []):
+            if not (plat is Dictionary):
+                continue
+            if String(plat.get("collision_role", "")) == "no_collision":
+                continue
+            var raw: Variant = plat.get("rect", [])
+            if not (raw is Array) or raw.size() < 4:
+                continue
+            var rx := float(raw[0])
+            var ry := float(raw[1])
+            var rw := float(raw[2])
+            if rw < 36.0:
+                continue
+            var x := rx + 26.0
+            while x <= rx + rw - 26.0:
+                var pt := Vector2(x, ry - 4.0)
+                var d := pt.distance_to(seller_pos)
+                if d >= 72.0 and d <= CHANT_BEACON_RANGE - 24.0:
+                    var room_id := _owner_room_id(config, pt)
+                    if preferred_rooms.is_empty() or preferred_rooms.has(room_id):
+                        candidates.append(pt)
+                    else:
+                        secondary.append(pt)
+                x += 120.0
+        for terr in config.get("terrain", []):
+            if not (terr is Dictionary):
+                continue
+            var surf: Variant = terr.get("surface", [])
+            if not (surf is Array) or surf.size() < 2:
+                continue
+            for idx in range(surf.size() - 1):
+                var p0_raw: Variant = surf[idx]
+                var p1_raw: Variant = surf[idx + 1]
+                if not (p0_raw is Array and p1_raw is Array and p0_raw.size() >= 2 and p1_raw.size() >= 2):
+                    continue
+                var p0 := Vector2(float(p0_raw[0]), float(p0_raw[1]))
+                var p1 := Vector2(float(p1_raw[0]), float(p1_raw[1]))
+                var seg_len := p0.distance_to(p1)
+                if seg_len < 40.0 or absf(p1.y - p0.y) > absf(p1.x - p0.x) * 0.85:
+                    continue
+                var steps := maxi(1, int(seg_len / 135.0))
+                for s in range(steps + 1):
+                    var pt := p0.lerp(p1, float(s) / float(maxi(1, steps))) + Vector2(0.0, -4.0)
+                    var d := pt.distance_to(seller_pos)
+                    if d >= 72.0 and d <= CHANT_BEACON_RANGE - 24.0:
+                        var room_id := _owner_room_id(config, pt)
+                        if preferred_rooms.is_empty() or preferred_rooms.has(room_id):
+                            candidates.append(pt)
+                        else:
+                            secondary.append(pt)
+        candidates.append_array(secondary)
+        candidates.sort_custom(func(a: Vector2, b: Vector2) -> bool:
+            return a.distance_squared_to(seller_pos) > b.distance_squared_to(seller_pos))
+        var chosen: Array[Vector2] = []
+        for pt in candidates:
+            var too_close := false
+            for existing in chosen:
+                if existing.distance_to(pt) < 96.0:
+                    too_close = true
+                    break
+            if not too_close:
+                chosen.append(pt)
+                if chosen.size() >= 10:
+                    break
+        var rng := RandomNumberGenerator.new()
+        rng.seed = hash("paper_trail:" + region_id)
+        if chosen.size() < 6:
+            var fallback_dir := -1.0 if seller_pos.x > 900.0 else 1.0
+            for idx in range(chosen.size(), 8):
+                var dist := 120.0 + float(idx) * 95.0
+                chosen.append(seller_pos + Vector2(fallback_dir * dist, sin(float(idx) * 0.8) * 10.0))
+        chosen.sort_custom(func(a: Vector2, b: Vector2) -> bool:
+            return a.distance_squared_to(seller_pos) > b.distance_squared_to(seller_pos))
+        for i in chosen.size():
+            var wp: Vector2 = chosen[i]
+            var to_seller := seller_pos - wp
+            var dist := to_seller.length()
+            var dir := to_seller / maxf(0.001, dist)
+            trail_items.append({
+                "offset": wp - position,
+                "world_pos": wp,
+                "distance": dist,
+                "dir": dir,
+                "tilt": rng.randf_range(-0.28, 0.28),
+                "phase": float(i) * 0.63,
+            })
+
+    func _owner_room_id(config: Dictionary, pt: Vector2) -> String:
+        for room in config.get("map_rooms", []):
+            if not (room is Dictionary):
+                continue
+            var raw: Variant = room.get("layout_rect", room.get("play_rect", []))
+            if raw is Array and raw.size() >= 4:
+                if Rect2(float(raw[0]), float(raw[1]), float(raw[2]), float(raw[3])).has_point(pt):
+                    return String(room.get("id", ""))
+        return ""
+
+    func _process(delta: float) -> void:
+        var host := LEVEL_HOST.of(self)
+        if is_instance_valid(host) and "story_flags" in host and host.story_flags is Dictionary:
+            var owned := JOURNAL.owned(host.story_flags, region_id)
+            if owned != _last_owned:
+                sync_ownership(host)
+                if owned:
+                    return
+        if not _motion.step(self, delta):
+            return
+        elapsed = fposmod(_motion.elapsed, 3600.0)
+        queue_redraw()
+
+    func _draw() -> void:
+        if _last_owned or trail_items.is_empty():
+            return
+        var motion_on := DECORATIVE_MOTION.enabled
+        for item in trail_items:
+            var center: Vector2 = item.offset
+            var dir: Vector2 = item.dir
+            var tilt := float(item.tilt)
+            var pulse := 0.82 + 0.18 * sin(elapsed * 2.3 + float(item.phase)) if motion_on else 0.86
+            draw_set_transform(center, tilt, Vector2.ONE)
+            var sheet := PackedVector2Array([
+                Vector2(-9.5, -6.0),
+                Vector2(8.5, -6.5),
+                Vector2(10.0, 4.5),
+                Vector2(-8.0, 6.0),
+            ])
+            draw_colored_polygon(sheet, Color(VELLUM_SHADOW, 0.45))
+            draw_set_transform(center + Vector2(0.0, -1.2), tilt, Vector2.ONE)
+            draw_colored_polygon(sheet, Color(VELLUM, 0.92))
+            draw_polyline(PackedVector2Array([sheet[0], sheet[1], sheet[2], sheet[3], sheet[0]]), Color(SALT_INK, 0.78), 1.3, true)
+            draw_line(Vector2(-5.5, -2.0), Vector2(5.5, -2.2), Color(RULE_INK, 0.72), 1.1, true)
+            draw_line(Vector2(-4.5, 1.5), Vector2(3.5, 1.2), Color(RULE_INK, 0.62), 1.0, true)
+            draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+            var normal := Vector2(-dir.y, dir.x)
+            for step_i in 3:
+                var step_pos := center + dir * (13.0 + float(step_i) * 9.5) + normal * (2.6 if step_i % 2 == 0 else -2.6)
+                draw_circle(step_pos, 1.9, Color(GOLD_DUST, 0.66 * pulse))
+            if motion_on:
+                var lift := fmod(elapsed * 0.45 + float(item.phase), 1.0)
+                var speck := center + dir * (8.0 + lift * 16.0) + Vector2(0.0, -4.0 - lift * 14.0)
+                draw_circle(speck, 1.5, Color(GOLD_DUST, 0.72 * (1.0 - lift)))
+
+
+class CartographerChantBeacon extends Node2D:
+    const GROUP := "cartographer_chant_beacon"
+    const SAMPLE_RATE := 22050
+    const DURATION_S := 0.42
+    const CHANT_INTERVAL_S := 3.6
+    const RING_GOLD := Color("f3d88b")
+    const RING_IVORY := Color("f7eed7")
+    const INK_ACCENT := Color("cfa65c")
+
+    static var _chant_pcm: PackedByteArray = PackedByteArray()
+
+    var region_id: String = ""
+    var seller_room_id: String = ""
+    var chant_pitch: float = 1.0
+    var merchant_ref: WeakRef
+    var is_singing_active: bool = false
+    var current_distance: float = INF
+    var current_strength: float = 0.0
+    var current_band: String = "silent"
+    var listener_offset: Vector2 = Vector2.ZERO
+    var chant_pulse_count: int = 0
+    var chant_cooldown: float = 0.20
+    var elapsed: float = 0.0
+    var _motion := DECORATIVE_MOTION.new()
+    var _voice: AudioStreamPlayer2D
+
+    static func _ensure_chant_pcm() -> PackedByteArray:
+        if not _chant_pcm.is_empty():
+            return _chant_pcm
+        var frames := int(round(SAMPLE_RATE * DURATION_S))
+        var pcm := PackedByteArray()
+        pcm.resize(frames * 2)
+        for i in frames:
+            var t := float(i) / float(SAMPLE_RATE)
+            var u := float(i) / float(maxi(1, frames - 1))
+            var note_freq := 392.0 if u < 0.34 else (493.88 if u < 0.68 else 587.33)
+            var local_u := fmod(u * 3.0, 1.0) if u < 0.999 else 1.0
+            var note_env := sin(PI * clampf(local_u, 0.0, 1.0))
+            var phrase_env := sin(PI * u)
+            var vibrato := 1.0 + 0.008 * sin(TAU * 6.2 * t)
+            var phase := TAU * note_freq * vibrato * t
+            var tone := sin(phase) * 0.64 + sin(phase * 2.0) * 0.24 + sin(phase * 3.0) * 0.09
+            var sample := clampf(tone * (0.35 + 0.65 * note_env) * phrase_env * 0.36, -1.0, 1.0)
+            pcm.encode_s16(i * 2, int(round(sample * 32767.0)))
+        _chant_pcm = pcm
+        return _chant_pcm
+
+    static func build_chant_stream() -> AudioStreamWAV:
+        var wav := AudioStreamWAV.new()
+        wav.format = AudioStreamWAV.FORMAT_16_BITS
+        wav.mix_rate = SAMPLE_RATE
+        wav.data = _ensure_chant_pcm()
+        return wav
+
+    func _ready() -> void:
+        add_to_group(GROUP)
+        z_index = 9
+        _ensure_voice()
+        refresh_beacon_state()
+
+    func _exit_tree() -> void:
+        _silence_voice()
+
+    func configure(level: Node, merchant: Area2D, reg_id: String, seller_data: Dictionary) -> void:
+        region_id = reg_id
+        merchant_ref = weakref(merchant) if is_instance_valid(merchant) else null
+        position = merchant.position if is_instance_valid(merchant) else position
+        chant_pitch = clampf(float(seller_data.get("chant_pitch", 1.0)), 0.75, 1.45)
+        seller_room_id = ""
+        if level != null and level.has_method("_room_for_position"):
+            seller_room_id = String(level._room_for_position(position).get("id", ""))
+        _ensure_voice()
+        refresh_beacon_state(level)
+        queue_redraw()
+
+    func _ensure_voice() -> void:
+        if _voice == null or not is_instance_valid(_voice):
+            _voice = get_node_or_null("CartographerChantVoice") as AudioStreamPlayer2D
+        if _voice == null:
+            _voice = AudioStreamPlayer2D.new()
+            _voice.name = "CartographerChantVoice"
+            _voice.max_distance = CHANT_BEACON_RANGE
+            _voice.attenuation = 1.35
+            _voice.bus = "SFXWorld" if AudioServer.get_bus_index("SFXWorld") != -1 else "SFX"
+            add_child(_voice)
+
+    func _silence_voice() -> void:
+        if is_instance_valid(_voice):
+            if ResourceLoader.exists("res://scripts/audio_retirement.gd"):
+                var audio_ret: Variant = load("res://scripts/audio_retirement.gd")
+                if audio_ret != null:
+                    audio_ret.watch_player(_voice)
+            _voice.stop()
+            _voice.stream = null
+
+    func refresh_beacon_state(explicit_host: Node = null) -> Dictionary:
+        var host := explicit_host if is_instance_valid(explicit_host) else LEVEL_HOST.of(self)
+        if not is_instance_valid(host):
+            is_singing_active = false
+            current_distance = INF
+            current_strength = 0.0
+            current_band = "silent"
+            _silence_voice()
+            return {"active": false, "owned": false, "distance": INF, "max_range": CHANT_BEACON_RANGE, "in_range": false, "in_seller_room": false, "strength": 0.0, "direction": Vector2.ZERO, "band": "silent"}
+        var merchant: Area2D = merchant_ref.get_ref() as Area2D if merchant_ref != null else null
+        if is_instance_valid(merchant):
+            position = merchant.position
+        var flags: Dictionary = host.story_flags if ("story_flags" in host and host.story_flags is Dictionary) else {}
+        var player_node: Node2D = host.get("player") as Node2D
+        var player_pos := player_node.global_position if is_instance_valid(player_node) else Vector2.INF
+        var seller_world := global_position if is_inside_tree() else position
+        var current_room := String(host.get("current_room_id")) if host.get("current_room_id") != null else ""
+        if current_room.is_empty() and is_instance_valid(player_node) and host.has_method("_room_for_position"):
+            current_room = String(host._room_for_position(player_node.position).get("id", ""))
+        var in_room := not seller_room_id.is_empty() and current_room == seller_room_id
+        var status := KNOWLEDGE.chant_proximity(player_pos, seller_world, flags, region_id, in_room, CHANT_BEACON_RANGE)
+        var was_active := is_singing_active
+        is_singing_active = bool(status.active)
+        current_distance = float(status.distance)
+        current_strength = float(status.strength)
+        current_band = String(status.band)
+        listener_offset = (player_pos - seller_world) if (player_pos.is_finite() and seller_world.is_finite()) else Vector2.ZERO
+        if not is_singing_active:
+            _silence_voice()
+        if was_active != is_singing_active:
+            queue_redraw()
+        return status
+
+    func step_beacon(delta: float, allow_audio: bool = true) -> void:
+        if not is_finite(delta) or delta <= 0.0:
+            return
+        var host := LEVEL_HOST.of(self)
+        refresh_beacon_state(host)
+        if not is_singing_active:
+            chant_cooldown = minf(chant_cooldown, 0.35)
+            return
+        var overlay_open := false
+        var player_locked := false
+        var player_dead := false
+        if is_instance_valid(host):
+            var ov: Variant = host.get("active_overlay")
+            overlay_open = (ov is String and not ov.is_empty()) or host.get("world_loading") == true or host.get("chapter_transitioning") == true
+            var p: Variant = host.get("player")
+            if is_instance_valid(p):
+                player_locked = p.get("ui_input_locked") == true
+                player_dead = p.get("hp") is int and int(p.get("hp")) <= 0
+        if overlay_open or player_locked or player_dead:
+            _silence_voice()
+            return
+        if DECORATIVE_MOTION.enabled:
+            elapsed = fposmod(elapsed + minf(delta, 0.1), 3600.0)
+            queue_redraw()
+        chant_cooldown -= minf(delta, 0.25)
+        if chant_cooldown <= 0.0:
+            chant_cooldown = CHANT_INTERVAL_S
+            chant_pulse_count += 1
+            if allow_audio:
+                _play_spatial_chant(host)
+
+    func _play_spatial_chant(host: Node) -> void:
+        if not is_inside_tree() or not is_instance_valid(_voice):
+            return
+        if is_instance_valid(host) and not host.is_processing():
+            return
+        var master_idx := AudioServer.get_bus_index("Master")
+        if master_idx >= 0 and AudioServer.is_bus_mute(master_idx):
+            return
+        _voice.bus = "SFXWorld" if AudioServer.get_bus_index("SFXWorld") != -1 else "SFX"
+        _voice.pitch_scale = chant_pitch
+        _voice.volume_db = lerpf(-23.5, -11.5, clampf(current_strength, 0.0, 1.0))
+        _voice.stream = build_chant_stream()
+        var audio_dir: Variant = load("res://scripts/audio_director.gd") if ResourceLoader.exists("res://scripts/audio_director.gd") else null
+        var director: Variant = audio_dir.instance if audio_dir != null else null
+        if is_instance_valid(director):
+            if director.get_user_volume("master") <= 0.0 or director.get_user_volume("sfx") <= 0.0:
+                _voice.stream = null
+                return
+            var ticket: int = int(audio_dir.reserve_voice("cartographer_chant_" + region_id, 2, 1800, 1))
+            if ticket == 0:
+                _voice.stream = null
+                return
+            if not bool(audio_dir.start_reserved_voice(ticket, _voice, true)):
+                _voice.stream = null
+                return
+        else:
+            _voice.play()
+
+    func _process(delta: float) -> void:
+        var host := LEVEL_HOST.of(self)
+        var allow_audio := is_instance_valid(host) and host.is_processing()
+        step_beacon(delta, allow_audio)
+
+    func _draw() -> void:
+        if not is_singing_active:
+            return
+        var motion_on := DECORATIVE_MOTION.enabled
+        var base_alpha := clampf(0.28 + current_strength * 0.56, 0.24, 0.86)
+        var center := Vector2(0.0, -34.0)
+        if not motion_on:
+            draw_arc(center, 28.0, -PI * 0.82, -PI * 0.18, 20, Color(RING_GOLD, base_alpha * 0.72), 1.8, true)
+            draw_arc(center, 42.0, -PI * 0.72, -PI * 0.28, 20, Color(RING_IVORY, base_alpha * 0.45), 1.3, true)
+            return
+        for ring_i in 3:
+            var phase := fmod(elapsed * 0.52 + float(ring_i) * 0.333, 1.0)
+            var radius := lerpf(18.0, 96.0, phase)
+            var ring_alpha := sin(PI * phase) * base_alpha
+            draw_arc(center, radius, -PI * 0.88, -PI * 0.12, 24, Color(RING_GOLD, ring_alpha), lerpf(2.4, 1.0, phase), true)
+            draw_arc(center, radius * 0.92, PI * 0.18, PI * 0.82, 18, Color(RING_IVORY, ring_alpha * 0.55), 1.1, true)
+        for note_i in 3:
+            var np := fmod(elapsed * 0.42 + float(note_i) * 0.33, 1.0)
+            var note_pos := center + Vector2(sin(elapsed * 1.6 + float(note_i) * 2.1) * (16.0 + np * 24.0), -10.0 - np * 42.0)
+            var na := sin(PI * np) * base_alpha * 0.88
+            draw_circle(note_pos, 2.4, Color(RING_GOLD, na))
+            draw_line(note_pos + Vector2(2.0, 0.0), note_pos + Vector2(2.0, -8.5), Color(RING_IVORY, na), 1.3, true)
+            draw_line(note_pos + Vector2(2.0, -8.5), note_pos + Vector2(6.0, -6.5), Color(RING_GOLD, na), 1.3, true)
+        var dist := listener_offset.length()
+        if dist > 140.0 and dist <= CHANT_BEACON_RANGE:
+            var toward_seller := (-listener_offset / dist)
+            var guide_origin := listener_offset + Vector2(0.0, -38.0) + toward_seller * 64.0
+            var angle := toward_seller.angle()
+            var pulse := 0.55 + 0.45 * sin(elapsed * 3.1)
+            draw_arc(guide_origin, 18.0, angle - 0.62, angle + 0.62, 16, Color(RING_GOLD, base_alpha * 0.72 * pulse), 2.0, true)
+            draw_arc(guide_origin, 26.0, angle - 0.45, angle + 0.45, 14, Color(INK_ACCENT, base_alpha * 0.48 * pulse), 1.3, true)
+
+
+class SurveyDraftLinks extends Control:
+    var links: Array[Dictionary] = []
+
+    func _init() -> void:
+        mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+    func _draw() -> void:
+        var sep := Color(SURFACE.INK, 0.34)
+        var gold_faint := Color(SURFACE.GOLD, 0.32)
+        for link in links:
+            var a: Vector2 = link.from_point
+            var b: Vector2 = link.to_point
+            var span := a.distance_to(b)
+            if span < 2.0:
+                continue
+            var dir := (b - a) / span
+            var steps := maxi(1, int(span / 10.0))
+            for s in steps:
+                if s % 2 == 1 and bool(link.get("is_shortcut", false)):
+                    continue
+                var t0 := float(s) / float(steps)
+                var t1 := minf(1.0, (float(s) + 0.62) / float(steps))
+                draw_line(a.lerp(b, t0), a.lerp(b, t1), gold_faint if bool(link.get("is_shortcut", false)) else sep, 1.6, true)
+            var normal := Vector2(-dir.y, dir.x) * 3.2
+            draw_line(a - normal, a + normal, sep, 1.4, true)
+            draw_line(b - normal, b + normal, sep, 1.4, true)
+        if size.x > 180.0 and size.y > 140.0:
+            var rose := Vector2(size.x - 54.0, 48.0)
+            draw_arc(rose, 14.0, 0.0, TAU, 24, Color(SURFACE.INK, 0.22), 1.2, true)
+            draw_line(rose + Vector2(0.0, -19.0), rose + Vector2(0.0, 19.0), Color(SURFACE.INK, 0.26), 1.2, true)
+            draw_line(rose + Vector2(-17.0, 0.0), rose + Vector2(17.0, 0.0), Color(SURFACE.INK, 0.22), 1.1, true)
+            draw_colored_polygon(PackedVector2Array([
+                rose + Vector2(0.0, -19.0),
+                rose + Vector2(-3.5, -9.0),
+                rose + Vector2(3.5, -9.0),
+            ]), Color(SURFACE.GOLD, 0.38))
 static func setup(level: Node) -> void:
     var sellers: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/cartography_sellers.json"))
     var seller: Dictionary=sellers.get(String(level.config.id),{})
@@ -35,6 +518,19 @@ static func setup(level: Node) -> void:
         var owner=host.get_ref()
         if is_instance_valid(owner):owner._close_overlays())
     if level.ui_shell.has_method("register_text_entry_window"):level.ui_shell.register_text_entry_window(dialog)
+    var region_parent := LEVEL_HOST.region_parent(level)
+    var trail := region_parent.get_node_or_null("CartographerPaperTrail") as CartographerPaperTrail
+    if trail == null:
+        trail = CartographerPaperTrail.new()
+        trail.name = "CartographerPaperTrail"
+        region_parent.add_child(trail)
+    trail.configure(level, area, String(level.config.id))
+    var beacon := region_parent.get_node_or_null("CartographerChantBeacon") as CartographerChantBeacon
+    if beacon == null:
+        beacon = CartographerChantBeacon.new()
+        beacon.name = "CartographerChantBeacon"
+        region_parent.add_child(beacon)
+    beacon.configure(level, area, String(level.config.id), seller)
 
 static func _merchant_valid(level: Node, area: Area2D) -> bool:
     if not is_instance_valid(level) or not is_instance_valid(area) or not level.world_mode or level.world_loading or level.chapter_transitioning or level.player==null:return false
@@ -71,8 +567,9 @@ static func quote_purchase(level: Node, area: Area2D, kind: String="map") -> Dic
     if not plan.ok:return plan
     var title: String={"map":"本区底图","quill":"盐墨绘针","compass":"钟骨罗盘"}[kind]
     var hint: String={"map":"底图不会揭开秘密或自动补绘。","quill":"安坐钟龛时补绘途中笔记。","compass":"装入行旅铭饰槽后显示位置；购买不会自动装备。"}[kind]
+    var trunk := seller_trunk_hint(area.get_meta("map_seller_data", {}), level.config) if kind == "map" else ""
     var fingerprint:=var_to_str([kind,price,level.currency_count,owned,JOURNAL.has_quill(level.story_flags),level.build_system.state.unlocked_passives.has("compass"),region,area.get_instance_id()]).sha256_text()
-    return {"ok":true,"kind":kind,"price":price,"plan":plan,"fingerprint":fingerprint,"title":title,"reason":"收好"+title+"。"+hint,"summary":"%s：%d枚松脂碎钱\n当前%d枚 → 购买后%d枚\n%s\n确认后记录；保存失败不扣钱、不授予。" % [title,price,level.currency_count,level.currency_count-price,hint]}
+    return {"ok":true,"kind":kind,"price":price,"plan":plan,"fingerprint":fingerprint,"title":title,"trunk_hint":trunk,"reason":"收好"+title+"。"+hint,"summary":"%s：%d枚松脂碎钱\n当前%d枚 → 购买后%d枚\n%s\n确认后记录；保存失败不扣钱、不授予。" % [title,price,level.currency_count,level.currency_count-price,hint]}
 
 static func open_shop(level: Node, area: Area2D, kind: String="map") -> void:
     if not _merchant_valid(level,area):return
@@ -80,8 +577,11 @@ static func open_shop(level: Node, area: Area2D, kind: String="map") -> void:
     var dialog: ConfirmationDialog=LEVEL_HOST.find(level, "MapPurchaseDialog")
     var quote:=quote_purchase(level,area,kind)
     dialog.set_meta("purchase_kind",kind);dialog.set_meta("purchase_fingerprint",String(quote.get("fingerprint","")))
-    var note:=String(area.get_meta("map_seller_data",{}).get("note",""))
-    dialog.dialog_text=note+"\n\n"+String(quote.get("summary",quote.get("reason","暂不可购买。")))
+    var seller_meta: Dictionary=area.get_meta("map_seller_data",{})
+    var note:=String(seller_meta.get("note",""))
+    var trunk:=seller_trunk_hint(seller_meta,level.config) if kind=="map" else ""
+    var header:=note+("\n"+trunk if not trunk.is_empty() else "")
+    dialog.dialog_text=header+"\n\n"+String(quote.get("summary",quote.get("reason","暂不可购买。")))
     dialog.ok_button_text="确认购买"+String({"map":"底图","quill":"绘针","compass":"罗盘"}.get(kind,""))
     dialog.get_ok_button().disabled=not quote.get("ok",false)
     for tool in ["quill","compass"]:
@@ -123,7 +623,9 @@ static func _commit_purchase(level: Node, area: Area2D, kind: String) -> Diction
         var failed: Dictionary={"ok":false,"reason":"购买记录未写入；碎钱与商品保持原状，可直接重试。"}
         level._toast(String(failed.reason));return failed
     level._publish_inventory_progress(plan,result.candidate)
-    if kind=="map":area.set_meta("interaction_label",String(area.get_meta("label","地图NPC"))+" · 交谈 / 已购地图")
+    if kind=="map":
+        area.set_meta("interaction_label",String(area.get_meta("label","地图NPC"))+" · 交谈 / 已购地图")
+        sync_beacon_state(level)
     level._refresh_hud();level._toast(String(quote.reason))
     return {"ok":true,"reason":quote.reason,"price":quote.price}
 static func purchase(level: Node, area: Area2D) -> Dictionary:return _commit_purchase(level,area,"map")
@@ -138,6 +640,48 @@ static func shows_position(level: Node) -> bool:
     return level.build_system!=null and level.build_system.state.passives.has("compass")
 static func seller_price(seller: Dictionary) -> int:
     return int(seller.get("price", JOURNAL.PRICE))
+static func seller_trunk_hint(seller: Dictionary, config: Dictionary = {}) -> String:
+    return KNOWLEDGE.trunk_hint(seller, config)
+static func sync_beacon_state(level: Node) -> void:
+    if not is_instance_valid(level):
+        return
+    var trail := LEVEL_HOST.find(level, "CartographerPaperTrail") as CartographerPaperTrail
+    if is_instance_valid(trail):
+        trail.sync_ownership(level)
+    var beacon := LEVEL_HOST.find(level, "CartographerChantBeacon") as CartographerChantBeacon
+    if is_instance_valid(beacon):
+        beacon.refresh_beacon_state(level)
+static func sense_cartographer_chant(level: Node) -> Dictionary:
+    if not is_instance_valid(level) or not ("config" in level) or not (level.config is Dictionary):
+        return KNOWLEDGE.chant_proximity(Vector2.INF, Vector2.INF, {}, "", false, CHANT_BEACON_RANGE)
+    var reg_id := String(level.config.get("id", ""))
+    var flags: Dictionary = level.story_flags if ("story_flags" in level and level.story_flags is Dictionary) else {}
+    var beacon := LEVEL_HOST.find(level, "CartographerChantBeacon") as CartographerChantBeacon
+    var trail := LEVEL_HOST.find(level, "CartographerPaperTrail") as CartographerPaperTrail
+    var seller_area: Area2D = null
+    for child in LEVEL_HOST.children(level):
+        if child is Area2D and String(child.get_meta("map_seller_region", "")) == reg_id:
+            seller_area = child
+            break
+    var seller_data: Dictionary = seller_area.get_meta("map_seller_data", {}) if is_instance_valid(seller_area) else {}
+    var status: Dictionary
+    if is_instance_valid(beacon):
+        status = beacon.refresh_beacon_state(level)
+    else:
+        var player_node: Node2D = level.get("player") as Node2D
+        var player_pos := player_node.global_position if is_instance_valid(player_node) else Vector2.INF
+        var seller_pos := seller_area.global_position if is_instance_valid(seller_area) else Vector2.INF
+        var in_room := false
+        if is_instance_valid(player_node) and is_instance_valid(seller_area) and level.has_method("_room_for_position"):
+            var pr := String(level._room_for_position(player_node.position).get("id", ""))
+            var sr := String(level._room_for_position(seller_area.position).get("id", ""))
+            in_room = not sr.is_empty() and pr == sr
+        status = KNOWLEDGE.chant_proximity(player_pos, seller_pos, flags, reg_id, in_room, CHANT_BEACON_RANGE)
+    status["npc_id"] = String(seller_data.get("npc_id", seller_area.name if is_instance_valid(seller_area) else ""))
+    status["seller_position"] = seller_area.global_position if is_instance_valid(seller_area) else Vector2.INF
+    status["trunk_hint"] = seller_trunk_hint(seller_data, level.config)
+    status["trail_count"] = trail.trail_count() if is_instance_valid(trail) else 0
+    return status
 static func public_room(room: Dictionary) -> bool:
     return KNOWLEDGE.public_room(room)
 static func region_bounds(level: Node) -> Rect2:
@@ -238,10 +782,21 @@ static func render(level: Node) -> void:
         notice.name="MapNotPurchased"
         notice.position=Vector2(100,100)
         notice.size=Vector2(870,180)
-        notice.text="还未获得此区域地图"
         notice.add_theme_color_override("font_color",SURFACE.INK)
         notice.add_theme_font_size_override("font_size",21)
         host.add_child(notice)
+        notice.text="还未获得此区域地图"
+        var chant_info := sense_cartographer_chant(level)
+        if bool(chant_info.get("active", false)):
+            var chant_hint := Label.new()
+            chant_hint.name = "MapChantHint"
+            chant_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+            chant_hint.position = Vector2(100, 146)
+            chant_hint.size = Vector2(870, 64)
+            chant_hint.add_theme_color_override("font_color", SURFACE.INK)
+            chant_hint.add_theme_font_size_override("font_size", 17)
+            host.add_child(chant_hint)
+            chant_hint.text = "附近传来制图师的吟唱声；循着歌声与散落的盐墨纸页即可寻获本区底图。"
         level.map_text.text="%s / %s 返回" % [level.ui_shell._short_binding("map"),level.ui_shell._short_binding("close_overlay")]
         return
     var rooms: Array=[]
@@ -257,6 +812,20 @@ static func render(level: Node) -> void:
     surface.name = "SurveySilhouette"
     surface.size = host.size
     host.add_child(surface)
+    var draft_links := SurveyDraftLinks.new()
+    draft_links.name = "SurveyDraftLinks"
+    draft_links.size = host.size
+    var projected_links: Array[Dictionary] = []
+    for raw_link in KNOWLEDGE.draft_trunk_links(level.config, level.story_flags, id):
+        projected_links.append({
+            "from": raw_link.from,
+            "to": raw_link.to,
+            "from_point": level._map_world_to_overlay(raw_link.from_point, bounds, draw_size),
+            "to_point": level._map_world_to_overlay(raw_link.to_point, bounds, draw_size),
+            "is_shortcut": raw_link.is_shortcut,
+        })
+    draft_links.links = projected_links
+    host.add_child(draft_links)
     for room in rooms:
         var room_id:=String(room.id)
         var detailed:=JOURNAL.charted(level.story_flags,id,room_id)
