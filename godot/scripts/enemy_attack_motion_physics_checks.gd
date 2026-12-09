@@ -13,6 +13,7 @@ static func run(harness: SceneTree) -> void:
 	await _check_iss13_single_wound_real_physics(harness)
 	_check_wax_bee_stinger_release(harness)
 	_check_commander_rally_release(harness)
+	_check_lutist_fan_release(harness)
 	await _check_iss14_player_vs_wall_and_guard(harness)
 	await _check_iss15_vault_kinematics_real_physics(harness)
 	await _check_iss11_pose_loop_role_and_phase_cleanup(harness)
@@ -120,6 +121,42 @@ static func _check_commander_rally_release(harness: SceneTree) -> void:
 	var banner: Array = commander.owned_attack_effects.slice(previous)
 	harness.check(banner.size() == 4 and banner[0].shared_wound_receipt.is_empty(),
 		"the ordinary banner line keeps its own original behavior")
+	stage.queue_free()
+
+
+static func _check_lutist_fan_release(harness: SceneTree) -> void:
+	var stage := FIXTURES.MotionStage.new()
+	harness.root.add_child(stage)
+	var target := FIXTURES.PaidTarget.new()
+	stage.add_child(target)
+	var chapter: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch04_broken_string_greenhouse.json"))
+	var placement: Dictionary = chapter.enemy_spawns.filter(func(row: Dictionary) -> bool: return row.id == "E13")[0]
+	var lutist := FIXTURES.Enemy.new()
+	lutist.configure(placement, "", false, chapter.ai_profiles.pollen_lutist)
+	stage.add_child(lutist)
+	lutist.attack_direction = 1
+	lutist.attack_target = Vector2(1556, 1604)
+	var fan: Dictionary = lutist.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == "pollen_arcs")[0]
+	lutist._spawn_command_effects(fan, false)
+	var bolts: Array = lutist.owned_attack_effects.duplicate()
+	harness.check(bolts.size() == 4, "the E13 fan still casts all four shots")
+	if bolts.size() == 4:
+		harness.check(bolts[0].velocity != bolts[3].velocity and bolts.all(func(bolt: Node) -> bool: return bolt.get_meta("blockable", false)),
+			"the distinct fan trajectories and blockable shots remain")
+		target.reject_next = true
+		bolts[0]._apply_player_contact(target, bolts[0].position)
+		bolts[1]._apply_player_contact(target, bolts[1].position)
+		harness.check(target.hp == 19, "a rejected fan shot does not spend the first actual wound")
+		bolts[2]._apply_player_contact(target, bolts[2].position)
+		bolts[3]._apply_player_contact(target, bolts[3].position)
+		harness.check(target.hp == 19 and not bolts[2].hit_player and not bolts[3].hit_player,
+			"trailing sibling shots do not wound the player again after knockback")
+		lutist._spawn_command_effects(fan, false)
+		var later: Array = lutist.owned_attack_effects.slice(4)
+		harness.check(later.size() == 4, "a separate fan still produces all four shots")
+		if later.size() == 4:
+			later[0]._apply_player_contact(target, later[0].position)
+			harness.check(target.hp == 18, "a separate fan can wound again")
 	stage.queue_free()
 
 
