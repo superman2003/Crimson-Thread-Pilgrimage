@@ -8,6 +8,7 @@ static func run(harness: SceneTree) -> void:
 	_check_sentinel_ring_release_wound(harness)
 	_check_censer_rain_receipts(harness)
 	_check_lutist_pool_receipts(harness)
+	_check_mirror_chariot_pool_receipts(harness)
 	var stage := Node2D.new()
 	harness.root.add_child(stage)
 	var target := FIXTURES.Target.new()
@@ -884,4 +885,65 @@ static func _check_lutist_pool_receipts(harness: SceneTree) -> void:
 		fan[0]._apply_player_contact(target, fan[0].position)
 	harness.check(fan.size() == 4 and target.hp == before - 1,
 		"a pollen fan can pay its first wound after the preceding pools")
+	stage.queue_free()
+
+
+static func _check_mirror_chariot_pool_receipts(harness: SceneTree) -> void:
+	var stage := FIXTURES.MotionStage.new()
+	harness.root.add_child(stage)
+	var target := FIXTURES.PaidTarget.new()
+	stage.add_child(target)
+	var chapter: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+		"res://data/demo_ch05_obsidian_pilgrim_road.json"))
+	var actor := FIXTURES.Enemy.new()
+	var guard_spec: Dictionary = {}
+	for spec: Dictionary in chapter.get("enemy_spawns", []):
+		if spec.get("id") == "E13":
+			guard_spec = spec
+			break
+	harness.check(not guard_spec.is_empty(), "mirror approach has the authored E13 chariot")
+	if guard_spec.is_empty():
+		actor.free()
+		stage.queue_free()
+		return
+	actor.configure(guard_spec, "")
+	stage.add_child(actor)
+	actor.attack_target = Vector2(250, 40)
+	actor.attack_direction = -1
+	var caltrops: Dictionary = {}
+	for move: Dictionary in actor.ai_commands:
+		if move.get("id") == "chariot_caltrops":
+			caltrops = move
+			break
+	harness.check(not caltrops.is_empty(), "E13 keeps its own caltrop command")
+	if caltrops.is_empty():
+		stage.queue_free()
+		return
+	actor._spawn_command_effects(caltrops, true)
+	var first := actor.owned_attack_effects.duplicate()
+	harness.check(first.size() == 3, "mirror chariot still spawns all three pools")
+	if first.size() != 3:
+		stage.queue_free()
+		return
+	var all_announced := true
+	for pool: Node in first:
+		all_announced = (all_announced and pool.effect_kind == "pool"
+			and not pool.get_meta("blockable", true) and is_equal_approx(pool.arm_delay, 1.6))
+	harness.check(all_announced
+		and is_equal_approx(first[1].position.x - first[0].position.x, 90.0)
+		and is_equal_approx(first[2].position.x - first[1].position.x, 90.0),
+		"caltrop warning, gaps and unblockability are unchanged")
+	target.reject_next = true
+	harness.check(not first[2]._apply_player_contact(target, first[2].position),
+		"an invulnerable contact does not spend the caltrop wound")
+	harness.check(first[1]._apply_player_contact(target, first[1].position) and target.hp == 19,
+		"center pool keeps the first wound")
+	harness.check(not first[0]._apply_player_contact(target, first[0].position)
+		and target.hp == 19 and not first[0].hit_player,
+		"knockback into the adjacent pool cannot wound again within the same release")
+	var hp_before_next := target.hp
+	actor._spawn_command_effects(caltrops, true)
+	var next := actor.owned_attack_effects.slice(first.size())
+	harness.check(next.size() == 3 and next[0]._apply_player_contact(target, next[0].position)
+		and target.hp == hp_before_next - 1, "the next E13 release can wound independently")
 	stage.queue_free()
