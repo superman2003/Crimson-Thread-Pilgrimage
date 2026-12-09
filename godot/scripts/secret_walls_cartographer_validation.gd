@@ -235,6 +235,19 @@ func _verify_world_walls_and_cartographer() -> void:
 			reg + " spawns CartographerChantBeacon and >=6 CartographerPaperTrail pages within 950px")
 		check(not reg_beacon.is_in_group("hazard") and not reg_beacon.is_in_group("pogo_surface") and not reg_trail.is_in_group("hazard") and not reg_trail.is_in_group("pogo_surface"),
 			reg + " cartographer beacon and paper trail obey trap-free group contract")
+		if reg == "demo_ch05_obsidian_pilgrim_road" and is_instance_valid(reg_trail):
+			var route: Array[Vector2] = [Vector2(1270, 2760), Vector2(1120, 2760), Vector2(965, 2760), Vector2(798, 2708), Vector2(670, 2708), Vector2(535, 2756)]
+			var aligned: bool = reg_trail.trail_count() == route.size()
+			if aligned:
+				for i in route.size():
+					var next := route[i + 1] if i + 1 < route.size() else Vector2(460, 2720)
+					var item: Dictionary = reg_trail.trail_items[i]
+					aligned = aligned and (item.world_pos as Vector2).is_equal_approx(route[i]) \
+						and (item.dir as Vector2).dot((next - route[i]).normalized()) > 0.999
+			check(aligned, "Obsidian papers lie on the six ordered public landings and mark the next reachable step")
+			check(reg_trail.min_trail_distance() > 82.0 and reg_trail.min_trail_distance() < 85.0
+				and reg_trail.max_trail_distance() < 812.0, "Obsidian paper route continues from the approach to beside the seller")
+
 		for entry in by_region[reg]:
 			var cid := String(entry.id)
 			var wall: Area2D = LEVEL_HOST.find(scene, "SecretWall_" + cid) as Area2D
