@@ -10,7 +10,7 @@ extends RefCounted
 
 const GROUPS := {
 	"region_nodes": ["flat_map_art", "chapter_terrain", "cave_world", "cave_lifts", "world_platforms",
-		"world_gameplay_residency", "gate_body", "locked_gate_bodies", "boss_actor", "boss_arena_lock_body",
+		"world_gameplay_residency", "gate_body", "locked_gate_bodies", "boss_actor", "boss_arena_lock_body", "boss_arena_exit_lock_body",
 		"challenge_arena_lock_body", "hidden_route_clues", "ending_aftermath", "nearby_interactable",
 		"death_cache_area", "metsys_bridge", "region_tweens"],
 	"region_runtime": ["config_path", "npc_residency_memory", "save_point_residency_memory", "config", "current_campaign_chapter",
