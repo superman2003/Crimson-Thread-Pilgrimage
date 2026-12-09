@@ -577,6 +577,14 @@ static func input(ui: Node, event: InputEvent) -> void:
             # actual key/d-pad movement onto a tile previews that item.
             BAG.select_after_native_focus.call_deferred(ui, BAG.item_focus_id(ui))
     if ui.bag.visible and event is InputEventKey:
+        if ui.bag_category != "旅记" and event.keycode in [KEY_UP, KEY_DOWN]:
+            # GUI arrows follow their logical action. The physical code can be
+            # absent or name another key, so base preview and poll suppression
+            # on the same event that actually moves focus between rows.
+            ui.set_meta("bag_vertical_native", event.pressed)
+            if event.pressed:
+                BAG.select_after_native_focus.call_deferred(ui, BAG.item_focus_id(ui))
+            return
         var nav_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
         if nav_code in [KEY_UP,KEY_DOWN]:
             if not event.pressed:
