@@ -108,12 +108,12 @@ static func build_bag_journal_tools(ui: Node) -> void:
     ui.journal_tools=HBoxContainer.new()
     ui.journal_tools.position=Vector2(34,222)
     ui.journal_tools.size=Vector2(645,30)
-    ui.journal_tools.add_theme_constant_override("separation",6)
+    ui.journal_tools.add_theme_constant_override("separation",SPACING.TIGHT)
     ui.bag.add_child(ui.journal_tools)
     # Enter the tree before setting text: shaping text on a detached control
     # costs several ms each (see the 10-21 UI rebuild report).
     ui.journal_search=LineEdit.new()
-    ui.journal_search.custom_minimum_size=Vector2(100,30)
+    ui.journal_search.custom_minimum_size=Vector2(88,30)
     ui.journal_search.size_flags_horizontal=Control.SIZE_EXPAND_FILL
     ui.journal_search.add_theme_font_size_override("font_size",TYPE.CONTROL)
     ui.journal_tools.add_child(ui.journal_search)
