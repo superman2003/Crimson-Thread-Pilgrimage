@@ -6,6 +6,7 @@ extends Node2D
 
 const PLANAR_WATER_SHADER := preload("res://shaders/planar_water.gdshader")
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
+const PLAYER_ACROBATICS := preload("res://scripts/player_acrobatics_rig.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 
 const NODE_NAME := "PlanarWaterReflections"
@@ -588,28 +589,36 @@ func _resolve_player() -> Node2D:
 	return p as Node2D if p is Node2D and is_instance_valid(p) else null
 
 
+func _sprite_frame(sprite: AnimatedSprite2D) -> Texture2D:
+	if sprite == null or sprite.sprite_frames == null:
+		return null
+	var bank := sprite.sprite_frames
+	var anim := sprite.animation
+	if not bank.has_animation(anim) or bank.get_frame_count(anim) <= 0:
+		return null
+	return bank.get_frame_texture(anim, clampi(sprite.frame, 0, bank.get_frame_count(anim) - 1))
+
+
 func _extract_player_sprite_state(player: Node2D) -> Dictionary:
+	var spr := PLAYER_ACROBATICS.get_rig(player) as AnimatedSprite2D
 	var tex: Texture2D = null
-	var flip_h := false
-	var draw_size := Vector2(48.0, 68.0)
-	var spr := player.get_node_or_null("AnimatedSprite2D") as AnimatedSprite2D
-	if spr != null and spr.sprite_frames != null:
-		flip_h = spr.flip_h
-		var anim := spr.animation
-		if spr.sprite_frames.has_animation(anim) and spr.sprite_frames.get_frame_count(anim) > 0:
-			var fidx := clampi(spr.frame, 0, spr.sprite_frames.get_frame_count(anim) - 1)
-			tex = spr.sprite_frames.get_frame_texture(anim, fidx)
-			if tex != null:
-				var ts := tex.get_size()
-				draw_size = Vector2(
-					clampf(ts.x * absf(spr.scale.x) * 0.52, 34.0, 88.0),
-					clampf(ts.y * absf(spr.scale.y) * 0.46, 28.0, 78.0)
-				)
-	if not flip_h and &"facing" in player:
-		flip_h = int(player.get("facing")) < 0
+	if spr != null and spr.is_visible_in_tree() and spr.self_modulate.a > 0.01:
+		tex = _sprite_frame(spr)
 	if tex == null:
-		tex = fallback_hero_silhouette_texture()
-	return {"texture": tex, "flip_h": flip_h, "size": draw_size}
+		spr = player.get_node_or_null("AnimatedSprite2D") as AnimatedSprite2D
+		tex = _sprite_frame(spr)
+	if tex == null:
+		return {
+			"texture": fallback_hero_silhouette_texture(),
+			"flip_h": &"facing" in player and int(player.get("facing")) < 0,
+			"size": Vector2(48.0, 68.0),
+		}
+	var ts := tex.get_size()
+	var draw_size := Vector2(
+		clampf(ts.x * absf(spr.scale.x) * 0.52, 34.0, 88.0),
+		clampf(ts.y * absf(spr.scale.y) * 0.46, 28.0, 78.0)
+	)
+	return {"texture": tex, "flip_h": spr.flip_h, "size": draw_size}
 
 
 func _update_player_reflection_and_wading(delta: float) -> void:
@@ -639,15 +648,17 @@ func _update_player_reflection_and_wading(delta: float) -> void:
 			var pl := basin.proxy_layer
 			var next_tex: Texture2D = sprite_info.get("texture", null) as Texture2D
 			var next_flip: bool = bool(sprite_info.get("flip_h", false))
+			var next_size: Vector2 = sprite_info.get("size", Vector2(48.0, 68.0))
 			var changed: bool = (not pl.player_visible) \
 				or absf(pl.player_world_x - p_pos.x) > 0.35 \
 				or absf(pl.player_height_above - maxf(0.0, height_above)) > 0.35 \
 				or pl.player_tex != next_tex \
-				or pl.player_flip_h != next_flip
+				or pl.player_flip_h != next_flip \
+				or not pl.player_draw_size.is_equal_approx(next_size)
 			pl.player_visible = true
 			pl.player_tex = next_tex
 			pl.player_flip_h = next_flip
-			pl.player_draw_size = sprite_info.get("size", Vector2(48.0, 68.0))
+			pl.player_draw_size = next_size
 			pl.player_world_x = p_pos.x
 			pl.player_height_above = maxf(0.0, height_above)
 			pl.player_opacity = alpha
