@@ -121,7 +121,7 @@ static func get_heal_readiness(player: Node) -> Dictionary:
     elif player.hp >= player.max_hp: reason = "full_health"
     elif player.energy < player.heal_energy_cost: reason = "energy"
     elif not player.is_on_floor() and not player._heal_airborne(): reason = "airborne"
-    elif absf(player._move_axis()) > 0.1 or Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("dash"): reason = "moving"
+    elif absf(player._move_axis()) > 0.1 or PLAYER_INPUT_BUFFER.just_pressed_for_gameplay(player, &"jump") or PLAYER_INPUT_BUFFER.just_pressed_for_gameplay(player, &"dash"): reason = "moving"
     return {"available":reason=="ready", "reason":reason, "cost":player.heal_energy_cost,
         "reserved":player.heal_reserved_cost if player.heal_timer>0.0 else 0,
         "missing_energy":maxi(0,player.heal_energy_cost-player.energy), "amount":mini(player.heal_amount,maxi(0,player.max_hp-player.hp)),
@@ -178,7 +178,7 @@ static func set_heal_audio_paused(player: Node, paused: bool) -> void:
 static func update_heal(player: Node, delta: float) -> void:
     if player.heal_timer <= 0.0:
         return
-    if (not player.is_on_floor() and not player._heal_airborne()) or Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("dash") or absf(player._move_axis()) > 0.1:
+    if (not player.is_on_floor() and not player._heal_airborne()) or PLAYER_INPUT_BUFFER.just_pressed_for_gameplay(player, &"jump") or PLAYER_INPUT_BUFFER.just_pressed_for_gameplay(player, &"dash") or absf(player._move_axis()) > 0.1:
         player._interrupt_heal()
         if player.feel != null and player.hurt_timer <= 0.0 and player.death_timer <= 0.0:
             player._add_trauma(0.08)

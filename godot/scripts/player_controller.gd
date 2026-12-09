@@ -923,7 +923,7 @@ func _step_combat_and_horizontal_motion(delta: float, input_axis: float) -> void
 
     if Input.is_action_just_pressed("crown_resonance"):
         _try_resonance()
-    if Input.is_action_just_pressed("heal"):
+    if PLAYER_INPUT_BUFFER.just_pressed_for_gameplay(self, &"heal"):
         _try_heal()
 
     if PLAYER_INPUT_BUFFER.consume_action_input(self, &"attack") or PLAYER_INPUT_BUFFER.consume_action_input(self, &"hook") \

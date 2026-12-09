@@ -267,17 +267,25 @@ func _exit_tree() -> void:
     if holding_pause:
         release()
 
-func _mark_closed() -> void:
+func _mark_closed(resume_input: InputEvent = null) -> void:
     PROMPT_BINDINGS.clear_held_joy_buttons()
     closed_frame = Engine.get_process_frames()
     closed_physics_frame = Engine.get_physics_frames()
     if is_instance_valid(level):
         level.set_meta("pause_suppress_frame", closed_frame)
         level.set_meta("pause_resume_physics_frame", closed_physics_frame)
+        if resume_input != null:
+            level.set_meta(&"pause_resume_input_event", resume_input)
+        elif level.has_meta(&"pause_resume_input_event"):
+            level.remove_meta(&"pause_resume_input_event")
         level.set_meta("gamepad_chord_frame", closed_frame)
     for action_name in ["close_overlay", "dash", "jump", "inventory", "map", "build_menu"]:
         if InputMap.has_action(action_name):
             Input.action_release(action_name)
+    # Release only a Heal press that actually closed this menu, so a separate
+    # Heal input can register even before the next physics tick.
+    if resume_input != null and InputMap.has_action(&"heal") and resume_input.is_action_pressed(&"heal"):
+        Input.action_release(&"heal")
     if name == NODE_NAME:
         name = "PauseMenuClosing"
 
@@ -290,7 +298,7 @@ func _input(event: InputEvent) -> void:
     var cancel_pad: bool = event is InputEventJoypadButton and event.pressed and (event.button_index == JOY_BUTTON_B or event.button_index == JOY_BUTTON_START)
     if cancel_key or cancel_pad:
         get_viewport().set_input_as_handled()
-        choose("resume")
+        choose("resume", event)
 
 static func _is_player_dying(target_level: Node) -> bool:
     if not is_instance_valid(target_level):
@@ -392,7 +400,7 @@ func _leave_world(action: String, discarded: bool = false) -> void:
                     has_journey = FileAccess.file_exists(save_path)
             TITLE_CARD.open(level, has_journey)
 
-func choose(action: String) -> void:
+func choose(action: String, resume_input: InputEvent = null) -> void:
     if is_queued_for_deletion():
         return
     if action == "discard_leave":
@@ -406,7 +414,7 @@ func choose(action: String) -> void:
         _leave_world(action, false)
         return
     var target_level := level
-    _mark_closed()
+    _mark_closed(resume_input if action == "resume" else null)
     release()
     if action == "settings" and is_instance_valid(target_level) and target_level.has_method("_toggle_audio_settings"):
         target_level._toggle_audio_settings()
