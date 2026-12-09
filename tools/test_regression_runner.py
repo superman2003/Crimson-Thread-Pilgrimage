@@ -697,6 +697,10 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(suite_path('tests/verify_world_narrative'),
                          'res://tests/verify_world_narrative.gd')
 
+    def test_dialog_layout_uses_native_gl_without_automatic_rasterization(self):
+        self.assertEqual(render_loop_args(True, 'dialog_viewport_fit'), ['--disable-render-loop'])
+        self.assertEqual(render_loop_args(False, 'dialog_viewport_fit'), [])
+
     def test_missing_gl_display_never_falls_back(self):
         result = self.run_engine('print("FIXTURE_ENGINE_RAN")\n', missing_display=True)
         self.assertNotEqual(result.returncode, 0)
