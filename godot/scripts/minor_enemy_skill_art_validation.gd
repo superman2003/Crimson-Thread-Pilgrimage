@@ -85,7 +85,7 @@ func run() -> void:
     var catalogue: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_creature_combat.json"))
     var registry := ART.registry()
     check(registry.get("creatures",{}).size() == 40,"all forty ordinary species registered")
-    check(registry.get("commands",{}).size() == 90,"eighty base and ten elite attacks registered")
+    check(registry.get("commands",{}).size() == 91,"base, elite and Tree Heart encounter attacks registered")
     if registry.get("creatures",{}).is_empty():
         print("MINOR_ENEMY_SKILL_ART_VALIDATION creatures=0 commands=0 executions=0 checks=%d failures=%d" % [checks,failures])
         quit(1)
@@ -114,7 +114,17 @@ func run() -> void:
         var image: Image = actor.minor_skill_texture.get_image()
         check(image.get_size() == Vector2i(registry.creatures[kind].size[0],registry.creatures[kind].size[1]),kind + " imported atlas matches measured size")
         var calls_before := SHARED_ART.synchronous_texture_loads
-        for command in commands_for(catalogue[kind]):
+        var commands := commands_for(catalogue[kind])
+        if kind == "root_cage_hunter":
+            var greenhouse: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+                "res://data/demo_ch04_broken_string_greenhouse.json"))
+            for spawn: Dictionary in greenhouse.get("enemy_spawns", []):
+                if spawn.get("id") != "E11":
+                    continue
+                for command: Dictionary in spawn.get("encounter_profile", {}).get("attacks", []):
+                    if command.get("id") == "cage_snap":
+                        commands.append(command.duplicate(true))
+        for command in commands:
             var cid := String(command.id)
             command_count += 1
             if bool(command.get("elite_only",false)):
@@ -327,7 +337,7 @@ func run() -> void:
     await verify_support(arena,catalogue,registry)
     await verify_contact_attacks(arena,catalogue,registry)
     await verify_reduced_flash_and_interruption(arena,catalogue)
-    check(command_count==90 and execution_count==42 and elite_count==10,"all eighty base and ten elite commands covered, with forty-two missing executions supplied")
+    check(command_count==91 and execution_count==43 and elite_count==10,"all base, elite and Tree Heart commands and forty-three execution registrations covered")
     check(dive_count==5 and fan_count==12,"all five flight dives and twelve multi-shot spread fans covered by directional warnings")
     check(ART.frame_for(0)==0 and ART.frame_for(.5)==1 and ART.frame_for(.999)==2 and ART.frame_for(1)==2,"warning never fades to invisible before release")
     RETIREMENT.retire_tree(arena)

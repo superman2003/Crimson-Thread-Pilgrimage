@@ -32,6 +32,7 @@ func run() -> void:
     root.size = Vector2i(1280, 720)
     await encounters()
     await room_views()
+    await tree_heart_close_strike()
     for action in ["attack", "move_left", "move_right", "heal"]:
         Input.action_release(action)
     await frames()
@@ -81,7 +82,7 @@ func encounters() -> void:
             check(not enemy.engage_announced and player.hp == hp_before, eid + " does not initiate combat at the NPC's horizontal position: player=%s enemy=%s spawn=%s leash=%s engaged=%s hp=%d->%d" % [player.global_position, enemy.global_position, enemy.spawn_position, enemy.leash_radius, enemy.engage_announced, hp_before, player.hp])
             check(absf(enemy.global_position.x - enemy.spawn_position.x) <= enemy.leash_radius + 1, eid + " patrol stays in its authored territory")
         else:
-            check(minf(enemy.ai_commands[0].recover, enemy.ai_commands[1].recover) > player.heal_duration + 0.15, "Tree-heart hunter offers recovery after net and pounce")
+            check(minf(enemy.ai_commands[0].recover, enemy.ai_commands[1].recover) > player.heal_duration + 0.15, "Tree-heart hunter offers recovery after net and close strike")
             player.global_position = Vector2(enemy.global_position.x + 65, 2640)
             player.hurt_timer = 0
             var hp_before: int = player.hp
@@ -99,6 +100,75 @@ func encounters() -> void:
         await frames(8)
     stage.queue_free()
     await frames(6)
+
+
+## Runs the real E11 with the sanctuary patrol fence and ordinary damage;
+## this complements the long flat-floor fixture rather than replacing it.
+func tree_heart_close_strike() -> void:
+    var world = load("res://scenes/World.tscn").instantiate()
+    world.config_path = PATH
+    world.world_resume = false
+    world.world_save_path = "user://greenhouse_e11_close_fixture.json"
+    world.entry_spawn_override_enabled = true
+    world.entry_spawn_override = Vector2(2870, 1598)
+    root.add_child(world)
+    await preload("res://scripts/world_ready_validation_helper.gd").wait_for(world)
+    current_scene = world
+    await frames(4)
+    var player: CharacterBody2D = world.player
+    var hunter: Area2D = null
+    for candidate in get_nodes_in_group("enemy"):
+        if LEVEL_HOST.of(candidate) == world and candidate.spawn_id == "E11":
+            hunter = candidate
+            break
+    check(hunter != null and world.current_room_id == "tree_heart",
+        "Original Tree Heart hosts E11 (room: %s, hunter: %s)" % [world.current_room_id, hunter != null])
+    if hunter != null:
+        var hp_before: int = player.hp
+        var bounds: Vector2 = hunter.movement_limits()
+        check(bounds.y - bounds.x < 40.0, "E11 retains the tight sanctuary fence")
+        # Hold during arrival, then walk toward the warm lamp's facing edge of
+        # the encounter. No injected enemy command or synthetic damage.
+        await frames(69)
+        Input.action_press(&"move_right")
+        await frames(9)
+        Input.action_release(&"move_right")
+        var warning_tick := -1
+        var recovery_tick := -1
+        var end_tick := -1
+        var hit_tick := -1
+        var hit_by_strike := false
+        var warning_drawn := false
+        var damage_before_warning: bool = player.hp < hp_before
+        for tick in 170:
+            await frames(1)
+            var is_snap: bool = hunter.active_attack.get("id") == "cage_snap"
+            if is_snap and hunter.state == "windup" and warning_tick < 0:
+                warning_tick = tick
+                for warning in hunter.get_children():
+                    if warning.get_meta("minor_enemy_skill_art", "") == "warning":
+                        warning_drawn = warning.visible and warning.direction == hunter.attack_direction
+                        break
+            if player.hp < hp_before and hit_tick < 0:
+                hit_tick = tick
+                hit_by_strike = is_snap and hunter.state == "active" and hunter.attack_has_hit
+            if is_snap and hunter.state == "recover" and recovery_tick < 0:
+                recovery_tick = tick
+            if recovery_tick >= 0 and hunter.state != "recover":
+                end_tick = tick
+                break
+        check(not damage_before_warning and warning_tick >= 0 and warning_drawn,
+            "Approaching E11 has a visible close warning with no passive body loss")
+        check(hit_tick > warning_tick and hit_by_strike and player.hp == hp_before - 1,
+            "The warned close strike, not body contact, pays exactly one wound")
+        check(recovery_tick > hit_tick and end_tick - recovery_tick >= 72,
+            "E11 keeps the full 1.2s authored close-strike recovery")
+    var retirement := preload("res://scripts/audio_retirement.gd")
+    retirement.retire_tree(world)
+    world.queue_free()
+    await process_frame
+    check(await retirement.drain(self), "Tree Heart combat fixture retires its live audio")
+
 
 func room_views() -> void:
     for suffix in ["", ".bak", ".tmp"]:

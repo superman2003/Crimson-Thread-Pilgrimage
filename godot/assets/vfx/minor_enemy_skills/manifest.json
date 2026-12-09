@@ -10466,6 +10466,156 @@
           }
         ]
       }
+    },
+    "cage_snap": {
+      "kind": "root_cage_hunter",
+      "type": "melee",
+      "warning": {
+        "topology": "sweep",
+        "source": "art_requests/minor_enemy_skills_v4/incoming/FX_M_root_cage_hunter.png",
+        "source_sha256": "f8c101ca18975f030488cd4db3a4fcaa742960a12fa530ac4b04a035f5174d7d",
+        "frames": [
+          {
+            "source_rect": [
+              0,
+              254,
+              555,
+              507
+            ],
+            "source_anchor": [
+              350.0,
+              384.5
+            ],
+            "scale_xy": [
+              0.5925925925925926,
+              0.6986899563318777
+            ],
+            "atlas_rect": [
+              0,
+              192,
+              192,
+              192
+            ]
+          },
+          {
+            "source_rect": [
+              555,
+              254,
+              999,
+              507
+            ],
+            "source_anchor": [
+              783.0,
+              384.0
+            ],
+            "scale_xy": [
+              0.6060606060606061,
+              0.7017543859649122
+            ],
+            "atlas_rect": [
+              192,
+              192,
+              192,
+              192
+            ]
+          },
+          {
+            "source_rect": [
+              999,
+              254,
+              1536,
+              507
+            ],
+            "source_anchor": [
+              1218.5,
+              384.5
+            ],
+            "scale_xy": [
+              0.6037735849056604,
+              0.6986899563318777
+            ],
+            "atlas_rect": [
+              384,
+              192,
+              192,
+              192
+            ]
+          }
+        ]
+      },
+      "execution": {
+        "topology": "sweep",
+        "source": "art_requests/minor_enemy_skills_v4/incoming/FX_M_root_cage_hunter.png",
+        "source_sha256": "f8c101ca18975f030488cd4db3a4fcaa742960a12fa530ac4b04a035f5174d7d",
+        "frames": [
+          {
+            "source_rect": [
+              0,
+              507,
+              546,
+              741
+            ],
+            "source_anchor": [
+              335.0,
+              625.5
+            ],
+            "scale_xy": [
+              0.39800995024875624,
+              0.7582938388625592
+            ],
+            "atlas_rect": [
+              0,
+              384,
+              192,
+              192
+            ]
+          },
+          {
+            "source_rect": [
+              546,
+              507,
+              1028,
+              741
+            ],
+            "source_anchor": [
+              779.0,
+              627.5
+            ],
+            "scale_xy": [
+              0.39800995024875624,
+              0.7582938388625592
+            ],
+            "atlas_rect": [
+              192,
+              384,
+              192,
+              192
+            ]
+          },
+          {
+            "source_rect": [
+              1028,
+              507,
+              1536,
+              741
+            ],
+            "source_anchor": [
+              1239.5,
+              634.5
+            ],
+            "scale_xy": [
+              0.39800995024875624,
+              0.7582938388625592
+            ],
+            "atlas_rect": [
+              384,
+              384,
+              192,
+              192
+            ]
+          }
+        ]
+      }
     }
   },
   "extras": {

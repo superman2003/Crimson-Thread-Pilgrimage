@@ -77,6 +77,9 @@ def build():
   stream=io.BytesIO();atlas.save(stream,'PNG',optimize=True);output[OUT/(job['kind']+'.png')]=stream.getvalue()
   creatures[job['kind']]=dict(texture='res://assets/vfx/minor_enemy_skills/'+job['kind']+'.png',size=list(atlas.size),rgba_sha256=digest(atlas.tobytes()))
  for cid,extra in [('wax_charge','wax_trail'),('pipe_mortar','pipe_impact')]:commands[cid]['hazard_warning']=extras[extra]['warning']
+ # The planted sweep reuses the hunter's ink; anchor it to the close hit box.
+ pounce=commands['cage_pounce']
+ commands['cage_snap']=dict(kind=pounce['kind'],type='melee',warning={**pounce['warning'],'topology':'sweep'},execution=pounce['execution'])
  manifest=dict(schema=1,cell=CELL,material_footprint=160,creatures=creatures,commands=commands,extras=extras)
  output[OUT/'manifest.json']=(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n').encode('utf-8')
  return output
@@ -90,5 +93,5 @@ def main():
    same=Image.open(path).convert('RGBA').tobytes()==Image.open(io.BytesIO(data)).convert('RGBA').tobytes() if path.suffix=='.png' else path.read_bytes()==data
    if not same:raise ValueError('Stale '+str(path))
   else:path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
- print('MINOR_ENEMY_SKILL_ART_BUILD creatures=40 commands=90 executions=42 extras=6 check='+str(a.check))
+ print('MINOR_ENEMY_SKILL_ART_BUILD creatures=40 commands=91 executions=43 extras=6 check='+str(a.check))
 if __name__=='__main__':main()
