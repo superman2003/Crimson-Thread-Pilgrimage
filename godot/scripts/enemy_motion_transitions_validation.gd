@@ -182,6 +182,51 @@ func check_pursuit_at_territory_edge(stage: Node2D) -> void:
     flyer.queue_free()
 
 
+func check_root_vault_spacing_aim(stage: Node2D) -> void:
+    var region: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch04_broken_string_greenhouse.json"))
+    var spawn: Dictionary = {}
+    for entry in region.enemy_spawns:
+        if entry.id == "E12":
+            spawn = entry
+            break
+    check(not spawn.is_empty(), "root-vault hunter has the authored placement")
+    if spawn.is_empty(): return
+
+    var target := CharacterBody2D.new()
+    target.collision_layer = 0
+    stage.add_child(target)
+    const DT := 1.0 / 60.0
+    for side in [-1, 1]:
+        var distances: Array[float] = []
+        for keep_aim in [true, false]:
+            var hunter := ENEMY.new()
+            var placement := spawn.duplicate(true)
+            if not keep_aim:
+                placement.encounter_profile.erase("keep_ground_spacing_aim")
+            hunter.configure(placement, "", false, region.ai_profiles.root_cage_hunter)
+            hunter.position = Vector2(2000, 1400)
+            stage.add_child(hunter)
+            hunter.set_physics_process(false)
+            target.position = hunter.position + Vector2(side * 45.0, 0)
+            hunter.direction = side
+            hunter.ground_motion_planning = true
+            hunter._move_in_combat(DT, target)
+            var facing: int = side if keep_aim else -side
+            check(hunter.last_ai_decision == "space" and hunter.direction == facing,
+                "root-vault ground retreat plans backstep and preserves opt-in aim")
+            hunter.ground_motion_planning = false
+            var before := hunter.global_position
+            await physics_frame
+            hunter._apply_step_locomotion(DT, null, target, before, true, true)
+            var travel: float = (hunter.global_position.x - before.x) * -side
+            distances.append(travel)
+            check(travel >= 0.015 and hunter.direction == facing and hunter.requested_sprite_flip == (facing < 0),
+                "real backstep travels away without changing opt-in logical or requested sprite aim")
+            hunter.queue_free()
+        check(is_equal_approx(distances[0], distances[1]), "keeping aim does not change backstep travel")
+    target.queue_free()
+
+
 func check_grounded_locomotion(stage: Node2D) -> void:
     const GROUND_Y := 860.0
     var terrain := StaticBody2D.new()
@@ -501,6 +546,7 @@ func run() -> void:
     check_committed_lunge_at_territory_edge(stage)
     check_committed_vault_at_territory_edge(stage)
     check_pursuit_at_territory_edge(stage)
+    await check_root_vault_spacing_aim(stage)
     await check_grounded_locomotion(stage)
     if not output.is_empty():
         DirAccess.make_dir_recursive_absolute(output)

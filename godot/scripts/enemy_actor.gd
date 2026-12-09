@@ -882,9 +882,12 @@ func _apply_step_locomotion(delta: float, player_node: Node, target: Node, movem
             ground_body.velocity.x = 0.0
         ground_body.walk(self, player_node as PhysicsBody2D, speed, ground_target_speed, ground_stop_x, movement_limits(), delta)
         var travel := global_position.x - before_walk.x
-        if absf(travel) >= 0.015:
+        if target != null and ENEMY_ENGAGEMENT.ground_spacing_keeps_aim(self):
+            _face_target(target)
+        elif absf(travel) >= 0.015:
             direction = -1 if travel < 0.0 else 1
             _set_sprite_flip(direction < 0)
+        if absf(travel) >= 0.015:
             _set_enemy_animation("walk")
         else:
             _set_enemy_animation("idle")
