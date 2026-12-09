@@ -377,6 +377,15 @@ static func move_at_guard_post(actor: Node, delta: float, target: CharacterBody2
         actor._set_enemy_animation("idle")
 
 
+# A short ground backstep can keep watching the threat instead of flashing
+# a turn between adjacent spacing and windup ticks. Patrol and return still
+# face travel; attack phases own aim as before.
+static func ground_spacing_keeps_aim(actor: Node) -> bool:
+    return not actor.is_boss and actor.locomotion == "ground" \
+        and bool(actor.ai_profile.get("keep_ground_spacing_aim", false)) \
+        and actor.last_ai_decision in ["space", "threaten"]
+
+
 static func move_in_combat(actor: Node, delta: float, target: CharacterBody2D) -> void:
     if actor.locomotion == "stationary":
         actor.last_ai_decision="hold_position"
@@ -425,7 +434,7 @@ static func move_in_combat(actor: Node, delta: float, target: CharacterBody2D) -
     # A regular flyer can retreat while hovering. Its movement vector is
     # independent of aim: set the shared logical/visual facing only once.
     var hover_strafe: bool = not actor.is_boss and actor.locomotion == "flight" and actor.last_ai_decision == "space"
-    if moved and movement_direction != 0.0 and not hover_strafe:
+    if moved and movement_direction != 0.0 and not hover_strafe and not ground_spacing_keeps_aim(actor):
         actor.direction = -1 if movement_direction < 0.0 else 1
         actor._set_sprite_flip(actor.direction < 0)
     elif target != null:
