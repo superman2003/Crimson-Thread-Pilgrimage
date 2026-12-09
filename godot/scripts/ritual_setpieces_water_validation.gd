@@ -10,6 +10,7 @@ extends SceneTree
 
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const RITUALS := preload("res://scripts/ritual_setpieces.gd")
+const ACROBATICS_RIG := preload("res://scripts/player_acrobatics_rig.gd")
 const PLANAR_WATER := preload("res://scripts/planar_water_reflections.gd")
 const WATER_SHADER := preload("res://shaders/planar_water.gdshader")
 const SURFACE_VFX := preload("res://scripts/world_surface_vfx.gd")
@@ -204,6 +205,12 @@ func _validate_rituals_and_ch01_ch02_ch05_water() -> void:
 		var warmth_before := shrine.get_node_or_null("FirstBellWarmth")
 		var child_count_before := shrine.get_child_count()
 
+		# The player now attaches the production rig at startup. Remove it for
+		# these two fixture cases so the stub is the uniquely named rig, and
+		# deleting the stub really exercises the no-rig fallback.
+		var production_rig := ACROBATICS_RIG.get_rig(player)
+		if is_instance_valid(production_rig):
+			production_rig.free()
 		# Attach optional PlayerAcrobaticsRig stub to verify graceful synergy.
 		var rig_stub := AcrobaticsRigStub.new()
 		rig_stub.name = "PlayerAcrobaticsRig"
@@ -251,6 +258,7 @@ func _validate_rituals_and_ch01_ch02_ch05_water() -> void:
 		for _tick in 24:
 			await _frames(1)
 		_check(camera.zoom.is_equal_approx(base_zoom), "jump input retracts standalone shrine zoom back to exact baseline")
+		ACROBATICS_RIG.ensure_attached(player)
 
 	# 3. Setpiece B — Weaver Crimson Radial Silhouette Awakening (ability pickup + seal repair + flash_enabled=false + early fade).
 	player.velocity = Vector2.ZERO
