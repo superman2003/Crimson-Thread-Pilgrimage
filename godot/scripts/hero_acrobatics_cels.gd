@@ -1,6 +1,6 @@
 extends RefCounted
 ## Procedural hand-inked silk-doll v2 acrobatics cel baker (384x384 canvas, foot baseline y ≈ 279).
-## Lazily bakes and caches ImageTexture SpriteFrames in memory with zero non-LFS binary footprint.
+## Gameplay loads shipped clips on first use; the deterministic painter below is for the offline bake.
 
 const CANVAS_SIZE := 384
 const CENTER_X := 188.0
@@ -64,7 +64,9 @@ const ANIMATION_ORDER := [
 	"shrine_sit_stand",
 ]
 
-static var _texture_cache: Dictionary = {}
+const BAKED_DIR := "res://assets/sprites/player/thread_doll_v2/baked"
+
+static var _clip_cache: Dictionary = {}
 static var _frames_cache: Dictionary = {}
 static var _exit_hooked: bool = false
 
@@ -91,7 +93,7 @@ static func _ensure_exit_cleanup_hook() -> void:
 
 static func clear_caches() -> void:
 	_frames_cache.clear()
-	_texture_cache.clear()
+	_clip_cache.clear()
 	_exit_hooked = false
 
 
@@ -148,21 +150,26 @@ static func ensure_animation(frames: SpriteFrames, anim_name: String, crest_vari
 	else:
 		frames.clear(anim_name)
 	var variant := normalize_crest_variant(crest_variant) if bool(spec.crest_dep) else "shared"
-	for idx in range(count):
-		frames.add_frame(anim_name, get_cel_texture(anim_name, idx, variant))
+	var clip := _load_baked_clip(anim_name, variant, count)
+	if clip == null:
+		return
+	for idx in count:
+		frames.add_frame(anim_name, clip.get_frame_texture(anim_name, idx), clip.get_frame_duration(anim_name, idx))
 
 
-static func get_cel_texture(anim_name: String, frame_idx: int, crest_variant: String = "beast") -> ImageTexture:
+static func _load_baked_clip(anim_name: String, palette: String, expected_count: int) -> SpriteFrames:
 	_ensure_exit_cleanup_hook()
-	var spec: Dictionary = ANIMATION_SPECS.get(anim_name, {"frames": 1, "crest_dep": false})
-	var key_variant := normalize_crest_variant(crest_variant) if bool(spec.crest_dep) else "shared"
-	var cache_key := "%s:%s:%d" % [anim_name, key_variant, frame_idx]
-	if _texture_cache.has(cache_key) and is_instance_valid(_texture_cache[cache_key]):
-		return _texture_cache[cache_key] as ImageTexture
-	var image := bake_cel_image(anim_name, frame_idx, key_variant)
-	var tex := ImageTexture.create_from_image(image)
-	_texture_cache[cache_key] = tex
-	return tex
+	var key := "%s_%s" % [anim_name, palette]
+	if _clip_cache.has(key):
+		return _clip_cache[key] as SpriteFrames
+	var path := BAKED_DIR.path_join(key + ".res")
+	var clip := ResourceLoader.load(path, "SpriteFrames") as SpriteFrames if ResourceLoader.exists(path, "SpriteFrames") else null
+	if clip == null or not clip.has_animation(anim_name) or clip.get_frame_count(anim_name) != expected_count:
+		push_error("Missing or incomplete baked hero clip: " + path)
+		_clip_cache[key] = null
+		return null
+	_clip_cache[key] = clip
+	return clip
 
 
 static func bake_cel_image(anim_name: String, frame_idx: int, crest_variant: String = "beast") -> Image:

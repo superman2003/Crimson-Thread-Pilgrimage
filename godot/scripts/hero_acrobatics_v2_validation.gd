@@ -214,11 +214,10 @@ func _verify_baked_cels_and_anatomy() -> void:
 		for idx in range(exp_n):
 			var tex := frames.get_frame_texture(anim_name, idx)
 			var img := tex.get_image() if tex != null else null
-			var valid_cel := tex != null and tex.resource_path.is_empty() and img != null \
+			var valid_cel := tex is ImageTexture and tex.resource_path.begins_with(CELS.BAKED_DIR + "/") and img != null \
 				and img.get_size() == Vector2i(384, 384) and img.get_used_rect().has_area()
-			if not valid_cel:
-				_check(false, "Cel %s[%d] is valid 384x384 in-memory ImageTexture" % [anim_name, idx])
-			else:
+			_check(valid_cel, "Cel %s[%d] is valid shipped 384x384 ImageTexture" % [anim_name, idx])
+			if valid_cel:
 				total_verified += 1
 				digests[img.get_data().hex_encode().sha256_text()] = true
 	_check(total_verified == 56 and digests.size() == 56,
