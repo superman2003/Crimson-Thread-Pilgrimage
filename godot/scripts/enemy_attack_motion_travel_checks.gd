@@ -7,6 +7,7 @@ static func run(harness: SceneTree) -> void:
 	_check_room_attack_inheritance(harness)
 	_check_sentinel_ring_release_wound(harness)
 	_check_censer_rain_receipts(harness)
+	_check_lutist_pool_receipts(harness)
 	var stage := Node2D.new()
 	harness.root.add_child(stage)
 	var target := FIXTURES.Target.new()
@@ -831,3 +832,56 @@ static func _check_sentinel_ring_release_wound(harness: SceneTree) -> void:
 	var unrelated = enemy.owned_attack_effects.back()
 	harness.check(unrelated.shared_wound_receipt.is_empty(), "unrelated light nova keeps its existing receipt policy")
 	stage.free()
+
+static func _check_lutist_pool_receipts(harness: SceneTree) -> void:
+	var stage := FIXTURES.MotionStage.new()
+	harness.root.add_child(stage)
+	var target := CenserTarget.new()
+	stage.add_child(target)
+	var lutist := FIXTURES.Enemy.new()
+	lutist.configure({"id": "lutist_pool_receipt", "kind": "pollen_lutist", "hp": 8}, "")
+	stage.add_child(lutist)
+	lutist.attack_direction = 1
+	lutist.attack_target = Vector2(250, 40)
+	var spots: Dictionary = {}
+	var arcs: Dictionary = {}
+	for move: Dictionary in lutist.ai_commands:
+		if move.get("id") == "pollen_spots":
+			spots = move
+		elif move.get("id") == "pollen_arcs":
+			arcs = move
+	lutist._spawn_command_effects(spots, true)
+	var pools := lutist.owned_attack_effects.duplicate()
+	harness.check(pools.size() == 2, "lutist still spawns both announced pools")
+	if pools.size() != 2:
+		stage.queue_free()
+		return
+	harness.check(pools[0].effect_kind == "pool" and pools[1].effect_kind == "pool"
+		and is_equal_approx(absf(pools[1].global_position.x-pools[0].global_position.x), 105.0)
+		and is_equal_approx(pools[0].arm_delay, 1.65)
+		and not pools[0].get_meta("blockable", true),
+		"pollen spacing, warning and non-blockable behavior are unchanged")
+	pools[0]._apply_player_contact(target, pools[0].position)
+	harness.check(target.hp == 9, "first pool wound still counts")
+	pools[1]._apply_player_contact(target, pools[1].position)
+	harness.check(target.hp == 9 and not pools[1].hit_player, "one release cannot wound again in sibling pool")
+	var previous := lutist.owned_attack_effects.size()
+	lutist._spawn_command_effects(spots, true)
+	var later := lutist.owned_attack_effects.slice(previous)
+	var before := target.hp
+	if later.size() == 2:
+		later[1]._apply_player_contact(target, later[1].position)
+	harness.check(later.size() == 2 and target.hp == before-1, "a later pool release still wounds independently")
+	previous = lutist.owned_attack_effects.size()
+	lutist._spawn_command_effects(arcs, false)
+	var fan := lutist.owned_attack_effects.slice(previous)
+	harness.check(fan.size() == 4
+		and fan.all(func(shot: Node) -> bool: return shot.effect_kind == "projectile" and shot.get_meta("blockable", false))
+		and fan[0].velocity != fan[3].velocity,
+		"independent pollen fan still fires four blockable spread shots")
+	before = target.hp
+	if fan.size() == 4:
+		fan[0]._apply_player_contact(target, fan[0].position)
+	harness.check(fan.size() == 4 and target.hp == before - 1,
+		"a pollen fan can pay its first wound after the preceding pools")
+	stage.queue_free()
