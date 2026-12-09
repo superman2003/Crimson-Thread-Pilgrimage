@@ -4154,10 +4154,11 @@
       "spawn_visual_height": 64,
       "clearance": 40,
       "locomotion": "ground",
-      "combat_identity": "投出根网减速，再长距离扑刺",
+      "combat_identity": "远处投网减速，近身扎根横扫",
       "encounter_role": "heart_hunter_between_respite_points",
       "encounter_profile": {
         "aggro_range": 180,
+        "passive_contact_suppressed_for": "E11",
         "attacks": [
           {
             "id": "cage_net",
@@ -4185,26 +4186,24 @@
             "start_cooldown": 0.8
           },
           {
-            "id": "cage_pounce",
-            "name": "根笼扑刺",
-            "type": "vault",
-            "range": 280,
+            "id": "cage_snap",
+            "name": "根爪横扫",
+            "type": "melee",
+            "range": 80,
             "windup": 0.55,
-            "active": 0.6,
-            "recover": 1.2000000000000002,
+            "active": 0.22,
+            "recover": 1.2,
             "cooldown": 2.1,
-            "hit_width": 90,
-            "hit_height": 70,
-            "offset": 48,
+            "hit_width": 84,
+            "hit_height": 58,
+            "offset": 40,
             "damage": 1,
             "telegraph": "c99558",
-            "vertical_tolerance": 190,
+            "vertical_tolerance": 65,
             "animation": "attack",
             "desire_cost": 0.7,
-            "mechanic": "根笼扑刺",
-            "jump_height": 100,
-            "lunge_speed": 290,
-            "blockable": false,
+            "mechanic": "扎稳根脚后横扫近身；从预警方向退开，再用收招时间反击或治疗。",
+            "blockable": true,
             "start_cooldown": 1.5
           }
         ]

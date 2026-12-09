@@ -26,24 +26,20 @@ static func _check_room_vault_motion_policy(harness: SceneTree) -> void:
 	harness.check(placed.get("kind") == "root_cage_hunter", "loads authored E11 room override")
 	var actor := FIXTURES.Enemy.new()
 	actor.configure(placed, "", false)
-	var local_attack: Dictionary = {}
+	var close_attack: Dictionary = {}
+	var net: Dictionary = {}
 	for command in actor.ai_commands:
-		if command.get("id") == "cage_pounce":
-			local_attack = command
-			break
-	harness.check(local_attack.get("land_on_rise_block") == true
-		and is_equal_approx(float(local_attack.get("min_runway", 0.0)), 40.0)
-		and is_equal_approx(float(local_attack.get("face_after_landing", -1.0)), 0.25)
-		and is_equal_approx(float(local_attack.get("recover", 0.0)), 1.2),
-		"E11 cage pounce inherits vault landing, minimum runway and landing refacing while keeping 1.2s room override")
-	var authored: Array = placed.get("encounter_profile", {}).get("attacks", [])
-	for command in authored:
-		if command.get("id") == "cage_pounce":
-			var inherited := local_attack.duplicate(true)
-			inherited.erase("land_on_rise_block")
-			inherited.erase("min_runway")
-			inherited.erase("face_after_landing")
-			harness.check(inherited == command, "E11 retains its authored timing and attack fields without mutating the room")
+		if command.get("id") == "cage_snap":
+			close_attack = command
+		if command.get("id") == "cage_net":
+			net = command
+	harness.check(close_attack.get("type") == "melee" and not close_attack.has("min_runway")
+		and is_equal_approx(float(close_attack.get("recover", 0.0)), 1.2)
+		and is_equal_approx(float(close_attack.get("start_cooldown", 0.0)), 1.5),
+		"E11 uses a planted close strike in its fenced pocket and retains the 1.2s recovery")
+	harness.check(is_equal_approx(float(net.get("min_range", 0.0)), 110.0)
+		and is_equal_approx(float(net.get("recover", 0.0)), 1.1),
+		"E11 retains its spaced net and authored recovery")
 	var overrides := [
 		{"id": "cage_pounce", "type": "vault", "land_on_rise_block": false, "min_runway": 0, "face_after_landing": -1.0, "face_after_landing_min_dx": 0},
 		{"id": "cage_pounce", "type": "lunge"},
@@ -491,11 +487,15 @@ static func _check_vault_policies_and_landing(harness: SceneTree) -> void:
 	leech.free()
 
 	var ch04: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch04_broken_string_greenhouse.json"))
-	var e11_spec: Dictionary = ch04.enemy_spawns.filter(func(row: Dictionary) -> bool: return row.id == "E11")[0]
+	var e12_spec_ch04: Dictionary = ch04.enemy_spawns.filter(func(row: Dictionary) -> bool: return row.id == "E12")[0]
 	var hunter := FIXTURES.Enemy.new()
-	hunter.configure(e11_spec, "")
+	hunter.configure(e12_spec_ch04, "")
 	stage.add_child(hunter)
-	var pounce: Dictionary = hunter.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == "cage_pounce")[0]
+	var authored_pounce: Dictionary = hunter.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == "cage_pounce")[0]
+	harness.check(is_equal_approx(float(authored_pounce.get("recover", 0.0)), 0.5),
+		"E12 retains the unchanged authored pounce recovery")
+	var pounce: Dictionary = authored_pounce.duplicate()
+	pounce["recover"] = 1.2 # An isolated extended recovery tests that facing never truncates the timing.
 	hunter.global_position = Vector2.ZERO
 	hunter.spawn_position = Vector2.ZERO
 	hunter.leash_radius = 200.0
@@ -508,19 +508,19 @@ static func _check_vault_policies_and_landing(harness: SceneTree) -> void:
 	target.position = Vector2(-60, 40)
 	for i in range(14):
 		hunter._update_recover(1.0 / 60.0)
-	harness.check(hunter.direction == 1, "E11 cage_pounce holds plant before 0.25s")
+	harness.check(hunter.direction == 1, "Canonical hunter pounce holds plant before 0.25s")
 	for i in range(3):
 		hunter._update_recover(1.0 / 60.0)
 	harness.check(hunter.state == "recover" and hunter.direction == -1 and hunter.attack_direction == 1,
-		"E11 cage_pounce turns visually toward crossed player via inherited face_after_landing")
+		"Canonical hunter pounce turns visually toward crossed player via species face_after_landing")
 	target.position.x = 60.0
 	for i in range(54):
 		hunter._update_recover(1.0 / 60.0)
 	harness.check(hunter.direction == -1 and hunter.state == "recover",
-		"E11 cage_pounce retains full 1.2s room recovery window")
+		"Canonical hunter pounce retains full 1.2s fixture recovery window")
 	hunter._update_recover(1.0 / 60.0)
 	harness.check(hunter.state != "recover" and hunter.completed_attack_count == 1,
-		"E11 cage_pounce finishes on its original 72-frame recovery")
+		"Canonical hunter pounce finishes on the fixture’s 72-frame recovery")
 	hunter.free()
 
 	var ch05: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch05_obsidian_pilgrim_road.json"))
