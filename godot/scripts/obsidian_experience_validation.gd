@@ -186,6 +186,7 @@ func room_views() -> void:
         await frames(6)
         check(await AUDIO.drain(self), "Guide route fixture releases playback")
         return
+    await chariot_runway_selection(world)
     for encounter in [["E07", Vector2(510, 1870)], ["E07", Vector2(190, 1870)], ["E13", Vector2(4150, 578)], ["E10", Vector2(3350, 650)], ["E12", Vector2(230, 1352)]]:
         var actor: Area2D = null
         for candidate in get_nodes_in_group("enemy"):
@@ -270,6 +271,58 @@ func room_views() -> void:
     await workshop_validation.run(self, Callable(self, "check"))
     for suffix in ["", ".bak", ".tmp"]:
         DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH + suffix))
+
+
+func chariot_runway_selection(world: Node) -> void:
+    var player: CharacterBody2D = world.player
+    var previous := player.global_position
+    var start := Vector2(1900.0, 2772.0)
+    player.global_position = start
+    world.world_gameplay_residency.warm_enemy_arrival(world, start)
+    await frames(2)
+    var chariot: Area2D
+    for candidate in get_nodes_in_group("enemy"):
+        if LEVEL_HOST.owns(world, candidate) and candidate.spawn_id == "E02":
+            chariot = candidate
+            break
+    check(is_instance_valid(chariot), "The authored base-road elite is available in its real region")
+    if not is_instance_valid(chariot):
+        player.global_position = previous
+        return
+    chariot.set_physics_process(false)
+    var before := chariot.global_position
+    var facing: int = chariot.direction
+    var saved_cooldowns: Dictionary = chariot.cooldowns.duplicate()
+    var drift: Dictionary = {}
+    var charge: Dictionary = {}
+    for cmd: Dictionary in chariot.ai_commands:
+        if cmd.get("id") == "chariot_elite_drift":
+            drift = cmd
+        if cmd.get("id") == "chariot_charge":
+            charge = cmd
+    check(not drift.is_empty() and not charge.is_empty(), "E02 has both live lunge commands")
+    if not drift.is_empty() and not charge.is_empty():
+        var limits: Vector2 = chariot.movement_limits()
+        chariot.direction = 1
+        chariot.global_position.x = limits.x
+        chariot.cooldowns["chariot_elite_drift"] = 0.0
+        chariot.cooldowns["chariot_charge"] = 0.0
+        check(not chariot._attack_can_reach_target(drift, player),
+            "At the west stop the shorter elite strike cannot reach x1900")
+        check(chariot._attack_can_reach_target(charge, player),
+            "The ordinary charge's wider strike can still reach the same west position")
+        player.global_position.x = 1915.0
+        check(chariot._attack_can_reach_target(drift, player),
+            "A reachable blocked west strike stays eligible even if the actor still faces east")
+        chariot.global_position.x = 2055.6
+        chariot.direction = -1
+        player.global_position.x = 2210.0
+        check(chariot._attack_can_reach_target(drift, player),
+            "Clear east travel reaches beyond the planted hitbox, regardless of old facing")
+    chariot.global_position = before
+    chariot.direction = facing
+    chariot.cooldowns = saved_cooldowns
+    player.global_position = previous
 
 
 func guide_route_details(world: Node) -> void:
