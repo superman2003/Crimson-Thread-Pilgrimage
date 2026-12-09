@@ -192,8 +192,8 @@ func check_world_exits(main: Node) -> void:
     check(by_key[reverse_key].title.ends_with("铸雨渠") and by_key[reverse_key].detail.get_slice("\n", 1) == "已通",
         "the reverse mouth uses its own open state")
     check(by_key[latch_key].detail.contains("另一侧门闩"), "the cableway describes the far-side latch")
-    check(by_key[latch_key].detail.contains("沿入口方向步行") and by_key[rain_key].detail.contains("靠近入口后互动"),
-        "walking and interaction routes describe their actual entry methods")
+    check(by_key[latch_key].detail.contains("靠近入口后互动") and by_key[rain_key].detail.contains("靠近入口后互动"),
+        "interaction hints honor both passage overrides and authored portal options")
 
     var button: Button = main.map_panel.get_node("MapDirectoryButton")
     button.pressed.emit()
@@ -247,6 +247,12 @@ func check_world_exits(main: Node) -> void:
             if portal.get("kind") == "world_portal" and portal.get("target_config_id") != region:
                 chart.charted[portal.room_id] = true
     var full := INDEX.search(RUNTIME.rows(main), "", "exit")
+    var walk_mouths := full.filter(func(row): return String(row.key).ends_with(":rain_moss_pipe"))
+    check(walk_mouths.size() == 1 and String(walk_mouths[0].detail).contains("沿入口方向步行"),
+        "the Rain Foundry walk-in drainpipe retains its walking hint")
+    var cable_mouths := full.filter(func(row): return String(row.key).contains(":upgrade_obsidian_rain_return_"))
+    check(cable_mouths.size() == 2 and cable_mouths.all(func(row): return String(row.detail).contains("靠近入口后互动")),
+        "both ends of the old supply conduit tell the player to interact before walking")
     var physical := 0
     for row in full:
         var portal_id: String = row.key.get_slice(":", 2)
