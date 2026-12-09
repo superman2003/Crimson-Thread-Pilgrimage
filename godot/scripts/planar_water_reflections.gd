@@ -1,0 +1,808 @@
+extends Node2D
+## Real-time shallow planar water reflections, sinusoidal wave refraction,
+## symmetric protagonist & bell/shrine/brazier silhouette proxies, and zero-GC
+## wading ripple expansion rings for Ch01 cisterns, Ch02 rain canals, and Ch05 mirror pools.
+## Strictly non-colliding, trap-free, zero particle nodes, and governed by DecorativeMotion.
+
+const PLANAR_WATER_SHADER := preload("res://shaders/planar_water.gdshader")
+const LEVEL_HOST := preload("res://scripts/level_host.gd")
+const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
+
+const NODE_NAME := "PlanarWaterReflections"
+const RIPPLE_CAPACITY := 24
+const VIEW_CULL_MARGIN := 220.0
+const WADE_STEP_DISTANCE := 44.0
+const WADE_STEP_COOLDOWN := 0.14
+const WADE_DASH_COOLDOWN := 0.055
+const WADE_TURN_COOLDOWN := 0.20
+
+const WATER_PALETTES := {
+	"moss_cavern": {
+		"deep": Color(0.035, 0.115, 0.110, 0.56),
+		"shallow": Color(0.120, 0.295, 0.275, 0.40),
+		"rim": Color(0.68, 0.94, 0.84, 0.74),
+		"tint": Color(0.72, 0.93, 0.86, 0.50),
+		"ripple": Color(0.76, 0.96, 0.88, 0.70),
+		"lamp_warm": Color(0.98, 0.80, 0.42, 0.64),
+		"wave_amp": 0.020,
+		"wave_freq": 19.0,
+		"wave_speed": 1.45,
+	},
+	"rain_foundry": {
+		"deep": Color(0.040, 0.125, 0.165, 0.58),
+		"shallow": Color(0.145, 0.340, 0.415, 0.43),
+		"rim": Color(0.74, 0.94, 0.99, 0.78),
+		"tint": Color(0.78, 0.93, 0.99, 0.52),
+		"ripple": Color(0.80, 0.96, 1.00, 0.76),
+		"lamp_warm": Color(1.00, 0.64, 0.32, 0.66),
+		"wave_amp": 0.025,
+		"wave_freq": 23.0,
+		"wave_speed": 2.05,
+	},
+	"obsidian_pilgrim": {
+		"deep": Color(0.045, 0.050, 0.095, 0.64),
+		"shallow": Color(0.140, 0.155, 0.245, 0.48),
+		"rim": Color(0.84, 0.86, 0.97, 0.76),
+		"tint": Color(0.84, 0.84, 0.96, 0.58),
+		"ripple": Color(0.90, 0.86, 0.96, 0.74),
+		"lamp_warm": Color(1.00, 0.58, 0.32, 0.70),
+		"wave_amp": 0.016,
+		"wave_freq": 16.5,
+		"wave_speed": 1.25,
+	},
+}
+
+## Authored basin bindings keyed by chapter id -> platform id + depth.
+const CHAPTER_BASIN_SPECS := {
+	"demo_ch01_moss_bell_court": [
+		{"id": "ch01_cistern_ring_upper", "platform_id": "cr_upper", "depth": 38.0},
+		{"id": "ch01_cistern_ring_lower", "platform_id": "cr_lower", "depth": 44.0},
+		{"id": "ch01_cistern_deep_west", "platform_id": "fg_floor", "depth": 40.0},
+		{"id": "ch01_cistern_deep_east", "platform_id": "cdg_floor", "depth": 38.0},
+		{"id": "ch01_sluice_hall_pool", "platform_id": "sl_floor", "depth": 44.0},
+		{"id": "ch01_well_throat_pool", "platform_id": "wt_floor", "depth": 44.0},
+	],
+	"demo_ch02_rain_foundry_canal": [
+		{"id": "ch02_aqueduct_shrine_flume", "platform_id": "shrine_floor_a", "depth": 36.0},
+		{"id": "ch02_pump_atrium_west_canal", "platform_id": "hub_floor_w", "depth": 44.0},
+		{"id": "ch02_pump_atrium_east_canal", "platform_id": "hub_floor_e", "depth": 44.0},
+		{"id": "ch02_overflow_upper_canal", "platform_id": "oc_upper", "depth": 38.0},
+		{"id": "ch02_overflow_lower_canal", "platform_id": "oc_lower", "depth": 44.0},
+		{"id": "ch02_undercanal_east", "platform_id": "uw_a", "depth": 36.0},
+		{"id": "ch02_undercanal_mid", "platform_id": "uw_b", "depth": 34.0},
+		{"id": "ch02_undercanal_west", "platform_id": "uc_end", "depth": 36.0},
+		{"id": "ch02_tide_shrine_pool", "platform_id": "tide_floor", "depth": 40.0},
+		{"id": "ch02_foundry_boss_sheet", "platform_id": "boss_floor", "depth": 46.0},
+	],
+	"demo_ch05_obsidian_pilgrim_road": [
+		{"id": "ch05_mirror_approach_west", "platform_id": "mirror_walk_a", "depth": 30.0},
+		{"id": "ch05_mirror_rest_basin", "platform_id": "mirror_rest_b", "depth": 28.0},
+		{"id": "ch05_mirror_threshold_sheet", "platform_id": "boss_threshold", "depth": 30.0},
+		{"id": "ch05_mirror_pool_main", "platform_id": "mirror_floor", "depth": 50.0},
+	],
+}
+
+const OBSIDIAN_BRAZIERS := [
+	Vector2(3892.0, 662.0),
+	Vector2(4256.0, 618.0),
+]
+
+static var _white_quad_tex: Texture2D
+static var _fallback_hero_tex: Texture2D
+static var _lamp_proxy_tex: Texture2D
+
+
+static func white_quad_texture() -> Texture2D:
+	if _white_quad_tex != null:
+		return _white_quad_tex
+	var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	img.fill(Color.WHITE)
+	_white_quad_tex = ImageTexture.create_from_image(img)
+	return _white_quad_tex
+
+
+static func fallback_hero_silhouette_texture() -> Texture2D:
+	if _fallback_hero_tex != null:
+		return _fallback_hero_tex
+	var w := 48
+	var h := 72
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var cx := float(w) * 0.5
+	for y in h:
+		var ny := float(y) / float(h - 1)
+		var half_w := lerpf(5.0, 16.0, clampf((ny - 0.15) / 0.85, 0.0, 1.0))
+		if ny < 0.22:
+			# Horned pilgrim hood silhouette at top of upright texture.
+			var horn_sep := lerpf(7.5, 3.0, ny / 0.22)
+			for x in w:
+				var dx := absf(float(x) - cx)
+				if absf(dx - horn_sep) <= 2.6 or (ny > 0.12 and dx <= 5.2):
+					img.set_pixel(x, y, Color(0.12, 0.15, 0.18, 0.92))
+		else:
+			for x in w:
+				var dx := absf(float(x) - cx)
+				if dx <= half_w:
+					var edge := 1.0 - smoothstep(half_w - 2.5, half_w, dx)
+					var col := Color(0.16, 0.18, 0.22, 0.88 * edge)
+					if ny > 0.34 and ny < 0.72 and dx < 3.2:
+						col = Color(0.84, 0.24, 0.32, 0.86 * edge)
+					img.set_pixel(x, y, col)
+	_fallback_hero_tex = ImageTexture.create_from_image(img)
+	return _fallback_hero_tex
+
+
+static func lamp_bell_proxy_texture() -> Texture2D:
+	if _lamp_proxy_tex != null:
+		return _lamp_proxy_tex
+	var w := 40
+	var h := 48
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var cx := float(w) * 0.5
+	for y in h:
+		var ny := float(y) / float(h - 1)
+		var bell_hw := lerpf(5.0, 15.0, pow(clampf(ny, 0.0, 1.0), 0.75))
+		for x in w:
+			var dx := absf(float(x) - cx)
+			var r := Vector2((float(x) - cx) / 18.0, (float(y) - 24.0) / 22.0).length()
+			var halo := exp(-r * r * 2.8) * 0.52
+			var body := 1.0 - smoothstep(bell_hw - 2.0, bell_hw + 1.0, dx) if (ny >= 0.15 and ny <= 0.86) else 0.0
+			var a := clampf(maxf(halo, body * 0.86), 0.0, 1.0)
+			if a > 0.01:
+				var rgb := Color(1.0, 0.84, 0.46).lerp(Color(1.0, 0.62, 0.28), ny)
+				img.set_pixel(x, y, Color(rgb.r, rgb.g, rgb.b, a))
+	_lamp_proxy_tex = ImageTexture.create_from_image(img)
+	return _lamp_proxy_tex
+
+
+class WaterSheetQuad extends Node2D:
+	var pool_rect: Rect2 = Rect2()
+	var quad_tex: Texture2D = null
+
+	func _draw() -> void:
+		if quad_tex != null and pool_rect.size.x > 0.0 and pool_rect.size.y > 0.0:
+			draw_texture_rect(quad_tex, pool_rect, false)
+
+
+class WaterReflectionProxyLayer extends Node2D:
+	var pool_rect: Rect2 = Rect2()
+	var lamps: Array[Dictionary] = []
+	var lamp_tex: Texture2D = null
+	var lamp_color: Color = Color(1.0, 0.80, 0.42, 0.66)
+	var player_visible: bool = false
+	var player_tex: Texture2D = null
+	var player_world_x: float = 0.0
+	var player_height_above: float = 0.0
+	var player_flip_h: bool = false
+	var player_draw_size: Vector2 = Vector2(46.0, 64.0)
+	var player_opacity: float = 0.0
+
+	func _draw() -> void:
+		if pool_rect.size.x <= 0.0 or pool_rect.size.y <= 0.0:
+			return
+		var surface_y := pool_rect.position.y + 2.0
+		var max_depth := pool_rect.size.y - 2.0
+
+		# 1. Symmetric mirrored bell / shrine / brazier lantern proxies.
+		if lamp_tex != null:
+			for lamp in lamps:
+				var lx := float(lamp.get("x", 0.0))
+				var dist_y := float(lamp.get("height", 24.0))
+				var strength := float(lamp.get("strength", 0.75))
+				var mirror_h := minf(max_depth * 0.92, 34.0)
+				var mirror_w := 30.0
+				var y_top := surface_y + minf(dist_y * 0.16, max_depth * 0.30)
+				var avail_h := maxf(0.0, pool_rect.end.y - y_top)
+				if avail_h <= 4.0:
+					continue
+				var draw_h := minf(mirror_h, avail_h)
+				# Negative height in draw_texture_rect flips vertically across the water surface.
+				var dest := Rect2(lx - mirror_w * 0.5, y_top + draw_h, mirror_w, -draw_h)
+				draw_texture_rect(lamp_tex, dest, false, Color(lamp_color.r, lamp_color.g, lamp_color.b, lamp_color.a * strength))
+
+		# 2. Real-time symmetric protagonist reflection silhouette proxy.
+		if player_visible and player_tex != null and player_opacity > 0.01:
+			var air_gap := clampf(player_height_above * 0.32, 0.0, max_depth * 0.52)
+			var y_top := surface_y + air_gap
+			var avail_h := maxf(0.0, pool_rect.end.y - y_top)
+			if avail_h > 4.0:
+				var draw_h := minf(player_draw_size.y, avail_h)
+				var draw_w := player_draw_size.x * (-1.0 if player_flip_h else 1.0)
+				var x_left := player_world_x - draw_w * 0.5
+				var dest := Rect2(x_left, y_top + draw_h, draw_w, -draw_h)
+				draw_texture_rect(player_tex, dest, false, Color(0.86, 0.94, 0.98, player_opacity))
+
+
+class WaterBasin extends Node2D:
+	var basin_id: String = ""
+	var surface_y: float = 0.0
+	var pool_rect: Rect2 = Rect2()
+	var sheet_quad: WaterSheetQuad = null
+	var proxy_layer: WaterReflectionProxyLayer = null
+	var sheet_material: ShaderMaterial = null
+	var proxy_material: ShaderMaterial = null
+	var lamps: Array[Dictionary] = []
+	var has_player_reflection: bool = false
+	var player_reflection_alpha: float = 0.0
+
+	func configure_basin(id_value: String, rect_value: Rect2, pal: Dictionary, lamp_entries: Array[Dictionary]) -> void:
+		basin_id = id_value
+		name = id_value
+		z_index = -1
+		surface_y = rect_value.position.y
+		# Slight 2px overlap onto walkable lip so water meniscus hugs the stone edge seamlessly.
+		pool_rect = Rect2(rect_value.position.x, rect_value.position.y - 2.0, rect_value.size.x, rect_value.size.y + 2.0)
+		lamps = lamp_entries
+
+		sheet_material = ShaderMaterial.new()
+		sheet_material.shader = PLANAR_WATER_SHADER
+		sheet_material.set_shader_parameter("proxy_mode", 0.0)
+		sheet_material.set_shader_parameter("deep_color", pal.deep)
+		sheet_material.set_shader_parameter("shallow_color", pal.shallow)
+		sheet_material.set_shader_parameter("rim_highlight", pal.rim)
+		sheet_material.set_shader_parameter("reflection_tint", pal.tint)
+		sheet_material.set_shader_parameter("wave_amplitude", float(pal.wave_amp))
+		sheet_material.set_shader_parameter("wave_frequency", float(pal.wave_freq))
+		sheet_material.set_shader_parameter("wave_speed", float(pal.wave_speed))
+		sheet_material.set_shader_parameter("pool_size", pool_rect.size)
+
+		var l0 := Vector4(-1.0, 0.0, 0.0, 1.0)
+		var l1 := Vector4(-1.0, 0.0, 0.0, 1.0)
+		if lamps.size() >= 1:
+			var nx0 := clampf((float(lamps[0].x) - pool_rect.position.x) / maxf(pool_rect.size.x, 1.0), 0.0, 1.0)
+			l0 = Vector4(nx0, 0.88, float(lamps[0].strength), 1.0)
+		if lamps.size() >= 2:
+			var nx1 := clampf((float(lamps[1].x) - pool_rect.position.x) / maxf(pool_rect.size.x, 1.0), 0.0, 1.0)
+			l1 = Vector4(nx1, 0.88, float(lamps[1].strength), 1.0)
+		sheet_material.set_shader_parameter("lamp_0", l0)
+		sheet_material.set_shader_parameter("lamp_1", l1)
+
+		proxy_material = ShaderMaterial.new()
+		proxy_material.shader = PLANAR_WATER_SHADER
+		proxy_material.set_shader_parameter("proxy_mode", 1.0)
+		proxy_material.set_shader_parameter("reflection_tint", pal.tint)
+		proxy_material.set_shader_parameter("wave_amplitude", float(pal.wave_amp) * 1.15)
+		proxy_material.set_shader_parameter("wave_frequency", float(pal.wave_freq))
+		proxy_material.set_shader_parameter("wave_speed", float(pal.wave_speed))
+		proxy_material.set_shader_parameter("pool_size", pool_rect.size)
+
+		sheet_quad = WaterSheetQuad.new()
+		sheet_quad.name = "WaterMirrorSheet"
+		sheet_quad.pool_rect = pool_rect
+		sheet_quad.quad_tex = preload("res://scripts/planar_water_reflections.gd").white_quad_texture()
+		sheet_quad.material = sheet_material
+		add_child(sheet_quad)
+
+		proxy_layer = WaterReflectionProxyLayer.new()
+		proxy_layer.name = "WaterReflectionProxies"
+		proxy_layer.pool_rect = pool_rect
+		proxy_layer.lamps = lamps
+		proxy_layer.lamp_tex = preload("res://scripts/planar_water_reflections.gd").lamp_bell_proxy_texture()
+		proxy_layer.lamp_color = pal.lamp_warm
+		proxy_layer.material = proxy_material
+		add_child(proxy_layer)
+
+
+class WaterRippleOverlay extends Node2D:
+	var owner_water: Node2D = null
+
+	func _init() -> void:
+		name = "WaterRippleOverlay"
+		z_index = 2
+
+	func _draw() -> void:
+		if is_instance_valid(owner_water):
+			owner_water._draw_ripples(self)
+
+
+var theme_id: String = "moss_cavern"
+var region_id: String = ""
+var palette: Dictionary = WATER_PALETTES["moss_cavern"]
+var elapsed: float = 0.0
+var basins: Array[WaterBasin] = []
+var basins_by_id: Dictionary = {}
+var ripple_overlay: WaterRippleOverlay = null
+var total_ripples_spawned: int = 0
+var last_ripple_event: String = ""
+
+var _motion := DECORATIVE_MOTION.new()
+var _rip_x := PackedFloat32Array()
+var _rip_y := PackedFloat32Array()
+var _rip_age := PackedFloat32Array()
+var _rip_life := PackedFloat32Array()
+var _rip_max_r := PackedFloat32Array()
+var _rip_strength := PackedFloat32Array()
+var _rip_basin_idx := PackedInt32Array()
+var _rip_cursor: int = 0
+var _active_ripples: int = 0
+
+var _has_prev_player: bool = false
+var _prev_player_pos: Vector2 = Vector2.ZERO
+var _prev_player_vel: Vector2 = Vector2.ZERO
+var _prev_on_floor: bool = true
+var _wade_dist: float = 0.0
+var _step_cd: float = 0.0
+var _dash_cd: float = 0.0
+var _turn_cd: float = 0.0
+var _last_player_reflection_basin: String = ""
+var _last_player_reflection_alpha: float = 0.0
+
+
+func _init() -> void:
+	name = NODE_NAME
+	_rip_x.resize(RIPPLE_CAPACITY)
+	_rip_y.resize(RIPPLE_CAPACITY)
+	_rip_age.resize(RIPPLE_CAPACITY)
+	_rip_life.resize(RIPPLE_CAPACITY)
+	_rip_max_r.resize(RIPPLE_CAPACITY)
+	_rip_strength.resize(RIPPLE_CAPACITY)
+	_rip_basin_idx.resize(RIPPLE_CAPACITY)
+	for i in RIPPLE_CAPACITY:
+		_rip_life[i] = 0.0
+		_rip_basin_idx[i] = -1
+
+
+static func normalize_theme(raw_theme: String, config: Dictionary) -> String:
+	var key := raw_theme.strip_edges().to_lower()
+	if key == "moss_bell":
+		key = "moss_cavern"
+	if WATER_PALETTES.has(key):
+		return key
+	var cid := String(config.get("id", ""))
+	if cid.contains("ch02") or cid.contains("rain_foundry"):
+		return "rain_foundry"
+	if cid.contains("ch05") or cid.contains("obsidian"):
+		return "obsidian_pilgrim"
+	return "moss_cavern"
+
+
+static func should_attach(config: Dictionary, resolved_theme: String) -> bool:
+	if not (config is Dictionary):
+		return false
+	var custom: Variant = config.get("water_surfaces", [])
+	if custom is Array and not custom.is_empty():
+		return true
+	var cid := String(config.get("id", ""))
+	if CHAPTER_BASIN_SPECS.has(cid):
+		return true
+	return resolved_theme in ["moss_cavern", "rain_foundry", "obsidian_pilgrim"] and CHAPTER_BASIN_SPECS.has(cid)
+
+
+static func attach(parent: Node, config: Dictionary, raw_theme: String = "") -> Node2D:
+	if not is_instance_valid(parent) or not (config is Dictionary):
+		return null
+	var resolved_theme := normalize_theme(raw_theme, config)
+	var specs := collect_basin_rects(config)
+	if specs.is_empty():
+		return null
+	var stale := parent.get_node_or_null(NODE_NAME)
+	if stale != null:
+		parent.remove_child(stale)
+		stale.free()
+	var node := new()
+	node.configure(config, resolved_theme, specs)
+	parent.add_child(node)
+	return node
+
+
+static func collect_basin_rects(config: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not (config is Dictionary):
+		return out
+	var platforms_by_id := {}
+	for entry in config.get("platforms", []):
+		if not (entry is Dictionary):
+			continue
+		var pid := String((entry as Dictionary).get("id", ""))
+		var r_arr: Variant = (entry as Dictionary).get("rect", [])
+		if not pid.is_empty() and r_arr is Array and r_arr.size() >= 4:
+			var rect := Rect2(float(r_arr[0]), float(r_arr[1]), float(r_arr[2]), float(r_arr[3]))
+			if rect.size.x > 24.0 and rect.size.y > 4.0:
+				platforms_by_id[pid] = rect
+
+	var cid := String(config.get("id", ""))
+	if CHAPTER_BASIN_SPECS.has(cid):
+		for spec in CHAPTER_BASIN_SPECS[cid]:
+			var pid := String(spec.get("platform_id", ""))
+			if not platforms_by_id.has(pid):
+				continue
+			var prect: Rect2 = platforms_by_id[pid]
+			var depth := clampf(float(spec.get("depth", prect.size.y)), 18.0, maxf(prect.size.y + 8.0, 24.0))
+			out.append({
+				"id": String(spec.get("id", "water_" + pid)),
+				"platform_id": pid,
+				"rect": Rect2(prect.position.x + 4.0, prect.position.y, maxf(16.0, prect.size.x - 8.0), depth),
+			})
+
+	var custom: Variant = config.get("water_surfaces", [])
+	if custom is Array:
+		for idx in (custom as Array).size():
+			var item: Variant = custom[idx]
+			if not (item is Dictionary):
+				continue
+			var d := item as Dictionary
+			var r_raw: Variant = d.get("rect", [])
+			var rect := Rect2()
+			if r_raw is Rect2:
+				rect = r_raw
+			elif r_raw is Array and r_raw.size() >= 4:
+				rect = Rect2(float(r_raw[0]), float(r_raw[1]), float(r_raw[2]), float(r_raw[3]))
+			if rect.size.x > 12.0 and rect.size.y > 6.0:
+				out.append({
+					"id": String(d.get("id", "custom_water_%d" % idx)),
+					"platform_id": String(d.get("platform_id", "")),
+					"rect": rect,
+				})
+	return out
+
+
+static func _collect_lamp_sources(config: Dictionary, cid: String) -> Array[Dictionary]:
+	var sources: Array[Dictionary] = []
+	for sp in config.get("save_points", []):
+		if sp is Dictionary:
+			var pos: Variant = (sp as Dictionary).get("position", [])
+			if pos is Array and pos.size() >= 2:
+				sources.append({"x": float(pos[0]), "y": float(pos[1]) - 36.0, "strength": 0.92, "kind": "shrine"})
+	for pb in config.get("pogo_bells", []):
+		if pb is Dictionary:
+			var pos: Variant = (pb as Dictionary).get("position", [])
+			if pos is Array and pos.size() >= 2:
+				sources.append({"x": float(pos[0]), "y": float(pos[1]), "strength": 0.74, "kind": "bell"})
+	if cid == "demo_ch05_obsidian_pilgrim_road":
+		for brazier in OBSIDIAN_BRAZIERS:
+			sources.append({"x": brazier.x, "y": brazier.y - 34.0, "strength": 0.88, "kind": "brazier"})
+	return sources
+
+
+func configure(config: Dictionary, resolved_theme: String, precollected_specs: Array[Dictionary] = []) -> void:
+	name = NODE_NAME
+	theme_id = resolved_theme if WATER_PALETTES.has(resolved_theme) else "moss_cavern"
+	palette = WATER_PALETTES[theme_id]
+	region_id = String(config.get("id", ""))
+	elapsed = 0.0
+	for child in get_children():
+		remove_child(child)
+		child.free()
+	basins.clear()
+	basins_by_id.clear()
+	clear_ripples()
+
+	var specs := precollected_specs if not precollected_specs.is_empty() else collect_basin_rects(config)
+	var all_lamps := _collect_lamp_sources(config, region_id)
+	for spec in specs:
+		var rect: Rect2 = spec.rect
+		var local_lamps: Array[Dictionary] = []
+		for lamp in all_lamps:
+			var lx := float(lamp.x)
+			var ly := float(lamp.y)
+			if lx >= rect.position.x - 28.0 and lx <= rect.end.x + 28.0 and ly <= rect.position.y + 12.0 and rect.position.y - ly <= 280.0:
+				local_lamps.append({
+					"x": lx,
+					"height": maxf(4.0, rect.position.y - ly),
+					"strength": float(lamp.strength),
+					"kind": String(lamp.kind),
+				})
+		# Ensure every major mirror pool / cistern has at least one gentle ambient bell-lantern reflection accent if none authored directly overhead.
+		if local_lamps.is_empty() and rect.size.x >= 320.0:
+			local_lamps.append({
+				"x": rect.get_center().x,
+				"height": 48.0,
+				"strength": 0.52,
+				"kind": "ambient_lamp",
+			})
+		var basin := WaterBasin.new()
+		basin.configure_basin(String(spec.id), rect, palette, local_lamps)
+		add_child(basin)
+		basins.append(basin)
+		basins_by_id[basin.basin_id] = basin
+
+	ripple_overlay = WaterRippleOverlay.new()
+	ripple_overlay.owner_water = self
+	add_child(ripple_overlay)
+
+
+func clear_ripples() -> void:
+	for i in RIPPLE_CAPACITY:
+		_rip_life[i] = 0.0
+		_rip_basin_idx[i] = -1
+	_active_ripples = 0
+	_rip_cursor = 0
+
+
+func get_pool_count() -> int:
+	return basins.size()
+
+
+func get_pool_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for b in basins:
+		ids.append(b.basin_id)
+	return ids
+
+
+func find_pool(pool_id: String) -> Node2D:
+	return basins_by_id.get(pool_id, null) as Node2D
+
+
+func active_ripple_count() -> int:
+	return _active_ripples
+
+
+func get_lamp_reflection_total() -> int:
+	var count := 0
+	for b in basins:
+		count += b.lamps.size()
+	return count
+
+
+func get_player_reflection_snapshot() -> Dictionary:
+	return {
+		"active": _last_player_reflection_alpha > 0.01,
+		"basin_id": _last_player_reflection_basin,
+		"alpha": _last_player_reflection_alpha,
+	}
+
+
+func find_basin_index_at(world_pos: Vector2, y_tolerance: float = 26.0) -> int:
+	for idx in basins.size():
+		var r := basins[idx].pool_rect
+		if world_pos.x >= r.position.x - 6.0 and world_pos.x <= r.end.x + 6.0:
+			if absf(world_pos.y - basins[idx].surface_y) <= y_tolerance:
+				return idx
+	return -1
+
+
+func spawn_ripple(world_pos: Vector2, strength: float = 1.0, event_kind: String = "wade") -> bool:
+	if not world_pos.is_finite():
+		return false
+	var b_idx := find_basin_index_at(world_pos, 36.0)
+	if b_idx < 0:
+		return false
+	var basin := basins[b_idx]
+	var slot := _rip_cursor
+	_rip_cursor = (_rip_cursor + 1) % RIPPLE_CAPACITY
+	if _rip_life[slot] <= 0.0:
+		_active_ripples += 1
+	var clamped_strength := clampf(strength, 0.35, 1.65)
+	_rip_x[slot] = clampf(world_pos.x, basin.pool_rect.position.x + 6.0, basin.pool_rect.end.x - 6.0)
+	_rip_y[slot] = basin.surface_y
+	_rip_age[slot] = 0.0
+	_rip_life[slot] = lerpf(0.46, 0.76, clampf((clamped_strength - 0.35) / 1.3, 0.0, 1.0))
+	_rip_max_r[slot] = lerpf(28.0, 74.0, clampf((clamped_strength - 0.35) / 1.3, 0.0, 1.0))
+	_rip_strength[slot] = clamped_strength
+	_rip_basin_idx[slot] = b_idx
+	total_ripples_spawned += 1
+	last_ripple_event = event_kind
+	_sync_basin_ripple_uniforms()
+	if is_instance_valid(ripple_overlay):
+		ripple_overlay.queue_redraw()
+	return true
+
+
+func _resolve_player() -> Node2D:
+	var host := LEVEL_HOST.of(self)
+	if not is_instance_valid(host):
+		return null
+	var p: Variant = host.get("player")
+	return p as Node2D if p is Node2D and is_instance_valid(p) else null
+
+
+func _extract_player_sprite_state(player: Node2D) -> Dictionary:
+	var tex: Texture2D = null
+	var flip_h := false
+	var draw_size := Vector2(48.0, 68.0)
+	var spr := player.get_node_or_null("AnimatedSprite2D") as AnimatedSprite2D
+	if spr != null and spr.sprite_frames != null:
+		flip_h = spr.flip_h
+		var anim := spr.animation
+		if spr.sprite_frames.has_animation(anim) and spr.sprite_frames.get_frame_count(anim) > 0:
+			var fidx := clampi(spr.frame, 0, spr.sprite_frames.get_frame_count(anim) - 1)
+			tex = spr.sprite_frames.get_frame_texture(anim, fidx)
+			if tex != null:
+				var ts := tex.get_size()
+				draw_size = Vector2(
+					clampf(ts.x * absf(spr.scale.x) * 0.52, 34.0, 88.0),
+					clampf(ts.y * absf(spr.scale.y) * 0.46, 28.0, 78.0)
+				)
+	if not flip_h and &"facing" in player:
+		flip_h = int(player.get("facing")) < 0
+	if tex == null:
+		tex = fallback_hero_silhouette_texture()
+	return {"texture": tex, "flip_h": flip_h, "size": draw_size}
+
+
+func _update_player_reflection_and_wading(delta: float) -> void:
+	_last_player_reflection_basin = ""
+	_last_player_reflection_alpha = 0.0
+	var player := _resolve_player()
+	var has_valid_player := player != null and player.is_visible_in_tree() and player.global_position.is_finite()
+	var p_pos := player.global_position if has_valid_player else Vector2.INF
+	var sprite_info := _extract_player_sprite_state(player) if has_valid_player else {}
+
+	for idx in basins.size():
+		var basin := basins[idx]
+		var r := basin.pool_rect
+		var inside_x := has_valid_player and p_pos.x >= r.position.x + 8.0 and p_pos.x <= r.end.x - 8.0
+		var height_above := basin.surface_y - p_pos.y if has_valid_player else 9999.0
+		var reflects := inside_x and height_above >= -14.0 and height_above <= 185.0
+		if reflects:
+			var h_norm := clampf(maxf(0.0, height_above) / 185.0, 0.0, 1.0)
+			var edge_dist := minf(p_pos.x - r.position.x, r.end.x - p_pos.x)
+			var edge_fade := clampf(edge_dist / 28.0, 0.0, 1.0)
+			var alpha := (1.0 - h_norm * 0.78) * edge_fade * 0.76
+			basin.has_player_reflection = alpha > 0.01
+			basin.player_reflection_alpha = alpha
+			var norm_x := clampf((p_pos.x - r.position.x) / maxf(r.size.x, 1.0), 0.0, 1.0)
+			var hw_uv := clampf(26.0 / maxf(r.size.x, 1.0), 0.02, 0.25)
+			basin.sheet_material.set_shader_parameter("player_reflection", Vector4(norm_x, h_norm, alpha, hw_uv))
+			var pl := basin.proxy_layer
+			var next_tex: Texture2D = sprite_info.get("texture", null) as Texture2D
+			var next_flip: bool = bool(sprite_info.get("flip_h", false))
+			var changed: bool = (not pl.player_visible) \
+				or absf(pl.player_world_x - p_pos.x) > 0.35 \
+				or absf(pl.player_height_above - maxf(0.0, height_above)) > 0.35 \
+				or pl.player_tex != next_tex \
+				or pl.player_flip_h != next_flip
+			pl.player_visible = true
+			pl.player_tex = next_tex
+			pl.player_flip_h = next_flip
+			pl.player_draw_size = sprite_info.get("size", Vector2(48.0, 68.0))
+			pl.player_world_x = p_pos.x
+			pl.player_height_above = maxf(0.0, height_above)
+			pl.player_opacity = alpha
+			if changed:
+				pl.queue_redraw()
+			if alpha > _last_player_reflection_alpha:
+				_last_player_reflection_alpha = alpha
+				_last_player_reflection_basin = basin.basin_id
+		else:
+			if basin.has_player_reflection or basin.proxy_layer.player_visible:
+				basin.has_player_reflection = false
+				basin.player_reflection_alpha = 0.0
+				basin.sheet_material.set_shader_parameter("player_reflection", Vector4(-1.0, 0.0, 0.0, 0.06))
+				basin.proxy_layer.player_visible = false
+				basin.proxy_layer.player_opacity = 0.0
+				basin.proxy_layer.queue_redraw()
+
+	if not has_valid_player:
+		_has_prev_player = false
+		return
+
+	_step_cd = maxf(0.0, _step_cd - delta)
+	_dash_cd = maxf(0.0, _dash_cd - delta)
+	_turn_cd = maxf(0.0, _turn_cd - delta)
+
+	var cur_vel: Vector2 = player.get("velocity") if player.get("velocity") is Vector2 else Vector2.ZERO
+	var on_floor := bool(player.is_on_floor()) if player.has_method("is_on_floor") else true
+	var dash_t := float(player.get("dash_timer")) if player.get("dash_timer") != null else 0.0
+
+	if not _has_prev_player or _prev_player_pos.distance_squared_to(p_pos) > 240.0 * 240.0:
+		_has_prev_player = true
+		_prev_player_pos = p_pos
+		_prev_player_vel = cur_vel
+		_prev_on_floor = on_floor
+		_wade_dist = 0.0
+		return
+
+	var b_idx := find_basin_index_at(p_pos, 18.0)
+	if b_idx >= 0:
+		if not _prev_on_floor and on_floor:
+			var land_strength := clampf(maxf(_prev_player_vel.y, 180.0) / 460.0, 0.75, 1.55)
+			spawn_ripple(p_pos, land_strength, "land")
+			_wade_dist = 0.0
+		elif _prev_on_floor and not on_floor and cur_vel.y < -120.0:
+			spawn_ripple(_prev_player_pos, 0.92, "jump")
+			_wade_dist = 0.0
+		elif on_floor and DECORATIVE_MOTION.enabled:
+			if dash_t > 0.0 and _dash_cd <= 0.0:
+				spawn_ripple(p_pos, 1.15, "dash")
+				_dash_cd = WADE_DASH_COOLDOWN
+			elif _turn_cd <= 0.0 and absf(_prev_player_vel.x) > 150.0 and cur_vel.x * _prev_player_vel.x < -80.0:
+				spawn_ripple(p_pos, 1.05, "turn")
+				_turn_cd = WADE_TURN_COOLDOWN
+			elif absf(cur_vel.x) > 48.0:
+				_wade_dist += absf(p_pos.x - _prev_player_pos.x)
+				if _wade_dist >= WADE_STEP_DISTANCE and _step_cd <= 0.0:
+					_wade_dist = 0.0
+					_step_cd = WADE_STEP_COOLDOWN
+					spawn_ripple(p_pos, 0.72, "step")
+
+	_prev_player_pos = p_pos
+	_prev_player_vel = cur_vel
+	_prev_on_floor = on_floor
+
+
+func _step_ripples(dt: float) -> void:
+	if _active_ripples <= 0:
+		return
+	var alive := 0
+	for i in RIPPLE_CAPACITY:
+		var life := _rip_life[i]
+		if life <= 0.0:
+			continue
+		var next_age := _rip_age[i] + dt
+		if next_age >= life:
+			_rip_life[i] = 0.0
+			_rip_basin_idx[i] = -1
+			continue
+		_rip_age[i] = next_age
+		alive += 1
+	_active_ripples = alive
+	_sync_basin_ripple_uniforms()
+	if is_instance_valid(ripple_overlay):
+		ripple_overlay.queue_redraw()
+
+
+func _sync_basin_ripple_uniforms() -> void:
+	for b_idx in basins.size():
+		var basin := basins[b_idx]
+		var best0 := Vector4(-1.0, 0.0, 0.0, 0.0)
+		var best1 := Vector4(-1.0, 0.0, 0.0, 0.0)
+		for i in RIPPLE_CAPACITY:
+			if _rip_life[i] <= 0.0 or _rip_basin_idx[i] != b_idx:
+				continue
+			var prog := clampf(_rip_age[i] / maxf(_rip_life[i], 0.001), 0.0, 1.0)
+			var fade := (1.0 - prog) * clampf(_rip_strength[i], 0.3, 1.5)
+			var w := maxf(basin.pool_rect.size.x, 1.0)
+			var nx := clampf((_rip_x[i] - basin.pool_rect.position.x) / w, 0.0, 1.0)
+			var rad_uv := lerpf(4.0, _rip_max_r[i], 1.0 - pow(1.0 - prog, 2.0)) / w
+			var vec := Vector4(nx, rad_uv, clampf(fade, 0.0, 1.0), 0.0)
+			if vec.z > best0.z:
+				best1 = best0
+				best0 = vec
+			elif vec.z > best1.z:
+				best1 = vec
+		basin.sheet_material.set_shader_parameter("ripple_0", best0)
+		basin.sheet_material.set_shader_parameter("ripple_1", best1)
+		basin.proxy_material.set_shader_parameter("ripple_0", best0)
+		basin.proxy_material.set_shader_parameter("ripple_1", best1)
+
+
+func _process(delta: float) -> void:
+	if not is_finite(delta) or delta <= 0.0 or not is_inside_tree() or not is_visible_in_tree():
+		return
+	var host := LEVEL_HOST.of(self)
+	if is_instance_valid(host) and LEVEL_HOST.container(host) != null and not LEVEL_HOST.owns(host, self):
+		return
+	var dt := minf(delta, 0.1)
+	if _motion.step(self, dt):
+		elapsed = _motion.elapsed
+		for basin in basins:
+			basin.sheet_material.set_shader_parameter("time_sec", elapsed)
+			basin.proxy_material.set_shader_parameter("time_sec", elapsed)
+	_update_player_reflection_and_wading(dt)
+	if DECORATIVE_MOTION.enabled and _active_ripples > 0:
+		_step_ripples(dt)
+
+
+func _draw_ripples(canvas: Node2D) -> void:
+	if _active_ripples <= 0:
+		return
+	var base_col: Color = palette.ripple
+	for i in RIPPLE_CAPACITY:
+		var life := _rip_life[i]
+		if life <= 0.0:
+			continue
+		var prog := clampf(_rip_age[i] / maxf(life, 0.001), 0.0, 1.0)
+		var ease_p := 1.0 - pow(1.0 - prog, 2.1)
+		var radius := lerpf(5.0, _rip_max_r[i], ease_p)
+		var alpha := base_col.a * (1.0 - prog) * clampf(_rip_strength[i], 0.5, 1.25)
+		if alpha <= 0.015:
+			continue
+		var center := Vector2(_rip_x[i], _rip_y[i] + 1.0)
+		var col := Color(base_col.r, base_col.g, base_col.b, clampf(alpha, 0.0, 0.92))
+		canvas.draw_set_transform(center, 0.0, Vector2(1.0, 0.26))
+		canvas.draw_arc(Vector2.ZERO, radius, 0.0, TAU, 28, col, lerpf(2.2, 0.9, prog), true)
+		if prog < 0.72:
+			canvas.draw_arc(
+				Vector2.ZERO,
+				radius * 0.58,
+				0.0,
+				TAU,
+				22,
+				Color(col.r, col.g, col.b, col.a * 0.56),
+				lerpf(1.5, 0.7, prog),
+				true
+			)
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

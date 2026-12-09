@@ -22,6 +22,25 @@ const SHAPE_RIPPLE := 2
 const SHAPE_SHRED := 3
 const SHAPE_MARK := 4
 
+const FORGE_SPARK_STYLES := {
+	"copper": true,
+	"wet_copper": true,
+	"obsidian": true,
+	"ember_bridge": true,
+}
+
+const FORGE_SPARK_EVENTS := {
+	"land_light": true,
+	"land_heavy": true,
+	"dash": true,
+	"turn": true,
+	"wall_slide": true,
+}
+
+const SPARK_WHITE_GOLD := Color(1.00, 0.96, 0.80, 0.98)
+const SPARK_BLAZING_ORANGE := Color(1.00, 0.52, 0.14, 0.94)
+const SPARK_DARK_RED := Color(0.50, 0.10, 0.06, 0.86)
+
 ## Maps all 19 authored footstep_surface tags (plus 7 fallback audio keys)
 ## onto visually distinct surface VFX profiles.
 const SURFACE_TO_STYLE := {
@@ -47,7 +66,9 @@ const SURFACE_TO_STYLE := {
 	"moss": "moss",
 	"copper": "copper",
 	"wet": "wet",
+	"wet_copper": "wet_copper",
 	"salt": "salt",
+	"vellum": "vellum",
 	"fiber": "fiber",
 	"glass": "glass",
 	"obsidian": "obsidian",
@@ -162,6 +183,8 @@ var theme := "moss_cavern"
 var region_id := ""
 var elapsed := 0.0
 var total_emitted := 0
+var total_sparks_emitted := 0
+var total_spark_bounces := 0
 var last_emitted_style := ""
 var last_emitted_event := ""
 
@@ -178,6 +201,11 @@ var _rot := PackedFloat32Array()
 var _rot_vel := PackedFloat32Array()
 var _shape := PackedInt32Array()
 var _color := PackedColorArray()
+var _is_spark := PackedByteArray()
+var _bounced := PackedByteArray()
+var _floor_y := PackedFloat32Array()
+var _restitution := PackedFloat32Array()
+var _floor_spans: Array[Vector3] = []
 var _quad := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 
 var _cursor := 0
@@ -238,9 +266,17 @@ func _init() -> void:
 	_rot_vel.resize(CAPACITY)
 	_shape.resize(CAPACITY)
 	_color.resize(CAPACITY)
+	_is_spark.resize(CAPACITY)
+	_bounced.resize(CAPACITY)
+	_floor_y.resize(CAPACITY)
+	_restitution.resize(CAPACITY)
 	for i in CAPACITY:
 		_life[i] = 0.0
 		_max_life[i] = 1.0
+		_is_spark[i] = 0
+		_bounced[i] = 0
+		_floor_y[i] = INF
+		_restitution[i] = 0.0
 
 
 func configure(theme_id: String, chapter: Dictionary) -> void:
@@ -249,6 +285,15 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
 	region_id = String(chapter.get("id", ""))
 	z_index = 34
 	_rng.seed = hash("%s|%s|surface_vfx_v1" % [theme, region_id])
+	_floor_spans.clear()
+	for entry in chapter.get("platforms", []):
+		if entry is Dictionary:
+			var r_arr: Variant = (entry as Dictionary).get("rect", [])
+			if r_arr is Array and r_arr.size() >= 4:
+				var rw := float(r_arr[2])
+				var rh := float(r_arr[3])
+				if rw > 0.0 and rh > 0.0 and rh <= 110.0:
+					_floor_spans.append(Vector3(float(r_arr[0]), float(r_arr[0]) + rw, float(r_arr[1])))
 	clear_particles()
 	_reset_sampler()
 
@@ -256,13 +301,85 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
 func clear_particles() -> void:
 	for i in CAPACITY:
 		_life[i] = 0.0
+		_is_spark[i] = 0
+		_bounced[i] = 0
 	_active_count = 0
 	_cursor = 0
+	total_spark_bounces = 0
+	total_sparks_emitted = 0
 	queue_redraw()
 
 
 func active_particle_count() -> int:
 	return _active_count
+
+
+func active_spark_count() -> int:
+	var count := 0
+	for i in CAPACITY:
+		if _life[i] > 0.0 and _is_spark[i] == 1:
+			count += 1
+	return count
+
+
+func bounced_spark_count() -> int:
+	var count := 0
+	for i in CAPACITY:
+		if _life[i] > 0.0 and _is_spark[i] == 1 and _bounced[i] == 1:
+			count += 1
+	return count
+
+
+static func forge_spark_color(life_ratio: float) -> Color:
+	var t := clampf(life_ratio, 0.0, 1.0)
+	if t >= 0.52:
+		var u := (1.0 - t) / 0.48
+		return SPARK_WHITE_GOLD.lerp(SPARK_BLAZING_ORANGE, u)
+	var u_cool := (0.52 - t) / 0.52
+	var rgb := SPARK_BLAZING_ORANGE.lerp(SPARK_DARK_RED, u_cool)
+	var fade := clampf(t / 0.30, 0.0, 1.0)
+	return Color(rgb.r, rgb.g, rgb.b, rgb.a * fade)
+
+
+func slot_current_color(idx: int) -> Color:
+	if idx < 0 or idx >= CAPACITY or _life[idx] <= 0.0:
+		return Color(0.0, 0.0, 0.0, 0.0)
+	var t := clampf(_life[idx] / maxf(_max_life[idx], 0.001), 0.0, 1.0)
+	if _is_spark[idx] == 1:
+		return forge_spark_color(t)
+	var base_col := _color[idx]
+	return Color(base_col.r, base_col.g, base_col.b, base_col.a * t)
+
+
+func slot_state(idx: int) -> Dictionary:
+	if idx < 0 or idx >= CAPACITY:
+		return {}
+	return {
+		"life": _life[idx],
+		"max_life": _max_life[idx],
+		"pos": Vector2(_px[idx], _py[idx]),
+		"vel": Vector2(_vx[idx], _vy[idx]),
+		"is_spark": _is_spark[idx] == 1,
+		"bounced": _bounced[idx] == 1,
+		"floor_y": _floor_y[idx],
+		"restitution": _restitution[idx],
+		"color": slot_current_color(idx),
+	}
+
+
+func _resolve_spark_floor_y(world_pos: Vector2, event_kind: String) -> float:
+	if event_kind != "wall_slide":
+		return world_pos.y
+	var best_y := world_pos.y + 34.0
+	var best_dist := INF
+	for span in _floor_spans:
+		if world_pos.x < span.x - 40.0 or world_pos.x > span.y + 40.0:
+			continue
+		var dy := span.z - world_pos.y
+		if dy >= 6.0 and dy <= 180.0 and dy < best_dist:
+			best_dist = dy
+			best_y = span.z
+	return best_y
 
 
 static func visual_style_for(surface_or_key: String, theme_id: String = "moss_cavern") -> String:
@@ -424,12 +541,12 @@ func emit_contact(event_kind: String, world_pos: Vector2, material_key: String, 
 			add_ripple = ripple.a > 0.05
 			ripple_size = 28.0
 		"wall_slide":
-			count = 1
+			count = 2 if (FORGE_SPARK_STYLES.has(style_key)) else 1
 			spread_x = 34.0
 			lift_y = 32.0
 			life_base = 0.30
 		"dash":
-			count = 2
+			count = 3 if (FORGE_SPARK_STYLES.has(style_key)) else 2
 			spread_x = 84.0
 			lift_y = 74.0
 			life_base = 0.26
@@ -445,45 +562,62 @@ func emit_contact(event_kind: String, world_pos: Vector2, material_key: String, 
 		)
 		written += 1
 
+	var spark_capable := FORGE_SPARK_STYLES.has(style_key) and FORGE_SPARK_EVENTS.has(event_kind)
+	var spark_floor_y := _resolve_spark_floor_y(world_pos, event_kind) if spark_capable else INF
+
 	for i in count:
 		var use_secondary := (i % 2 == 1)
-		var col := secondary if use_secondary else primary
+		var is_forge_spark := spark_capable
+		if spark_capable and style_key == "wet_copper" and count >= 3 and i == 0:
+			is_forge_spark = false
+		elif spark_capable and style_key == "obsidian" and count >= 4 and i == 0:
+			is_forge_spark = false
+
+		var col := SPARK_WHITE_GOLD if is_forge_spark else (secondary if use_secondary else primary)
 		var vx := 0.0
 		var vy := 0.0
 		var ox := _rng.randf_range(-8.0, 8.0)
-		var oy := _rng.randf_range(-3.0, 0.0)
+		var oy := _rng.randf_range(-3.5, -0.8) if is_forge_spark else _rng.randf_range(-3.0, 0.0)
 		if event_kind == "wall_slide":
-			vx = -dir_sign * _rng.randf_range(16.0, 44.0)
-			vy = _rng.randf_range(-18.0, 28.0)
+			vx = -dir_sign * _rng.randf_range(24.0, 68.0) if is_forge_spark else -dir_sign * _rng.randf_range(16.0, 44.0)
+			vy = _rng.randf_range(-52.0, 18.0) if is_forge_spark else _rng.randf_range(-18.0, 28.0)
 		elif event_kind == "dash":
-			vx = -dir_sign * _rng.randf_range(70.0, 150.0) * strength
-			vy = -_rng.randf_range(28.0, lift_y) * strength
+			vx = -dir_sign * _rng.randf_range(75.0, 165.0) * strength
+			vy = -_rng.randf_range(88.0, maxf(132.0, lift_y)) * strength if is_forge_spark else -_rng.randf_range(28.0, lift_y) * strength
 		elif event_kind == "turn":
-			vx = dir_sign * _rng.randf_range(35.0, spread_x) * strength
-			vy = -_rng.randf_range(35.0, lift_y) * strength
+			vx = dir_sign * _rng.randf_range(42.0, spread_x * 1.12) * strength
+			vy = -_rng.randf_range(86.0, maxf(128.0, lift_y)) * strength if is_forge_spark else -_rng.randf_range(35.0, lift_y) * strength
 		elif event_kind == "footstep":
 			vx = -dir_sign * _rng.randf_range(16.0, spread_x) * strength + _rng.randf_range(-18.0, 18.0)
 			vy = -_rng.randf_range(24.0, lift_y) * strength
 		else:
 			var side := -1.0 if (i % 2 == 0) else 1.0
-			vx = side * _rng.randf_range(28.0, spread_x) * strength
-			vy = -_rng.randf_range(44.0, lift_y) * strength
-		var p_shape := base_shape
-		if style_key == "salt" and use_secondary and event_kind in ["land_heavy", "turn", "dash"]:
-			p_shape = SHAPE_SHRED
-		elif style_key == "obsidian" and use_secondary:
-			p_shape = SHAPE_STREAK
+			vx = side * _rng.randf_range(32.0, spread_x) * strength
+			vy = -_rng.randf_range(96.0, maxf(142.0, lift_y)) * strength if is_forge_spark else -_rng.randf_range(44.0, lift_y) * strength
+		var p_shape := SHAPE_STREAK if is_forge_spark else base_shape
+		if not is_forge_spark:
+			if style_key == "salt" and use_secondary and event_kind in ["land_heavy", "turn", "dash"]:
+				p_shape = SHAPE_SHRED
+			elif style_key == "obsidian" and use_secondary:
+				p_shape = SHAPE_STREAK
 		var sz := _rng.randf_range(2.2, 4.0) * (1.2 if event_kind == "land_heavy" else 1.0)
 		var life := life_base * _rng.randf_range(0.78, 1.24)
 		var drag := 3.2 if p_shape == SHAPE_SHRED else 1.6
 		var p_grav := grav * (0.45 if p_shape == SHAPE_SHRED else 1.0)
-		if style_key == "ember_bridge" and use_secondary:
+		var rest := 0.0
+		if is_forge_spark:
+			p_grav = _rng.randf_range(680.0, 810.0)
+			drag = 1.05
+			life = maxf(life_base, 0.50) * _rng.randf_range(0.96, 1.26)
+			rest = _rng.randf_range(0.46, 0.62)
+			total_sparks_emitted += 1
+		elif style_key == "ember_bridge" and use_secondary:
 			p_grav = -45.0
 		_write_slot(
 			world_pos.x + ox, world_pos.y + oy,
 			vx, vy, p_grav, drag,
 			sz, _rng.randf_range(0.0, TAU), _rng.randf_range(-7.5, 7.5),
-			life, p_shape, col
+			life, p_shape, col, is_forge_spark, spark_floor_y, rest
 		)
 		written += 1
 
@@ -523,7 +657,7 @@ func emit_foliage_debris(world_pos: Vector2, wind_vel: Vector2, theme_id: String
 	return count
 
 
-func _write_slot(x: float, y: float, vx: float, vy: float, grav: float, drag: float, sz: float, rot: float, rot_vel: float, life: float, shape_id: int, col: Color) -> void:
+func _write_slot(x: float, y: float, vx: float, vy: float, grav: float, drag: float, sz: float, rot: float, rot_vel: float, life: float, shape_id: int, col: Color, is_spark: bool = false, floor_y: float = INF, restitution: float = 0.0) -> void:
 	var idx := _cursor
 	_cursor = (_cursor + 1) % CAPACITY
 	if _life[idx] <= 0.0:
@@ -541,6 +675,10 @@ func _write_slot(x: float, y: float, vx: float, vy: float, grav: float, drag: fl
 	_rot_vel[idx] = rot_vel
 	_shape[idx] = shape_id
 	_color[idx] = col
+	_is_spark[idx] = 1 if is_spark else 0
+	_bounced[idx] = 0
+	_floor_y[idx] = floor_y
+	_restitution[idx] = restitution
 
 
 func _purge_non_mark_particles(mark_dt: float) -> void:
@@ -633,6 +771,12 @@ func _process(delta: float) -> void:
 		_vy[i] = _vy[i] * damp + _grav[i] * dt
 		_px[i] += _vx[i] * dt
 		_py[i] += _vy[i] * dt
+		if _is_spark[i] == 1 and _bounced[i] == 0 and _vy[i] > 0.0 and _py[i] >= _floor_y[i]:
+			_py[i] = _floor_y[i] - 0.5
+			_vy[i] = -maxf(absf(_vy[i]) * _restitution[i], 38.0)
+			_vx[i] *= 0.78
+			_bounced[i] = 1
+			total_spark_bounces += 1
 		_rot[i] += _rot_vel[i] * dt
 	_active_count = alive
 	queue_redraw()
@@ -850,8 +994,9 @@ func _draw() -> void:
 		if has_view and not view_rect.has_point(Vector2(x, y)):
 			continue
 		var t := clampf(rem / _max_life[i], 0.0, 1.0)
+		var is_spark_slot := _is_spark[i] == 1
 		var base_col := _color[i]
-		var col := Color(base_col.r, base_col.g, base_col.b, base_col.a * t)
+		var col := forge_spark_color(t) if is_spark_slot else Color(base_col.r, base_col.g, base_col.b, base_col.a * t)
 		var sz := _size[i]
 		var kind := _shape[i]
 		if kind == SHAPE_RIPPLE:
@@ -861,11 +1006,13 @@ func _draw() -> void:
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		elif kind == SHAPE_STREAK:
 			var vel := Vector2(_vx[i], _vy[i])
-			var tail := vel * 0.026
+			var tail := vel * (0.032 if is_spark_slot else 0.026)
 			if tail.length_squared() < 4.0:
 				tail = Vector2(0.0, sz * 1.4)
+			if is_spark_slot:
+				draw_circle(Vector2(x, y), maxf(1.6, sz * 0.95), Color(col.r, col.g, col.b, col.a * 0.28))
 			draw_line(Vector2(x, y), Vector2(x - tail.x, y - tail.y), col, maxf(1.1, sz * 0.55), true)
-			draw_circle(Vector2(x, y), maxf(1.0, sz * 0.42), col)
+			draw_circle(Vector2(x, y), maxf(1.0, sz * 0.44), col)
 		elif kind == SHAPE_SHRED:
 			var c := cos(_rot[i])
 			var s := sin(_rot[i])

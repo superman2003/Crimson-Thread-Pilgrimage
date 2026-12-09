@@ -10,6 +10,7 @@ const DEATH_RECALL := preload("res://scripts/death_recall.gd")
 const WORLD_ROUTES_SCRIPT := preload("res://scripts/world_routes.gd")
 const PHYSICAL_DROPS := preload("res://scripts/physical_drop_pickup.gd")
 const PHYSICAL_SHORTCUT_GATE := preload("res://scripts/physical_shortcut_gate.gd")
+const RITUAL_SETPIECES := preload("res://scripts/ritual_setpieces.gd")
 
 static func activate_lever(level: Node, area: Area2D) -> void:
     if not level._can_interact_with_world() or area == null or not is_instance_valid(area):
@@ -109,6 +110,7 @@ static func activate_save_point(level: Node, area: Area2D) -> void:
     if level.audio_director != null:
         level.audio_director.engage_shrine(area.global_position)
     level._play_save_point_activation(area)
+    RITUAL_SETPIECES.play_shrine_repose(level, area)
     if level.metsys_bridge != null:
         level.metsys_bridge.store_object(area)
     PHYSICAL_DROPS.absorb_all(level)

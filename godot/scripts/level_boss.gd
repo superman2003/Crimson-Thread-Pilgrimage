@@ -1,6 +1,7 @@
 extends RefCounted
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const LEVEL_AUDIO := preload("res://scripts/level_audio.gd")
+const RITUAL_SETPIECES := preload("res://scripts/ritual_setpieces.gd")
 const BOSS_GATE_ROAR_ANNOUNCED_META := &"_boss_gate_roar_announced"
 const BOSS_ROAR_CHAPTER := {
     "rust_crown_guardian": "ch01",
@@ -113,8 +114,10 @@ static func set_boss_arena_locked(level: Node, locked: bool) -> void:
         level._play_sfx("lever_latch", -7.0)
         _play_boss_gate_roar(level)
         level._toast("钟门已合，战斗开始。")
+        RITUAL_SETPIECES.play_boss_calligraphy_intro(level)
         return
 
+    RITUAL_SETPIECES.dismiss_boss_calligraphy_intro(level)
     level.set_meta(BOSS_GATE_ROAR_ANNOUNCED_META, false)
     if level.boss_arena_lock_body != null and is_instance_valid(level.boss_arena_lock_body):
         level._spawn_route_open_effect(level.boss_arena_lock_body.global_position)
