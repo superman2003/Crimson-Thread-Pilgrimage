@@ -220,7 +220,7 @@ static func transact(system: RefCounted, recipe_id: String, wallet: Dictionary) 
                 return system._fail("缺少图样：%s" % String(item))
     var cost := int(recipe.currency)
     if int(wallet.currency) < cost:
-        return system._fail("松脂碎片不足：需要%d" % cost)
+        return system._fail("碎钱不足：需要%d" % cost)
     for material in recipe.materials:
         if not system._counter(wallet.inventory_counts.get(material, 0)) or int(wallet.inventory_counts.get(material, 0)) < int(recipe.materials[material]):
             return system._fail("材料不足：%s" % material)

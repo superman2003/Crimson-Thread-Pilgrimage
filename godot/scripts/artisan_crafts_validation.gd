@@ -112,6 +112,17 @@ func run() -> void:
 	check(not no_pattern.get("ok", false) and String(no_pattern.get("reason", "")).contains("图样") and String(no_pattern.get("reason", "")).contains("配重余响"), "without the counterweight evidence the smith has no pattern")
 	check(build.serialize() == before_build and wallet() == before_wallet, "refused crafts change neither build nor wallet")
 
+	var funded_currency: int = scene.currency_count
+	scene.currency_count = 41
+	scene.inventory_counts["evidence_canal_track"] = 1
+	var low_wallet := wallet()
+	var low_build: Dictionary = build.serialize()
+	var short_funds: Dictionary = scene.perform_build_action("transact", "craft_tide_reel")
+	check(not short_funds.get("ok", false) and String(short_funds.get("reason", "")) == "碎钱不足：需要60", "tide reel shortage identifies coins rather than materials")
+	check(wallet() == low_wallet and build.serialize() == low_build, "tide reel wallet denial spends and crafts nothing")
+	scene.currency_count = funded_currency
+	scene.inventory_counts.erase("evidence_canal_track")
+
 	scene.inventory_counts["evidence_counterweight_echo"] = 1
 	player.hp = 3
 	player.energy = 47
