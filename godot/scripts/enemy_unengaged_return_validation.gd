@@ -1,11 +1,34 @@
 extends SceneTree
 
+const ENGAGE := preload("res://scripts/enemy_engagement.gd")
 const CHOICE := preload("res://scripts/enemy_attack_choice.gd")
 var failures := 0
 var checks := 0
 
 class TerritoryActor extends Node2D:
+    const TARGET_MEMORY_SECONDS := 2.4
     var is_boss := false
+    var locomotion := "ground"
+    var waiting_for_turn := true
+    var alarm_search := true
+    var last_seen_position := Vector2.ZERO
+    var ground_body: CharacterBody2D
+    var pressure_updated_as_engaged := true
+    var walk_speed := 0.0
+    var walk_goal := 0.0
+    var faced := 0
+    func movement_limits() -> Vector2:
+        return Vector2(992.0, 1100.0)
+    func _update_attack_desire(_delta: float, _target: Node, engaged: bool) -> void:
+        pressure_updated_as_engaged = engaged
+    func _movement_speed() -> float:
+        return 62.0
+    func walk_horizontally(speed: float, _delta: float, goal: float) -> void:
+        walk_speed = speed
+        walk_goal = goal
+    func _face_target(target: Node2D) -> void:
+        faced = 1 if target.global_position.x >= global_position.x else -1
+
     var leash_radius := 220.0
     var spawn_position := Vector2.ZERO
     var memory_timer := 0.0
@@ -70,5 +93,30 @@ func run() -> void:
         enemy.memory_timer = 0.0
         enemy.position.x = 221.0 * side
         check(CHOICE.should_return_to_spawn(enemy, null, 300.0), "physical spill beyond the leash still returns even without memory")
+    bank_watch(enemy, player)
     print("UNENGAGED_RETURN checks=%d failures=%d" % [checks, failures])
     quit(1 if failures else 0)
+
+
+
+func bank_watch(enemy: TerritoryActor, player: CharacterBody2D) -> void:
+    player.position = Vector2(1264, 836)
+    enemy.position = Vector2(1100, 840)
+    check(not ENGAGE._watch_across_bank(enemy, 1.0 / 60.0, player), "ordinary same-species placement never enters bank guard")
+    enemy.ai_profile.merge({"bank_watch_x": 1025.0, "bank_edge_x": 1160.0}, true)
+    check(ENGAGE._watch_across_bank(enemy, 1.0 / 60.0, player), "authored patrol yields interior ground when the player is across the bank")
+    check(enemy.last_ai_decision == "bank:retreat" and enemy.walk_goal == 1025.0 and enemy.walk_speed == -62.0, "retreat uses the existing motor rather than warping or jumping")
+    enemy.position.x = 1055
+    check(ENGAGE._watch_across_bank(enemy, 1.0 / 60.0, player) and enemy.last_ai_decision == "bank:retreat" and not enemy.pressure_updated_as_engaged, "crossing an otherwise-eligible vault start keeps retreat priority")
+    enemy.position.x = 1025
+    check(ENGAGE._watch_across_bank(enemy, 1.0 / 60.0, player) and enemy.last_ai_decision == "bank:watch" and enemy.walk_speed == 0.0 and enemy.faced == 1, "lookout plants once and faces across the gap")
+    check(is_equal_approx(enemy.memory_timer, enemy.TARGET_MEMORY_SECONDS) and not enemy.waiting_for_turn and not enemy.alarm_search, "lookout tracks without claiming an attack slot")
+    enemy.memory_timer = 0.7
+    player.position.y = 690
+    check(ENGAGE._watch_across_bank(enemy, 1.0 / 60.0, player, false) and is_equal_approx(enemy.memory_timer, 0.7), "temporary sight loss keeps the lookout without extending memory")
+    player.position.y = 836
+    player.position.x = 1085
+    check(not ENGAGE._watch_across_bank(enemy, 1.0 / 60.0, player), "reachable near bank immediately restores ordinary attack selection")
+    player.position.x = 1264
+    enemy.ai_profile.bank_watch_x = 1120.0
+    check(not ENGAGE._watch_across_bank(enemy, 1.0 / 60.0, player), "an unreachable lookout cannot replace ordinary behavior")

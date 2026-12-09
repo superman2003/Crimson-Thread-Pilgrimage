@@ -4,6 +4,8 @@ on:
     paths:
       - 'godot/data/demo_ch02_rain_foundry_canal.json'
       - 'godot/scripts/chapter_terrain.gd'
+      - 'godot/scripts/enemy_engagement.gd'
+      - 'godot/scripts/enemy_unengaged_return_validation.gd'
       - 'godot/scripts/level_scenery.gd'
       - 'godot/scripts/rain_foundry_service_art.gd'
       - 'godot/scripts/ch02_demo_validation.gd'
@@ -42,6 +44,10 @@ jobs:
         run: |
           engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
           python3 tools/run_godot_import.py --engine "$engine" --recovery-mode --timeout 600 --log-dir "$RUNNER_TEMP/aqueduct-import"
+      - name: Verify territorial patrols and the aqueduct bank lookout
+        run: |
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          timeout 45s "$engine" --headless --path godot --script res://scripts/enemy_unengaged_return_validation.gd
       - name: Verify aqueduct traversal and chapter connections
         run: |
           engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"

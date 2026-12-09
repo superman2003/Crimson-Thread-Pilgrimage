@@ -875,6 +875,13 @@ static func _check_lutist_pool_receipts(harness: SceneTree) -> void:
 	previous = lutist.owned_attack_effects.size()
 	lutist._spawn_command_effects(arcs, false)
 	var fan := lutist.owned_attack_effects.slice(previous)
-	harness.check(fan.size() == 4 and fan[0].shared_wound_receipt.is_empty() and fan[0].get_meta("blockable",false),
-		"independent pollen fan still fires four blockable shots")
+	harness.check(fan.size() == 4
+		and fan.all(func(shot: Node) -> bool: return shot.effect_kind == "projectile" and shot.get_meta("blockable", false))
+		and fan[0].velocity != fan[3].velocity,
+		"independent pollen fan still fires four blockable spread shots")
+	before = target.hp
+	if fan.size() == 4:
+		fan[0]._apply_player_contact(target, fan[0].position)
+	harness.check(fan.size() == 4 and target.hp == before - 1,
+		"a pollen fan can pay its first wound after the preceding pools")
 	stage.queue_free()
