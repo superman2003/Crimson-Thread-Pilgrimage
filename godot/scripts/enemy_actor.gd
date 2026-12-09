@@ -8,6 +8,9 @@ const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
 const ORIGINAL_ART := preload("res://scripts/hand_drawn_assets.gd")
 const MOTION_TRANSITIONS := preload("res://scripts/enemy_motion_transitions.gd")
 var motion_transitions := MOTION_TRANSITIONS.new()
+const KEYFRAME_DEBOILER := preload("res://scripts/creature_keyframe_deboiler.gd")
+var keyframe_deboiler := KEYFRAME_DEBOILER.new()
+var deboil_step_hz := 12.5
 const ATTACK_EFFECT := preload("res://scripts/enemy_attack_effect.gd")
 const COMBAT_AUDIO := preload("res://scripts/enemy_combat_audio.gd")
 const STREAM_SOURCE := preload("res://scripts/audio_stream_source.gd")
@@ -492,6 +495,7 @@ func prepare_presentation() -> void:
     if presentation_prepared: return
     ENEMY_PRESENTATION.build_shape(self)
     ENEMY_PRESENTATION.build_sprite(self)
+    keyframe_deboiler.attach(self)
     ENEMY_LIFECYCLE.fit_hurtbox_to_art(self)
     if status_cues == null or not is_instance_valid(status_cues):
         status_cues = ENEMY_STATUS_CUES.new()
@@ -715,6 +719,7 @@ func _physics_process(delta: float) -> void:
     _advance_wing_flap(delta)
     _update_animation_motion(delta, previous_position, previous_state)
     motion_transitions.tick(self,global_position-previous_position,previous_state)
+    keyframe_deboiler.step(self, delta)
 
 func _step_enemy(delta: float) -> void:
     # An interrupted or retired charge never leaves its footfalls running.
@@ -1454,6 +1459,7 @@ func _set_enemy_animation(animation_name: String, restart: bool = false) -> void
     if hurt_pose_timer > 0.0 and state == "patrol" and not restart and animation_name in ["idle", "walk"]:
         return
     ENEMY_PRESENTATION.set_enemy_animation(self, animation_name, restart)
+    keyframe_deboiler.on_set_animation(self, animation_name, restart)
 
 
 func _fit_animation_duration(duration: float, phase: String = "") -> void:
@@ -1493,6 +1499,15 @@ func _pose_sprite(pose_name: String, command: Dictionary = {}) -> void:
         hurt_pose_timer = 0.0
         _clear_hit_visuals(false)
     ENEMY_PRESENTATION.pose_sprite(self, pose_name, command)
+    keyframe_deboiler.on_pose_sprite(self, pose_name, command)
+
+
+func is_anticipation_hold() -> bool:
+    return keyframe_deboiler.is_anticipation_hold(self)
+
+
+func is_active_burst_snap() -> bool:
+    return keyframe_deboiler.is_active_burst_snap(self)
 
 
 ## S03: terrain between this actor and the player muffles its one-shots, using

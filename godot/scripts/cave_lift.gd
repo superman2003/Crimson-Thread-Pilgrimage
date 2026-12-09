@@ -15,6 +15,7 @@ var prompt: Label
 var landing_prompts: Array[Label]=[]
 const PROMPTS=preload("res://scripts/input_prompt_bindings.gd")
 const LEVEL_INTERACTION := preload("res://scripts/level_interaction.gd")
+const INK_ART := preload("res://scripts/world_structural_ink_art.gd")
 static var _cached_global_font: Font = null
 
 static func _global_font() -> Font:
@@ -87,6 +88,7 @@ const LIFT_PALETTES := {
 ## Six-biome architectural elevator cab mounted on MovingBasket while keeping
 ## the exact 132x22 physical deck collision box at [(-66,0) .. (66,22)].
 class LiftCabArt extends Node2D:
+    var cab_theme_id := "moss_cavern"
     var pal: Dictionary = {
         "dark": Color(0.07, 0.11, 0.09, 0.96),
         "frame": Color(0.20, 0.27, 0.22, 0.95),
@@ -100,8 +102,9 @@ class LiftCabArt extends Node2D:
         set_process(false)
         set_physics_process(false)
 
-    func configure(palette_data: Dictionary) -> void:
+    func configure(palette_data: Dictionary, theme_value: String = "moss_cavern") -> void:
         pal = palette_data
+        cab_theme_id = theme_value
         queue_redraw()
 
     func _draw() -> void:
@@ -168,6 +171,7 @@ class LiftCabArt extends Node2D:
         for shoe_x: float in [-48.0, 48.0]:
             draw_rect(Rect2(shoe_x - 8.0, 21.5, 16.0, 4.5), dark)
             draw_line(Vector2(shoe_x - 6.0, 25.5), Vector2(shoe_x + 6.0, 25.5), metal, 1.8, true)
+        INK_ART.draw_lift_cab_ink_details(self, cab_theme_id, pal)
 
 
 func configure(data: Dictionary, owner_scene: Node2D) -> void:
@@ -194,7 +198,7 @@ func configure(data: Dictionary, owner_scene: Node2D) -> void:
     basket.add_child(collision)
     cab_art = LiftCabArt.new()
     cab_art.name = "LiftCabArt"
-    cab_art.configure(LIFT_PALETTES.get(theme_id, LIFT_PALETTES["moss_cavern"]))
+    cab_art.configure(LIFT_PALETTES.get(theme_id, LIFT_PALETTES["moss_cavern"]), theme_id)
     basket.add_child(cab_art)
     add_child(basket)
     var typeface := _global_font()
@@ -279,6 +283,7 @@ func _draw() -> void:
     for band_off: float in [-8.0, 0.0, 8.0]:
         draw_line(Vector2(cw_x - 8.5, cw_y + band_off), Vector2(cw_x + 8.5, cw_y + band_off), metal, 2.0, true)
     draw_line(Vector2(cw_x - 6.5, cw_y - 14.0), Vector2(cw_x - 6.5, cw_y + 14.0), trim, 1.4, true)
+    INK_ART.draw_lift_shaft_ink_details(self, theme_id, x, head_y, cw_x, cw_y, wheel_angle, pal)
 
     # 5. Bottom pit docking buffer plinth
     draw_rect(Rect2(x - 68.0, bottom_y + 22.0, 136.0, 7.0), dark)

@@ -7,11 +7,17 @@ extends Node2D
 const STAGE_VIGNETTE_SHADER := preload("res://shaders/stage_vignette.gdshader")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
+const INK_ART := preload("res://scripts/world_structural_ink_art.gd")
 
 const FOREGROUND_Z := 18
 const VIGNETTE_Z := 24
 const TOP_PARALLAX_X := 1.28
 const BOTTOM_PARALLAX_X := 1.34
+const PENDANT_PARALLAX_MIN := 1.48
+const PENDANT_PARALLAX_MID := 1.55
+const PENDANT_PARALLAX_MAX := 1.58
+const PENDANT_PARALLAX_BANDS := [1.48, 1.52, 1.55, 1.58]
+const PENDANT_CELL_STEP := 224.0
 const EDGE_RETREAT_DISTANCE_PX := 135.0
 const EDGE_RETREAT_INNER_PX := 40.0
 const CORE_BASE_ALPHA := 0.90
@@ -41,6 +47,7 @@ var top_edge_alpha := CORE_BASE_ALPHA
 var bottom_edge_alpha := CORE_BASE_ALPHA
 var top_parallax_offset_x := 0.0
 var bottom_parallax_offset_x := 0.0
+var pendant_parallax_offset_x := 0.0
 var vignette_node: StageVignetteQuad
 
 var _view_world_rect := Rect2()
@@ -54,6 +61,15 @@ var _host_has_loading := false
 var _host_has_transition := false
 var _host_has_overlay := false
 var _host_has_player := false
+var _pendant_elapsed := 0.0
+var _pendant_redraw_accum := 0.0
+var _pendant_airflow_angle := 0.0
+var _pendant_airflow_vel := 0.0
+var _pendant_airflow_focus_x := 0.0
+var _last_player_world_pos := Vector2.INF
+var _visible_pendant_count := 0
+var _max_pendant_sway_rad := 0.0
+var _pendant_static_settled := true
 
 
 class StageVignetteQuad extends Node2D:
@@ -193,20 +209,25 @@ func sync_camera_frame(delta: float = 0.0) -> void:
 	var cam_center_x := world_rect.get_center().x
 	top_parallax_offset_x = cam_center_x * TOP_PARALLAX_X
 	bottom_parallax_offset_x = cam_center_x * BOTTOM_PARALLAX_X
+	pendant_parallax_offset_x = cam_center_x * PENDANT_PARALLAX_MID
 	_view_world_rect = world_rect
 	_has_active_view = true
+	var ui_locked: bool = player != null and (player.get("ui_input_locked") == true)
+	var pendant_changed: bool = _step_pendant_motion(delta, world_rect, player, paused_by_host or ui_locked)
 	if vignette_node != null:
 		vignette_node.active = true
 		vignette_node.quad_rect = world_rect.grow(2.0)
 		vignette_node.quad_alpha = 0.78 if reduced_flash else 1.0
 	var rect_moved := not _last_view_rect.position.is_equal_approx(world_rect.position) or not _last_view_rect.size.is_equal_approx(world_rect.size)
 	var alpha_changed := not is_equal_approx(_last_top_alpha, top_edge_alpha) or not is_equal_approx(_last_bottom_alpha, bottom_edge_alpha)
-	if rect_moved or alpha_changed or _last_reduced_flash != reduced_flash:
+	if rect_moved or alpha_changed or _last_reduced_flash != reduced_flash or pendant_changed:
 		_last_view_rect = world_rect
 		_last_top_alpha = top_edge_alpha
 		_last_bottom_alpha = bottom_edge_alpha
 		_last_reduced_flash = reduced_flash
-		if vignette_node != null:
+		if vignette_node != null and (rect_moved or _last_reduced_flash != reduced_flash or not vignette_node.active):
+			vignette_node.queue_redraw()
+		elif vignette_node != null and alpha_changed:
 			vignette_node.queue_redraw()
 		queue_redraw()
 
@@ -306,6 +327,133 @@ func _draw_top_band_and_silhouettes(world_rect: Rect2, rect: Rect2, core_alpha: 
 		var edge_bias := clampf(absf(lx - local_center_x) / half_w, 0.0, 1.0)
 		var arch_scale := lerpf(0.76, 1.38, edge_bias * edge_bias)
 		_draw_top_theme_motif(lx, rect.position.y, arch_scale, h0, h1, h2, core_alpha)
+	_draw_parallax_hanging_pendants(world_rect, rect, core_alpha)
+
+
+func _step_pendant_motion(delta: float, world_rect: Rect2, player: Node2D, frozen: bool) -> bool:
+	if not DECORATIVE_MOTION.enabled:
+		_pendant_airflow_angle = 0.0
+		_pendant_airflow_vel = 0.0
+		_max_pendant_sway_rad = 0.0
+		_pendant_redraw_accum = 0.0
+		_last_player_world_pos = player.global_position if player != null else Vector2.INF
+		if not _pendant_static_settled:
+			_pendant_static_settled = true
+			return true
+		return false
+	_pendant_static_settled = false
+	if frozen or not is_finite(delta) or delta <= 0.0:
+		_pendant_redraw_accum = 0.0
+		return false
+	var dt := minf(delta, 0.1)
+	_pendant_elapsed += dt
+	_pendant_redraw_accum += dt
+	if player != null and player.is_visible_in_tree():
+		var vx := 0.0
+		var raw_vel: Variant = player.get("velocity")
+		if raw_vel is Vector2:
+			vx = (raw_vel as Vector2).x
+		elif _last_player_world_pos.is_finite():
+			vx = (player.global_position.x - _last_player_world_pos.x) / maxf(0.008, dt)
+		_last_player_world_pos = player.global_position
+		if absf(vx) > 135.0:
+			var p_local := to_local(player.global_position) - world_rect.position
+			var y_prox := 1.0 - clampf(absf(p_local.y - 110.0) / 420.0, 0.0, 0.72)
+			_pendant_airflow_focus_x = p_local.x
+			_pendant_airflow_vel += clampf(vx / 400.0, -1.4, 1.4) * y_prox * dt * 10.5
+	_pendant_airflow_vel += (-17.5 * _pendant_airflow_angle - 4.6 * _pendant_airflow_vel) * dt
+	_pendant_airflow_angle = clampf(_pendant_airflow_angle + _pendant_airflow_vel * dt, -0.30, 0.30)
+	if absf(_pendant_airflow_angle) < 0.0003 and absf(_pendant_airflow_vel) < 0.0006:
+		_pendant_airflow_angle = 0.0
+		_pendant_airflow_vel = 0.0
+	if _pendant_redraw_accum >= DECORATIVE_MOTION.FRAME_SECONDS:
+		_pendant_redraw_accum = fmod(_pendant_redraw_accum, DECORATIVE_MOTION.FRAME_SECONDS)
+		return true
+	return false
+
+
+func _pendant_sway_for_cell(_cell: int, lx: float, h0: float, h1: float) -> float:
+	if not DECORATIVE_MOTION.enabled:
+		return 0.0
+	var omega := 1.38 + h0 * 0.74
+	var phase := h1 * TAU
+	var breeze := sin(_pendant_elapsed * omega + phase) * (0.044 + h0 * 0.026) + sin(_pendant_elapsed * omega * 0.53 + phase * 1.7) * 0.014
+	var rush_falloff := exp(-absf(lx - _pendant_airflow_focus_x) / 260.0)
+	return clampf(breeze + _pendant_airflow_angle * rush_falloff, -0.32, 0.32)
+
+
+func _draw_parallax_hanging_pendants(world_rect: Rect2, rect: Rect2, core_alpha: float) -> void:
+	_visible_pendant_count = 0
+	var peak_sway := 0.0
+	var world_left: float = world_rect.position.x
+	var cam_x: float = world_left + rect.size.x * 0.5
+	var max_shift: float = absf(cam_x) * (PENDANT_PARALLAX_MAX - 1.0)
+	var u_min: float = (world_left - max_shift) - PENDANT_CELL_STEP * 2.0
+	var u_max: float = (world_left + rect.size.x + max_shift) + PENDANT_CELL_STEP * 2.0
+	if cam_x >= 0.0:
+		u_min = (world_left + cam_x * (PENDANT_PARALLAX_MIN - 1.0)) - PENDANT_CELL_STEP * 1.5
+		u_max = (world_left + rect.size.x + cam_x * (PENDANT_PARALLAX_MAX - 1.0)) + PENDANT_CELL_STEP * 1.5
+	var first_cell := floori(u_min / PENDANT_CELL_STEP)
+	var last_cell := ceili(u_max / PENDANT_CELL_STEP)
+	var half_w := maxf(rect.size.x * 0.5, 1.0)
+	var local_center_x := rect.size.x * 0.5
+	for cell in range(first_cell, last_cell + 1):
+		var h0 := _cell_hash(cell, 733)
+		var h1 := _cell_hash(cell, 857)
+		var band_ratio: float = float(PENDANT_PARALLAX_BANDS[posmod(cell, PENDANT_PARALLAX_BANDS.size())])
+		var shift := cam_x * (band_ratio - 1.0)
+		var cell_u := (float(cell) + 0.20 + h0 * 0.60) * PENDANT_CELL_STEP
+		var lx := (cell_u - shift) - world_left
+		if lx < rect.position.x - 84.0 or lx > rect.end.x + 84.0:
+			continue
+		var edge_bias := clampf(absf(lx - local_center_x) / half_w, 0.0, 1.0)
+		var length := (58.0 + h1 * 46.0) * lerpf(0.66, 1.18, edge_bias * edge_bias)
+		var sway := _pendant_sway_for_cell(cell, lx, h0, h1)
+		INK_ART.draw_foreground_pendant(self, theme_id, Vector2(lx, rect.position.y + 3.0), length, sway, h0, h1, core_alpha)
+		_visible_pendant_count += 1
+		peak_sway = maxf(peak_sway, absf(sway))
+	_max_pendant_sway_rad = 0.0 if not DECORATIVE_MOTION.enabled else peak_sway
+
+
+func pendant_motif_kind() -> String:
+	return INK_ART.pendant_motif_for(theme_id)
+
+
+func pendant_parallax_ratio() -> float:
+	return PENDANT_PARALLAX_MID
+
+
+func pendant_parallax_range() -> Vector2:
+	return Vector2(PENDANT_PARALLAX_MIN, PENDANT_PARALLAX_MAX)
+
+
+func visible_pendant_count() -> int:
+	return _visible_pendant_count
+
+
+func max_pendant_sway_rad() -> float:
+	return 0.0 if not DECORATIVE_MOTION.enabled else _max_pendant_sway_rad
+
+
+func pendant_elapsed() -> float:
+	return _pendant_elapsed
+
+
+func apply_pendant_airflow(local_x: float, velocity_x: float, strength: float = 1.0) -> void:
+	if not DECORATIVE_MOTION.enabled:
+		_pendant_airflow_angle = 0.0
+		_pendant_airflow_vel = 0.0
+		return
+	var host := LEVEL_HOST.of(self)
+	if _host_freezes_transition(host):
+		return
+	var p := _resolve_player(host)
+	if p != null and (p.get("ui_input_locked") == true):
+		return
+	_pendant_airflow_focus_x = local_x
+	_pendant_airflow_vel = clampf(_pendant_airflow_vel + clampf(velocity_x / 360.0, -1.5, 1.5) * strength * 0.95, -2.4, 2.4)
+	_pendant_airflow_angle = clampf(_pendant_airflow_angle + _pendant_airflow_vel * 0.045, -0.30, 0.30)
+	queue_redraw()
 
 
 func _draw_bottom_band_and_silhouettes(world_rect: Rect2, rect: Rect2, core_alpha: float) -> void:
