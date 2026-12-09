@@ -11,6 +11,8 @@ extends SceneTree
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const RITUALS := preload("res://scripts/ritual_setpieces.gd")
 const PLANAR_WATER := preload("res://scripts/planar_water_reflections.gd")
+const RIG := preload("res://scripts/player_acrobatics_rig.gd")
+const MOTION := preload("res://scripts/decorative_motion.gd")
 const WATER_SHADER := preload("res://shaders/planar_water.gdshader")
 const SURFACE_VFX := preload("res://scripts/world_surface_vfx.gd")
 const AUDIO_RETIRE := preload("res://scripts/audio_retirement.gd")
@@ -20,15 +22,6 @@ const SAVE_PATH := "user://ritual_setpieces_water_validation.json"
 
 var checks := 0
 var failures: Array[String] = []
-
-
-class AcrobaticsRigStub extends Node:
-	var repose_calls := 0
-	var last_repose := false
-
-	func set_shrine_repose(active: bool) -> void:
-		repose_calls += 1
-		last_repose = active
 
 
 func _initialize() -> void:
@@ -204,10 +197,8 @@ func _validate_rituals_and_ch01_ch02_ch05_water() -> void:
 		var warmth_before := shrine.get_node_or_null("FirstBellWarmth")
 		var child_count_before := shrine.get_child_count()
 
-		# Attach optional PlayerAcrobaticsRig stub to verify graceful synergy.
-		var rig_stub := AcrobaticsRigStub.new()
-		rig_stub.name = "PlayerAcrobaticsRig"
-		player.add_child(rig_stub)
+		# Use the actual rig now installed by the player; a same-name stub cannot receive this signal.
+		var rig := RIG.get_rig(player)
 
 		world._activate_save_point(shrine)
 		var rituals := RITUALS.find_controller(world)
@@ -215,7 +206,7 @@ func _validate_rituals_and_ch01_ch02_ch05_water() -> void:
 		_check(not bool(player.ui_input_locked), "Bell Shrine repose never locks player ui_input_locked")
 		_check(shrine.get_node_or_null("FirstBellWarmth") == warmth_before and shrine.get_child_count() == child_count_before,
 			"Bell Shrine repose leaves FirstBellWarmth and shrine child structure 100% untouched")
-		_check(rig_stub.repose_calls >= 1 and rig_stub.last_repose,
+		_check(rig != null and rig.get_shrine_repose_phase() == &"enter",
 			"Bell Shrine repose engages optional PlayerAcrobaticsRig.set_shrine_repose(true)")
 
 		for _tick in 22:
@@ -228,7 +219,7 @@ func _validate_rituals_and_ch01_ch02_ch05_water() -> void:
 		# Simulate horizontal movement input -> immediate graceful retraction back to 1.0x base_zoom!
 		Input.action_press("move_right")
 		await _frames(3)
-		_check(rituals != null and not rituals.shrine_repose_active and not rig_stub.last_repose,
+		_check(rituals != null and not rituals.shrine_repose_active and (rig != null and rig.get_shrine_repose_phase() not in [&"enter", &"loop"]),
 			"player movement immediately exits shrine repose and notifies PlayerAcrobaticsRig(false)")
 		Input.action_release("move_right")
 		for _tick in 24:
@@ -237,10 +228,11 @@ func _validate_rituals_and_ch01_ch02_ch05_water() -> void:
 			"camera zoom smoothly returns to exact 1.0x baseline (%s) after moving" % str(camera.zoom))
 
 		# Verify standalone repose when PlayerAcrobaticsRig is absent.
-		player.remove_child(rig_stub)
-		rig_stub.free()
 		player.respawn_at(shrine_pos)
 		await _frames(6)
+		if is_instance_valid(rig):
+			player.remove_child(rig)
+			rig.free()
 		world._activate_save_point(shrine)
 		await _frames(4)
 		_check(rituals != null and rituals.shrine_repose_active and player.get_node_or_null("PlayerAcrobaticsRig") == null,
