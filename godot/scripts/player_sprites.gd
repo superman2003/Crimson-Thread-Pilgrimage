@@ -3,6 +3,8 @@ extends RefCounted
 ## Moved out of player_controller.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 
+const ACROBATICS_RIG := preload("res://scripts/player_acrobatics_rig.gd")
+
 static func load_sprite_frames(player: Node) -> void:
     var file = FileAccess.open(player.PLAYER_MANIFEST, FileAccess.READ)
     if file == null:
@@ -21,6 +23,7 @@ static func load_sprite_frames(player: Node) -> void:
 
     if data.has("frames"):
         player.sprite.sprite_frames = load_generated_hero_frames(player, data)
+        ACROBATICS_RIG.ensure_attached(player)
         player._play(&"idle")
         return
 
@@ -41,6 +44,7 @@ static func load_sprite_frames(player: Node) -> void:
             if texture != null:
                 frames.add_frame(anim_name, texture)
     player.sprite.sprite_frames = frames
+    ACROBATICS_RIG.ensure_attached(player)
     player._play(&"idle")
 
 
