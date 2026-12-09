@@ -415,6 +415,7 @@ var locked_gate_bodies: Dictionary = {}
 var unlocked_abilities: Dictionary = {}
 var boss_actor: Area2D
 var boss_arena_lock_body: StaticBody2D
+var boss_arena_exit_lock_body: StaticBody2D
 ## E02: this region's tool practice rooms and encounter hints, built with the region.
 var tool_practice_rooms: Dictionary = {}
 var tool_encounter_hints: Dictionary = {}
