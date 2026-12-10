@@ -56,12 +56,13 @@ func _load(data: Variant) -> void:
         profiles[id] = profile
         while profiles.size() > MAX_PROFILES:profiles.erase(profiles.keys()[0])
 
-func document(key: String, title: String, category: String, text: String) -> Dictionary:
+func document(key: String, title: String, category: String, text: String, identity_text: Variant = null) -> Dictionary:
     # Keep existing read marks across language changes. Search, sorting and
     # in-page find use the same disclosed words the player can actually read.
+    var authored := String(identity_text) if identity_text is String else text
     return {"key": key, "title": String(TranslationServer.translate(title)),
         "text": String(TranslationServer.translate(text)),
-        "fingerprint": (title + "\n" + category + "\n" + text).sha256_text()}
+        "fingerprint": (title + "\n" + category + "\n" + authored).sha256_text()}
 
 func is_read(doc: Dictionary) -> bool:
     return profiles.get(scope, {}).get("read", {}).get(doc.get("key", ""), "") == doc.get("fingerprint", "missing")
