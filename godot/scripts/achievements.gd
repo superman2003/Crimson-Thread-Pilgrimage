@@ -101,9 +101,33 @@ func rows() -> Array:
         result.append({"id":entry.id,"name":entry.name,"goal":entry.goal,"earned":unlocked.has(entry.id)})
     return result
 
-## Fill `list` with every achievement; unearned ones are greyed out.
+## Keep names scannable and show the selected goal without requiring hover.
+static func add_browser(column: VBoxContainer) -> ItemList:
+    column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    var list := ItemList.new()
+    list.name = "List"
+    list.custom_minimum_size = Vector2(300, 244)
+    column.add_child(list)
+    var goal := Label.new()
+    goal.name = "Goal"
+    goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    goal.custom_minimum_size.y = 52
+    goal.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    column.add_child(goal)
+    list.item_selected.connect(func(index: int): _show_goal(list, index))
+    return list
+
 static func fill(list: ItemList) -> void:
     list.clear()
     for row in new().rows():
-        list.add_item(("● " if row.earned else "○ ")+String(row.name)+"　"+String(row.goal))
-        list.set_item_disabled(list.item_count-1,not row.earned)
+        # Locked rows remain selectable so the player can read how to earn them.
+        var index := list.add_item(("● " if row.earned else "○ ") + String(row.name))
+        list.set_item_metadata(index, row.goal)
+    if list.item_count > 0:
+        list.select(0)
+        _show_goal(list, 0)
+
+static func _show_goal(list: ItemList, index: int) -> void:
+    var goal := list.get_node_or_null("../Goal") as Label
+    if goal != null:
+        goal.text = String(list.get_item_metadata(index))

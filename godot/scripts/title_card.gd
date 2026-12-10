@@ -534,7 +534,7 @@ func show_achievements() -> void:
             window.theme=shell.theme
         add_child(window)
         var column:=VBoxContainer.new();window.add_child(column)
-        var list:=ItemList.new();list.name="List";list.custom_minimum_size=Vector2(420,340);column.add_child(list)
+        preload("res://scripts/achievements.gd").add_browser(column)
         if ResourceLoader.exists("res://scripts/settings_dialog_layout.gd", "Script"):
             var layout_script: Variant=load("res://scripts/settings_dialog_layout.gd")
             if layout_script!=null:
