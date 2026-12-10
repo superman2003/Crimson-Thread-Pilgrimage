@@ -1,5 +1,6 @@
 extends SceneTree
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
+const INTERACTION := preload("res://scripts/level_interaction.gd")
 ## Real-scene regression for death/overlay interactions and persistent boss rewards.
 const SAVE := "user://world_interaction_safety_validation.json"
 var checks := 0
@@ -79,6 +80,7 @@ func _run() -> void:
     scene._try_interact()
     _check(scene.dialogue_text_label.visible_characters == -1, "F still reveals an alive speaker's subtitle")
     scene._close_overlays()
+    _check_bell_tongue_trial_target()
     scene.player.hp = scene.player.max_hp
     scene.player.death_timer = 0.0
     scene.demo_complete = false
@@ -112,6 +114,34 @@ func _run() -> void:
     await _frames()
     _check(not scene.demo_complete and scene.player.hp > 0, "explicit new journey remains available during death")
     _finish()
+
+
+func _check_bell_tongue_trial_target() -> void:
+    # Isolate candidate selection/caching from unrelated world geometry.
+    var original_position: Vector2 = scene.player.global_position
+    var origin := Vector2(-16000, -16000)
+    var npc := Area2D.new()
+    npc.name = "npc_crown_tongue"
+    npc.set_meta("kind", "npc")
+    LEVEL_HOST.region_parent(scene).add_child(npc)
+    npc.global_position = origin
+    var shrine := Area2D.new()
+    shrine.name = "bell_tongue_shrine_fixture"
+    shrine.set_meta("kind", "save_point")
+    LEVEL_HOST.region_parent(scene).add_child(shrine)
+    shrine.global_position = origin + Vector2(22, 0)
+    scene.player.global_position = origin
+    _check(INTERACTION.nearest_interactable(scene, 80.0, true) == npc, "Bell Tongue is a normal dialogue target outside its trial")
+    scene.active_challenge_id = "ch06_bell_tongue_trial"
+    _check(INTERACTION.nearest_interactable(scene, 80.0, true) == shrine, "starting Bell Tongue trial switches the cached target to the nearby shrine in the same frame")
+    _check(INTERACTION.nearest_interactable(scene, 80.0) == shrine, "uncached F dispatch agrees with cached prompt during Bell Tongue trial")
+    scene.active_challenge_id = "another_optional_trial"
+    _check(INTERACTION.nearest_interactable(scene, 80.0, true) == npc, "other optional encounters do not suppress the Bell Tongue NPC")
+    scene.active_challenge_id = ""
+    scene.player.global_position = original_position
+    npc.free()
+    shrine.free()
+
 
 func _find_kind(kind: String) -> Area2D:
     for child in LEVEL_HOST.children(scene):
