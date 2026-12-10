@@ -217,6 +217,16 @@ func compact_english_viewport_checks() -> void:
 		for j in range(i + 1, map_btns.size()):
 			check(not map_btns[i].get_global_rect().intersects(map_btns[j].get_global_rect()),
 				"960x600 en map controls do not overlap: %s/%s" % [map_btns[i].name, map_btns[j].name])
+	var map_filter := world.map_panel.get_node_or_null(LAYOUT.FILTER_BUTTON) as OptionButton
+	var map_help := world.map_panel.get_node_or_null(LAYOUT.HELP_BUTTON) as Control
+	if map_filter != null and map_help != null:
+		var original_filter := map_filter.selected
+		for index in map_filter.item_count:
+			map_filter.select(index)
+			await frames(2)
+			check(not map_filter.get_global_rect().intersects(map_help.get_global_rect()),
+				"960x600 en map filter option %d clears Map Legend" % index)
+		map_filter.select(original_filter)
 	# Dialogue top-right button non-overlap check.
 	ui.dialogue.show()
 	ui.dialogue_inquiry_button.show()
