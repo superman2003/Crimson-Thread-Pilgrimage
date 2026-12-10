@@ -33,10 +33,10 @@ static func records(flags: Dictionary) -> Array:
         var entry: Dictionary=catalog[kind]
         var blocks: Array[String] = []
         var response := String(entry.get("response",""))
-        if not response.is_empty():blocks.append("应对思路\n"+response)
+        if not response.is_empty():blocks.append("应对思路"+"\n"+response)
         blocks.append(String(entry.habit))
         var warning := String(entry.get("warning",""))
-        if not warning.is_empty():blocks.append("观察信号\n"+warning)
+        if not warning.is_empty():blocks.append("观察信号"+"\n"+warning)
         var review:=review_for(kind)
         if not review.is_empty():blocks.append(review)
         var description := "\n\n".join(blocks)
