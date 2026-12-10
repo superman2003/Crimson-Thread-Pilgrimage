@@ -415,7 +415,7 @@ static func refresh_journal_badges(ui: Node) -> void:
             if read_map.has(key):
                 var presentation: Dictionary = ui._journal_presentation(entry)
                 var title := String(entry.get("title", entry.get("id", "")))
-                var fp := (title + "\n" + String(presentation.category) + "\n" + String(presentation.text)).sha256_text()
+                var fp: String = ui.journal_catalog.fingerprint(title,String(presentation.category),String(presentation.text),presentation.get("identity_text"))
                 is_read_entry = String(read_map[key]) == fp
             if is_read_entry:
                 continue
