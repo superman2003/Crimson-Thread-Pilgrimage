@@ -21,7 +21,10 @@ func run() -> void:
         var flags:={flag:true};var before:=flags.duplicate(true)
         var rows:=journal.records(flags)
         check(rows.size()==1 and rows[0].description.contains(note.review),"only defeated enemy receives its authored review")
-        check(rows[0].description.contains("应对思路") and rows[0].description.contains("观察信号"),"existing tactical sections preserved")
+        var entry: Dictionary = entries[note.enemy_id]
+        var description := String(rows[0].description)
+        check(description.begins_with("应对思路\n"+String(entry.response)+"\n\n"),"actionable response precedes optional observation text")
+        check(description.contains(String(entry.habit)) and description.contains("观察信号\n"+String(entry.warning)),"existing tactical sections preserved")
         check(flags==before,"review does not alter defeat flags")
         check(journal.records({flag:1}).is_empty(),"numeric truth cannot reveal a creature")
     var rows:=journal.records({journal.flag_for("moss_larva"):true})

@@ -31,10 +31,14 @@ static func records(flags: Dictionary) -> Array:
         var known: Variant=flags.get(PREFIX+kind,false)
         if not known is bool or not known:continue
         var entry: Dictionary=catalog[kind]
-        var description:=String(entry.habit)
-        if not String(entry.get("warning","")).is_empty():description+="\n\n观察信号\n"+String(entry.warning)
-        if not String(entry.get("response","")).is_empty():description+="\n\n应对思路\n"+String(entry.response)
+        var blocks: Array[String] = []
+        var response := String(entry.get("response",""))
+        if not response.is_empty():blocks.append("应对思路\n"+response)
+        blocks.append(String(entry.habit))
+        var warning := String(entry.get("warning",""))
+        if not warning.is_empty():blocks.append("观察信号\n"+warning)
         var review:=review_for(kind)
-        if not review.is_empty():description+="\n\n"+review
+        if not review.is_empty():blocks.append(review)
+        var description := "\n\n".join(blocks)
         result.append({"id":"enemy_"+kind,"title":String(entry.name),"record_kind":"enemy","acquired":true,"description":description})
     return result
