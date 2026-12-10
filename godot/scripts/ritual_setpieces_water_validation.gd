@@ -10,6 +10,7 @@ extends SceneTree
 
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const RITUALS := preload("res://scripts/ritual_setpieces.gd")
+const ACROBATICS_RIG := preload("res://scripts/player_acrobatics_rig.gd")
 const PLANAR_WATER := preload("res://scripts/planar_water_reflections.gd")
 const WATER_SHADER := preload("res://shaders/planar_water.gdshader")
 const SURFACE_VFX := preload("res://scripts/world_surface_vfx.gd")
@@ -204,9 +205,17 @@ func _validate_rituals_and_ch01_ch02_ch05_water() -> void:
 		var warmth_before := shrine.get_node_or_null("FirstBellWarmth")
 		var child_count_before := shrine.get_child_count()
 
-		# Attach optional PlayerAcrobaticsRig stub to verify graceful synergy.
+		# Isolate the optional-rig cases from the rig installed by the real player.
+		var runtime_rig := player.get_node_or_null(NodePath(ACROBATICS_RIG.NODE_NAME))
+		var had_cached_rig := player.has_meta(ACROBATICS_RIG.META_KEY)
+		var cached_rig: Variant = null
+		if had_cached_rig:
+			cached_rig = player.get_meta(ACROBATICS_RIG.META_KEY)
+			player.remove_meta(ACROBATICS_RIG.META_KEY)
+		if runtime_rig != null:
+			player.remove_child(runtime_rig)
 		var rig_stub := AcrobaticsRigStub.new()
-		rig_stub.name = "PlayerAcrobaticsRig"
+		rig_stub.name = ACROBATICS_RIG.NODE_NAME
 		player.add_child(rig_stub)
 
 		world._activate_save_point(shrine)
@@ -243,7 +252,7 @@ func _validate_rituals_and_ch01_ch02_ch05_water() -> void:
 		await _frames(6)
 		world._activate_save_point(shrine)
 		await _frames(4)
-		_check(rituals != null and rituals.shrine_repose_active and player.get_node_or_null("PlayerAcrobaticsRig") == null,
+		_check(rituals != null and rituals.shrine_repose_active and ACROBATICS_RIG.get_rig(player) == null,
 			"Bell Shrine repose operates standalone without PlayerAcrobaticsRig")
 		Input.action_press("jump")
 		await _frames(2)
@@ -251,6 +260,10 @@ func _validate_rituals_and_ch01_ch02_ch05_water() -> void:
 		for _tick in 24:
 			await _frames(1)
 		_check(camera.zoom.is_equal_approx(base_zoom), "jump input retracts standalone shrine zoom back to exact baseline")
+		if is_instance_valid(runtime_rig):
+			player.add_child(runtime_rig)
+		if had_cached_rig:
+			player.set_meta(ACROBATICS_RIG.META_KEY, cached_rig)
 
 	# 3. Setpiece B — Weaver Crimson Radial Silhouette Awakening (ability pickup + seal repair + flash_enabled=false + early fade).
 	player.velocity = Vector2.ZERO
