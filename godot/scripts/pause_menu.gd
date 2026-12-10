@@ -398,6 +398,11 @@ func _leave_world(action: String, discarded: bool = false) -> void:
                 var save_path := String(level.get("world_save_path")) if level.get("world_save_path") != null else ""
                 if not save_path.is_empty():
                     has_journey = FileAccess.file_exists(save_path)
+            # A gameplay toast must not survive an explicit return to the title.
+            # The earned achievement remains in its persisted record.
+            var notice := level.get_node_or_null("AchievementNotice")
+            if notice != null:
+                notice.queue_free()
             TITLE_CARD.open(level, has_journey)
 
 func choose(action: String, resume_input: InputEvent = null) -> void:

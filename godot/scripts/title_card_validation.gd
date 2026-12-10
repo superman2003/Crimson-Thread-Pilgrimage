@@ -206,6 +206,9 @@ func run() -> void:
         check(level.locks==1 and level.active_overlay=="","pause menu does not trigger ui_input_locked or cancel active heals")
         # Save failure must abort both return-to-title and quit instead of discarding unsaved progress.
         level.save_ok=false
+        var notice := CanvasLayer.new()
+        notice.name = "AchievementNotice"
+        level.add_child(notice)
         var closed_actions: Array[String]=[]
         pause_menu.closed.connect(func(action: String):closed_actions.append(action))
         pause_menu.buttons["title"].pressed.emit();await process_frame
@@ -213,10 +216,13 @@ func run() -> void:
         check(pause_menu.status_label.visible and pause_menu.buttons["discard_leave"].visible,"save failure shows warning and explicit discard escape hatch")
         pause_menu.buttons["quit"].pressed.emit();await process_frame
         check(paused and pause_script.is_open(level) and closed_actions.is_empty(),"save failure aborts quit without losing unsaved progress")
+        check(is_instance_valid(notice) and not notice.is_queued_for_deletion(), "failed save leaves the gameplay achievement notice alone")
         # Once saving succeeds, returning to title proceeds cleanly.
         level.save_ok=true
         pause_menu.buttons["title"].pressed.emit();await process_frame
         check(not pause_script.is_open(level) and closed_actions==["title"] and level.get_node_or_null("TitleCard")!=null,"successful save closes pause menu and opens title card")
+        check(not is_instance_valid(notice) and level.get_node_or_null("AchievementNotice")==null,
+            "returning to title discards the transient achievement notice")
         var reopened_card: Node=level.get_node_or_null("TitleCard")
         if reopened_card!=null:
             reopened_card.buttons["continue"].pressed.emit();await process_frame
