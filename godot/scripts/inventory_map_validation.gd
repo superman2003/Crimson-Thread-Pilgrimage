@@ -40,6 +40,7 @@ func _run() -> void:
     _assert(String(scene.backpack_text.text).contains("绯线爆裂"), "backpack lists skill tool")
     _assert(String(scene.backpack_text.text).contains("苔光镜"), "backpack lists map relic")
     await _bag_focus_flow(scene)
+    await _bag_vertical_grid_flow(scene)
     _compact_bag_copy_and_full_catalog_gate(scene)
 
     scene._toggle_map()
@@ -244,6 +245,43 @@ func _bag_focus_flow(scene: Node) -> void:
     await process_frame
 
 
+
+
+func _bag_vertical_grid_flow(scene: Node) -> void:
+    var ui: Node = scene.ui_shell
+    var counts: Dictionary = scene.inventory_counts.duplicate(true)
+    for id: String in ["moss_chitin", "crown_splinter", "thread_dash", "quiet_sole", "energy_spindle", "map_fragment", "heart_knot"]:
+        scene.inventory_counts[id] = 1
+    scene._refresh_backpack_overlay()
+    await process_frame
+    await process_frame
+    var columns: int = ui.bag_grid.columns
+    _assert(ui.bag_grid.get_child_count() > columns, "vertical focus fixture has a second row")
+    if ui.bag_grid.get_child_count() > columns:
+        var first_id: String = ui.bag_grid.get_child(0).get_meta("item_id")
+        scene.backpack_selection = scene.backpack_entry_ids.find(first_id)
+        scene._refresh_backpack_overlay()
+        await process_frame
+        await process_frame
+        var first: Control = ui.bag_grid.get_child(0)
+        var below: Control = ui.bag_grid.get_child(columns)
+        var below_id: String = below.get_meta("item_id")
+        first.grab_focus()
+        await process_frame
+        await _bag_arrow(KEY_DOWN)
+        _assert(root.gui_get_focus_owner() == below and ui.inventory_build_selection == below_id and ui.bag_name.text == scene._item_display_name(below_id),
+            "Down moves one row in the same column and previews the focused item")
+        await _bag_arrow(KEY_UP)
+        _assert(root.gui_get_focus_owner() == first and ui.inventory_build_selection == first_id and ui.bag_name.text == scene._item_display_name(first_id),
+            "Up moves back to the same column in the previous row")
+        var second_id: String = ui.bag_grid.get_child(1).get_meta("item_id")
+        await _bag_arrow(KEY_S)
+        _assert(_focused_item() == second_id and ui.inventory_build_selection == second_id,
+            "S still browses the next item sequentially")
+    scene.inventory_counts.clear()
+    scene.inventory_counts.merge(counts)
+    scene._refresh_backpack_overlay()
+    await process_frame
 
 
 func _verify_expandable_card(scene: Node, ui: Node, bag: Variant, details: Button, english: Dictionary,
