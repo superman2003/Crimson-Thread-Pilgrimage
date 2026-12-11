@@ -77,6 +77,7 @@ static func run(harness: SceneTree) -> void:
 	node.free()
 	stage.free()
 	_check_ordinary_travel_profile_controls(harness)
+	_check_maze_larva_runway(harness)
 	_check_corridor_heavy_roll_bounds(harness)
 	_check_tongue_larva_edge_burrow(harness)
 	_check_crown_nook_roll_recovery(harness)
@@ -228,6 +229,49 @@ static func _check_wax_trail_travel(harness: SceneTree, stage: Node2D, target: N
 			if is_instance_valid(pool):
 				pool.free()
 		actor.free()
+
+
+static func _check_maze_larva_runway(harness: SceneTree) -> void:
+	var region: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch01_moss_bell_court.json"))
+	var placements: Dictionary = {}
+	for spawn: Dictionary in region.enemy_spawns:
+		if String(spawn.id) in ["E11", "E01"]:
+			placements[spawn.id] = spawn
+	harness.check(placements.size() == 2, "C1 maze and tutorial larvae are present")
+	if placements.size() != 2:
+		return
+	var actor := FIXTURES.Enemy.new()
+	var target := FIXTURES.Target.new()
+	actor.configure(placements["E11"], "")
+	actor.spawn_position = Vector2(1200.0, 4200.0)
+	actor.set_platform_movement_bounds(1135.2, 1264.8)
+	actor.position = Vector2(1135.2, 4200.0)
+	var curl: Dictionary = {}
+	var snap: Dictionary = {}
+	for attack: Dictionary in actor.ai_commands:
+		if attack.id == "larva_curl":curl = attack
+		if attack.id == "larva_snap":snap = attack
+	harness.check(not curl.is_empty() and not snap.is_empty(), "E11 keeps both authored attacks")
+	if curl.is_empty() or snap.is_empty():
+		target.free()
+		actor.free()
+		return
+	target.position = Vector2(1009.0, 4200.0)
+	harness.check(not actor._attack_can_reach_target(curl, target, true), "E11 cannot wind up an immobile west lunge")
+	target.position = Vector2(1080.0, 4200.0)
+	harness.check(actor._attack_can_reach_target(snap, target, true), "E11 retains the west close bite")
+	target.position = Vector2(1255.0, 4200.0)
+	harness.check(actor._attack_can_reach_target(curl, target, true), "E11 can still lunge east from the west edge")
+	actor.position.x = 1159.0
+	target.position = Vector2(1029.0, 4200.0)
+	harness.check(actor._attack_can_reach_target(curl, target, true), "E11 can lunge west with room to move")
+	actor.position.x = 1264.8
+	target.position = Vector2(1370.0, 4200.0)
+	harness.check(not actor._attack_can_reach_target(curl, target, true), "E11 cannot wind up an immobile east lunge either")
+	actor.configure(placements["E01"], "")
+	harness.check(not actor.ai_profile.has("lunge_min_runway"), "the tutorial larva does not opt into the maze restriction")
+	target.free()
+	actor.free()
 
 
 static func _check_ordinary_travel_profile_controls(harness: SceneTree) -> void:
