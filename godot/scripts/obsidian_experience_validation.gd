@@ -94,7 +94,10 @@ func encounters() -> void:
                 original.erase(field)
             if eid == "E07" and index == 0:
                 original["keep_launch_floor"] = true
-            check(actual == original, eid + " preserves all non-pacing attack fields " + str(index))
+            if eid == "E13" and index == 1:
+                # Encounter-only override: sibling caltrops from one release share a wound.
+                original["single_wound_per_release"] = true
+            check(actual == original, eid + " preserves species fields plus authored encounter overrides " + str(index))
         var hp_before: int = player.hp
         await frames(180)
         check(not enemy.engage_announced and player.hp == hp_before, eid + " does not start combat at the waiting position")
