@@ -6,6 +6,8 @@ var x := 0.0
 var top_y := 0.0
 var bottom_y := 0.0
 var speed := 300.0
+# Optional boarding guidance for a shaft with a solid overhang on its left.
+var left_boarding_reach := INF
 var target_y := 0.0
 var basket: AnimatableBody2D
 var moving := false
@@ -183,6 +185,7 @@ func configure(data: Dictionary, owner_scene: Node2D) -> void:
         theme_id = "moss_cavern"
     x=float(data.x); top_y=float(data.top_y); bottom_y=float(data.bottom_y)
     speed=float(data.get("speed",300))
+    left_boarding_reach = float(data.get("left_boarding_reach", INF))
     target_y=bottom_y
     basket=AnimatableBody2D.new()
     basket.name="MovingBasket"
@@ -386,12 +389,15 @@ func _refresh_prompts(allow_key_cache: bool = false) -> void:
     var vis_top := player_pos.distance_squared_to(Vector2(x, top_y)) < 230.0 * 230.0
     var vis_bot := player_pos.distance_squared_to(Vector2(x, bottom_y)) < 230.0 * 230.0
     var suppressed := not moving and scene.has_method("interaction_target") and LEVEL_INTERACTION.cached_interaction_target(scene) != null
-    var state := [key, moving, obstructed, paused, eta_tenths, at_top, going_up, vis_top, vis_bot, suppressed]
+    var recenter := not moving and _needs_recenter(player_pos)
+    var state := [key, moving, obstructed, paused, eta_tenths, at_top, going_up, vis_top, vis_bot, suppressed, recenter]
     if state == _last_prompt_state:
         return
     _last_prompt_state = state
     var direction := "上行" if going_up else "下行"
     var status := "%s · 约%.1f秒" % [direction, travel_seconds()] if moving else "通道受阻，清空笼顶后重试" if obstructed else "上层" if at_top else "下层"
+    if recenter:
+        status = "向右站到笼中心"
     if moving and paused:
         status = "暂停 · 关闭界面后继续"
     var next_prompt := status if moving else key + " · 升降笼 · " + status
@@ -424,7 +430,12 @@ func _physics_process(delta: float) -> void:
     if riding:
         var already_excepted:=basket in player.get_collision_exceptions()
         if not already_excepted:player.add_collision_exception_with(basket)
-        var blocked:=player.test_move(player.global_transform,motion)
+        # If a rider walks left during ascent, stop short enough of the
+        # overhang that the rider can still step back into the open lane.
+        var probe := motion
+        if motion.y < 0.0 and _needs_recenter(player.global_position):
+            probe.y -= 14.0
+        var blocked:=player.test_move(player.global_transform,probe)
         if not already_excepted:player.remove_collision_exception_with(basket)
         if blocked:
             moving=false;recall_trip=false;obstructed=true
@@ -441,6 +452,10 @@ func _physics_process(delta: float) -> void:
         queue_redraw()
     _refresh_prompts(true)
 
+func _needs_recenter(from: Vector2) -> bool:
+    return from.x < x - left_boarding_reach and absf(from.x - x) < 100.0 \
+        and absf(from.y - basket.position.y) < 110.0
+
 func request(from: Vector2) -> bool:
     if not is_instance_valid(basket) or not from.is_finite() or _paused_for_context():return false
     var on_basket:=absf(from.x-x)<100 and absf(from.y-basket.position.y)<110
@@ -448,6 +463,10 @@ func request(from: Vector2) -> bool:
     if not on_basket and not at_landing:return false
     if moving:
         last_request_text="升降笼正在%s，约%.1f秒后抵达；不会因重复呼叫突然折返。" % ["上行" if is_equal_approx(target_y,top_y) else "下行",travel_seconds()]
+        return true
+    if on_basket and _needs_recenter(from):
+        last_request_text = "向右站到笼中心，再启动升降笼。"
+        _refresh_prompts()
         return true
     if on_basket:
         if is_equal_approx(basket.position.y,bottom_y):target_y=top_y

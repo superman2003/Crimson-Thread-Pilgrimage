@@ -85,6 +85,50 @@ func run() -> void:
     var prompt_state_before: Array = lift._last_prompt_state.duplicate()
     for unused in 10:lift._physics_process(0.016)
     check(lift._last_prompt_state == prompt_state_before,"idle lift prompt state remains dirty-checked without redundant rewrites")
+    # The moss shaft has a solid overhang on its west side. A caller can
+    # still recall an empty basket, but must step in before being carried.
+    var moss: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch01_moss_bell_court.json"))
+    var guided := LIFT.new();host.add_child(guided);guided.configure(moss.cave_lifts[0],host);guided.set_physics_process(false)
+    rider.position = Vector2(guided.x - 62.0, guided.bottom_y)
+    check(guided.request(rider.position) and not guided.moving and guided.last_request_text.contains("向右")
+        and guided.prompt.text.contains("向右"),"C1 west overhang supplies a usable cue without starting a blocked trip")
+    rider.position.x = guided.x - 66.0
+    check(guided.request(rider.position) and not guided.moving,"C1 cell-floor overlap cannot start a squeezed trip")
+    rider.position.x = guided.x - 42.0
+    check(guided.request(rider.position) and not guided.moving, "C1 west safety margin stays outside the boarding lane")
+    rider.position.x = guided.x - 41.0
+    check(guided.request(rider.position) and guided.moving, "C1 keeps the previously usable x4259 boarding position")
+    rider.position.x = guided.x - 66.0
+    var overhang := StaticBody2D.new()
+    var ledge := CollisionShape2D.new()
+    var solid := RectangleShape2D.new()
+    solid.size = Vector2(260, 36)
+    ledge.shape = solid
+    overhang.position = Vector2(4090, 1228)
+    overhang.add_child(ledge)
+    host.add_child(overhang)
+    await physics_frame
+    await physics_frame
+    for unused in 250:
+        guided._physics_process(1.0/60.0)
+        if not guided.moving:
+            break
+    check(guided.obstructed and guided.prompt.text.contains("向右") and rider.position.y - 80.0 >= 1246.0 + 14.0,
+        "moving left during ascent leaves enough space to step away from the overhang")
+    rider.position.x = guided.x
+    check(guided.request(rider.position) and guided.moving and not guided.recall_trip
+        and not guided.prompt.text.contains("向右"),"C1 stepping into the open lane starts normal service")
+    for unused in 250:guided._physics_process(1.0/60.0)
+    check(is_equal_approx(guided.basket.position.y,guided.top_y),"C1 guide preserves centered ascent")
+    check(guided.request(rider.position) and guided.target_y == guided.bottom_y, "centered descent starts at the upper landing")
+    for unused in 250:
+        guided._physics_process(1.0/60.0)
+    check(is_equal_approx(rider.position.y, guided.bottom_y) and not guided.obstructed, "centered rider returns to the lower station")
+    check(guided.request(rider.position), "centered ascent remains available")
+    for unused in 250:
+        guided._physics_process(1.0/60.0)
+    rider.position = Vector2(guided.x - 63.0, guided.bottom_y)
+    check(guided.request(rider.position) and guided.recall_trip and guided.moving,"C1 remote west landing still recalls an empty basket")
     host.free();await process_frame
     InputMap.action_erase_events("interact")
     for event in bindings:InputMap.action_add_event("interact",event)
