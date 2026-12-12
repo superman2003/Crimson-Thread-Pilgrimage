@@ -161,7 +161,35 @@ static func attack_can_reach_target(actor: Node, command: Dictionary, target: Ch
     var max_range := float(command.get("range", 70.0))
     var min_range := float(command.get("min_range", 0.0)) if REACTIVE_TACTICS.should_enforce_min_range(actor, command, ignore_cooldown, target) else 0.0
     var vert_tol: float = REACTIVE_TACTICS.effective_vertical_tolerance(actor, command, float(actor._command_vertical_tolerance(command)), target)
-    return dx <= max_range and dx >= min_range and dy <= vert_tol
+    if not (dx <= max_range and dx >= min_range and dy <= vert_tol):
+        return false
+    # The old-road elite runs under a low trestle. Keep a valid close strike,
+    # even when planted against the edge; only skip a charge that cannot reach.
+    if (not ignore_cooldown and actor.kind == "pilgrim_chariot" and actor.spawn_id == "E02"
+            and actor.is_elite and id in ["chariot_charge", "chariot_elite_drift"]):
+        return _old_road_chariot_can_reach(actor, command, signed_dx)
+    return true
+
+
+static func _old_road_chariot_can_reach(actor: Node, command: Dictionary, signed_dx: float) -> bool:
+    # Selection precedes _face_target; use the target side, not the old sprite pose.
+    var aim := -1.0 if signed_dx < 0.0 else 1.0
+    var distance := absf(signed_dx)
+    # Match the live lunge footprint and player half-width (try_damage_player).
+    # Vertical overlap is still decided on contact, not fixed at windup.
+    var strike_reach := float(command.get("offset", 44.0)) + float(command.get("hit_width", 76.0)) * 0.5 + 24.0
+    if distance <= strike_reach:
+        return true
+    var start: Vector2 = actor.global_position
+    var finish := start + Vector2(aim * float(command.get("lunge_speed", 220.0)) * float(command.get("active", 0.16)), 0.0)
+    var limits: Vector2 = actor.movement_limits()
+    if limits.x < limits.y:
+        finish.x = clampf(finish.x, limits.x, limits.y)
+    if (finish.x - start.x) * aim + strike_reach < distance:
+        return false
+    # Terrain only: the player remains a potential hit, not a false runway wall.
+    var stop := SWEEP.constrain(actor, start, finish, false, true)
+    return (stop.x - start.x) * aim + strike_reach >= distance
 
 
 static func _has_ground_terrain_runway(actor: Node, aim: int, minimum_runway: float) -> bool:
