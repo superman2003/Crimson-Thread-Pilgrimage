@@ -73,6 +73,7 @@ class World extends Node:
     var chapter_transitioning:=false
     var save_ok:=true
     var save_calls:=0
+    var unlock_on_save := false
     func _ready() -> void:
         add_child(audio_director);add_child(new_journey_dialog);add_child(ui_shell)
     func _sync_ui_input_lock() -> void:locks+=1
@@ -102,6 +103,8 @@ class World extends Node:
         _sync_ui_input_lock()
     func _save_world() -> bool:
         save_calls+=1
+        if save_ok and unlock_on_save:
+            preload("res://scripts/achievement_notice.gd").show_on(self, ["第一缕线"])
         return save_ok
 class MockAudioDirector extends Node:
     var volumes := {"master": 85.0, "music": 75.0, "sfx": 90.0, "ambience": 80.0}
@@ -206,6 +209,9 @@ func run() -> void:
         check(level.locks==1 and level.active_overlay=="","pause menu does not trigger ui_input_locked or cancel active heals")
         # Save failure must abort both return-to-title and quit instead of discarding unsaved progress.
         level.save_ok=false
+        var notice := CanvasLayer.new()
+        notice.name = "AchievementNotice"
+        level.add_child(notice)
         var closed_actions: Array[String]=[]
         pause_menu.closed.connect(func(action: String):closed_actions.append(action))
         pause_menu.buttons["title"].pressed.emit();await process_frame
@@ -213,14 +219,37 @@ func run() -> void:
         check(pause_menu.status_label.visible and pause_menu.buttons["discard_leave"].visible,"save failure shows warning and explicit discard escape hatch")
         pause_menu.buttons["quit"].pressed.emit();await process_frame
         check(paused and pause_script.is_open(level) and closed_actions.is_empty(),"save failure aborts quit without losing unsaved progress")
+        check(is_instance_valid(notice) and not notice.is_queued_for_deletion(), "failed save leaves the gameplay achievement notice alone")
         # Once saving succeeds, returning to title proceeds cleanly.
         level.save_ok=true
         pause_menu.buttons["title"].pressed.emit();await process_frame
         check(not pause_script.is_open(level) and closed_actions==["title"] and level.get_node_or_null("TitleCard")!=null,"successful save closes pause menu and opens title card")
+        check(not is_instance_valid(notice) and level.get_node_or_null("AchievementNotice")==null,
+            "returning to title discards the transient achievement notice")
         var reopened_card: Node=level.get_node_or_null("TitleCard")
         if reopened_card!=null:
             reopened_card.buttons["continue"].pressed.emit();await process_frame
         CARD.shown=false
+        for reuse in [false, true]:
+            if reuse:
+                preload("res://scripts/achievement_notice.gd").show_on(level, ["叩开钟门"])
+            level.unlock_on_save = true
+            pause_menu = pause_script.open(level)
+            await process_frame
+            pause_menu.choose("title")
+            await process_frame
+            level.unlock_on_save = false
+            reopened_card = level.get_node_or_null("TitleCard")
+            var fresh: Node = level.get_node_or_null("TitleCard/AchievementNotice")
+            check(is_instance_valid(fresh) and fresh.label.text == "成就 · 第一缕线"
+                and fresh.layer > reopened_card.layer and fresh.can_process() and paused,
+                "title displays a fresh save-time unlock even when recycling a gameplay banner")
+            if is_instance_valid(reopened_card):
+                reopened_card.choose("continue")
+            await process_frame
+            check(not is_instance_valid(fresh) and level.get_node_or_null("AchievementNotice") == null,
+                "the save-time unlock cannot replay in the continued world")
+            CARD.shown = false
         # Re-open and verify resume still releases pause menu cleanly and sets same-frame suppress guard.
         pause_menu=pause_script.open(level);await process_frame
         pause_menu.buttons["resume"].pressed.emit();await process_frame
