@@ -3734,7 +3734,10 @@
       "clearance": 40,
       "locomotion": "ground",
       "combat_identity": "战车重冲，抛出灰钉形成暂时路障",
-      "elite": true
+      "elite": true,
+      "encounter_profile": {
+        "single_wound_ground_attacks": ["chariot_caltrops"]
+      }
     },
     {
       "id": "E03",
