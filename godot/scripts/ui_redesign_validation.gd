@@ -154,6 +154,7 @@ func _reading_resume(world: Node,ui: Control) -> void:
     var flags: Dictionary=world.story_flags.duplicate(true)
     var money: int=world.currency_count
     world._show_dialogue(speaker,line)
+    check(ui.dialogue_continue_button.has_focus(),"Opening dialogue focuses the first conversation action")
     check(ui.dialogue_body.visible_characters==0,"New line starts from its own beginning")
     ui.dialogue_body.visible_characters=800
     world.subtitle_elapsed=world.subtitle_seconds*800.0/line.length()
@@ -169,7 +170,9 @@ func _reading_resume(world: Node,ui: Control) -> void:
     await process_frame;await process_frame
     check(ui.dialogue_body.visible_characters==800 and is_equal_approx(world.subtitle_elapsed/world.subtitle_seconds,800.0/line.length()),"Reopen resumes visible characters even after subtitle speed changes")
     check(scroll>0 and ui.dialogue_scroll.scroll_vertical==scroll,"Long paragraph resumes its actual scroll position: saved=%d restored=%d max=%f" % [scroll,ui.dialogue_scroll.scroll_vertical,ui.dialogue_scroll.get_v_scroll_bar().max_value])
+    ui.dialogue_route_button.grab_focus()
     world._show_dialogue(speaker,"一条新的短句。")
+    check(ui.dialogue_route_button.has_focus(),"Updating an open speaker's line preserves topic focus")
     check(ui.dialogue_body.visible_characters==0,"Changed text never inherits another paragraph's progress")
     world._show_dialogue(speaker,line)
     ui.dialogue_body.visible_characters=-1

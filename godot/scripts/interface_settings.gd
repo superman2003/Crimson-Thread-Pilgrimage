@@ -561,8 +561,10 @@ static func input(ui: Node, event: InputEvent) -> void:
     if ui.bag.visible and ui.bag_category=="旅记":
         var step:=0
         if event is InputEventKey and event.pressed and not event.echo:
-            var key: int=event.physical_keycode if event.physical_keycode!=0 else event.keycode
-            step={KEY_PAGEUP:-1,KEY_PAGEDOWN:1,KEY_HOME:-2,KEY_END:2}.get(key,0)
+            # Navigation keys are semantic; some layouts report a different
+            # physical symbol even when the logical key is PageDown or End.
+            var page_steps := {KEY_PAGEUP: -1, KEY_PAGEDOWN: 1, KEY_HOME: -2, KEY_END: 2}
+            step = page_steps.get(event.keycode, page_steps.get(event.physical_keycode, 0))
         elif event is InputEventJoypadButton and event.pressed:
             step=-1 if event.button_index==JOY_BUTTON_LEFT_SHOULDER else 1 if event.button_index==JOY_BUTTON_RIGHT_SHOULDER else 0
         if step!=0:

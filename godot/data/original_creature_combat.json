@@ -1428,6 +1428,7 @@
         "id": "vine_roots",
         "name": "三段根刺",
         "type": "rootline",
+        "single_wound_per_release": true,
         "range": 320,
         "windup": 0.7,
         "active": 0.24,
@@ -1657,6 +1658,7 @@
         "animation": "attack",
         "desire_cost": 0.7,
         "mechanic": "荆针轮射",
+        "single_wound_per_release": true,
         "shot_count": 6,
         "projectile_speed": 185,
         "skin": "thorn",
@@ -2708,7 +2710,8 @@
         "projectile_speed": 210,
         "skin": "metal",
         "blockable": true,
-        "min_range": 105
+        "min_range": 105,
+        "single_wound_per_release": true
       }
     ],
     "hover_height": 175,
