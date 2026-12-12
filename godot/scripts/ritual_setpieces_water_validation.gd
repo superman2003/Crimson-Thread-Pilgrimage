@@ -11,6 +11,8 @@ extends SceneTree
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const RITUALS := preload("res://scripts/ritual_setpieces.gd")
 const PLANAR_WATER := preload("res://scripts/planar_water_reflections.gd")
+const RIG := preload("res://scripts/player_acrobatics_rig.gd")
+const MOTION := preload("res://scripts/decorative_motion.gd")
 const WATER_SHADER := preload("res://shaders/planar_water.gdshader")
 const SURFACE_VFX := preload("res://scripts/world_surface_vfx.gd")
 const AUDIO_RETIRE := preload("res://scripts/audio_retirement.gd")
@@ -20,15 +22,6 @@ const SAVE_PATH := "user://ritual_setpieces_water_validation.json"
 
 var checks := 0
 var failures: Array[String] = []
-
-
-class AcrobaticsRigStub extends Node:
-	var repose_calls := 0
-	var last_repose := false
-
-	func set_shrine_repose(active: bool) -> void:
-		repose_calls += 1
-		last_repose = active
 
 
 func _initialize() -> void:
@@ -204,10 +197,8 @@ func _validate_rituals_and_ch01_ch02_ch05_water() -> void:
 		var warmth_before := shrine.get_node_or_null("FirstBellWarmth")
 		var child_count_before := shrine.get_child_count()
 
-		# Attach optional PlayerAcrobaticsRig stub to verify graceful synergy.
-		var rig_stub := AcrobaticsRigStub.new()
-		rig_stub.name = "PlayerAcrobaticsRig"
-		player.add_child(rig_stub)
+		# Use the actual rig now installed by the player; a same-name stub cannot receive this signal.
+		var rig := RIG.get_rig(player)
 
 		world._activate_save_point(shrine)
 		var rituals := RITUALS.find_controller(world)
@@ -215,7 +206,7 @@ func _validate_rituals_and_ch01_ch02_ch05_water() -> void:
 		_check(not bool(player.ui_input_locked), "Bell Shrine repose never locks player ui_input_locked")
 		_check(shrine.get_node_or_null("FirstBellWarmth") == warmth_before and shrine.get_child_count() == child_count_before,
 			"Bell Shrine repose leaves FirstBellWarmth and shrine child structure 100% untouched")
-		_check(rig_stub.repose_calls >= 1 and rig_stub.last_repose,
+		_check(rig != null and rig.get_shrine_repose_phase() == &"enter",
 			"Bell Shrine repose engages optional PlayerAcrobaticsRig.set_shrine_repose(true)")
 
 		for _tick in 22:
@@ -228,7 +219,7 @@ func _validate_rituals_and_ch01_ch02_ch05_water() -> void:
 		# Simulate horizontal movement input -> immediate graceful retraction back to 1.0x base_zoom!
 		Input.action_press("move_right")
 		await _frames(3)
-		_check(rituals != null and not rituals.shrine_repose_active and not rig_stub.last_repose,
+		_check(rituals != null and not rituals.shrine_repose_active and (rig != null and rig.get_shrine_repose_phase() not in [&"enter", &"loop"]),
 			"player movement immediately exits shrine repose and notifies PlayerAcrobaticsRig(false)")
 		Input.action_release("move_right")
 		for _tick in 24:
@@ -237,10 +228,11 @@ func _validate_rituals_and_ch01_ch02_ch05_water() -> void:
 			"camera zoom smoothly returns to exact 1.0x baseline (%s) after moving" % str(camera.zoom))
 
 		# Verify standalone repose when PlayerAcrobaticsRig is absent.
-		player.remove_child(rig_stub)
-		rig_stub.free()
 		player.respawn_at(shrine_pos)
 		await _frames(6)
+		if is_instance_valid(rig):
+			player.remove_child(rig)
+			rig.free()
 		world._activate_save_point(shrine)
 		await _frames(4)
 		_check(rituals != null and rituals.shrine_repose_active and player.get_node_or_null("PlayerAcrobaticsRig") == null,
@@ -353,6 +345,39 @@ func _validate_rituals_and_ch01_ch02_ch05_water() -> void:
 		var rip_u0: Variant = main_pool.sheet_material.get_shader_parameter("ripple_0")
 		_check(rip_u0 is Vector4 and (rip_u0 as Vector4).z > 0.01,
 			"wading ripples feed wave distortion uniform ripple_0 into planar_water.gdshader")
+
+		var previous_motion := MOTION.enabled
+		MOTION.enabled = true
+		var viewport: Rect2 = ch05_water.get_viewport_rect()
+		var controller_canvas: Transform2D = ch05_water.get_global_transform_with_canvas()
+		var pool_canvas: Transform2D = main_pool.get_global_transform_with_canvas()
+		_check(viewport.intersects(pool_canvas * main_pool.pool_rect) and not viewport.grow(MOTION.MARGIN).has_point(controller_canvas.origin),
+			"Mirror Pool is on screen while its controller origin lies outside the clock margin")
+		var clock_before: float = ch05_water.elapsed
+		ch05_water._process(1.0 / 30.0)
+		_check(ch05_water.elapsed > clock_before
+			and is_equal_approx(float(main_pool.sheet_material.get_shader_parameter("time_sec")), ch05_water.elapsed)
+			and is_equal_approx(float(main_pool.proxy_material.get_shader_parameter("time_sec")), ch05_water.elapsed),
+			"visible Mirror Pool advances both material clocks without its controller origin")
+		clock_before = ch05_water.elapsed
+		var position_in_pool: Vector2 = player.global_position
+		var spawned_before_disable: int = ch05_water.total_ripples_spawned
+		MOTION.enabled = false
+		ch05_water._process(1.0 / 30.0)
+		var sheet_rip: Vector4 = main_pool.sheet_material.get_shader_parameter("ripple_0")
+		var proxy_rip: Vector4 = main_pool.proxy_material.get_shader_parameter("ripple_0")
+		_check(ch05_water.active_ripple_count() == 0 and is_zero_approx(sheet_rip.z) and is_zero_approx(proxy_rip.z),
+			"still water clears both live graphics and both ripple uniforms")
+		_check(not ch05_water.spawn_ripple(position_in_pool, 1.0, "jump") and not ch05_water.spawn_ripple(position_in_pool, 1.0, "land")
+			and ch05_water.total_ripples_spawned == spawned_before_disable,
+			"still water rejects cosmetic jump and landing ripples")
+		_check(is_equal_approx(ch05_water.elapsed, clock_before) and main_pool.has_player_reflection and main_pool.player_reflection_alpha > 0.25,
+			"still water stops the clock but keeps the protagonist reflection")
+		MOTION.enabled = true
+		_check(ch05_water.spawn_ripple(position_in_pool, 1.0, "jump"), "re-enabling motion permits new ripples")
+		ch05_water._process(1.0 / 30.0)
+		_check(ch05_water.elapsed > clock_before, "re-enabling motion resumes the visible basin clock")
+		MOTION.enabled = previous_motion
 
 	# 6. Setpiece C in Ch05 Mirror Pool — Boss Calligraphy Nameplate (1.4s) & Boss Defeat Finale (flash_enabled == true).
 	world.boss_unlocked = true

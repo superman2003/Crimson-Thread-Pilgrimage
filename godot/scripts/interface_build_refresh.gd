@@ -327,6 +327,9 @@ static func refresh_build(ui: Node) -> void:
         if ui.build_category=="构筑":
             var save := _attach_loadout_entry_controls(ui, button, entry, id)
             if first==button and button.disabled:first=save
+    # Recipes replace every row; refresh the scroll extent after VBox layout.
+    ui.equipment_scroll.call_deferred("update_minimum_size")
+    ui.equipment_scroll.call_deferred("queue_sort")
     ui._wire_equipment_result_focus()
     if first!=null:
         var current_focus = ui.get_viewport().gui_get_focus_owner()
