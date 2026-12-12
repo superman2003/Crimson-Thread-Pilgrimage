@@ -11,7 +11,7 @@ var properties: Dictionary={}
 var player_id:=0
 var player_has_hp:=false
 
-func active(actor: Node2D) -> bool:
+func active(actor: Node2D, local_bounds: Array[Rect2] = []) -> bool:
     if not enabled or not is_instance_valid(actor) or actor.is_queued_for_deletion() or not actor.is_inside_tree() or not actor.is_visible_in_tree() or not actor.can_process():return false
     var host:=LEVEL_HOST.of(actor)
     if not is_instance_valid(host) or host.is_queued_for_deletion():return false
@@ -33,13 +33,17 @@ func active(actor: Node2D) -> bool:
             if player_has_hp:
                 var hp: Variant=player.get("hp")
                 if (hp is int or hp is float) and float(hp)<=0:return false
-    var viewport:=actor.get_viewport_rect()
-    var point:=actor.get_global_transform_with_canvas().origin
-    if not point.is_finite() or not viewport.grow(MARGIN).has_point(point):return false
-    return true
+    var viewport:=actor.get_viewport_rect().grow(MARGIN)
+    var canvas:=actor.get_global_transform_with_canvas()
+    if not canvas.is_finite():return false
+    if not local_bounds.is_empty():
+        for bounds in local_bounds:
+            if bounds.has_area() and viewport.intersects(canvas * bounds):return true
+        return false
+    return viewport.has_point(canvas.origin)
 
-func step(actor: Node2D, delta: float) -> bool:
-    if not is_finite(delta) or delta<=0.0 or not active(actor):
+func step(actor: Node2D, delta: float, local_bounds: Array[Rect2] = []) -> bool:
+    if not is_finite(delta) or delta<=0.0 or not active(actor, local_bounds):
         redraw_clock=0.0
         return false
     # A stalled frame must not produce a large decorative jump on return.
