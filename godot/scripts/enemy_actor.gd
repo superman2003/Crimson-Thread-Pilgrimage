@@ -1377,6 +1377,12 @@ func _on_body_entered(body: Node) -> void:
                 if not DAMAGE_CONTACT.apply(body, damage, global_position, false):
                     boss_blink_wound_receipt[0] = false
             return
+        # The dive can first overlap the player just after its strike enters recovery.
+        # Keep that cast's paid receipt without suppressing an unpaid landing.
+        if state == "recover" and attack_recovery and kind == "bronze_moth" \
+                and active_attack.get("id", "") == "moth_dive" \
+                and paid_body_or_strike_serial == attack_execution_serial:
+            return
         if shares_body_and_strike_contact():
             if paid_body_or_strike_serial == attack_execution_serial:
                 return
