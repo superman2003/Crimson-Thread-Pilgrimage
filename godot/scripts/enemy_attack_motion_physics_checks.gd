@@ -43,7 +43,7 @@ static func _check_obsidian_bellwheel_dock(harness: SceneTree) -> void:
 	stage.add_child(stage.chapter_terrain)
 	harness.root.add_child(stage)
 	var top := Rect2(float(dock.rect[0]), float(dock.rect[1]), float(dock.rect[2]), float(dock.rect[3]))
-	_make_box_body(stage, top.get_center(), top.size)
+	var deck := _make_box_body(stage, top.get_center(), top.size)
 	_make_box_body(stage, Vector2(945.0, 2082.0), Vector2(380.0, 20.0))
 	var wheel := ENEMY_ACTOR.new()
 	wheel.configure(entry, "", false, config.ai_profiles.obsidian_bellwheel)
@@ -72,6 +72,42 @@ static func _check_obsidian_bellwheel_dock(harness: SceneTree) -> void:
 				on_launch_deck = on_launch_deck and absf(wheel.global_position.y - first.y) < .5
 			harness.check(on_launch_deck and (wheel.global_position.x - first.x) * side > 10,
 				"E07 rolls horizontally and recovers on the actual dock, not the lower landform, direction " + str(side))
+	# Non-travelling waves finish a fraction off home after a spacing step.
+	# Returning on the same tick must not sample the landform below the dock.
+	var target := FIXTURES.PaidTarget.new()
+	target.position = Vector2(1144, 1798)
+	stage.add_child(target)
+	target.add_to_group("player")
+	var waves: Dictionary = {}
+	for attack: Dictionary in wheel.ai_commands:
+		if attack.id == "bellwheel_waves":waves = attack
+	harness.check(wheel.ground_body != null and not waves.is_empty(), "E07 has a physical ground body and waves")
+	if wheel.ground_body != null and not waves.is_empty():
+		wheel.global_position = wheel.spawn_position + Vector2(0.16, 0)
+		wheel.state = "recover"
+		wheel.active_attack = waves
+		wheel.attack_recovery = true
+		wheel.state_timer = 0.01
+		wheel.memory_timer = 2.4
+		await harness.physics_frame
+		wheel._physics_process(1.0 / 60.0)
+		harness.check(wheel.state == "patrol" and wheel.last_ai_decision == "return",
+			"E07 ends wave recovery with an out-of-leash return")
+		harness.check(absf(wheel.global_position.y - wheel.spawn_position.y) < 0.5,
+			"E07 recovery handoff stays on the raised camp dock")
+		await harness.physics_frame
+		wheel._physics_process(1.0 / 60.0)
+		harness.check(wheel.ground_body.is_on_floor() and absf(wheel.global_position.y - wheel.spawn_position.y) < 0.5,
+			"E07 patrol keeps actual dock support")
+		deck.queue_free()
+		await harness.process_frame
+		var before := wheel.global_position.y
+		for tick in 8:
+			await harness.physics_frame
+			wheel._physics_process(1.0 / 60.0)
+		var fall := wheel.global_position.y - before
+		harness.check(not wheel.ground_body.is_on_floor() and fall > 1.0 and fall < 100.0,
+			"E07 still falls under gravity when dock support is removed")
 	RETIRE.retire_tree(stage)
 	stage.queue_free()
 	await harness.process_frame
