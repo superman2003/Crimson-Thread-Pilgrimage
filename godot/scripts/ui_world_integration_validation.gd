@@ -106,6 +106,11 @@ func run() -> void:
     main.add_child(reader_speaker)
     main.active_overlay="dialogue"
     ui.settings.hide();ui.dialogue.show();ui.dialogue_area=reader_speaker
+    var mark:=ui.dialogue.get_node_or_null("DialogueReadingFocus") as ColorRect
+    ui.dialogue_scroll.grab_focus()
+    check(mark!=null and mark.is_visible_in_tree() and mark.mouse_filter==Control.MOUSE_FILTER_IGNORE and not mark.get_rect().intersects(ui.dialogue_scroll.get_rect()),"Reading focus is visible outside dialogue text without taking pointer input")
+    ui.dialogue_continue_button.grab_focus()
+    check(mark!=null and not mark.visible and ui.dialogue_continue_button.has_focus(),"Leaving the text hides its reading focus")
     var reader_flags: Dictionary=main.story_flags.duplicate(true)
     var reader_inventory: Dictionary=main.inventory_counts.duplicate(true)
     var reader_wallet: int=main.currency_count
