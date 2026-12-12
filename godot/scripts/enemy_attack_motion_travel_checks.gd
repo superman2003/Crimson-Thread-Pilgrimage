@@ -7,6 +7,7 @@ static func run(harness: SceneTree) -> void:
 	_check_room_attack_inheritance(harness)
 	_check_sentinel_ring_release_wound(harness)
 	_check_ordinary_thorn_ring_release_wound(harness)
+	_check_sentinel_wall_release_wound(harness)
 	_check_censer_rain_receipts(harness)
 	_check_lutist_pool_receipts(harness)
 	var stage := Node2D.new()
@@ -877,6 +878,60 @@ static func _check_sentinel_ring_release_wound(harness: SceneTree) -> void:
 	var unrelated = enemy.owned_attack_effects.back()
 	harness.check(unrelated.shared_wound_receipt.is_empty(), "unrelated light nova keeps its existing receipt policy")
 	stage.free()
+
+static func _check_sentinel_wall_release_wound(harness: SceneTree) -> void:
+	var stage := FIXTURES.MotionStage.new()
+	harness.root.add_child(stage)
+	var target := FIXTURES.PaidTarget.new()
+	stage.add_child(target)
+	var sentinel := FIXTURES.Enemy.new()
+	sentinel.configure({"id": "thorn_wall_receipt", "kind": "thorn_sentinel", "hp": 10}, "")
+	stage.add_child(sentinel)
+	sentinel.attack_direction = -1
+	var wall: Dictionary = {}
+	var ring: Dictionary = {}
+	for move: Dictionary in sentinel.ai_commands:
+		if move.get("id") == "thorn_wall": wall = move
+		if move.get("id") == "thorn_ring": ring = move
+	sentinel._spawn_command_effects(wall, true)
+	var roots := sentinel.owned_attack_effects.duplicate()
+	harness.check(roots.size() == 3, "thorn wall keeps its three announced eruptions")
+	if roots.size() == 3:
+		harness.check(roots[0].effect_kind == "eruption" and roots[1].effect_kind == "eruption"
+			and roots[2].effect_kind == "eruption" and is_equal_approx(roots[0].arm_delay, 1.25)
+			and is_equal_approx(roots[1].arm_delay - roots[0].arm_delay, 0.12)
+			and is_equal_approx(roots[2].arm_delay - roots[1].arm_delay, 0.12)
+			and is_equal_approx(roots[0].global_position.x - roots[1].global_position.x, 90.0)
+			and is_equal_approx(roots[1].global_position.x - roots[2].global_position.x, 90.0)
+			and not roots[0].get_meta("blockable", true),
+			"thorn wall keeps spacing, staggered warnings and unblockable contact")
+		target.reject_next = true
+		harness.check(not roots[0]._apply_player_contact(target, roots[0].position) and target.hp == 20,
+			"rejected root contact spends no wound")
+		harness.check(roots[0]._apply_player_contact(target, roots[0].position) and target.hp == 19,
+			"first accepted root still deals its authored wound")
+		var second_hit: bool = roots[1]._apply_player_contact(target, roots[1].position)
+		var third_hit: bool = roots[2]._apply_player_contact(target, roots[2].position)
+		harness.check(not second_hit and not third_hit and target.hp == 19,
+			"knockback into sibling roots in one wall cannot wound again")
+	var before_next := sentinel.owned_attack_effects.size()
+	sentinel._spawn_command_effects(wall, true)
+	var later := sentinel.owned_attack_effects.slice(before_next)
+	var hp_before_next := target.hp
+	harness.check(later.size() == 3 and later[0]._apply_player_contact(target, later[0].position) and target.hp == hp_before_next - 1,
+		"an independent next thorn wall can still wound")
+	var before_ring := sentinel.owned_attack_effects.size()
+	sentinel._spawn_command_effects(ring, false)
+	var shots := sentinel.owned_attack_effects.slice(before_ring)
+	var hp_before_ring := target.hp
+	harness.check(shots.size() == 6 and shots[0]._apply_player_contact(target, shots[0].position)
+		and target.hp == hp_before_ring - 1,
+		"a new ring can wound independently after the root wall")
+	harness.check(shots.size() == 6 and not shots[1]._apply_player_contact(target, shots[1].position)
+		and target.hp == hp_before_ring - 1,
+		"the ring's own receipt still prevents another wound from a sibling shot")
+	stage.free()
+
 
 static func _check_lutist_pool_receipts(harness: SceneTree) -> void:
 	var stage := FIXTURES.MotionStage.new()
