@@ -246,6 +246,14 @@ func _bag_focus_flow(scene: Node) -> void:
 
 
 
+func _expected_details(scene: Node, item_id: String, summary: String, full: String) -> String:
+    var entry: Dictionary = scene._item_data(item_id)
+    if item_id != "currency" and (entry.get("category", "") not in ["Materials", "Currency"] or entry.get("description", "") == ""):
+        return full
+    var suffix := "\n【功能】" + summary
+    return summary + "\n" + full.trim_suffix(suffix)
+
+
 func _verify_expandable_card(scene: Node, ui: Node, bag: Variant, details: Button, english: Dictionary,
         item_id: String, expected_short: String = "") -> void:
     bag.show_inventory_detail(ui, item_id)
@@ -263,7 +271,8 @@ func _verify_expandable_card(scene: Node, ui: Node, bag: Variant, details: Butto
     _assert(not full.is_empty() and full != shown, item_id + " keeps distinct full text")
     _assert(not String(english.get(shown, "")).strip_edges().is_empty(), item_id + " short summary has an English translation")
     details.pressed.emit()
-    _assert(ui.bag_description.text == full and bool(details.get_meta("expanded")), item_id + " Details reveals unchanged full text")
+    _assert(ui.bag_description.text == _expected_details(scene, item_id, shown, full) and bool(details.get_meta("expanded")),
+        item_id + " Details keeps authored text and material use without duplicating the function")
     details.pressed.emit()
     _assert(ui.bag_description.text == shown and not bool(details.get_meta("expanded")), item_id + " Collapse returns to the short text")
 
@@ -339,6 +348,22 @@ func _compact_bag_copy_and_full_catalog_gate(scene: Node) -> void:
     }
     for item_id: String in expected:
         _verify_expandable_card(scene, ui, bag, details, english, item_id, expected[item_id])
+    var translator := preload("res://scripts/game_translation.gd").new()
+    translator.configure(english)
+    for material in ["crown_echo_shard", "currency", "smith_oath_plate"]:
+        bag.show_inventory_detail(ui, material)
+        var use_line: String = ui.bag_description.text
+        details.pressed.emit()
+        var translated := translator.resolve(ui.bag_description.text)
+        _assert(translated.begins_with(translator.resolve(use_line) + "\n") and not translator.contains_han(translated),
+            material + " English details start with use and retain translated description")
+        details.pressed.emit()
+    for uses in [["", "source"], ["use", ""], ["use", "use"], ["use", "【功能】use"]]:
+        catalog["bag_material_check"] = {"category":"Materials", "short_use":uses[0], "description":uses[1]}
+        bag.show_inventory_detail(ui, "bag_material_check")
+        var only: String = uses[1] if uses[0] == "" else uses[0]
+        _assert(not details.visible and ui.bag_description.text == only, "material with only one distinct line has no empty or redundant expansion")
+    catalog.erase("bag_material_check")
     var canal_en := String(english.get(expected["evidence_canal_track"], "")).strip_edges()
     _assert(canal_en.begins_with("The Rain Foundry Smith "),
         "evidence_canal_track English translation starts with an explicit grammatical subject")
@@ -384,7 +409,7 @@ func _compact_bag_copy_and_full_catalog_gate(scene: Node) -> void:
             if not full.is_empty() and full != first_screen:
                 _assert(details.visible, label + " exposes Details toggle when full copy differs")
                 details.pressed.emit()
-                _assert(ui.bag_description.text.strip_edges() == full and bool(details.get_meta("expanded")),
+                _assert(ui.bag_description.text.strip_edges() == _expected_details(scene, item_id, first_screen, full) and bool(details.get_meta("expanded")),
                     label + " Details expands to full copy")
                 details.pressed.emit()
                 _assert(ui.bag_description.text.strip_edges() == first_screen and not bool(details.get_meta("expanded")),
