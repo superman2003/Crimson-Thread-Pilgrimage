@@ -4,16 +4,20 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const SWEEP := preload("res://scripts/enemy_motion_sweep.gd")
 const REACTIVE_TACTICS := preload("res://scripts/enemy_reactive_tactics.gd")
+const MIN_PATROL_WALK_RANGE := 12.0
 const DEFAULT_GROUND_VAULT_MIN_RUNWAY := 40.0
 const ATTACK_STAGGER_WINDOW := 0.28
+
+static func patrol_walk_range(actor: Node) -> float:
+    return actor.patrol_distance if actor.leash_radius <= 0.0 else minf(actor.patrol_distance, actor.leash_radius - 50.0)
 
 static func patrol(actor: Node, delta: float) -> void:
     if actor.locomotion=="stationary":
         actor._set_enemy_animation("idle")
         return
     # Guards whose leash is tighter than their walk hold their post and look around.
-    var walk_range = actor.patrol_distance if actor.leash_radius <= 0.0 else minf(actor.patrol_distance, actor.leash_radius - 50.0)
-    if walk_range < 12.0:
+    var walk_range := patrol_walk_range(actor)
+    if walk_range < MIN_PATROL_WALK_RANGE:
         actor._set_enemy_animation("idle")
         if actor.patrol_pause_timer <= 0.0:
             actor.patrol_direction *= -1
