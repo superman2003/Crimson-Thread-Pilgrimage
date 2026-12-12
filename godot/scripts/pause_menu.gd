@@ -6,6 +6,7 @@ const TYPE := preload("res://scripts/ui_type_scale.gd")
 const SPACING := preload("res://scripts/ui_spacing_scale.gd")
 const PROMPT_BINDINGS := preload("res://scripts/input_prompt_bindings.gd")
 const TITLE_CARD := preload("res://scripts/title_card.gd")
+const ACHIEVEMENT_NOTICE := preload("res://scripts/achievement_notice.gd")
 const CLOSE_OWNER_NAME := "PilgrimageApplicationClose"
 const NODE_NAME := "PauseMenu"
 static var closed_frame := -1
@@ -370,7 +371,7 @@ func _show_save_failure(action: String) -> void:
         btn.visible = true
         btn.grab_focus()
 
-func _leave_world(action: String, discarded: bool = false) -> void:
+func _leave_world(action: String, discarded: bool = false, fresh_notice: CanvasLayer = null) -> void:
     if action == "quit":
         _mark_closed()
         release()
@@ -398,12 +399,15 @@ func _leave_world(action: String, discarded: bool = false) -> void:
                 var save_path := String(level.get("world_save_path")) if level.get("world_save_path") != null else ""
                 if not save_path.is_empty():
                     has_journey = FileAccess.file_exists(save_path)
-            # A gameplay toast must not survive an explicit return to the title.
-            # The earned achievement remains in its persisted record.
             var notice := level.get_node_or_null("AchievementNotice")
-            if notice != null:
+            if notice != null and notice != fresh_notice:
                 notice.queue_free()
-            TITLE_CARD.open(level, has_journey)
+            var card := TITLE_CARD.open(level, has_journey)
+            # A first unlock during the save belongs to the title. Its timer
+            # runs there while gameplay is paused and it cannot return on resume.
+            if is_instance_valid(fresh_notice) and fresh_notice == notice:
+                fresh_notice.reparent(card, false)
+                fresh_notice.layer = card.layer + 1
 
 func choose(action: String, resume_input: InputEvent = null) -> void:
     if is_queued_for_deletion():
@@ -413,10 +417,19 @@ func choose(action: String, resume_input: InputEvent = null) -> void:
             _leave_world(pending_discard_action, true)
         return
     if action == "quit" or action == "title":
+        var previous: ACHIEVEMENT_NOTICE
+        if action == "title" and is_instance_valid(level):
+            previous = level.get_node_or_null("AchievementNotice") as ACHIEVEMENT_NOTICE
+        var serial := previous.presentation_serial if previous != null else 0
         if not _save_if_ready():
             _show_save_failure(action)
             return
-        _leave_world(action, false)
+        var fresh: ACHIEVEMENT_NOTICE
+        if action == "title" and is_instance_valid(level):
+            var current := level.get_node_or_null("AchievementNotice") as ACHIEVEMENT_NOTICE
+            if current != null and (current != previous or current.presentation_serial != serial):
+                fresh = current
+        _leave_world(action, false, fresh)
         return
     var target_level := level
     _mark_closed(resume_input if action == "resume" else null)
