@@ -108,7 +108,7 @@ jobs:
           engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
           python3 tools/run_godot_regressions.py --engine "$engine" --software-gl \
             --suite world_route_manifest_integration \
-            --suite world_route_manifest_walk_lower --suite world_route_manifest_walk_upper \
+            --suite world_route_manifest_walk_lower --suite world_route_manifest_walk_archive --suite world_route_manifest_walk_upper \
             --suite world_startup_budget --suite world_preflight_budget \
             --suite world_config_background --suite world_neighbor_config \
             --suite world_passage --suite world_passage_network \

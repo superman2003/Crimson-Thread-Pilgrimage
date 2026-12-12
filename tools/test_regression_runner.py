@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check portable completion contracts and CI error/timeout propagation."""
 import os
+import json
 import io
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -156,7 +157,8 @@ class CompletionContractTests(unittest.TestCase):
         # Keep the audited baseline floor exact while counting explicitly
         # registered suites. Duplicate and marker checks reject missing suites
         # and invalid completion contracts.
-        self.assertEqual(len(all_suites), 191 + len(set(all_suites) & combat_additions))
+        # One additional route-manifest process preserves the lower suite’s six crossings.
+        self.assertEqual(len(all_suites), 192 + len(set(all_suites) & combat_additions))
         self.assertIn('world_boss_rush_cache', DEFAULT_SUITES)
         self.assertIn('enemy_move_matrix_elite', DEFAULT_SUITES)
         for suite in ('enemy_search_facing', 'enemy_hover_return', 'enemy_unengaged_return'):
@@ -228,7 +230,7 @@ class CompletionContractTests(unittest.TestCase):
         self.assertIn("player_melee_feedback", DEFAULT_SUITES)
         self.assertIn("player_basic_attack_vfx", DEFAULT_SUITES)
         self.assertIn("spike_pogo", DEFAULT_SUITES)
-        for suite in ["world_route_manifest_walk_lower", "world_route_manifest_walk_upper", "world_route_manifest_integration"]:
+        for suite in ["world_route_manifest_walk_lower", "world_route_manifest_walk_archive", "world_route_manifest_walk_upper", "world_route_manifest_integration"]:
             self.assertIn(suite, DEFAULT_SUITES)
         self.assertEqual(len(all_suites), len(set(all_suites)))
         # Dedicated contracts run these suites only when their inputs change.
@@ -390,7 +392,8 @@ class RunnerTests(unittest.TestCase):
 
     def test_manifest_walk_completion_requires_every_crossing(self):
         for suite, marker, incomplete in [
-            ('world_route_manifest_walk_lower', 'WORLD_ROUTE_MANIFEST_WALK_LOWER', 5),
+            ('world_route_manifest_walk_lower', 'WORLD_ROUTE_MANIFEST_WALK_LOWER', 3),
+            ('world_route_manifest_walk_archive', 'WORLD_ROUTE_MANIFEST_WALK_ARCHIVE', 1),
             ('world_route_manifest_walk_upper', 'WORLD_ROUTE_MANIFEST_WALK_UPPER', 3),
         ]:
             with self.subTest(suite=suite):
@@ -401,6 +404,19 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn('completion_marker=False', result.stdout)
 
+    def test_lower_manifest_split_retains_exact_routes_in_both_ci_entries(self):
+        expected = {
+            'world_route_manifest_walk_lower': ['moss_rain_drainpipe', 'rain_archive_conduit'],
+            'world_route_manifest_walk_archive': ['archive_obsidian_gallery'],
+        }
+        contract = (ROOT / '.github/contracts/route-manifest-integration.yml').read_text(encoding='utf-8')
+        for suite, routes in expected.items():
+            with self.subTest(suite=suite):
+                script = (ROOT / 'godot/scripts' / f'{suite}_validation.gd').read_text(encoding='utf-8')
+                self.assertIn(f'    return {json.dumps(routes)}\n', script)
+                self.assertEqual(DEFAULT_SUITES.count(suite), 1)
+                self.assertIn(f'--suite {suite}', contract)
+
     def test_manifest_walks_keep_drawing_and_fixed_simulation_clock(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -408,7 +424,8 @@ class RunnerTests(unittest.TestCase):
             captured = root / 'args'
             engine.write_text(
                 '#!' + sys.executable + '\nimport sys\n'
-                + 'print("WORLD_ROUTE_MANIFEST_WALK_LOWER checks=1 failures=0 physical_crossings=6")\n'
+                + 'print("WORLD_ROUTE_MANIFEST_WALK_LOWER checks=1 failures=0 physical_crossings=4")\n'
+                + 'print("WORLD_ROUTE_MANIFEST_WALK_ARCHIVE checks=1 failures=0 physical_crossings=2")\n'
                 + 'print("WORLD_ROUTE_MANIFEST_WALK_UPPER checks=1 failures=0 physical_crossings=4")\n'
                 + 'print("PLAYER_MOTION_CONTINUITY checks=1 failures=0")\n'
                 + 'print("PLAYER_MELEE_FEEDBACK_PASS checks=1 hardware=simulated physical_feel=unverified")\n'
@@ -417,7 +434,7 @@ class RunnerTests(unittest.TestCase):
             engine.chmod(0o755)
             logs = root / 'logs'
             logs.mkdir()
-            for suite in ['world_route_manifest_walk_lower', 'world_route_manifest_walk_upper', 'player_motion_continuity', 'player_melee_feedback']:
+            for suite in ['world_route_manifest_walk_lower', 'world_route_manifest_walk_archive', 'world_route_manifest_walk_upper', 'player_motion_continuity', 'player_melee_feedback']:
                 with self.subTest(suite=suite):
                     failures = run_suites(str(engine), [suite], 2, logs, root / 'scratch', True,
                                           {'DISPLAY': 'test-display', 'LIBGL_ALWAYS_SOFTWARE': '1'})
@@ -574,6 +591,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(render_loop_args(True, 'world_neighbor_gameplay_live'), [])
         self.assertEqual(render_loop_args(True, 'world_neighbor_gameplay'), [])
         self.assertEqual(render_loop_args(True, 'world_route_manifest_walk_lower'), [])
+        self.assertEqual(render_loop_args(True, 'world_route_manifest_walk_archive'), [])
         self.assertEqual(render_loop_args(True, 'world_route_manifest_walk_upper'), [])
         self.assertEqual(render_loop_args(True, 'world_route_manifest_integration'), [])
         self.assertEqual(render_loop_args(False, 'world_neighbor_gameplay_stress'), [])

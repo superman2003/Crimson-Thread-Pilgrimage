@@ -16,6 +16,7 @@ const HUD_OCCLUSION := preload("res://scripts/hud_occlusion.gd")
 const HEAL_READOUT := preload("res://scripts/heal_resource_readout.gd")
 const DIALOG_READING := preload("res://scripts/dialog_reading_adapter.gd")
 const LEVEL_HUD := preload("res://scripts/level_hud.gd")
+const RITUAL_SETPIECES := preload("res://scripts/ritual_setpieces.gd")
 var dialog_reading: Node
 var healing_payment: Label
 var healing_payment_track: Control
@@ -1198,6 +1199,17 @@ func _refresh_boss_intro(delta: float, show_boss: bool, actor: Node, movement: S
             _boss_intro_actor_id = 0
         return
     var actor_id := actor.get_instance_id()
+    if actor_id == _boss_intro_actor_id and not _boss_intro_active:
+        boss_intro_banner.visible = false
+        return
+    var ritual := RITUAL_SETPIECES.find_controller(level)
+    if is_instance_valid(ritual) and ritual.is_visible_in_tree() and ritual.boss_calligraphy_active:
+        # The ritual already introduces this actor; do not stack or replay the fallback.
+        _boss_intro_actor_id = actor_id
+        _boss_intro_active = false
+        _dismiss_area_banner()
+        boss_intro_banner.visible = false
+        return
     if actor_id != _boss_intro_actor_id:
         _boss_intro_actor_id = actor_id
         _boss_intro_active = true
@@ -1207,9 +1219,6 @@ func _refresh_boss_intro(delta: float, show_boss: bool, actor: Node, movement: S
             boss_intro_title.text = String(level._boss_display_name(level.config.get("boss", {})))
         if is_instance_valid(boss_intro_subtitle):
             boss_intro_subtitle.text = "守门者" + "  ·  " + movement
-    if not _boss_intro_active:
-        boss_intro_banner.visible = false
-        return
     var step := maxf(delta, 0.0) if is_finite(delta) else 0.0
     _boss_intro_elapsed += step
     var total := BOSS_INTRO_FADE_IN + BOSS_INTRO_HOLD + BOSS_INTRO_FADE_OUT
