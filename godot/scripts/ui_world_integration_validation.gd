@@ -164,6 +164,16 @@ func boss_hud_retirement(main: Node) -> void:
     ui._process(0.016)
     check(ui.toast.visible and not ui.toast.get_rect().intersects(ui.boss_intro_banner.get_rect()) and ui.toast.position.y >= ui.boss_intro_banner.position.y + ui.boss_intro_banner.size.y,
         "toast dynamically clears BossIntroBanner without overlapping it (toast_y=%.1f intro_end=%.1f)" % [ui.toast.position.y, ui.boss_intro_banner.position.y + ui.boss_intro_banner.size.y])
+    const RITUAL_SETPIECES := preload("res://scripts/ritual_setpieces.gd")
+    var ritual := RITUAL_SETPIECES.play_boss_calligraphy_intro(main)
+    ui._process(0.016)
+    check(is_instance_valid(ritual) and ritual.boss_calligraphy_active and not ui.boss_intro_banner.visible,
+        "Boss calligraphy replaces the fallback entry nameplate")
+    check(ui.boss_bar.visible and ui.boss_name.visible and ui.boss_bar.value == actor.hp,
+        "Boss calligraphy never hides health or movement information")
+    RITUAL_SETPIECES.dismiss_boss_calligraphy_intro(main)
+    ui._process(0.016)
+    check(not ui.boss_intro_banner.visible, "the same boss does not reintroduce itself after calligraphy dismisses")
     var had_phase_thresh: bool = actor.ai_profile.has("phase_threshold")
     var saved_phase_thresh: Variant = actor.ai_profile.get("phase_threshold", 0.55)
     actor.ai_profile["phase_threshold"] = 0.65

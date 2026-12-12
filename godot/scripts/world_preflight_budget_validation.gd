@@ -272,6 +272,23 @@ func _loader_preflight_checks() -> void:
 	await process_frame
 	_check(scene.pending_sfx_players.is_empty(), "source map fixture finishes deferred audio attachment before snapshot")
 	var baseline := _source_snapshot(scene)
+	var source_root := LEVEL_HOST.container(scene) as CanvasItem
+	_check(is_instance_valid(source_root) and source_root.visible, "same-region preflight begins with a visible source")
+	for was_visible: bool in [true, false]:
+		source_root.visible = was_visible
+		_arm_cancel_observer(loader, "mid")
+		_launch_replace(scene, String(scene.config_path), scene.player.global_position)
+		for frame in range(120):
+			if loader.phase == "preflight" or _operation_done: break
+			await process_frame
+		_check(loader.phase == "preflight" and is_instance_valid(loader.loading_canvas) and not source_root.visible,
+			"same-region preflight hides the source behind the opaque canvas")
+		await _wait_operation()
+		_check(not _operation_result and bool(loader.last_transition.get("preflight_cancelled", false)) and source_root.visible == was_visible,
+			"same-region cancellation restores the original source visibility")
+		_check(_same_source_snapshot(scene, baseline, "same-region preflight cancellation"),
+			"same-region cancellation preserves source nodes, state and save")
+	source_root.show()
 	var invalid_path := "res://data/not_a_region.json"
 	var invalid_ok: bool = await loader.replace_region_async(scene, invalid_path, Vector2(120,500))
 	_check(not invalid_ok and loader.phase == "idle", "invalid target rejection returns idle")

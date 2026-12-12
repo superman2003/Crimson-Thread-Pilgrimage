@@ -6,6 +6,7 @@ const FIXTURES := preload("res://scripts/enemy_attack_motion_fixture.gd")
 static func run(harness: SceneTree) -> void:
 	_check_room_attack_inheritance(harness)
 	_check_sentinel_ring_release_wound(harness)
+	_check_ordinary_thorn_ring_release_wound(harness)
 	_check_censer_rain_receipts(harness)
 	_check_lutist_pool_receipts(harness)
 	_check_mirror_chariot_pool_receipts(harness)
@@ -78,6 +79,7 @@ static func run(harness: SceneTree) -> void:
 	node.free()
 	stage.free()
 	_check_ordinary_travel_profile_controls(harness)
+	_check_maze_larva_runway(harness)
 	_check_corridor_heavy_roll_bounds(harness)
 	_check_tongue_larva_edge_burrow(harness)
 	_check_crown_nook_roll_recovery(harness)
@@ -229,6 +231,49 @@ static func _check_wax_trail_travel(harness: SceneTree, stage: Node2D, target: N
 			if is_instance_valid(pool):
 				pool.free()
 		actor.free()
+
+
+static func _check_maze_larva_runway(harness: SceneTree) -> void:
+	var region: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch01_moss_bell_court.json"))
+	var placements: Dictionary = {}
+	for spawn: Dictionary in region.enemy_spawns:
+		if String(spawn.id) in ["E11", "E01"]:
+			placements[spawn.id] = spawn
+	harness.check(placements.size() == 2, "C1 maze and tutorial larvae are present")
+	if placements.size() != 2:
+		return
+	var actor := FIXTURES.Enemy.new()
+	var target := FIXTURES.Target.new()
+	actor.configure(placements["E11"], "")
+	actor.spawn_position = Vector2(1200.0, 4200.0)
+	actor.set_platform_movement_bounds(1135.2, 1264.8)
+	actor.position = Vector2(1135.2, 4200.0)
+	var curl: Dictionary = {}
+	var snap: Dictionary = {}
+	for attack: Dictionary in actor.ai_commands:
+		if attack.id == "larva_curl":curl = attack
+		if attack.id == "larva_snap":snap = attack
+	harness.check(not curl.is_empty() and not snap.is_empty(), "E11 keeps both authored attacks")
+	if curl.is_empty() or snap.is_empty():
+		target.free()
+		actor.free()
+		return
+	target.position = Vector2(1009.0, 4200.0)
+	harness.check(not actor._attack_can_reach_target(curl, target, true), "E11 cannot wind up an immobile west lunge")
+	target.position = Vector2(1080.0, 4200.0)
+	harness.check(actor._attack_can_reach_target(snap, target, true), "E11 retains the west close bite")
+	target.position = Vector2(1255.0, 4200.0)
+	harness.check(actor._attack_can_reach_target(curl, target, true), "E11 can still lunge east from the west edge")
+	actor.position.x = 1159.0
+	target.position = Vector2(1029.0, 4200.0)
+	harness.check(actor._attack_can_reach_target(curl, target, true), "E11 can lunge west with room to move")
+	actor.position.x = 1264.8
+	target.position = Vector2(1370.0, 4200.0)
+	harness.check(not actor._attack_can_reach_target(curl, target, true), "E11 cannot wind up an immobile east lunge either")
+	actor.configure(placements["E01"], "")
+	harness.check(not actor.ai_profile.has("lunge_min_runway"), "the tutorial larva does not opt into the maze restriction")
+	target.free()
+	actor.free()
 
 
 static func _check_ordinary_travel_profile_controls(harness: SceneTree) -> void:
@@ -887,6 +932,32 @@ static func _check_lutist_pool_receipts(harness: SceneTree) -> void:
 		"a pollen fan can pay its first wound after the preceding pools")
 	stage.queue_free()
 
+static func _check_ordinary_thorn_ring_release_wound(harness: SceneTree) -> void:
+	var stage := Node2D.new()
+	harness.root.add_child(stage)
+	var sentinel := FIXTURES.Enemy.new()
+	sentinel.configure({"kind":"thorn_sentinel", "hp":10}, "")
+	stage.add_child(sentinel)
+	var target := FIXTURES.PaidTarget.new()
+	stage.add_child(target)
+	var ring: Dictionary = sentinel.ai_commands[0]
+	sentinel._spawn_command_effects(ring, false)
+	var shots := sentinel.owned_attack_effects.duplicate()
+	harness.check(ring.id == "thorn_ring" and shots.size() == 6,
+		"ordinary Thorn Sentinel retains six spikes")
+	if shots.size() == 6:
+		target.reject_next = true
+		harness.check(not shots[0]._apply_player_contact(target, Vector2.ZERO) and target.hp == 20,
+			"the ordinary ring does not spend its wound on rejected contact")
+		harness.check(shots[0]._apply_player_contact(target, Vector2.ZERO) and target.hp == 19,
+			"the ordinary ring's first spoke retains its authored damage")
+		harness.check(not shots[1]._apply_player_contact(target, Vector2.ZERO) and target.hp == 19,
+			"an opposing spoke of the same ordinary ring cannot wound again")
+		sentinel._spawn_command_effects(ring, false)
+		var before_next := target.hp
+		harness.check(sentinel.owned_attack_effects.size() == 12 and sentinel.owned_attack_effects[6]._apply_player_contact(target, Vector2.ZERO) and target.hp == before_next - 1,
+			"the next ordinary ring can still wound")
+	stage.free()
 
 static func _check_mirror_chariot_pool_receipts(harness: SceneTree) -> void:
 	var stage := FIXTURES.MotionStage.new()
