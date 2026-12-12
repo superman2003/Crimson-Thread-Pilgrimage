@@ -129,6 +129,7 @@ func run() -> void:
     check(language.apply("en"), "English catalogue loads")
     await process_frame
     await process_frame
+    check_nav_titles_fit(ui, "English")
     var english_note: Dictionary = ui.journal_current_document
     check(english_note.key == original_note.key and english_note.fingerprint == original_note.fingerprint and ui.journal_catalog.is_read(english_note), "a language switch preserves entry identity and read marks")
     check(ui.bag_description.text == english_note.text and english_note.text.contains("pounce") and not language.ENGLISH.contains_han(english_note.text), "the open earned entry displays English text")
@@ -143,6 +144,7 @@ func run() -> void:
     check(language.apply("zh_CN"), "Chinese can be restored")
     await process_frame
     await process_frame
+    check_nav_titles_fit(ui, "Chinese")
     check(ui.bag_description.text == original_note.text and ui.journal_catalog.is_read(ui.journal_current_document), "returning to Chinese restores the authored page and keeps reading status")
     ui.bag_category = "材料";ui.refresh_inventory()
     check(not ui.journal_tools.visible and not ui.journal_mark_button.visible, "inventory categories retain their original layout without journal controls")
@@ -158,3 +160,24 @@ func run() -> void:
     else:
         for item in failures:push_error(item)
     quit(0 if failures.is_empty() else 1)
+
+
+func check_nav_titles_fit(ui: Control, locale_name: String) -> void:
+    var buttons: Array = ui.bag_tabs + ui.journal_filter_buttons.values()
+    for button: Button in buttons:
+        var label := String(button.atr(button.text))
+        var label_width := button.get_theme_font("font").get_string_size(
+            label, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x
+        var usable_width := button.size.x - button.get_theme_stylebox("normal").get_minimum_size().x
+        check(label_width <= usable_width, "%s navigation fits: %s" % [locale_name, label])
+    var search: LineEdit = ui.journal_search
+    var hint := String(search.atr(search.placeholder_text))
+    var hint_width := search.get_theme_font("font").get_string_size(
+        hint, HORIZONTAL_ALIGNMENT_LEFT, -1, search.get_theme_font_size("font_size")).x
+    check(hint_width <= search.size.x - search.get_theme_stylebox("normal").get_minimum_size().x,
+        "%s search hint fits the actual field" % locale_name)
+    check(ui.journal_filters.get_rect().end.x <= 679.0 and ui.journal_tools.get_rect().end.x <= 679.0,
+        "%s journal filters and tools stay inside the left column" % locale_name)
+    var all_filter: Button = ui.journal_filter_buttons.all
+    check(not all_filter.tooltip_text.is_empty() and not all_filter.text.contains("("),
+        "%s unread count remains discoverable without extending the category name" % locale_name)

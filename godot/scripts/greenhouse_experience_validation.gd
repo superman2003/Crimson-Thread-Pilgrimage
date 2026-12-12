@@ -305,8 +305,18 @@ func vine_exit_jumps(world: Node) -> void:
     player.set_physics_process(true)
     await frames(12)
     check(player.is_on_floor(),"Vine exit fixture stands on the actual ninth vine")
+    var tenth_vine := Vector2.ZERO
+    for platform in world.config.platforms:
+        if String(platform.get("id", "")) == "vine_v10":
+            var rect: Array = platform.rect
+            tenth_vine = Vector2(float(rect[0]) + float(rect[2]) * 0.5, float(rect[1]))
+            break
+    check(tenth_vine != Vector2.ZERO, "Ordinary vine exit has the actual tenth vine in the route")
+    if tenth_vine == Vector2.ZERO:
+        pause_world(world)
+        return
     var hp: int=player.hp
-    for point in [Vector2(5658,1260),Vector2(5550,1186)]:
+    for point in [tenth_vine,Vector2(5550,1186)]:
         if not await vine_exit_jump(world,point):
             pause_world(world)
             return
