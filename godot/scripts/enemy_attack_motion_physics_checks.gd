@@ -11,6 +11,7 @@ const RETIRE := preload("res://scripts/audio_retirement.gd")
 
 static func run(harness: SceneTree) -> void:
 	await _check_iss13_single_wound_real_physics(harness)
+	_check_bailiff_guard_then_contact(harness)
 	_check_bailiff_full_cycle_wound(harness)
 	_check_wax_bee_stinger_release(harness)
 	_check_commander_rally_release(harness)
@@ -232,6 +233,42 @@ static func _check_wax_bee_stinger_release(harness: SceneTree) -> void:
 			next[0]._apply_player_contact(target, next[0].position)
 			harness.check(target.hp == hp_before_next - 1, "later stinger release gets a fresh wound")
 	stage.queue_free()
+
+
+static func _check_bailiff_guard_then_contact(harness: SceneTree) -> void:
+	var chapter: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch03_saltwhite_archive.json"))
+	for spawn: Dictionary in chapter.enemy_spawns:
+		if spawn.id not in ["E11", "E13"]:
+			continue
+		var stage := FIXTURES.MotionStage.new()
+		harness.root.add_child(stage)
+		var player := _make_real_player(stage, Vector2(365, 340))
+		var actor := FIXTURES.Enemy.new()
+		actor.configure(spawn, "", false, chapter.ai_profiles.erasure_bailiff)
+		actor.position = Vector2(260, 300)
+		actor.direction = 1
+		actor.attack_direction = 1
+		stage.add_child(actor)
+		var cleave := _find_command(actor, "bailiff_cleave")
+		actor._begin_attack(cleave)
+		actor.state = "active"
+		player.facing = -1
+		player.bell_guard_unlocked = true
+		harness.check(actor._target_player() == player and player._try_guard(), "player raises the bell guard for " + spawn.id)
+		player.guard_timer = 0.04 # Normal guard, outside the perfect counter window.
+		actor._try_damage_player(cleave)
+		harness.check(actor.attack_has_hit and player.guard_timer == 0.0 and player.hp == 20
+			and actor.paid_body_or_strike_serial != actor.attack_execution_serial,
+			"guarding the blade is not a wound for " + spawn.id)
+		actor.state = "recover"
+		actor.attack_recovery = true
+		player.global_position = actor.global_position + Vector2(10, 0)
+		player._tick_movement_timers_and_gravity(0.2)
+		actor._on_body_entered(player)
+		harness.check(player.hp == 20 - actor.damage and actor.paid_body_or_strike_serial == actor.attack_execution_serial,
+			"after guard grace expires the first body wound still counts for " + spawn.id)
+		RETIRE.retire_tree(stage)
+		stage.free()
 
 
 static func _check_bailiff_full_cycle_wound(harness: SceneTree) -> void:
