@@ -1130,6 +1130,11 @@ func _target_player() -> CharacterBody2D:
 # While searching, a scan owns its facing until the next search step. Reading
 # motion relative to the actual player must not visually interrupt that scan.
 func _search_owns_facing() -> bool:
+    # A short post owns its idle glance until sight is actually regained.
+    if not is_boss and state == "patrol" and locomotion == "ground" and tactical_role == "patrol" \
+            and last_ai_decision == "patrol" and patrol_pause_timer > 0.0 and lure_timer <= 0.0 \
+            and ENEMY_ATTACK_CHOICE.patrol_walk_range(self) < ENEMY_ATTACK_CHOICE.MIN_PATROL_WALK_RANGE:
+        return true
     return not is_boss and state == "patrol" and locomotion != "stationary" and tactical_role != "guard" \
         and memory_timer > 0.0 and lure_timer <= 0.0
 
