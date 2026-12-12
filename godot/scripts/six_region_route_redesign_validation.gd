@@ -80,6 +80,10 @@ const CIRCUITS := [
             [WALK, Vector2(2630, 3299)], [WALK_GROUNDED, Vector2(2916, 3508)],
             [WALK, Vector2(3074, 3608)], [WALK_GROUNDED, Vector2(2766, 3784)],
             [WALK, Vector2(2630, 3892)]], true],
+        ["root vault returns on the solid first-journey bank step", Vector2(2721, 5760), [
+            [JUMP, Vector2(2680, 5684)], [LINE_UP, Vector2(2663, 5684)],
+            [JUMP, Vector2(2612, 5588)], [WALK_GROUNDED, Vector2(2460, 5588)],
+            [WALK, Vector2(2676, 5684)], [WALK, Vector2(2721, 5760)]]],
         ["attic lookout approach", Vector2(4200, 910), [
             [JUMP, Vector2(4300, 798)], [JUMP, Vector2(4390, 716)]]],
         ["two levels of the cistern ring", Vector2(3140, 5120), [
