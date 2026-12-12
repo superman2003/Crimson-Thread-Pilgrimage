@@ -54,7 +54,10 @@ static func apply(level: Node) -> void:
     if filter == null:
         filter = OptionButton.new()
         filter.name = FILTER_BUTTON
+        # A translated popup option must not grow the closed control into Map Legend.
+        filter.fit_to_longest_item = false
         filter.clip_text = true
+        filter.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
         filter.focus_mode = Control.FOCUS_ALL
         filter.add_theme_font_size_override("font_size", TYPE.CONTROL)
         place(filter, FILTER)
