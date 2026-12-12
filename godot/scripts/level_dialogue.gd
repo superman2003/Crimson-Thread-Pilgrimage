@@ -76,6 +76,8 @@ static func trigger_whispers(level: Node, trigger: String, key: String) -> void:
 static func show_dialogue(level: Node, area: Area2D, line: String) -> void:
     var display_line := AUTHORED_CONTROL_HINTS.render(line)
     var voice_requested := false
+    var shell: Control = level.ui_shell
+    var opening: bool = level.active_overlay != "dialogue" or (is_instance_valid(shell) and shell.dialogue_area != area)
     if level.ui_shell != null and is_instance_valid(level.ui_shell.get("build_panel")):
         level.ui_shell.build_panel.visible = false
     # 对话混音态（规格 §5.3）：Music -4dB / Ambience -6dB，关闭时归还。
@@ -117,3 +119,5 @@ static func show_dialogue(level: Node, area: Area2D, line: String) -> void:
         else:
             level.audio_director.stop_npc_voice()
     level._sync_ui_input_lock()
+    if opening and is_instance_valid(shell) and is_instance_valid(shell.dialogue_continue_button):
+        shell.dialogue_continue_button.grab_focus()
