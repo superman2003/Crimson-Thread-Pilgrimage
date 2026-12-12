@@ -2029,7 +2029,7 @@
       ],
       "color": "6b6144",
       "material": "vellum_bridge",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "main",
       "route_order": 19,
       "safe_landing": true,
@@ -2079,7 +2079,7 @@
       ],
       "color": "2b2820",
       "material": "salt_marble",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "main",
       "route_order": 21,
       "safe_landing": true,
@@ -2159,6 +2159,22 @@
           9
         ]
       }
+    },
+    {
+      "id": "inv_gallery_lift_nose",
+      "rect": [
+        3580,
+        1356,
+        56,
+        34
+      ],
+      "material": "salt_marble",
+      "collision_role": "one_way",
+      "terrain_id": "terrain_inverted_gallery_0_0",
+      "terrain_flat_span": [
+        3580,
+        3636
+      ]
     },
     {
       "id": "inv_gallery_a",
@@ -2991,7 +3007,7 @@
       ],
       "color": "2b2820",
       "material": "salt_marble",
-      "collision_role": "floor",
+      "collision_role": "one_way",
       "route_role": "branch"
     },
     {
