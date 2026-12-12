@@ -477,9 +477,34 @@ func _first_court() -> void:
     world.player.respawn_at(Vector2(350,3400))
     check(world.player.camera_focus.active_lock=="exploration_room" and world.player.room_camera.current.id=="entry_bell","Actual respawn signal clears Boss event and selects the recovery room")
     check(camera.get_screen_center_position().distance_to(world.player.global_position)<240,"Respawn visible center is correct immediately, before a render tick")
+    await _gear_terrace_road_clearance(world)
     await _boss_gate_prompt(world)
     world.queue_free()
     await frames(4)
+
+
+## Positioned collision fixture for an otherwise continuous no-jump route.
+func _gear_terrace_road_clearance(world: Node) -> void:
+    var player: CharacterBody2D = world.player
+    player.set_physics_process(false)
+    player.global_position=Vector2(4975,3878)
+    world._warm_arrival_cave()
+    world._warm_arrival_terrain()
+    world._warm_arrival_platforms()
+    await frames(3)
+    var body := player.get_node("CollisionShape2D") as CollisionShape2D
+    var path := PhysicsShapeQueryParameters2D.new()
+    path.shape=body.shape
+    path.collision_mask=player.collision_mask
+    path.exclude=[player.get_rid()]
+    path.collide_with_areas=false
+    var road_clear := true
+    for x in range(4870,5141,5):
+        path.transform=Transform2D(0.0,Vector2(x,3878)+body.position)
+        if not player.get_world_2d().direct_space_state.intersect_shape(path,1).is_empty():
+            road_clear=false
+            break
+    check(road_clear,"Gear Terrace continuous stone road fits the full player body under the optional upper shelf")
 
 
 func _boss_gate_prompt(world: Node) -> void:
