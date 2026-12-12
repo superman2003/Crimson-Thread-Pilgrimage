@@ -248,12 +248,24 @@ func room_views() -> void:
     world.player.reset_camera_after_arrival()
     world._set_boss_arena_locked(true)
     check(world.player.camera_focus.active_lock == "boss_arena", "Mirror pool seal overrides exploration framing")
+    var exit_wall: StaticBody2D = world.get("boss_arena_exit_lock_body") if "boss_arena_exit_lock_body" in world else null
+    check(is_instance_valid(exit_wall) and exit_wall.global_position.x > 5350.0 and exit_wall.collision_layer != 0,
+        "Mirror pool has a physical exit-side seal while the arena is active")
+    world._set_boss_arena_locked(true)
+    check(is_instance_valid(exit_wall) and world.get("boss_arena_exit_lock_body") == exit_wall,
+        "Repeated arena activation preserves a single exit seal")
     world._set_boss_arena_locked(false)
     check(world.player.camera_focus.active_lock == "exploration_room", "Seal release restores room framing")
+    check(not "boss_arena_exit_lock_body" in world or world.get("boss_arena_exit_lock_body") == null,
+        "Arena release clears the exit seal reference")
+    check(not is_instance_valid(exit_wall) or exit_wall.is_queued_for_deletion(),
+        "Arena release removes exit collision before returning to exploration")
     world._set_boss_arena_locked(true)
     world.player.respawn_at(Vector2(4150, 578))
     check(world.player.camera_focus.active_lock == "exploration_room" and world.player.room_camera.current.id == "mirror_approach", "Actual respawn signal restores the mirror rest before rendering")
     check(camera.get_screen_center_position().distance_to(world.player.global_position) < 250, "Respawn immediately frames the mirror rest")
+    check(not "boss_arena_exit_lock_body" in world or world.get("boss_arena_exit_lock_body") == null,
+        "Death retry clears the exit seal before the next manual gate activation")
     var next_path := "res://data/demo_ch06_silent_crown_core.json"
     var next_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(next_path))
     world._travel_world(next_path, Vector2(next_data.player_start[0], next_data.player_start[1]))
