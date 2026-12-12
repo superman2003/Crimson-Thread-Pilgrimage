@@ -5137,6 +5137,30 @@
       }
     },
     {
+      "id": "rv_bank_return_ledge",
+      "rect": [
+        2618,
+        5684,
+        79,
+        88
+      ],
+      "color": "1c2b1f",
+      "material": "moss_stone",
+      "collision_role": "floor",
+      "route_role": "branch",
+      "safe_landing": true,
+      "gameplay_clearance": 232,
+      "art": {
+        "variant": 3,
+        "flip_h": false,
+        "body_variants": [
+          3,
+          2,
+          6
+        ]
+      }
+    },
+    {
       "id": "rv_step",
       "rect": [
         2600,
@@ -7291,6 +7315,9 @@
         1200,
         4200
       ],
+      "encounter_profile": {
+        "lunge_min_runway": 12.0
+      },
       "platform_id": "tm_a",
       "sprite": "res://assets/sprites/original_creatures/moss_larva/motion_redraw_manifest.json",
       "visual_scale": 0.28,
