@@ -31,10 +31,22 @@ static func records(flags: Dictionary) -> Array:
         var known: Variant=flags.get(PREFIX+kind,false)
         if not known is bool or not known:continue
         var entry: Dictionary=catalog[kind]
-        var description:=String(entry.habit)
-        if not String(entry.get("warning","")).is_empty():description+="\n\n观察信号\n"+String(entry.warning)
-        if not String(entry.get("response","")).is_empty():description+="\n\n应对思路\n"+String(entry.response)
-        var review:=review_for(kind)
-        if not review.is_empty():description+="\n\n"+review
-        result.append({"id":"enemy_"+kind,"title":String(entry.name),"record_kind":"enemy","acquired":true,"description":description})
+        var habit := String(entry.habit)
+        var response := String(entry.get("response",""))
+        var warning := String(entry.get("warning",""))
+        var review := review_for(kind)
+        var response_block := "" if response.is_empty() else "应对思路"+"\n"+response
+        var warning_block := "" if warning.is_empty() else "观察信号"+"\n"+warning
+        # Preserve the original disclosed body as the reading identity. A
+        # real change to any authored text still makes the entry unread.
+        var canonical: Array[String] = [habit]
+        for block in [warning_block, response_block, review]:
+            if not block.is_empty():canonical.append(block)
+        var display: Array[String] = []
+        if not response_block.is_empty():display.append(response_block)
+        display.append(habit)
+        for block in [warning_block, review]:
+            if not block.is_empty():display.append(block)
+        result.append({"id":"enemy_"+kind,"title":String(entry.name),"record_kind":"enemy","acquired":true,
+            "description":"\n\n".join(canonical),"display_description":"\n\n".join(display)})
     return result

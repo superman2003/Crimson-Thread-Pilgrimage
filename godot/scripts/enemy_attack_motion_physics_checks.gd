@@ -14,6 +14,7 @@ static func run(harness: SceneTree) -> void:
 	_check_wax_bee_stinger_release(harness)
 	_check_commander_rally_release(harness)
 	_check_lutist_fan_release(harness)
+	_check_clapper_fan_release(harness)
 	await _check_iss14_player_vs_wall_and_guard(harness)
 	await _check_iss15_vault_kinematics_real_physics(harness)
 	await _check_iss11_pose_loop_role_and_phase_cleanup(harness)
@@ -157,6 +158,42 @@ static func _check_lutist_fan_release(harness: SceneTree) -> void:
 		if later.size() == 4:
 			later[0]._apply_player_contact(target, later[0].position)
 			harness.check(target.hp == 18, "a separate fan can wound again")
+	stage.queue_free()
+
+
+static func _check_clapper_fan_release(harness: SceneTree) -> void:
+	var stage := FIXTURES.MotionStage.new()
+	harness.root.add_child(stage)
+	var target := FIXTURES.PaidTarget.new()
+	stage.add_child(target)
+	var chapter: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch06_silent_crown_core.json"))
+	var placement: Dictionary = chapter.optional_challenges.filter(func(row: Dictionary) -> bool: return row.id == "ch06_bell_tongue_trial")[0].enemies[0]
+	var clapper := FIXTURES.Enemy.new()
+	clapper.configure(placement, "", false, chapter.ai_profiles.falling_clapper)
+	stage.add_child(clapper)
+	clapper.attack_direction = 1
+	clapper.attack_target = Vector2(2723, 2858)
+	var fan: Dictionary = clapper.ai_commands.filter(func(row: Dictionary) -> bool: return row.id == "clapper_wave")[0]
+	clapper._spawn_command_effects(fan, false)
+	var bolts: Array = clapper.owned_attack_effects.duplicate()
+	harness.check(bolts.size() == 3, "the trial clapper fan still casts all three shots")
+	if bolts.size() == 3:
+		harness.check(bolts[0].velocity != bolts[2].velocity and bolts.all(func(bolt: Node) -> bool: return bolt.get_meta("blockable", false)),
+			"the distinct fan trajectories and blockable shots remain")
+		target.reject_next = true
+		bolts[0]._apply_player_contact(target, bolts[0].position)
+		bolts[1]._apply_player_contact(target, bolts[1].position)
+		harness.check(target.hp == 18, "a rejected fan shot does not spend the first actual wound")
+		bolts[2]._apply_player_contact(target, bolts[2].position)
+		harness.check(target.hp == 18 and not bolts[2].hit_player,
+			"trailing sibling shots do not wound the player again after knockback")
+		clapper._spawn_command_effects(fan, false)
+		var later: Array = clapper.owned_attack_effects.slice(3)
+		harness.check(later.size() == 3, "a separate fan still produces all three shots")
+		var hp_before := target.hp
+		if later.size() == 3:
+			later[0]._apply_player_contact(target, later[0].position)
+			harness.check(target.hp == hp_before - 2, "a separate trial clapper fan can wound again")
 	stage.queue_free()
 
 
