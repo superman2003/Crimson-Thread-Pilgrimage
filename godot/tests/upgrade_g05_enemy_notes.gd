@@ -14,6 +14,10 @@ func run() -> void:
     check(raw.entries.size()==entries.size() and entries.size()==46,"all 46 existing enemies covered")
     check(journal.records({}).is_empty(),"no unseen enemy revealed")
     var seen: Dictionary={}
+    var catalog:=preload("res://scripts/journal_catalog.gd").new()
+    var ui_journal:=preload("res://scripts/interface_journal.gd")
+    catalog.writer=func(_data: Dictionary) -> int:return OK
+    catalog.configure("enemy-layout-read-identity")
     for note in raw.entries:
         check(entries.has(note.enemy_id) and not seen.has(note.enemy_id),"authored key valid and unique")
         seen[note.enemy_id]=true
@@ -21,7 +25,31 @@ func run() -> void:
         var flags:={flag:true};var before:=flags.duplicate(true)
         var rows:=journal.records(flags)
         check(rows.size()==1 and rows[0].description.contains(note.review),"only defeated enemy receives its authored review")
-        check(rows[0].description.contains("应对思路") and rows[0].description.contains("观察信号"),"existing tactical sections preserved")
+        var entry: Dictionary = entries[note.enemy_id]
+        var row: Dictionary=rows[0]
+        var description := String(row.display_description)
+        check(description.begins_with("应对思路\n"+String(entry.response)+"\n\n"),"actionable response precedes optional observation text")
+        check(description.contains(String(entry.habit)) and description.contains("观察信号\n"+String(entry.warning)),"existing tactical sections preserved")
+        # Re-create the currently shipped plain record without the new display
+        # field, then mark it read before opening the reordered version.
+        var key := "enemy:"+String(row.id)
+        var legacy: Dictionary=row.duplicate()
+        legacy.erase("display_description")
+        legacy.description=String(entry.habit)+"\n\n观察信号\n"+String(entry.warning)+"\n\n应对思路\n"+String(entry.response)+"\n\n"+journal.review_for(note.enemy_id)
+        check(row.description==legacy.description,"source body matches the currently shipped read identity")
+        var old: Dictionary=ui_journal.journal_presentation(null,legacy)
+        var doc: Dictionary=catalog.document(key,String(row.title),String(old.category),String(old.text))
+        check(catalog.mark_read(doc,true).ok,"previous layout can be marked read")
+        var current: Dictionary=ui_journal.journal_presentation(null,row)
+        var rendered: Dictionary=catalog.document(key,String(row.title),String(current.category),String(current.text),current.identity_text)
+        check(rendered.text!=doc.text and catalog.is_read(rendered),"reordering keeps a persisted read marker")
+        check(catalog.filter_documents([rendered],"",true,false).is_empty(),"read entry remains hidden by unread filter")
+        var badge_fingerprint := catalog.fingerprint(String(row.title),String(current.category),String(current.text),current.identity_text)
+        check(badge_fingerprint==doc.fingerprint,"badge and journal resolve the same preserved identity")
+        check(catalog.mark_read(rendered,false).ok and not catalog.is_read(rendered),"reordered entry can still be marked unread")
+        check(catalog.mark_read(rendered,true).ok and catalog.is_read(rendered),"marking it read again restores the same identity")
+        var changed: Dictionary=catalog.document(key,String(row.title),String(current.category),String(current.text),String(current.identity_text)+"!")
+        check(not catalog.is_read(changed),"an authored change invalidates the old read marker")
         check(flags==before,"review does not alter defeat flags")
         check(journal.records({flag:1}).is_empty(),"numeric truth cannot reveal a creature")
     var rows:=journal.records({journal.flag_for("moss_larva"):true})

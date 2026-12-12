@@ -16,6 +16,7 @@ static func run(harness: SceneTree) -> void:
 	_check_silent_bugler_volley(harness)
 	_check_reflected_projectile_keeps_its_heading(harness)
 	_check_crown_key_return_cruise(harness)
+	_check_crown_key_wounds_per_leg(harness)
 	_check_shared_body_strike_contacts(harness)
 	_check_flight_dive_settle_and_release(harness)
 	await _check_boss_settle_and_phase_sfx(harness)
@@ -704,3 +705,46 @@ static func _check_crown_key_return_cruise(harness: SceneTree) -> void:
 	var legacy := caster._effect("projectile", Vector2(240, 360), Vector2(-225, 0), {"returning":true}, 0.0, 2.5)
 	harness.check(legacy != null and legacy.returning, "other returning projectiles keep their authored return flag")
 	stage.queue_free()
+
+static func _check_crown_key_wounds_per_leg(harness: SceneTree) -> void:
+	var stage := Node2D.new()
+	harness.root.add_child(stage)
+	var caster := FIXTURES.make_enemy(stage, "fan")
+	caster.is_boss = true
+	caster.position = Vector2(500.0, 300.0)
+	caster.attack_target = Vector2(300.0, 300.0)
+	var player := FIXTURES.PaidTarget.new()
+	stage.add_child(player)
+	var command := {"id":"boss_key_return", "type":"fan", "damage":1, "shot_count":4, "spread":0.66, "projectile_speed":225.0, "boss_pattern":"crown_returning_keys", "returning":true}
+	caster._spawn_command_effects(command, false)
+	var shots := caster.owned_attack_effects.duplicate()
+	harness.check(shots.size() == 4, "Crown volley preserves all four visible shots")
+	if shots.size() == 4:
+		player.reject_next = true
+		harness.check(not shots[0]._apply_player_contact(player, Vector2.ZERO) and player.hp == 20,
+			"a rejected Crown key does not spend the outbound wound")
+		harness.check(shots[0]._apply_player_contact(player, Vector2.ZERO) and player.hp == 19,
+			"an actual outbound Crown key retains its wound")
+		shots[1].age = shots[1].turn_after + 0.12
+		shots[1].velocity = shots[1].heading * 105.0
+		harness.check(not shots[1]._apply_player_contact(player, Vector2.ZERO) and player.hp == 19,
+			"a decelerating key still moving out cannot wound again")
+		shots[1].velocity = -shots[1].heading * 225.0
+		var before_return := player.hp
+		harness.check(shots[1]._apply_player_contact(player, Vector2.ZERO) and player.hp == before_return - 1,
+			"a physically returning key can still wound on the second pass")
+		shots[2].age = shots[2].turn_after + 0.42
+		shots[2].velocity = -shots[2].heading * 225.0
+		harness.check(not shots[2]._apply_player_contact(player, Vector2.ZERO) and player.hp == before_return - 1,
+			"a second returning key in the same volley does not add another wound")
+		caster._spawn_command_effects(command, false)
+		var before_next := player.hp
+		harness.check(caster.owned_attack_effects.size() == 8 and caster.owned_attack_effects[4]._apply_player_contact(player, Vector2.ZERO) and player.hp == before_next - 1,
+			"the next Crown volley has a new outbound wound")
+	var legacy := command.duplicate()
+	legacy.erase("boss_pattern")
+	caster._spawn_command_effects(legacy, false)
+	var neutral: Node2D = caster.owned_attack_effects.back()
+	harness.check(neutral.shared_wound_receipt.is_empty() and (not ("return_leg_wound_receipt" in neutral) or neutral.return_leg_wound_receipt.is_empty()),
+		"other returning fans keep their original contact policy")
+	stage.free()
