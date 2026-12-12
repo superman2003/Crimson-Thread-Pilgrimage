@@ -227,6 +227,63 @@ func check_root_vault_spacing_aim(stage: Node2D) -> void:
     target.queue_free()
 
 
+func check_camp_wheel_spacing(stage: Node2D) -> void:
+    var region: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch05_obsidian_pilgrim_road.json"))
+    var spawn: Dictionary = {}
+    for entry in region.enemy_spawns:
+        if entry.id == "E07":spawn = entry
+    check(not spawn.is_empty(), "camp wheel placement exists")
+    if spawn.is_empty():return
+    var deck := StaticBody2D.new()
+    var shape := CollisionShape2D.new()
+    var rect := RectangleShape2D.new()
+    rect.size = Vector2(200,28)
+    shape.shape = rect
+    deck.add_child(shape)
+    deck.position = Vector2(920,1892)
+    stage.add_child(deck)
+    var target := CharacterBody2D.new()
+    target.collision_layer = 0
+    stage.add_child(target)
+    target.add_to_group("player")
+    for side in [-1,1]:
+        var stops: Array[float] = []
+        var travel: Array[float] = []
+        for keep in [true,false]:
+            var wheel := ENEMY.new()
+            var placement := spawn.duplicate(true)
+            if not keep:placement.encounter_profile.erase("keep_ground_spacing_aim")
+            wheel.configure(placement,"",false,region.ai_profiles.obsidian_bellwheel)
+            wheel.position = Vector2(955,1838)
+            stage.add_child(wheel)
+            wheel.set_physics_process(false)
+            target.position = wheel.position + Vector2(side * 43,0)
+            wheel.attack_desire = 0.0
+            await physics_frame
+            wheel._physics_process(1.0/60.0)
+            var facing: int = side if keep else -side
+            stops.append(wheel.ground_stop_x)
+            travel.append((wheel.global_position.x - wheel.spawn_position.x) * -side)
+            check(wheel.last_ai_decision == "space" and travel.back() > 0.015 and wheel.ground_body.is_on_floor(),
+                "camp wheel backs away on its dock")
+            check(wheel.direction == facing and wheel.animated_sprite.flip_h == (facing < 0),
+                "camp wheel keeps actual sprite aim only with its encounter opt-in")
+            wheel.cooldowns.clear()
+            wheel.cooldowns["bellwheel_waves"] = 5.0
+            wheel.attack_desire = 2.0
+            await physics_frame
+            wheel._physics_process(1.0/60.0)
+            check(wheel.state == "windup" and wheel.last_attack_id == "bellwheel_roll"
+                and wheel.attack_direction == side and wheel.active_attack.damage == 1,
+                "camp wheel still aims its ordinary roll at the player")
+            wheel.queue_free()
+            await process_frame
+        check(is_equal_approx(stops[0],stops[1]) and is_equal_approx(travel[0],travel[1]),
+            "camp wheel facing does not alter retreat target or distance")
+    target.queue_free()
+    deck.queue_free()
+
+
 func check_grounded_locomotion(stage: Node2D) -> void:
     const GROUND_Y := 860.0
     var terrain := StaticBody2D.new()
@@ -547,6 +604,7 @@ func run() -> void:
     check_committed_vault_at_territory_edge(stage)
     check_pursuit_at_territory_edge(stage)
     await check_root_vault_spacing_aim(stage)
+    await check_camp_wheel_spacing(stage)
     await check_grounded_locomotion(stage)
     if not output.is_empty():
         DirAccess.make_dir_recursive_absolute(output)
