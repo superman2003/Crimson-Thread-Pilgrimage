@@ -274,10 +274,27 @@ func _bag_vertical_grid_flow(scene: Node) -> void:
         await _bag_arrow(KEY_UP)
         _assert(root.gui_get_focus_owner() == first and ui.inventory_build_selection == first_id and ui.bag_name.text == scene._item_display_name(first_id),
             "Up moves back to the same column in the previous row")
+        await _bag_arrow(KEY_DOWN, KEY_KP_ENTER)
+        _assert(root.gui_get_focus_owner() == below and ui.inventory_build_selection == below_id
+            and ui.bag_name.text == scene._item_display_name(below_id), "logical Down previews its row even with a mismatched physical code")
+        await _bag_arrow(KEY_UP, 0)
+        _assert(root.gui_get_focus_owner() == first and ui.inventory_build_selection == first_id, "logical-only Up restores the first row")
         var second_id: String = ui.bag_grid.get_child(1).get_meta("item_id")
         await _bag_arrow(KEY_S)
         _assert(_focused_item() == second_id and ui.inventory_build_selection == second_id,
             "S still browses the next item sequentially")
+        await _bag_key(KEY_DOWN, true)
+        await _bag_tab()
+        _assert(not ui.bag.visible, "Tab closes the bag while Down is held")
+        await _bag_key(KEY_DOWN, false)
+        await _bag_tab()
+        var current_index: int = scene.backpack_entry_ids.find(ui.inventory_build_selection)
+        var expected: String = scene.backpack_entry_ids[wrapi(current_index + 1, 0, scene.backpack_entry_ids.size())]
+        await _bag_arrow(KEY_S)
+        _assert(current_index >= 0 and ui.inventory_build_selection == expected and _focused_item() == expected,
+            "S still works after releasing Down while the bag is closed")
+        await _bag_arrow(KEY_W)
+        _assert(_focused_item() == scene.backpack_entry_ids[current_index], "W reverses the sequential move after reopening")
     scene.inventory_counts.clear()
     scene.inventory_counts.merge(counts)
     scene._refresh_backpack_overlay()
@@ -477,15 +494,19 @@ func _bag_tab() -> void:
     await _bag_arrow(KEY_TAB)
 
 
-func _bag_arrow(key: Key) -> void:
+func _bag_arrow(key: Key, physical: int = -1) -> void:
     for held in [true, false]:
-        var event := InputEventKey.new()
-        event.keycode = key
-        event.physical_keycode = key
-        event.pressed = held
-        Input.parse_input_event(event)
-        await process_frame
-        await process_frame
+        await _bag_key(key, held, physical)
+
+
+func _bag_key(key: Key, held: bool, physical: int = -1) -> void:
+    var event := InputEventKey.new()
+    event.keycode = key
+    event.physical_keycode = key if physical < 0 else physical
+    event.pressed = held
+    Input.parse_input_event(event)
+    await process_frame
+    await process_frame
 
 func _replace_inventory_joy_binding(button: JoyButton) -> void:
     for event in InputMap.action_get_events("inventory"):

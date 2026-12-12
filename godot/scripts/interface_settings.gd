@@ -561,35 +561,33 @@ static func input(ui: Node, event: InputEvent) -> void:
     if ui.bag.visible and ui.bag_category=="旅记":
         var step:=0
         if event is InputEventKey and event.pressed and not event.echo:
-            var key: int=event.physical_keycode if event.physical_keycode!=0 else event.keycode
-            step={KEY_PAGEUP:-1,KEY_PAGEDOWN:1,KEY_HOME:-2,KEY_END:2}.get(key,0)
+            # Navigation keys are semantic; some layouts report a different
+            # physical symbol even when the logical key is PageDown or End.
+            var page_steps := {KEY_PAGEUP: -1, KEY_PAGEDOWN: 1, KEY_HOME: -2, KEY_END: 2}
+            step = page_steps.get(event.keycode, page_steps.get(event.physical_keycode, 0))
         elif event is InputEventJoypadButton and event.pressed:
             step=-1 if event.button_index==JOY_BUTTON_LEFT_SHOULDER else 1 if event.button_index==JOY_BUTTON_RIGHT_SHOULDER else 0
         if step!=0:
             ui._scroll_journal(step)
             ui.get_viewport().set_input_as_handled()
             return
-    if ui.bag.visible and ui.bag_category != "旅记":
-        var grid_nav := event.is_action_pressed("ui_left", true) or event.is_action_pressed("ui_right", true) or event.is_action_pressed("ui_up", true) or event.is_action_pressed("ui_down", true)
-        if (event is InputEventKey or event is InputEventJoypadButton) and grid_nav:
-            # Let GUI navigation choose the spatial neighbor, then synchronize the preview.
+    if ui.bag.visible and (event is InputEventKey or event is InputEventJoypadButton):
+        var vertical := event.is_action_pressed("ui_up", true) or event.is_action_pressed("ui_down", true)
+        var horizontal := event.is_action_pressed("ui_left", true) or event.is_action_pressed("ui_right", true)
+        if ui.bag_category != "旅记" and (vertical or horizontal):
+            # Preview only after the GUI picks the spatial neighbor.
             BAG.select_after_native_focus.call_deferred(ui, BAG.item_focus_id(ui))
-    if ui.bag.visible and event is InputEventKey:
-        var nav_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-        if nav_code in [KEY_UP,KEY_DOWN]:
-            if not event.pressed:
-                ui.set_meta("bag_vertical_native", false)
-            elif ui.bag_category != "旅记":
-                # Arrow keys follow the item grid; W/S still step through items.
-                ui.set_meta("bag_vertical_native", true)
-            else:
-                var focused_ctrl: Control = ui.get_viewport().gui_get_focus_owner()
-                if focused_ctrl == null or ui.bag_grid.is_ancestor_of(focused_ctrl):
-                    ui.set_meta("bag_vertical_native", false)
-                    # Keep the journal's existing sequential key behavior.
-                    ui.get_viewport().set_input_as_handled()
-                    return
-                ui.set_meta("bag_vertical_native", true)
+        if event is InputEventKey and event.pressed:
+            var arrow: bool = event.keycode in [KEY_UP, KEY_DOWN] or (event.keycode == 0 and event.physical_keycode in [KEY_UP, KEY_DOWN])
+            if vertical or arrow:
+                if ui.bag_category == "旅记":
+                    var focused_ctrl: Control = ui.get_viewport().gui_get_focus_owner()
+                    if focused_ctrl == null or ui.bag_grid.is_ancestor_of(focused_ctrl):
+                        # The journal still consumes the sequential action.
+                        ui.get_viewport().set_input_as_handled()
+                        return
+                # A release may happen outside the bag. Suppress only this press.
+                ui.set_meta("bag_vertical_event", event)
     if build_pressed:
         ui._request_build_toggle()
         ui.get_viewport().set_input_as_handled()

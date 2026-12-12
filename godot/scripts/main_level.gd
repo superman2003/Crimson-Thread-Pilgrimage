@@ -861,7 +861,11 @@ func _poll_overlay_and_action_shortcuts() -> void:
         _toggle_audio_settings()
     if active_overlay == "backpack":
         var bag_focused: Control = get_viewport().gui_get_focus_owner() if get_viewport() != null else null
-        var bag_native: bool = ui_shell != null and bool(ui_shell.get_meta("bag_vertical_native", false))
+        var nav_event: InputEvent = ui_shell.get_meta("bag_vertical_event") if ui_shell != null and ui_shell.has_meta("bag_vertical_event") else null
+        var bag_native := false
+        if nav_event != null:
+            ui_shell.remove_meta("bag_vertical_event")
+            bag_native = Input.is_action_just_pressed_by_event("aim_up", nav_event) or Input.is_action_just_pressed_by_event("aim_down", nav_event)
         var bag_grid_focused: bool = not bag_native and (bag_focused == null or (ui_shell != null and is_instance_valid(ui_shell.bag_grid) and ui_shell.bag_grid.is_ancestor_of(bag_focused)))
         if bag_grid_focused:
             if Input.is_action_just_pressed("aim_up"):
