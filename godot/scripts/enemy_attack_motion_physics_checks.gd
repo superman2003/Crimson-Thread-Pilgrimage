@@ -342,6 +342,7 @@ static func _check_iss13_single_wound_real_physics(harness: SceneTree) -> void:
 		if String(scenario[2]) == "moth_dive":
 			harness.check(actor.global_position.x > player.global_position.x + 20.0,
 				"ISS-14 real physics moth_dive flies past Player collider instead of stalling like a wall")
+			_check_moth_landing_contact(harness, actor, player)
 		RETIRE.retire_tree(actor)
 		actor.queue_free()
 		await harness.physics_frame
@@ -350,6 +351,29 @@ static func _check_iss13_single_wound_real_physics(harness: SceneTree) -> void:
 	stage.queue_free()
 	await harness.process_frame
 	await harness.process_frame
+
+
+# A consumed dive can cross into the player for the first time in recovery.
+# Force a fresh contact callback without relying on player invulnerability.
+static func _check_moth_landing_contact(harness: SceneTree, actor: Area2D, player: CharacterBody2D) -> void:
+	harness.check(actor.state == "recover" and actor.attack_recovery, "moth dive reached natural recovery")
+	for scenario: String in ["paid", "unpaid", "other_move", "next_cast", "patrol"]:
+		actor.state = "patrol" if scenario == "patrol" else "recover"
+		actor.attack_recovery = scenario != "patrol"
+		actor.active_attack = _find_command(actor, "moth_dust" if scenario == "other_move" else "moth_dive")
+		actor.paid_body_or_strike_serial = actor.attack_execution_serial
+		if scenario == "unpaid":
+			actor.paid_body_or_strike_serial = -1
+		elif scenario == "next_cast":
+			actor.attack_execution_serial += 1
+		actor.contact_timer = 0.0
+		player.hurt_timer = 0.0
+		player.mercy_timer = 0.0
+		player.enemy_contact_guard_timer = 0.0
+		var before := int(player.hp)
+		actor._on_body_entered(player)
+		var expected := 0 if scenario == "paid" else int(actor.damage)
+		harness.check(before - int(player.hp) == expected, "moth landing body contact: " + scenario)
 
 
 static func _check_iss14_player_vs_wall_and_guard(harness: SceneTree) -> void:
