@@ -106,6 +106,11 @@ func run() -> void:
     main.add_child(reader_speaker)
     main.active_overlay="dialogue"
     ui.settings.hide();ui.dialogue.show();ui.dialogue_area=reader_speaker
+    var mark:=ui.dialogue.get_node_or_null("DialogueReadingFocus") as ColorRect
+    ui.dialogue_scroll.grab_focus()
+    check(mark!=null and mark.is_visible_in_tree() and mark.mouse_filter==Control.MOUSE_FILTER_IGNORE and not mark.get_rect().intersects(ui.dialogue_scroll.get_rect()),"Reading focus is visible outside dialogue text without taking pointer input")
+    ui.dialogue_continue_button.grab_focus()
+    check(mark!=null and not mark.visible and ui.dialogue_continue_button.has_focus(),"Leaving the text hides its reading focus")
     var reader_flags: Dictionary=main.story_flags.duplicate(true)
     var reader_inventory: Dictionary=main.inventory_counts.duplicate(true)
     var reader_wallet: int=main.currency_count
@@ -164,6 +169,16 @@ func boss_hud_retirement(main: Node) -> void:
     ui._process(0.016)
     check(ui.toast.visible and not ui.toast.get_rect().intersects(ui.boss_intro_banner.get_rect()) and ui.toast.position.y >= ui.boss_intro_banner.position.y + ui.boss_intro_banner.size.y,
         "toast dynamically clears BossIntroBanner without overlapping it (toast_y=%.1f intro_end=%.1f)" % [ui.toast.position.y, ui.boss_intro_banner.position.y + ui.boss_intro_banner.size.y])
+    const RITUAL_SETPIECES := preload("res://scripts/ritual_setpieces.gd")
+    var ritual := RITUAL_SETPIECES.play_boss_calligraphy_intro(main)
+    ui._process(0.016)
+    check(is_instance_valid(ritual) and ritual.boss_calligraphy_active and not ui.boss_intro_banner.visible,
+        "Boss calligraphy replaces the fallback entry nameplate")
+    check(ui.boss_bar.visible and ui.boss_name.visible and ui.boss_bar.value == actor.hp,
+        "Boss calligraphy never hides health or movement information")
+    RITUAL_SETPIECES.dismiss_boss_calligraphy_intro(main)
+    ui._process(0.016)
+    check(not ui.boss_intro_banner.visible, "the same boss does not reintroduce itself after calligraphy dismisses")
     var had_phase_thresh: bool = actor.ai_profile.has("phase_threshold")
     var saved_phase_thresh: Variant = actor.ai_profile.get("phase_threshold", 0.55)
     actor.ai_profile["phase_threshold"] = 0.65

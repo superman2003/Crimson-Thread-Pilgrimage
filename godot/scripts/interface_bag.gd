@@ -49,13 +49,16 @@ static func build_bag_frame(ui: Node) -> void:
             ui.level._open_pause_menu())
     bag_pause.name="BagPauseMenuButton";bag_pause.add_theme_font_size_override("font_size",TYPE.CONTROL)
     var categories:= ["全部","织具","遗物","材料","要物","旅记"]
+    var tab_widths := [65.0, 82.0, 83.0, 116.0, 121.0, 144.0]
+    var tab_x := 34.0
     for i in categories.size():
         var category: String=categories[i]
-        var width := 116.0 if category=="旅记" else 100.0
-        var button = ui._button(ui.bag,category,Vector2(34+i*108,136),Vector2(width,38),func():
+        var width: float = tab_widths[i]
+        var button = ui._button(ui.bag,category,Vector2(tab_x,136),Vector2(width,38),func():
             if ui.level!=null and ui.level.has_method("_play_sfx"):ui.level.call("_play_sfx","ui_menu_move_1",-6.0)
             ui.bag_category=category
             ui.refresh_inventory())
+        tab_x += width + 7.0
         ui.bag_tabs.append(button)
         button.set_meta("bag_category",category)
         button.set_meta("inscription_tab",true)
@@ -92,8 +95,6 @@ static func build_bag_list(ui: Node) -> void:
         filter_button.set_meta("filter_label",filter_label)
         filter_button.custom_minimum_size.y=28
         filter_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-        filter_button.clip_text=true
-        filter_button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
         for state in ["normal","hover","focus","pressed","disabled"]:
             var frame: StyleBox = filter_button.get_theme_stylebox(state)
             frame.set_content_margin(SIDE_LEFT,4)
@@ -107,16 +108,16 @@ static func build_bag_journal_tools(ui: Node) -> void:
     ui.journal_tools=HBoxContainer.new()
     ui.journal_tools.position=Vector2(34,222)
     ui.journal_tools.size=Vector2(645,30)
-    ui.journal_tools.add_theme_constant_override("separation",8)
+    ui.journal_tools.add_theme_constant_override("separation",SPACING.TIGHT)
     ui.bag.add_child(ui.journal_tools)
     # Enter the tree before setting text: shaping text on a detached control
     # costs several ms each (see the 10-21 UI rebuild report).
     ui.journal_search=LineEdit.new()
-    ui.journal_search.custom_minimum_size=Vector2(100,30)
+    ui.journal_search.custom_minimum_size=Vector2(88,30)
     ui.journal_search.size_flags_horizontal=Control.SIZE_EXPAND_FILL
     ui.journal_search.add_theme_font_size_override("font_size",TYPE.CONTROL)
     ui.journal_tools.add_child(ui.journal_search)
-    ui.journal_search.placeholder_text="搜索已知记录 · Ctrl+F"
+    ui.journal_search.placeholder_text="搜索旅记"
     ui.journal_search.tooltip_text="只搜索已知标题和正文。空格分词；双引号或中文引号查短语；-词语 排除匹配。"
     ui.journal_search.max_length=80
     ui.journal_search.text_changed.connect(func(_value: String):ui.journal_selection=0;ui.refresh_inventory())
@@ -415,7 +416,7 @@ static func refresh_journal_badges(ui: Node) -> void:
             if read_map.has(key):
                 var presentation: Dictionary = ui._journal_presentation(entry)
                 var title := String(entry.get("title", entry.get("id", "")))
-                var fp := (title + "\n" + String(presentation.category) + "\n" + String(presentation.text)).sha256_text()
+                var fp: String = ui.journal_catalog.fingerprint(title,String(presentation.category),String(presentation.text),presentation.get("identity_text"))
                 is_read_entry = String(read_map[key]) == fp
             if is_read_entry:
                 continue
@@ -437,9 +438,11 @@ static func refresh_journal_badges(ui: Node) -> void:
         var btn: Button = ui.journal_filter_buttons[filter_id]
         var base := String(btn.get_meta("filter_label", btn.text))
         var n := int(counts.get(filter_id, 0))
-        var next_filter_text := ("%s(%d)" % [base, n]) if n > 0 else base
-        if btn.text != next_filter_text:
-            btn.text = next_filter_text
+        # Keep category names legible; the journal tab still shows the total
+        # and the category's unread count is available without squeezing its label.
+        var count_hint := ("%s · %d 条未读" % [base, n]) if n > 0 else ""
+        if btn.tooltip_text != count_hint:
+            btn.tooltip_text = count_hint
 
 
 static func append_inventory_item(ui: Node, item_id: String) -> void:
