@@ -2497,11 +2497,34 @@
       }
     },
     {
-      "id": "rib_r4",
+      "id": "rib_r4_lift_lip",
       "rect": [
         2206,
         1062,
-        164,
+        40,
+        68
+      ],
+      "color": "232637",
+      "material": "crown_bone",
+      "collision_role": "one_way",
+      "route_role": "main",
+      "safe_landing": true,
+      "art": {
+        "variant": 6,
+        "flip_h": true,
+        "body_variants": [
+          6,
+          8,
+          8
+        ]
+      }
+    },
+    {
+      "id": "rib_r4",
+      "rect": [
+        2246,
+        1062,
+        124,
         68
       ],
       "color": "232637",
