@@ -1,4 +1,5 @@
 extends RefCounted
+const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Region transitions: warming textures, player art and the arrival save backup, async region replacement, owned transitions and shutdown.
 ## Moved out of world_region_loader.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
@@ -171,7 +172,15 @@ static func replace_region_async(loader: RefCounted, host: Node, path: String, e
     var previous_mode: int = host.process_mode
     host.process_mode = Node.PROCESS_MODE_DISABLED
     loader._show_loading_canvas(host)
+    # Same-region portals use an opaque loading canvas. Do not draw the
+    # source underneath it while preflight yields between validation batches.
+    var source_root := LEVEL_HOST.container(host) as CanvasItem
+    var hide_source_for_preflight: bool = path == String(host.config_path) and is_instance_valid(source_root) and source_root.visible
+    if hide_source_for_preflight:
+        source_root.hide()
     var target: Dictionary = await loader._preflight_async(path, entry, host.world_prefetch, host)
+    if hide_source_for_preflight and is_instance_valid(source_root):
+        source_root.show()
     if not loader._alive(host):
         loader._clear_loading_canvas()
         return false
