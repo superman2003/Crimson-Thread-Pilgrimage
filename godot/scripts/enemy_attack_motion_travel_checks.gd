@@ -6,6 +6,7 @@ const FIXTURES := preload("res://scripts/enemy_attack_motion_fixture.gd")
 static func run(harness: SceneTree) -> void:
 	_check_room_attack_inheritance(harness)
 	_check_sentinel_ring_release_wound(harness)
+	_check_ordinary_thorn_ring_release_wound(harness)
 	_check_censer_rain_receipts(harness)
 	_check_lutist_pool_receipts(harness)
 	var stage := Node2D.new()
@@ -885,3 +886,30 @@ static func _check_lutist_pool_receipts(harness: SceneTree) -> void:
 	harness.check(fan.size() == 4 and target.hp == before - 1,
 		"a pollen fan can pay its first wound after the preceding pools")
 	stage.queue_free()
+
+static func _check_ordinary_thorn_ring_release_wound(harness: SceneTree) -> void:
+	var stage := Node2D.new()
+	harness.root.add_child(stage)
+	var sentinel := FIXTURES.Enemy.new()
+	sentinel.configure({"kind":"thorn_sentinel", "hp":10}, "")
+	stage.add_child(sentinel)
+	var target := FIXTURES.PaidTarget.new()
+	stage.add_child(target)
+	var ring: Dictionary = sentinel.ai_commands[0]
+	sentinel._spawn_command_effects(ring, false)
+	var shots := sentinel.owned_attack_effects.duplicate()
+	harness.check(ring.id == "thorn_ring" and shots.size() == 6,
+		"ordinary Thorn Sentinel retains six spikes")
+	if shots.size() == 6:
+		target.reject_next = true
+		harness.check(not shots[0]._apply_player_contact(target, Vector2.ZERO) and target.hp == 20,
+			"the ordinary ring does not spend its wound on rejected contact")
+		harness.check(shots[0]._apply_player_contact(target, Vector2.ZERO) and target.hp == 19,
+			"the ordinary ring's first spoke retains its authored damage")
+		harness.check(not shots[1]._apply_player_contact(target, Vector2.ZERO) and target.hp == 19,
+			"an opposing spoke of the same ordinary ring cannot wound again")
+		sentinel._spawn_command_effects(ring, false)
+		var before_next := target.hp
+		harness.check(sentinel.owned_attack_effects.size() == 12 and sentinel.owned_attack_effects[6]._apply_player_contact(target, Vector2.ZERO) and target.hp == before_next - 1,
+			"the next ordinary ring can still wound")
+	stage.free()
