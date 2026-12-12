@@ -81,7 +81,7 @@ static func refresh_journal(ui: Node) -> void:
     for entry in records:
         var presentation: Dictionary = ui._journal_presentation(entry)
         var key:=String(entry.get("record_kind",""))+":"+String(entry.get("id",""))
-        var doc = ui.journal_catalog.document(key,String(entry.get("title",entry.get("id",""))),String(presentation.category),String(presentation.text))
+        var doc = ui.journal_catalog.document(key,String(entry.get("title",entry.get("id",""))),String(presentation.category),String(presentation.text),presentation.get("identity_text"))
         doc["entry"]=entry
         documents.append(doc)
     ui.journal_documents=documents
@@ -153,6 +153,7 @@ static func refresh_journal(ui: Node) -> void:
 static func journal_presentation(ui: Node, entry: Dictionary) -> Dictionary:
     var category:=""
     var lines: Array[String]=[]
+    var identity_text: Variant = null
     if bool(entry.get("history_note",false)):
         category="环境见闻 · 已观察"
         lines.append(String(entry.get("text","")))
@@ -199,8 +200,11 @@ static func journal_presentation(ui: Node, entry: Dictionary) -> Dictionary:
                 lines.append("巡礼者 · "+String(scene.response))
     elif String(entry.get("record_kind",""))=="enemy":
         category="敌人 · 已击败"
-        lines.append(String(entry.get("description","")))
-        lines.append("\n战斗笔记按已击败种类保存；休息后敌人复现不会重复添加。")
+        var canonical := String(entry.get("description",""))
+        var footer := "\n战斗笔记按已击败种类保存；休息后敌人复现不会重复添加。"
+        lines.append(String(entry.get("display_description",canonical)))
+        lines.append(footer)
+        identity_text = canonical+"\n"+footer
     elif String(entry.get("record_kind",""))=="main":
         category="主线"
         lines.append(String(entry.get("goal","")))
@@ -230,7 +234,7 @@ static func journal_presentation(ui: Node, entry: Dictionary) -> Dictionary:
             for connection in entry.get("connections",[]):
                 lines.append("\n互证："+String(connection))
             lines.append_array(preload("res://scripts/testimony_sources.gd").appendix(String(entry.get("id","")),ui.level.inventory_counts))
-    return {"text":"\n".join(lines),"category":category}
+    return {"text":"\n".join(lines),"category":category,"identity_text":identity_text}
 
 
 static func show_journal_record(ui: Node, entry: Dictionary) -> void:
@@ -239,7 +243,7 @@ static func show_journal_record(ui: Node, entry: Dictionary) -> void:
     var presentation: Dictionary = ui._journal_presentation(entry)
     ui.bag_category_label.text=String(presentation.category)
     var key:=String(entry.get("record_kind",""))+":"+String(entry.get("id",""))
-    ui.journal_current_document=ui.journal_catalog.document(key,ui.bag_name.text,ui.bag_category_label.text,String(presentation.text))
+    ui.journal_current_document=ui.journal_catalog.document(key,ui.bag_name.text,ui.bag_category_label.text,String(presentation.text),presentation.get("identity_text"))
     var text:=String(ui.journal_current_document.text)
     refresh_journal_actions(ui)
     if ui.journal_reading_key==key and ui.bag_description.text==text:return
