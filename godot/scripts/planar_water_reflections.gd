@@ -301,6 +301,7 @@ var region_id: String = ""
 var palette: Dictionary = WATER_PALETTES["moss_cavern"]
 var elapsed: float = 0.0
 var basins: Array[WaterBasin] = []
+var _motion_bounds: Array[Rect2] = []
 var basins_by_id: Dictionary = {}
 var ripple_overlay: WaterRippleOverlay = null
 var total_ripples_spawned: int = 0
@@ -465,6 +466,7 @@ func configure(config: Dictionary, resolved_theme: String, precollected_specs: A
 		remove_child(child)
 		child.free()
 	basins.clear()
+	_motion_bounds.clear()
 	basins_by_id.clear()
 	clear_ripples()
 
@@ -495,6 +497,7 @@ func configure(config: Dictionary, resolved_theme: String, precollected_specs: A
 		basin.configure_basin(String(spec.id), rect, palette, local_lamps)
 		add_child(basin)
 		basins.append(basin)
+		_motion_bounds.append(basin.pool_rect)
 		basins_by_id[basin.basin_id] = basin
 
 	ripple_overlay = WaterRippleOverlay.new()
@@ -508,6 +511,9 @@ func clear_ripples() -> void:
 		_rip_basin_idx[i] = -1
 	_active_ripples = 0
 	_rip_cursor = 0
+	_sync_basin_ripple_uniforms()
+	if is_instance_valid(ripple_overlay):
+		ripple_overlay.queue_redraw()
 
 
 func get_pool_count() -> int:
@@ -554,7 +560,7 @@ func find_basin_index_at(world_pos: Vector2, y_tolerance: float = 26.0) -> int:
 
 
 func spawn_ripple(world_pos: Vector2, strength: float = 1.0, event_kind: String = "wade") -> bool:
-	if not world_pos.is_finite():
+	if not DECORATIVE_MOTION.enabled or not world_pos.is_finite():
 		return false
 	var b_idx := find_basin_index_at(world_pos, 36.0)
 	if b_idx < 0:
@@ -766,14 +772,17 @@ func _process(delta: float) -> void:
 	if is_instance_valid(host) and LEVEL_HOST.container(host) != null and not LEVEL_HOST.owns(host, self):
 		return
 	var dt := minf(delta, 0.1)
-	if _motion.step(self, dt):
+	if _motion.step(self, dt, _motion_bounds):
 		elapsed = _motion.elapsed
 		for basin in basins:
 			basin.sheet_material.set_shader_parameter("time_sec", elapsed)
 			basin.proxy_material.set_shader_parameter("time_sec", elapsed)
 	_update_player_reflection_and_wading(dt)
-	if DECORATIVE_MOTION.enabled and _active_ripples > 0:
-		_step_ripples(dt)
+	if _active_ripples > 0:
+		if DECORATIVE_MOTION.enabled:
+			_step_ripples(dt)
+		else:
+			clear_ripples()
 
 
 func _draw_ripples(canvas: Node2D) -> void:
