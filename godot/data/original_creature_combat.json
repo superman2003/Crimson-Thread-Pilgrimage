@@ -1265,6 +1265,7 @@
         "animation": "attack",
         "desire_cost": 0.7,
         "mechanic": "断页大刀",
+        "share_body_and_strike_full_cycle": true,
         "blockable": true,
         "offset_y": -54
       },
@@ -1317,6 +1318,7 @@
           "animation": "attack",
           "desire_cost": 0.9,
           "mechanic": "断契回斩",
+          "share_body_and_strike_full_cycle": true,
           "blockable": false,
           "elite_only": true
         }

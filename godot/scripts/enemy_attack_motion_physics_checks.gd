@@ -11,6 +11,8 @@ const RETIRE := preload("res://scripts/audio_retirement.gd")
 
 static func run(harness: SceneTree) -> void:
 	await _check_iss13_single_wound_real_physics(harness)
+	_check_bailiff_guard_then_contact(harness)
+	_check_bailiff_full_cycle_wound(harness)
 	_check_wax_bee_stinger_release(harness)
 	_check_commander_rally_release(harness)
 	_check_lutist_fan_release(harness)
@@ -267,6 +269,118 @@ static func _check_wax_bee_stinger_release(harness: SceneTree) -> void:
 			var hp_before_next := target.hp
 			next[0]._apply_player_contact(target, next[0].position)
 			harness.check(target.hp == hp_before_next - 1, "later stinger release gets a fresh wound")
+	stage.queue_free()
+
+
+static func _check_bailiff_guard_then_contact(harness: SceneTree) -> void:
+	var chapter: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch03_saltwhite_archive.json"))
+	for spawn: Dictionary in chapter.enemy_spawns:
+		if spawn.id not in ["E11", "E13"]:
+			continue
+		var stage := FIXTURES.MotionStage.new()
+		harness.root.add_child(stage)
+		var player := _make_real_player(stage, Vector2(365, 340))
+		var actor := FIXTURES.Enemy.new()
+		actor.configure(spawn, "", false, chapter.ai_profiles.erasure_bailiff)
+		actor.position = Vector2(260, 300)
+		actor.direction = 1
+		actor.attack_direction = 1
+		stage.add_child(actor)
+		var cleave := _find_command(actor, "bailiff_cleave")
+		actor._begin_attack(cleave)
+		actor.state = "active"
+		player.facing = -1
+		player.bell_guard_unlocked = true
+		harness.check(actor._target_player() == player and player._try_guard(), "player raises the bell guard for " + spawn.id)
+		player.guard_timer = 0.04 # Normal guard, outside the perfect counter window.
+		actor._try_damage_player(cleave)
+		harness.check(actor.attack_has_hit and player.guard_timer == 0.0 and player.hp == 20
+			and actor.paid_body_or_strike_serial != actor.attack_execution_serial,
+			"guarding the blade is not a wound for " + spawn.id)
+		actor.state = "recover"
+		actor.attack_recovery = true
+		player.global_position = actor.global_position + Vector2(10, 0)
+		player._tick_movement_timers_and_gravity(0.2)
+		actor._on_body_entered(player)
+		harness.check(player.hp == 20 - actor.damage and actor.paid_body_or_strike_serial == actor.attack_execution_serial,
+			"after guard grace expires the first body wound still counts for " + spawn.id)
+		RETIRE.retire_tree(stage)
+		stage.free()
+
+
+static func _check_bailiff_full_cycle_wound(harness: SceneTree) -> void:
+	var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch03_saltwhite_archive.json"))
+	var entry: Dictionary = {}
+	for spawn: Dictionary in config.enemy_spawns:
+		if spawn.id == "E13":
+			entry = spawn
+			break
+	harness.check(not entry.is_empty(), "C3 hosts the real elite Bailiff placement")
+	if entry.is_empty():
+		return
+	var stage := FIXTURES.MotionStage.new()
+	harness.root.add_child(stage)
+	var target := FIXTURES.PaidTarget.new()
+	target.add_to_group("player")
+	target.position = Vector2(320, 340)
+	stage.add_child(target)
+	var actor := FIXTURES.Enemy.new()
+	actor.position = Vector2(260, 300)
+	actor.configure(entry, "", false, config.ai_profiles.erasure_bailiff)
+	stage.add_child(actor)
+	actor.direction = 1
+	actor.attack_direction = 1
+	var beam := _find_command(actor, "bailiff_erase")
+	harness.check(not beam.is_empty() and not beam.has("share_body_and_strike_full_cycle"),
+		"the unrelated Bailiff beam does not inherit a melee contact receipt")
+	for move in ["bailiff_cleave", "bailiff_elite_sweep"]:
+		var cleave := _find_command(actor, move)
+		harness.check(cleave.get("share_body_and_strike_full_cycle", false),
+			"authored elite room opts into a full-cycle receipt for " + move)
+		if cleave.is_empty():
+			continue
+		target.hp = 20
+		actor.contact_timer = 0.0
+		actor._begin_attack(cleave)
+		target.reject_next = true
+		actor._on_body_entered(target)
+		harness.check(target.hp == 20 and actor.paid_body_or_strike_serial != actor.attack_execution_serial,
+			"rejected windup contact does not spend the wound for " + move)
+		actor.contact_timer = 0.0
+		actor._on_body_entered(target)
+		var first := 20 - target.hp
+		harness.check(first == actor.damage and actor.paid_body_or_strike_serial == actor.attack_execution_serial,
+			"accepted windup body contact spends the single wound for " + move)
+		actor.state = "active"
+		actor._try_damage_player(cleave)
+		actor.state = "recover"
+		actor.contact_timer = 0.0
+		actor._on_body_entered(target)
+		harness.check(target.hp == 20 - first, "the same swing cannot add weapon and recovery wounds for " + move)
+		actor._begin_attack(cleave)
+		actor.state = "active"
+		actor._try_damage_player(cleave)
+		var second := 20 - first - target.hp
+		harness.check(second == int(cleave.damage) and target.last_blockable == bool(cleave.get("blockable", true)),
+			"a later swing retains weapon damage and its authored guard rule for " + move)
+		actor.state = "recover"
+		actor.contact_timer = 0.0
+		actor._on_body_entered(target)
+		harness.check(target.hp == 20 - first - second, "weapon-first order suppresses recovery contact for " + move)
+		actor._begin_attack(cleave)
+		actor.state = "active"
+		actor.contact_timer = 0.0
+		actor._on_body_entered(target)
+		harness.check(target.hp == 20 - first - second - actor.damage and not target.last_blockable,
+			"active body contact retains its unguardable rule for " + move)
+		actor._try_damage_player(cleave)
+		harness.check(target.hp == 20 - first - second - actor.damage,
+			"active body-first order suppresses its own weapon wound for " + move)
+		actor.state = "patrol"
+		actor.contact_timer = 0.0
+		actor.active_attack = {}
+		actor._on_body_entered(target)
+		harness.check(target.hp == 20 - first - second - 2 * actor.damage, "patrol contact stays damaging after " + move)
 	stage.queue_free()
 
 
