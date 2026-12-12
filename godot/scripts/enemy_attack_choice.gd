@@ -138,11 +138,15 @@ static func attack_can_reach_target(actor: Node, command: Dictionary, target: Ch
     if not ignore_cooldown and (REACTIVE_TACTICS.is_hopping(actor) or float(actor.cooldowns.get(id, 0.0)) > 0.0):
         return false
     var signed_dx: float = target.global_position.x - actor.global_position.x
-    if String(command.get("type", "")) == "vault" and not actor.is_boss and actor.get("locomotion") == "ground":
-        # Ground vaults require horizontal runway inside the actor's own limits
-        # and clear of forward solid terrain instead of hopping in place.
-        var raw_runway: Variant = command.get("min_runway", DEFAULT_GROUND_VAULT_MIN_RUNWAY)
-        var minimum_runway: float = float(raw_runway) if (raw_runway is int or raw_runway is float) else DEFAULT_GROUND_VAULT_MIN_RUNWAY
+    var motion_type := String(command.get("type", ""))
+    var requires_runway: bool = motion_type == "vault" or (motion_type == "lunge" and actor.ai_profile.has("lunge_min_runway"))
+    if requires_runway and not actor.is_boss and actor.get("locomotion") == "ground":
+        # Vaults keep their default. A room can opt a ground lunge into the
+        # same runway check if a platform edge otherwise prevents travel.
+        var fallback_runway: float = DEFAULT_GROUND_VAULT_MIN_RUNWAY if motion_type == "vault" else 0.0
+        var room_runway: Variant = actor.ai_profile.get("lunge_min_runway", fallback_runway) if motion_type == "lunge" else fallback_runway
+        var raw_runway: Variant = command.get("min_runway", room_runway)
+        var minimum_runway: float = float(raw_runway) if (raw_runway is int or raw_runway is float) else fallback_runway
         if is_finite(minimum_runway) and minimum_runway > 0.0:
             var aim: int = actor.direction if signed_dx == 0.0 else (-1 if signed_dx < 0.0 else 1)
             var limits: Vector2 = actor.movement_limits()
@@ -150,7 +154,7 @@ static func attack_can_reach_target(actor: Node, command: Dictionary, target: Ch
                 var runway: float = limits.y - actor.global_position.x if aim > 0 else actor.global_position.x - limits.x
                 if runway < minimum_runway:
                     return false
-            if not _has_vault_terrain_runway(actor, aim, minimum_runway):
+            if not _has_ground_terrain_runway(actor, aim, minimum_runway):
                 return false
     var dx := absf(signed_dx)
     var dy := absf(target.global_position.y - actor.global_position.y)
@@ -160,7 +164,7 @@ static func attack_can_reach_target(actor: Node, command: Dictionary, target: Ch
     return dx <= max_range and dx >= min_range and dy <= vert_tol
 
 
-static func _has_vault_terrain_runway(actor: Node, aim: int, minimum_runway: float) -> bool:
+static func _has_ground_terrain_runway(actor: Node, aim: int, minimum_runway: float) -> bool:
     if aim == 0 or not actor.is_inside_tree():
         return true
     var box: Rect2 = actor.get_motion_rect() if actor.has_method("get_motion_rect") else actor.get_hurtbox_rect()

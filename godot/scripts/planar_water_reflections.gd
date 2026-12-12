@@ -6,6 +6,7 @@ extends Node2D
 
 const PLANAR_WATER_SHADER := preload("res://shaders/planar_water.gdshader")
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
+const PLAYER_ACROBATICS := preload("res://scripts/player_acrobatics_rig.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 
 const NODE_NAME := "PlanarWaterReflections"
@@ -301,6 +302,7 @@ var region_id: String = ""
 var palette: Dictionary = WATER_PALETTES["moss_cavern"]
 var elapsed: float = 0.0
 var basins: Array[WaterBasin] = []
+var _motion_bounds: Array[Rect2] = []
 var basins_by_id: Dictionary = {}
 var ripple_overlay: WaterRippleOverlay = null
 var total_ripples_spawned: int = 0
@@ -465,6 +467,7 @@ func configure(config: Dictionary, resolved_theme: String, precollected_specs: A
 		remove_child(child)
 		child.free()
 	basins.clear()
+	_motion_bounds.clear()
 	basins_by_id.clear()
 	clear_ripples()
 
@@ -495,6 +498,7 @@ func configure(config: Dictionary, resolved_theme: String, precollected_specs: A
 		basin.configure_basin(String(spec.id), rect, palette, local_lamps)
 		add_child(basin)
 		basins.append(basin)
+		_motion_bounds.append(basin.pool_rect)
 		basins_by_id[basin.basin_id] = basin
 
 	ripple_overlay = WaterRippleOverlay.new()
@@ -508,6 +512,9 @@ func clear_ripples() -> void:
 		_rip_basin_idx[i] = -1
 	_active_ripples = 0
 	_rip_cursor = 0
+	_sync_basin_ripple_uniforms()
+	if is_instance_valid(ripple_overlay):
+		ripple_overlay.queue_redraw()
 
 
 func get_pool_count() -> int:
@@ -554,7 +561,7 @@ func find_basin_index_at(world_pos: Vector2, y_tolerance: float = 26.0) -> int:
 
 
 func spawn_ripple(world_pos: Vector2, strength: float = 1.0, event_kind: String = "wade") -> bool:
-	if not world_pos.is_finite():
+	if not DECORATIVE_MOTION.enabled or not world_pos.is_finite():
 		return false
 	var b_idx := find_basin_index_at(world_pos, 36.0)
 	if b_idx < 0:
@@ -588,28 +595,36 @@ func _resolve_player() -> Node2D:
 	return p as Node2D if p is Node2D and is_instance_valid(p) else null
 
 
+func _sprite_frame(sprite: AnimatedSprite2D) -> Texture2D:
+	if sprite == null or sprite.sprite_frames == null:
+		return null
+	var bank := sprite.sprite_frames
+	var anim := sprite.animation
+	if not bank.has_animation(anim) or bank.get_frame_count(anim) <= 0:
+		return null
+	return bank.get_frame_texture(anim, clampi(sprite.frame, 0, bank.get_frame_count(anim) - 1))
+
+
 func _extract_player_sprite_state(player: Node2D) -> Dictionary:
+	var spr := PLAYER_ACROBATICS.get_rig(player) as AnimatedSprite2D
 	var tex: Texture2D = null
-	var flip_h := false
-	var draw_size := Vector2(48.0, 68.0)
-	var spr := player.get_node_or_null("AnimatedSprite2D") as AnimatedSprite2D
-	if spr != null and spr.sprite_frames != null:
-		flip_h = spr.flip_h
-		var anim := spr.animation
-		if spr.sprite_frames.has_animation(anim) and spr.sprite_frames.get_frame_count(anim) > 0:
-			var fidx := clampi(spr.frame, 0, spr.sprite_frames.get_frame_count(anim) - 1)
-			tex = spr.sprite_frames.get_frame_texture(anim, fidx)
-			if tex != null:
-				var ts := tex.get_size()
-				draw_size = Vector2(
-					clampf(ts.x * absf(spr.scale.x) * 0.52, 34.0, 88.0),
-					clampf(ts.y * absf(spr.scale.y) * 0.46, 28.0, 78.0)
-				)
-	if not flip_h and &"facing" in player:
-		flip_h = int(player.get("facing")) < 0
+	if spr != null and spr.is_visible_in_tree() and spr.self_modulate.a > 0.01:
+		tex = _sprite_frame(spr)
 	if tex == null:
-		tex = fallback_hero_silhouette_texture()
-	return {"texture": tex, "flip_h": flip_h, "size": draw_size}
+		spr = player.get_node_or_null("AnimatedSprite2D") as AnimatedSprite2D
+		tex = _sprite_frame(spr)
+	if tex == null:
+		return {
+			"texture": fallback_hero_silhouette_texture(),
+			"flip_h": &"facing" in player and int(player.get("facing")) < 0,
+			"size": Vector2(48.0, 68.0),
+		}
+	var ts := tex.get_size()
+	var draw_size := Vector2(
+		clampf(ts.x * absf(spr.scale.x) * 0.52, 34.0, 88.0),
+		clampf(ts.y * absf(spr.scale.y) * 0.46, 28.0, 78.0)
+	)
+	return {"texture": tex, "flip_h": spr.flip_h, "size": draw_size}
 
 
 func _update_player_reflection_and_wading(delta: float) -> void:
@@ -639,15 +654,17 @@ func _update_player_reflection_and_wading(delta: float) -> void:
 			var pl := basin.proxy_layer
 			var next_tex: Texture2D = sprite_info.get("texture", null) as Texture2D
 			var next_flip: bool = bool(sprite_info.get("flip_h", false))
+			var next_size: Vector2 = sprite_info.get("size", Vector2(48.0, 68.0))
 			var changed: bool = (not pl.player_visible) \
 				or absf(pl.player_world_x - p_pos.x) > 0.35 \
 				or absf(pl.player_height_above - maxf(0.0, height_above)) > 0.35 \
 				or pl.player_tex != next_tex \
-				or pl.player_flip_h != next_flip
+				or pl.player_flip_h != next_flip \
+				or not pl.player_draw_size.is_equal_approx(next_size)
 			pl.player_visible = true
 			pl.player_tex = next_tex
 			pl.player_flip_h = next_flip
-			pl.player_draw_size = sprite_info.get("size", Vector2(48.0, 68.0))
+			pl.player_draw_size = next_size
 			pl.player_world_x = p_pos.x
 			pl.player_height_above = maxf(0.0, height_above)
 			pl.player_opacity = alpha
@@ -766,14 +783,17 @@ func _process(delta: float) -> void:
 	if is_instance_valid(host) and LEVEL_HOST.container(host) != null and not LEVEL_HOST.owns(host, self):
 		return
 	var dt := minf(delta, 0.1)
-	if _motion.step(self, dt):
+	if _motion.step(self, dt, _motion_bounds):
 		elapsed = _motion.elapsed
 		for basin in basins:
 			basin.sheet_material.set_shader_parameter("time_sec", elapsed)
 			basin.proxy_material.set_shader_parameter("time_sec", elapsed)
 	_update_player_reflection_and_wading(dt)
-	if DECORATIVE_MOTION.enabled and _active_ripples > 0:
-		_step_ripples(dt)
+	if _active_ripples > 0:
+		if DECORATIVE_MOTION.enabled:
+			_step_ripples(dt)
+		else:
+			clear_ripples()
 
 
 func _draw_ripples(canvas: Node2D) -> void:

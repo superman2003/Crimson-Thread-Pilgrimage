@@ -306,6 +306,17 @@ func _run() -> void:
     shoulder.pressed=true
     ui._input(shoulder)
     _check(is_equal_approx(reading_bar.value,saved_offset),"Controller LB reverses one journal page")
+    var translated_page:=InputEventKey.new()
+    translated_page.keycode=KEY_PAGEDOWN
+    translated_page.physical_keycode=KEY_CTRL
+    translated_page.pressed=true
+    ui._input(translated_page)
+    _check(reading_bar.value>saved_offset,"Logical PageDown scrolls even when the reported physical key differs")
+    translated_page.keycode=KEY_END
+    translated_page.physical_keycode=KEY_COMMA
+    ui._input(translated_page)
+    _check(is_equal_approx(reading_bar.value,reading_bar.max_value-reading_bar.page),"Logical End reaches the bottom on a mismatched physical key")
+
     page.physical_keycode=KEY_HOME
     ui._input(page)
     _check(reading_bar.value==0,"Home reaches the start of a long journal record")
