@@ -97,7 +97,10 @@ static func return_to_spawn(actor: Node, delta: float) -> void:
                 actor._clamp_movement_bounds()
             actor._set_enemy_animation("idle")
             return
-        if not actor.ground_motion_planning:
+        # Recovery decides the next stance with zero delta. Snapping even a
+        # fraction of a pixel here would resample terrain below a raised deck.
+        var ground_handoff := delta == 0.0 and Engine.is_in_physics_frame() and actor.get("ground_body") != null
+        if not actor.ground_motion_planning and not ground_handoff:
             actor.global_position = actor.spawn_position
             actor.reset_physics_interpolation()
         actor.direction = 1
