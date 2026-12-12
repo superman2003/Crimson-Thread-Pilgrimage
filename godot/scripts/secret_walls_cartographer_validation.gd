@@ -259,6 +259,25 @@ func _verify_world_walls_and_cartographer() -> void:
 				check(wall.collision_layer == 0 and not wall.is_in_group("hazard") and not wall.is_in_group("pogo_surface"),
 					cid + " BreakableSecretWall is collision_layer=0 Area2D and trap-free")
 
+				if cid == "ch04_beeswax_nook":
+					# South rootrun: only the upper body reaches the veil at floor height.
+					var saved_pos: Vector2 = scene.player.global_position
+					scene.player.global_position = Vector2(4599.7, 2432.0)
+					wall._poll_player_squeeze(scene, scene.player)
+					for _s in 12:
+						wall._process(0.04)
+					check(wall.is_yielding_to_player() and float(wall.curtain_alpha) < 0.55,
+						"beeswax veil yields when only the player's head overlaps")
+					scene.player.global_position = Vector2(4566.0, 2432.0)
+					wall._poll_player_squeeze(scene, scene.player)
+					for _s in 12:
+						wall._process(0.04)
+					check(not wall.is_yielding_to_player() and float(wall.curtain_alpha) > 0.80,
+						"beeswax veil conceals again one pixel clear of the player")
+					check(not wall.is_broken and wall.hits_taken == 0 and not bool(scene.story_flags.get(wall.broken_flag_key(), false)),
+						"passing below the beeswax veil does not break the wall")
+					scene.player.global_position = saved_pos
+
 	check(seen_materials.size() == 6
 		and seen_materials.has("moss_stone")
 		and seen_materials.has("rusted_iron")
