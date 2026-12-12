@@ -150,6 +150,50 @@ func probe_outside_territory(species: Dictionary, side: int, tracking: bool) -> 
     await process_frame
 
 
+func probe_short_post(region_id: String, spawn_id: String, side: int) -> void:
+    var arena := Node2D.new()
+    root.add_child(arena)
+    var player := MotionTarget.new()
+    player.position = Vector2(71.0 * side, 118.0) if spawn_id == "E10" else Vector2(54.0 * side, 0.0)
+    arena.add_child(player)
+    var region: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/" + region_id + ".json"))
+    var enemy := FacingProbe.new()
+    for entry in region.enemy_spawns:
+        if entry.id == spawn_id:
+            enemy.configure(entry, entry.sprite, false, region.ai_profiles.get(entry.kind, {}))
+            break
+    enemy.sampled_target = player
+    arena.add_child(enemy)
+    enemy.memory_timer = 0.001
+    enemy.last_ai_decision = "investigate"
+    enemy.patrol_direction = side
+    enemy.direction = side
+    enemy._set_sprite_flip(side < 0)
+    enemy.armed = true
+    await enemy.sampled
+    var label := "%s short post %d " % [enemy.kind, side]
+    check(enemy.last_ai_decision == "patrol" and enemy.direction == -side and enemy.patrol_pause_timer > 0.0,
+        label + "starts an authored glance after search expires")
+    enemy.flip_writes.clear()
+    for tick in 4:
+        enemy.armed = true
+        await enemy.sampled
+    check(enemy.direction == -side and enemy.animated_sprite.flip_h == (side > 0) and enemy.flip_writes.is_empty(),
+        label + "an unseen target cannot reverse the idle glance")
+    check(is_zero_approx(enemy.global_position.x), label + "no horizontal travel during the glance")
+    player.position = Vector2(54.0 * side, 0.0)
+    enemy.sight = true
+    enemy.attack_desire = 1.0
+    enemy.armed = true
+    await enemy.sampled
+    check(enemy.facing_before_decision == side, label + "sight immediately restores aim before combat")
+    if spawn_id == "E10":
+        check(enemy.state == "windup" and enemy.attack_direction == side and enemy.active_attack.id == "leech_drain",
+            label + "commits the bite toward the newly visible player")
+    arena.queue_free()
+    await process_frame
+
+
 func run() -> void:
     var species: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PROFILE))
     for kind in ["page_duelist", "vine_crawler", "rust_diver", "bronze_moth", "waterwheel_knight", "wax_bee", "falling_clapper"]:
@@ -159,6 +203,10 @@ func run() -> void:
                     for seen in [false,true]:
                         await probe(species,kind,side,dash,toward,seen)
     for side in [-1, 1]:
+        await probe_short_post("demo_ch02_rain_foundry_canal", "E10", side)
+        await probe_short_post("demo_ch04_broken_string_greenhouse", "E12", side)
+        await probe_short_post("demo_ch05_obsidian_pilgrim_road", "E07", side)
+        await probe_short_post("demo_ch05_obsidian_pilgrim_road", "E13", side)
         for tracking in [false, true]:
             await probe_outside_territory(species, side, tracking)
     check(reacquired_attacks > 0, "reacquisition includes real authored attack start")
