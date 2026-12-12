@@ -838,13 +838,52 @@ func _show_credits_roll(level: Node) -> void:
 
 func _open_full_licenses() -> void:
     var level = host_ref.get_ref() if host_ref != null else null
-    hide()
-    if not is_instance_valid(level) or level.ui_shell == null:
+    if not is_instance_valid(level) or level.ui_shell == null or not visible or phase != "credits_roll" or level.active_overlay != "ending_story":
         return
-    level._toggle_audio_settings()
     var reader_desk: Node = level.ui_shell.get_node_or_null("CreditsReader")
-    if reader_desk != null and reader_desk.has_method("open"):
-        reader_desk.call_deferred("open")
+    if not is_instance_valid(reader_desk) or not reader_desk.has_method("open"):
+        return
+    var manual_pause := _credits_manual_pause
+    hide()
+    level._toggle_audio_settings()
+    _show_licenses_from_credits.call_deferred(weakref(level), weakref(reader_desk), manual_pause)
+
+
+func _show_licenses_from_credits(level_ref: WeakRef, reader_ref: WeakRef, manual_pause: float) -> void:
+    var level: Node = level_ref.get_ref()
+    var reader_desk: Node = reader_ref.get_ref()
+    if not is_instance_valid(level) or level.active_overlay != "settings":
+        return
+    if is_instance_valid(reader_desk):
+        reader_desk.call("open")
+        var license_window := reader_desk.get("window") as AcceptDialog
+        if is_instance_valid(license_window) and license_window.visible:
+            var ok_button := license_window.get_ok_button()
+            var prior_label := ok_button.text
+            ok_button.text = "返回致谢"
+            license_window.visibility_changed.connect(func():
+                if is_instance_valid(ok_button):
+                    ok_button.text = prior_label
+                _return_from_licenses.call_deferred(level_ref, manual_pause)
+            , CONNECT_ONE_SHOT)
+            return
+    _return_from_licenses(level_ref, manual_pause)
+
+
+func _return_from_licenses(level_ref: WeakRef, manual_pause: float) -> void:
+    var level: Node = level_ref.get_ref()
+    if not is_instance_valid(level) or not is_inside_tree() or is_queued_for_deletion() or phase != "credits_roll" or visible:
+        return
+    if level.active_overlay != "settings" or level.world_loading or level.chapter_transitioning or String(level.config.get("id", "")) != region:
+        return
+    level._close_overlays()
+    level.active_overlay = "ending_story"
+    level._sync_ui_input_lock()
+    LEVEL_HUD.tick_win_label(level, 0.0)
+    _credits_manual_pause = manual_pause
+    popup_centered()
+    if is_instance_valid(licenses_button):
+        licenses_button.call_deferred("grab_focus")
 
 
 func _custom_action(action: StringName) -> void:

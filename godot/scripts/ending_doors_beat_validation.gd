@@ -230,6 +230,32 @@ func _ending_theater_and_revisit() -> void:
         desk._process(0.016)
         _check(desk.get_ok_button().text == "回到六城",
             "scrolling to the end of credits switches button to Return to Six Cities even under reduced motion")
+        var credits_position: int = desk.credits_scroll.scroll_vertical
+        var flags_before_licenses: Dictionary = world.story_flags.duplicate(true)
+        desk._custom_action(&"licenses")
+        await process_frame
+        await process_frame
+        var credits_reader: Node = world.ui_shell.get_node_or_null("CreditsReader")
+        var license_window: AcceptDialog = null
+        if is_instance_valid(credits_reader):
+            license_window = credits_reader.get("window") as AcceptDialog
+        _check(is_instance_valid(license_window) and license_window.visible,
+            "full credits licenses open the real catalog reader")
+        if is_instance_valid(license_window):
+            license_window.hide()
+        await process_frame
+        await process_frame
+        await process_frame
+        _check(desk.visible and desk.phase == "credits_roll" and world.active_overlay == "ending_story"
+            and not world.ui_shell.settings.visible and world.player.ui_input_locked,
+            "closing the catalog returns to the same locked ending theater, not Settings")
+        _check(desk.credits_scroll.scroll_vertical == credits_position and world.story_flags == flags_before_licenses,
+            "returning from licenses preserves credits scroll and the ending record")
+        if world.active_overlay == "settings":
+            world._close_overlays()
+            world.active_overlay = "ending_story"
+            world._sync_ui_input_lock()
+            desk.popup_centered()
         MOTION.enabled = prev_motion
         desk._custom_action(&"back_epilogue")
         await process_frame
