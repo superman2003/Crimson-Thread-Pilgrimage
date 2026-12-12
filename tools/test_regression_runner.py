@@ -56,17 +56,18 @@ class CompletionContractTests(unittest.TestCase):
             root = Path(directory)
             scripts = root / 'godot/scripts'
             scripts.mkdir(parents=True)
-            for suite in ('world_neighbor_gameplay', 'enemy_visibility'):
+            for suite in ('world_neighbor_gameplay', 'world_route_manifest_walk_lower', 'enemy_visibility'):
                 (scripts / f'{suite}_validation.gd').touch()
             logs = root / 'logs'
             logs.mkdir()
             with patch.object(runner, 'ROOT', root), patch.object(
                 runner.subprocess, 'run', side_effect=subprocess.TimeoutExpired('godot', 1)
             ) as launch:
-                failures = runner.run_suites('godot', ['world_neighbor_gameplay', 'enemy_visibility'],
-                                             None, logs, root / 'scratch', False, {})
-                self.assertEqual([call.kwargs['timeout'] for call in launch.call_args_list], [480, 180])
+                failures = runner.run_suites('godot', ['world_neighbor_gameplay', 'world_route_manifest_walk_lower',
+                                                       'enemy_visibility'], None, logs, root / 'scratch', False, {})
+                self.assertEqual([call.kwargs['timeout'] for call in launch.call_args_list], [480, 300, 180])
                 self.assertEqual(failures, ['world_neighbor_gameplay: timeout after 480s',
+                                            'world_route_manifest_walk_lower: timeout after 300s',
                                             'enemy_visibility: timeout after 180s'])
                 launch.reset_mock()
                 failures = runner.run_suites('godot', ['world_neighbor_gameplay'],
