@@ -1377,6 +1377,17 @@ func _on_body_entered(body: Node) -> void:
                 if not DAMAGE_CONTACT.apply(body, damage, global_position, false):
                     boss_blink_wound_receipt[0] = false
             return
+        # A dive can first touch the player during recovery. That landing and
+        # all later re-entries still belong to this cast.
+        if (state == "recover" and attack_recovery and kind == "bronze_moth"
+                and active_attack.get("id", "") == "moth_dive"):
+            var dive_serial := attack_execution_serial
+            if paid_body_or_strike_serial == dive_serial:
+                return
+            contact_timer = 0.65
+            if DAMAGE_CONTACT.apply(body, damage, global_position, false):
+                paid_body_or_strike_serial = dive_serial
+            return
         if shares_body_and_strike_contact():
             if paid_body_or_strike_serial == attack_execution_serial:
                 return

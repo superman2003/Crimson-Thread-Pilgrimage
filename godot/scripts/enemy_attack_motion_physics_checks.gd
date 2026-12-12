@@ -10,6 +10,7 @@ const RETIRE := preload("res://scripts/audio_retirement.gd")
 
 
 static func run(harness: SceneTree) -> void:
+	await _check_unpaid_moth_reentry(harness)
 	await _check_iss13_single_wound_real_physics(harness)
 	_check_wax_bee_stinger_release(harness)
 	_check_commander_rally_release(harness)
@@ -379,6 +380,7 @@ static func _check_iss13_single_wound_real_physics(harness: SceneTree) -> void:
 		if String(scenario[2]) == "moth_dive":
 			harness.check(actor.global_position.x > player.global_position.x + 20.0,
 				"ISS-14 real physics moth_dive flies past Player collider instead of stalling like a wall")
+			_check_moth_landing_contact(harness, actor, player)
 		RETIRE.retire_tree(actor)
 		actor.queue_free()
 		await harness.physics_frame
@@ -387,6 +389,83 @@ static func _check_iss13_single_wound_real_physics(harness: SceneTree) -> void:
 	stage.queue_free()
 	await harness.process_frame
 	await harness.process_frame
+
+
+# A consumed dive can cross into the player for the first time in recovery.
+# Force a fresh contact callback without relying on player invulnerability.
+static func _check_moth_landing_contact(harness: SceneTree, actor: Area2D, player: CharacterBody2D) -> void:
+	harness.check(actor.state == "recover" and actor.attack_recovery, "moth dive reached natural recovery")
+	for scenario: String in ["paid", "unpaid", "other_move", "next_cast", "patrol"]:
+		actor.state = "patrol" if scenario == "patrol" else "recover"
+		actor.attack_recovery = scenario != "patrol"
+		actor.active_attack = _find_command(actor, "moth_dust" if scenario == "other_move" else "moth_dive")
+		actor.paid_body_or_strike_serial = actor.attack_execution_serial
+		if scenario == "unpaid":
+			actor.paid_body_or_strike_serial = -1
+		elif scenario == "next_cast":
+			actor.attack_execution_serial += 1
+		actor.contact_timer = 0.0
+		player.hurt_timer = 0.0
+		player.mercy_timer = 0.0
+		player.enemy_contact_guard_timer = 0.0
+		var before := int(player.hp)
+		if scenario == "unpaid":
+			player.debug_invulnerable = true
+			actor._on_body_entered(player)
+			player.debug_invulnerable = false
+			harness.check(player.hp == before and actor.paid_body_or_strike_serial != actor.attack_execution_serial,
+				"rejected landing contact leaves the dive available")
+			actor.contact_timer = 0.0
+		actor._on_body_entered(player)
+		var expected := 0 if scenario == "paid" else int(actor.damage)
+		harness.check(before - int(player.hp) == expected, "moth landing body contact: " + scenario)
+
+
+static func _check_unpaid_moth_reentry(harness: SceneTree) -> void:
+	var stage := FIXTURES.MotionStage.new()
+	harness.root.add_child(stage)
+	var player := _make_real_player(stage, Vector2(720, 340))
+	var moth := ENEMY_ACTOR.new()
+	moth.configure({"id": "E03", "kind": "bronze_moth", "hp": 10}, "")
+	stage.add_child(moth)
+	moth.set_physics_process(false)
+	moth.spawn_position = Vector2(360, 230)
+	moth.global_position = Vector2(260, 230)
+	moth.set_platform_movement_bounds(50.0, 900.0)
+	moth.direction = 1
+	moth.attack_direction = 1
+	var dive := _find_command(moth, "moth_dive")
+	moth._begin_attack(dive)
+	moth.attack_target = Vector2(460, 310)
+	moth._update_windup(float(dive.windup) + 0.01)
+	moth.attack_target = Vector2(460, 310)
+	var dt := 1.0 / 60.0
+	for tick in 80:
+		if moth.state != "active":
+			break
+		moth._update_active(dt)
+		await harness.physics_frame
+	var serial := moth.attack_execution_serial
+	harness.check(moth.state == "recover" and moth.attack_recovery and player.hp == 20
+		and moth.paid_body_or_strike_serial != serial, "dive missed before its first landing contact")
+	for tick in 47:
+		moth._tick_timers(dt)
+		player._tick_status_and_cooldown_timers(dt)
+		player._tick_movement_timers_and_gravity(dt)
+		moth._update_recover(dt)
+		player.global_position = moth.body_center() + Vector2(0, 40) if tick < 3 or tick >= 43 else Vector2(683, 340)
+		await harness.physics_frame
+		if tick == 2:
+			harness.check(moth.overlaps_body(player) and player.hp == 20 - moth.damage
+				and moth.paid_body_or_strike_serial == serial, "first landing wound consumes the dive")
+		if tick == 41:
+			harness.check(not moth.overlaps_body(player) and moth.contact_timer <= 0.0
+				and player.hurt_timer <= 0.0 and player.mercy_timer <= 0.0, "separation outlasts contact and player protection")
+	harness.check(moth.overlaps_body(player) and moth.state == "recover" and moth.attack_execution_serial == serial
+		and player.hp == 20 - moth.damage, "a second physical entry during recovery cannot wound again")
+	RETIRE.retire_tree(stage)
+	stage.queue_free()
+	await harness.physics_frame
 
 
 static func _check_iss14_player_vs_wall_and_guard(harness: SceneTree) -> void:
