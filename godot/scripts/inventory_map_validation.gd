@@ -40,6 +40,7 @@ func _run() -> void:
     _assert(String(scene.backpack_text.text).contains("绯线爆裂"), "backpack lists skill tool")
     _assert(String(scene.backpack_text.text).contains("苔光镜"), "backpack lists map relic")
     await _bag_focus_flow(scene)
+    await _bag_vertical_layout(scene)
     _compact_bag_copy_and_full_catalog_gate(scene)
 
     scene._toggle_map()
@@ -77,6 +78,45 @@ func _run() -> void:
         return
     print("INVENTORY_MAP_VALIDATION_PASS backpack=true map=true visited=%d currency=%d" % [scene.visited_rooms.size(), scene.currency_count])
     quit(0)
+
+
+func _bag_vertical_layout(scene: Node) -> void:
+    var ui: Node = scene.ui_shell
+    var previous_counts: Dictionary = scene.inventory_counts.duplicate()
+    var previous_selection: int = scene.backpack_selection
+    var previous_category: String = ui.bag_category
+    # A second row of catalogue items is needed to check spatial movement.
+    for id in ["moss_chitin", "crown_splinter", "quiet_sole", "map_fragment", "heart_knot", "energy_spindle"]:
+        scene.inventory_counts[id] = 1
+    ui.bag_category = "全部"
+    scene.backpack_selection = 1
+    scene._refresh_backpack_overlay()
+    await process_frame
+    await process_frame
+    var has_two_rows: bool = ui.bag_grid.get_child_count() >= 8
+    _assert(has_two_rows, "real inventory fixture has two rows to test vertical navigation")
+    if not has_two_rows:
+        scene.inventory_counts = previous_counts
+        scene.backpack_selection = previous_selection
+        ui.bag_category = previous_category
+        scene._refresh_backpack_overlay()
+        return
+    var top: Control = ui.bag_grid.get_child(1)
+    var below: Control = ui.bag_grid.get_child(7)
+    var top_id: String = top.get_meta("item_id")
+    var below_id: String = below.get_meta("item_id")
+    top.grab_focus()
+    await _bag_arrow(KEY_DOWN, KEY_KP_ENTER)
+    _assert(root.gui_get_focus_owner() == below and ui.inventory_build_selection == below_id and ui.bag_name.text == scene._item_display_name(below_id), "logical Down with a mismatched physical code previews the tile in the next row")
+    await _bag_arrow(KEY_UP, 0)
+    _assert(root.gui_get_focus_owner() == top and ui.inventory_build_selection == top_id and ui.bag_name.text == scene._item_display_name(top_id), "logical-only Up previews the tile in the previous row")
+    await _bag_arrow(KEY_DOWN)
+    _assert(root.gui_get_focus_owner() == below and ui.inventory_build_selection == below_id, "standard Down previews the next row once without an extra polled move")
+    scene.inventory_counts = previous_counts
+    scene.backpack_selection = previous_selection
+    ui.bag_category = previous_category
+    scene._refresh_backpack_overlay()
+    await process_frame
 
 
 func _bag_focus_flow(scene: Node) -> void:
@@ -439,11 +479,11 @@ func _bag_tab() -> void:
     await _bag_arrow(KEY_TAB)
 
 
-func _bag_arrow(key: Key) -> void:
+func _bag_arrow(key: Key, physical: int = -1) -> void:
     for held in [true, false]:
         var event := InputEventKey.new()
         event.keycode = key
-        event.physical_keycode = key
+        event.physical_keycode = key if physical < 0 else physical
         event.pressed = held
         Input.parse_input_event(event)
         await process_frame
