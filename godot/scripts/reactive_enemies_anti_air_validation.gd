@@ -404,10 +404,18 @@ func _verify_anti_air_ground_slashes(_catalog: Dictionary) -> void:
 		actor.attack_has_hit = false
 		actor._try_damage_player(cmd)
 		check(target.hits == 1, "%s/%s anti-air hitbox wounds airborne pogo player at dy=-85px" % [probe[0], probe[1]])
-		# Grounded standing player on same floor (feet at y=340 -> dy=+40px)
+		# A second position within this release must not bypass its shared wound receipt.
+		if bool(cmd.get("share_body_and_strike_full_cycle", false)):
+			target.global_position = Vector2(448.0, 340.0)
+			actor.attack_has_hit = false
+			actor._try_damage_player(cmd)
+			check(target.hits == 1, "%s/%s airborne and ground samples in one release share one wound" % [probe[0], probe[1]])
+		# Grounded hitbox geometry is a separate release, not a second hit in the same move.
 		target.hits = 0
-		target.global_position = Vector2(448.0, 340.0)
-		actor.attack_has_hit = false
+		target.global_position = Vector2(448.0, 340.0) # dy = +40px
+		actor._begin_attack(cmd)
+		actor.state = "active"
+		actor.attack_direction = 1
 		actor._try_damage_player(cmd)
 		check(target.hits == 1, "%s/%s still wounds grounded player on floor plane" % [probe[0], probe[1]])
 		actor.free()

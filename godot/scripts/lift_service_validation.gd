@@ -52,6 +52,7 @@ func run() -> void:
     check(lift.basket.position.y==480 and rider.position.y==480 and lift.travel_seconds()<2,"actual basket and rider advance together and ETA falls")
     rider.velocity.y=-100;var jump_y:=rider.position.y;lift._physics_process(0.1)
     check(rider.position.y==jump_y and lift.basket.position.y==460,"jumping rider freely leaves moving basket")
+    await _check_descent_obstruction()
     # Reset only this isolated mechanical fixture for a real collision sweep.
     lift.moving=false;lift.recall_trip=false;lift.basket.position.y=500;rider.position=Vector2(300,500);rider.velocity=Vector2.ZERO
     var ceiling:=StaticBody2D.new();ceiling.position=Vector2(300,340)
@@ -62,7 +63,7 @@ func run() -> void:
     for unused in 20:lift._physics_process(0.05)
     check(lift.obstructed and not lift.moving and rider.position.y>=430 and lift.basket.position.y>=430,"actual rider-body sweep prevents carrying through a low ceiling")
     check(host.sfx_played.has("ui_menu_cancel"),"obstructed lift plays cancellation SFX")
-    check(not rider.get_collision_exceptions().has(lift.basket) and lift.prompt.text.contains("受阻"),"obstruction restores physical basket collision and explains retry")
+    check(not rider.get_collision_exceptions().has(lift.basket) and lift.prompt.text.contains("清空笼顶"),"obstruction restores physical basket collision and explains retry")
     # Edge-riding rider (within 82px of center on 132px basket) still gets ceiling sweep.
     lift.moving=false;lift.obstructed=false;lift.basket.position.y=500;rider.position=Vector2(380,500);rider.velocity=Vector2.ZERO
     lift.request(rider.position)
@@ -91,3 +92,54 @@ func run() -> void:
     if not existed:InputMap.erase_action("interact")
     PROMPTS.controller_device=-1
     print("LIFT_SERVICE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)
+
+
+func _check_descent_obstruction() -> void:
+    # Same edge overlap as the Crown rib. A one-way floor catches the rider on descent.
+    var host := Host.new()
+    root.add_child(host)
+    var rider := Rider.new()
+    host.player = rider
+    rider.collision_layer = 2
+    var body := CollisionShape2D.new()
+    var shape := RectangleShape2D.new()
+    shape.size = Vector2(34, 84)
+    body.shape = shape
+    body.position.y = -42.0
+    rider.add_child(body)
+    host.add_child(rider)
+    var lift := LIFT.new()
+    host.add_child(lift)
+    lift.configure({"id":"crown_edge", "x":2124, "top_y":700, "bottom_y":1496, "speed":300}, host)
+    lift.set_physics_process(false)
+    var ledge := StaticBody2D.new()
+    var platform := CollisionShape2D.new()
+    var box := RectangleShape2D.new()
+    box.size = Vector2(40, 68)
+    platform.shape = box
+    platform.one_way_collision = true
+    ledge.position = Vector2(2226, 1096)
+    ledge.add_child(platform)
+    host.add_child(ledge)
+    lift.basket.position.y = lift.top_y
+    rider.position = Vector2(2200, lift.top_y)
+    await physics_frame
+    await physics_frame
+    check(lift.request(rider.position), "Crown edge rider starts a descent")
+    for tick in 180:
+        lift._physics_process(1.0 / 60.0)
+        if not lift.moving:
+            break
+    check(lift.obstructed and not lift.moving and absf(rider.position.y - 1062) < 6
+        and lift.prompt.text.contains("下行受阻") and lift.last_request_text.contains("移到笼中央再试"),
+        "a one-way landing directs the rider to the middle on both notices")
+    rider.position.x = lift.x
+    check(lift.request(rider.position) and lift.target_y == lift.bottom_y, "a centered rider resumes descent")
+    for tick in 180:
+        lift._physics_process(1.0 / 60.0)
+        if not lift.moving:
+            break
+    check(is_equal_approx(rider.position.y, lift.bottom_y) and not lift.obstructed
+        and not lift.prompt.text.contains("受阻"), "descent reaches the lower landing and clears the cue")
+    host.free()
+    await physics_frame
