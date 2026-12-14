@@ -104,6 +104,17 @@ func _validate_dynamic_map_binding_and_ch06_route_short(scene: Node) -> void:
         for ev in original_map_events:
             InputMap.action_add_event("map", ev)
 
+    var apprentice := {}
+    for npc in _load_json(CONFIG_PATHS[0]).get("npcs", []):
+        if npc is Dictionary and npc.get("id") == "npc_threadsmith_apprentice":
+            apprentice = npc
+            break
+    var topics: Dictionary = apprentice.get("dialogue_topics", {})
+    var short_route := String(topics.get("route_short", ""))
+    var full_route := String(topics.get("route", ""))
+    _assert(not short_route.is_empty() and short_route.length() < full_route.length(), "ch01 apprentice offers a shorter route")
+    _validate_route_details_toggle(scene, apprentice, "ch01 apprentice")
+
     var ch05 := _load_json("res://data/demo_ch05_obsidian_pilgrim_road.json")
     var ch05_hint := String(ch05.get("exploration_hint", ""))
     _assert(not ch05_hint.contains("按 F") and ch05_hint.contains("{key:interact}"), "ch05 top-level exploration_hint uses dynamic {key:interact} binding")
