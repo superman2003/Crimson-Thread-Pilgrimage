@@ -10,6 +10,7 @@ const SAVE := "user://passage_network_validation.json"
 const EXPECTED_INTERACT_MOUTHS := [
     "moss_rain_pipe",
     "rain_archive_riser",
+    "upgrade_archive_obsidian_branch_a",
     "upgrade_archive_obsidian_branch_b",
     "upgrade_greenhouse_crown_branch_b",
     "upgrade_obsidian_rain_return_a",
@@ -134,6 +135,12 @@ func _run() -> void:
             var mouth_caption: Node2D = wayfinding._caption_layer()
             check(mouth_caption.visible and not zh_caption.is_empty(),
                 String(mouth.portal)+": source portal caption is visible before entry")
+            if String(mouth.portal)=="upgrade_archive_obsidian_branch_a":
+                # The bookway mouth overlaps the route to the Archive atrium.
+                Input.action_press("move_right" if direction>0 else "move_left")
+                passage.try_walk_entry()
+                check(not passage.active and scene.ui_canvas.visible,"Archive main route keeps the HUD and stays outside the Obsidian branch until interact")
+                release()
             if String(mouth.portal)=="upgrade_archive_obsidian_branch_b":
                 # This mouth shares the walk to the outpost guide: walking
                 # toward the pass must not hide the HUD or start a crossing.

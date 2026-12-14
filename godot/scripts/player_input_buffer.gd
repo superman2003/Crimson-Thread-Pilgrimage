@@ -201,6 +201,15 @@ static func sample_action_input(player: Node, delta: float) -> void:
 	var base_window := _fget(player, &"action_buffer_time", float(BUFFER_WINDOW_USEC) / 1_000_000.0)
 	var window_sec := base_window
 	var active_skill := _dget(player, &"active_skill")
+	# A cleave ends after input consumption. Keep a qualifying basic press
+	# through that first legal sample, accounting for rounded timer steps.
+	if action == &"attack" and String(active_skill.get("id", "")) == "cleave" and delta > 0.0 and Engine.time_scale == 1.0:
+		var remaining := _fget(player, &"attack_timer")
+		var elapsed := _fget(player, &"attack_duration") - remaining
+		if remaining > 0.0 and remaining <= base_window and elapsed > _fget(player, &"attack_windup") + _fget(player, &"attack_active_time"):
+			var ticks := ceili(remaining / delta)
+			var step_usec := roundi(delta * 1_000_000.0)
+			window_sec = maxf(window_sec, float(ticks * step_usec + 1) / 1_000_000.0)
 	# A late skill-recovery dash should survive until the first legal tick.
 	# Do not cut the skill or extend early presses, cooldowns, or basic attacks.
 	if action == &"dash" and base_window > 0.0 and not active_skill.is_empty():

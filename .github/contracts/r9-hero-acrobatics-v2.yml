@@ -8,6 +8,9 @@ on:
       - 'godot/scripts/player_animation.gd'
       - 'godot/scripts/player_sprites.gd'
       - 'godot/scripts/hero_acrobatics_v2_validation.gd'
+      - 'godot/assets/sprites/player/thread_doll_v2/baked/**'
+      - 'tools/bake_hero_acrobatics.gd'
+      - 'tools/verify_baked_hero_acrobatics.gd'
       - '.github/contracts/r9-hero-acrobatics-v2.yml'
 
 permissions:
@@ -39,6 +42,8 @@ jobs:
         run: |
           engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
           mkdir -p "$RUNNER_TEMP/r9-hero-acrobatics-v2-logs"
+          "$engine" --headless --fixed-fps 60 --audio-driver Dummy --path godot --script "$PWD/tools/verify_baked_hero_acrobatics.gd" 2>&1 | tee "$RUNNER_TEMP/r9-hero-acrobatics-v2-logs/clips.log"
+          grep -Fx 'QA CELS 76 16' "$RUNNER_TEMP/r9-hero-acrobatics-v2-logs/clips.log"
           "$engine" --headless --fixed-fps 60 --audio-driver Dummy --path godot --script res://scripts/hero_acrobatics_v2_validation.gd 2>&1 | tee "$RUNNER_TEMP/r9-hero-acrobatics-v2-logs/headless.log"
           ! grep -E '^\s*(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/r9-hero-acrobatics-v2-logs/headless.log"
           grep -F 'HERO_ACROBATICS_V2_VALIDATION_PASS' "$RUNNER_TEMP/r9-hero-acrobatics-v2-logs/headless.log"

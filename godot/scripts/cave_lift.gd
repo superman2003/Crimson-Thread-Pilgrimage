@@ -400,6 +400,8 @@ func _refresh_prompts(allow_key_cache: bool = false) -> void:
         status = "向右站到笼中心"
     if moving and paused:
         status = "暂停 · 关闭界面后继续"
+    elif obstructed and not going_up:
+        status = "下行受阻，移到笼中央再试"
     var next_prompt := status if moving else key + " · 升降笼 · " + status
     prompt.visible = moving or not suppressed
     if prompt.text != next_prompt:
@@ -439,7 +441,7 @@ func _physics_process(delta: float) -> void:
         if not already_excepted:player.remove_collision_exception_with(basket)
         if blocked:
             moving=false;recall_trip=false;obstructed=true
-            last_request_text="升降笼通道受阻；清空笼顶或离开笼沿后重试。"
+            last_request_text="下行受阻，移到笼中央再试" if motion.y > 0.0 else "升降笼通道受阻；清空笼顶或离开笼沿后重试。"
             _play_lift_sfx("ui_menu_cancel",-7.0)
             _refresh_prompts(true);return
     basket.position.y=next

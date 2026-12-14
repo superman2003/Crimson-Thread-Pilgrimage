@@ -28,7 +28,7 @@ func ensure_window() -> void:
     window=AcceptDialog.new();window.title="成就";window.min_size=Vector2i(460,420)
     ui.settings.add_child(window);ui.register_text_entry_window(window)
     var column:=VBoxContainer.new();window.add_child(column)
-    list=ItemList.new();list.name="List";list.custom_minimum_size=Vector2(420,340);column.add_child(list)
+    list=RECORD.add_browser(column)
     preload("res://scripts/settings_dialog_layout.gd").install(window,column,Vector2i(460,420))
 
 func open() -> void:

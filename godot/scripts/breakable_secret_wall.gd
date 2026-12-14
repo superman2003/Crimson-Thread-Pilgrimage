@@ -416,6 +416,12 @@ func _poll_player_squeeze(host: Node, player: Node2D) -> void:
 	var squeeze_box := Rect2(global_position + _curtain_rect.position, _curtain_rect.size).grow(6.0)
 	var player_center := player.global_position + Vector2(0.0, -36.0)
 	var in_curtain := squeeze_box.has_point(player_center) or squeeze_box.has_point(player.global_position)
+	# The low south-rootrun floor puts the head under this veil while both probes miss.
+	if clue_id == "ch04_beeswax_nook" and not in_hidden and not in_curtain:
+		var body := player.get_node_or_null("CollisionShape2D") as CollisionShape2D
+		if body != null and body.shape != null:
+			var bounds: Rect2 = body.global_transform * body.shape.get_rect()
+			in_curtain = bounds.intersects(global_transform * _curtain_rect)
 	yielding_to_player = in_hidden or in_curtain
 
 
