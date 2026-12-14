@@ -1130,6 +1130,11 @@ func _target_player() -> CharacterBody2D:
 # While searching, a scan owns its facing until the next search step. Reading
 # motion relative to the actual player must not visually interrupt that scan.
 func _search_owns_facing() -> bool:
+    # A short post owns its idle glance until sight is actually regained.
+    if not is_boss and state == "patrol" and locomotion == "ground" and tactical_role == "patrol" \
+            and last_ai_decision == "patrol" and patrol_pause_timer > 0.0 and lure_timer <= 0.0 \
+            and ENEMY_ATTACK_CHOICE.patrol_walk_range(self) < ENEMY_ATTACK_CHOICE.MIN_PATROL_WALK_RANGE:
+        return true
     return not is_boss and state == "patrol" and locomotion != "stationary" and tactical_role != "guard" \
         and memory_timer > 0.0 and lure_timer <= 0.0
 
@@ -1348,7 +1353,11 @@ func _clear_telegraph() -> void:
 
 
 func shares_body_and_strike_contact() -> bool:
-    if state != "active" or active_attack.is_empty():
+    if active_attack.is_empty():
+        return false
+    if bool(active_attack.get("share_body_and_strike_full_cycle", false)) and state in ["windup", "active", "recover"]:
+        return true
+    if state != "active":
         return false
     var attack_type := String(active_attack.get("type", ""))
     return bool(active_attack.get("share_body_and_strike_contact", attack_type in ["vault", "lunge", "dive"]))
@@ -1381,6 +1390,12 @@ func _on_body_entered(body: Node) -> void:
             if paid_body_or_strike_serial == attack_execution_serial:
                 return
             contact_timer = 0.65
+            if bool(active_attack.get("share_body_and_strike_full_cycle", false)):
+                # Standing melee keeps body contact unguardable in every phase.
+                # The weapon retains its own guard rules and shares this receipt.
+                if DAMAGE_CONTACT.apply(body, damage, global_position, false):
+                    paid_body_or_strike_serial = attack_execution_serial
+                return
             var guard_before := float(body.get("guard_timer")) if body.get("guard_timer") != null else 0.0
             var body_blockable: bool = bool(active_attack.get("blockable", false))
             var guard_source_pos := ENEMY_ATTACK_PHASES.strike_source_position(self, body as Node2D, active_attack, Vector2.INF)
