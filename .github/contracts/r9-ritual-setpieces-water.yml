@@ -14,6 +14,9 @@ on:
       - 'godot/scripts/world_surface_vfx.gd'
       - 'godot/data/ui_en_game.json'
       - 'godot/scripts/ritual_setpieces_water_validation.gd'
+      - 'tools/verify_water_reflection_pose.gd'
+      - 'godot/scripts/player_acrobatics_rig.gd'
+      - 'godot/scripts/decorative_motion.gd'
       - '.github/contracts/r9-ritual-setpieces-water.yml'
 
 permissions:
@@ -45,6 +48,8 @@ jobs:
         run: |
           engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
           mkdir -p "$RUNNER_TEMP/r9-ritual-setpieces-water-logs"
+          "$engine" --headless --fixed-fps 60 --audio-driver Dummy --path godot --script "$PWD/tools/verify_water_reflection_pose.gd" 2>&1 | tee "$RUNNER_TEMP/r9-ritual-setpieces-water-logs/reflection_pose.log"
+          grep -Fx 'WATER_REFLECTION_POSE PASS' "$RUNNER_TEMP/r9-ritual-setpieces-water-logs/reflection_pose.log"
           python3 tools/audit_ui_translations.py
           python3 tools/check_font_coverage.py
           python3 tools/test_ui_text_colors.py

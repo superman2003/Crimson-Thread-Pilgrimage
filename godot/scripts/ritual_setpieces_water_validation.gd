@@ -243,6 +243,11 @@ func _validate_rituals_and_ch01_ch02_ch05_water() -> void:
 		for _tick in 24:
 			await _frames(1)
 		_check(camera.zoom.is_equal_approx(base_zoom), "jump input retracts standalone shrine zoom back to exact baseline")
+		# Recreate the live rig after the no-rig case. Leaving the tree clears its resources.
+		var restored_rig := RIG.ensure_attached(player)
+		_check(is_instance_valid(restored_rig) and restored_rig.get_parent() == player
+			and RIG.get_rig(player) == restored_rig and restored_rig.is_inside_tree(),
+			"later water and ritual checks use the restored player rig")
 
 	# 3. Setpiece B — Weaver Crimson Radial Silhouette Awakening (ability pickup + seal repair + flash_enabled=false + early fade).
 	player.velocity = Vector2.ZERO
