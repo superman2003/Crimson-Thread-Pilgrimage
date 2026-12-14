@@ -104,6 +104,14 @@ static func set_boss_arena_locked(level: Node, locked: bool) -> void:
         var material: String = level._theme_boss_material()
         level.boss_arena_lock_body = level._platform("boss_arena_lock_wall", lock_rect, level._color("2a1715"), material)
         level.boss_arena_lock_body.set_meta("temporary_boss_lock", true)
+        # The boss floor can border a lower exit route. Fence only authored
+        # exits during combat so knockback can't put the player off-camera.
+        var boss_data: Dictionary = level.config.get("boss", {})
+        if boss_data.has("exit_lock_rect"):
+            var exit_rect: Rect2 = level._rect2(boss_data.get("exit_lock_rect", []))
+            if exit_rect.has_area():
+                level.boss_arena_exit_lock_body = level._platform("boss_arena_exit_lock_wall", exit_rect, level._color("2a1715"), material)
+                level.boss_arena_exit_lock_body.set_meta("temporary_boss_lock", true)
         if level.player != null and is_instance_valid(level.player):
             var safe_x = lock_rect.position.x + lock_rect.size.x + 54.0
             if level.player.global_position.x < safe_x:
@@ -123,6 +131,10 @@ static func set_boss_arena_locked(level: Node, locked: bool) -> void:
         level._spawn_route_open_effect(level.boss_arena_lock_body.global_position)
         level.boss_arena_lock_body.queue_free()
     level.boss_arena_lock_body = null
+    if is_instance_valid(level.boss_arena_exit_lock_body):
+        level._spawn_route_open_effect(level.boss_arena_exit_lock_body.global_position)
+        level.boss_arena_exit_lock_body.queue_free()
+    level.boss_arena_exit_lock_body = null
     if is_instance_valid(level.player):
         level.player.remove_camera_lock("boss_arena")
 
