@@ -500,7 +500,9 @@ static func finish_inventory_refresh(ui: Node) -> void:
 static func show_inventory_detail(ui: Node, selected: String) -> void:
     ui.bag_icon.texture=ART.item(selected)
     ui.bag_name.text=ui.level._item_display_name(selected)
-    ui.bag_category_label.text=category_name(ui, String(ui.level._item_data(selected).get("category","Currency")))+"  ·  "+str(ui.level.currency_count if selected=="currency" else ui.level.inventory_counts.get(selected,0))
+    var item: Dictionary=ui.level._item_data(selected)
+    var category:=String(item.get("category","Currency"))
+    ui.bag_category_label.text=category_name(ui, category)+"  ·  "+str(ui.level.currency_count if selected=="currency" else ui.level.inventory_counts.get(selected,0))
     var summary: String=short_item_use(ui,selected)
     var full: String=ui.level._item_display_description(selected)
     var details: Button=ui.bag.get_node("BagItemDetails")
@@ -508,6 +510,9 @@ static func show_inventory_detail(ui: Node, selected: String) -> void:
         details.set_meta("item_id",selected)
         details.set_meta("expanded",false)
         ui.bag_description.get_v_scroll_bar().value=0
+    # Item data also uses Materials as a fallback for uncatalogued lore.
+    if selected=="currency" or (category in ["Materials","Currency"] and not String(item.get("description","")).is_empty()):
+        full=_material_details(summary,full)
     details.visible=not summary.is_empty() and not full.is_empty() and summary!=full
     var expanded: bool=details.visible and bool(details.get_meta("expanded",false))
     details.text="收起" if expanded else "详情"
@@ -517,6 +522,17 @@ static func show_inventory_detail(ui: Node, selected: String) -> void:
     ui.bag_pin.text="取消旅记标记" if bool(ui.level.story_flags.get("ui_pin_"+selected,false)) else "钉在旅记"
     for i in ui.bag_tabs.size():
         ui.bag_tabs[i].add_theme_stylebox_override("normal",ui._tab_style(String(ui.bag_tabs[i].get_meta("bag_category",ui.bag_tabs[i].text))==ui.bag_category))
+
+
+static func _material_details(summary: String, full: String) -> String:
+    if summary.is_empty() or full.is_empty():
+        return full
+    # The catalogue may append the same functional line after the lore.
+    var lines:=PackedStringArray([summary])
+    for line: String in full.split("\n"):
+        if line.trim_prefix("【功能】").strip_edges()!=summary:
+            lines.append(line)
+    return "\n".join(lines)
 
 
 static func short_item_use(ui: Node, item_id: String) -> String:
