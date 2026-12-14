@@ -5,6 +5,7 @@ const TYPE := preload("res://scripts/ui_type_scale.gd")
 const SECONDS := 4.0
 var label: Label
 var left := 0.0
+var presentation_serial := 0
 
 static func show_on(host: Node, names: Array) -> void:
     if names.is_empty() or not is_instance_valid(host) or not host.is_inside_tree():return
@@ -23,6 +24,7 @@ func _ready() -> void:
     add_child(label)
 
 func present(names: Array) -> void:
+    presentation_serial += 1
     label.text="成就 · "+" · ".join(names)
     label.modulate.a=1.0;left=SECONDS;set_process(true)
 
