@@ -113,7 +113,7 @@ static func inherit_species_motion_policy(overrides: Array, species_attacks: Arr
             continue
         for authored in species_attacks:
             if authored is Dictionary and authored.get("id", "") == key and authored.get("type", "") == type:
-                for policy_key in ["recover_on_travel_block", "land_on_rise_block", "shallow_underside_release", "share_body_and_strike_contact"]:
+                for policy_key in ["recover_on_travel_block", "land_on_rise_block", "shallow_underside_release", "share_body_and_strike_contact", "share_body_and_strike_full_cycle"]:
                     var policy: Variant = authored.get(policy_key)
                     if not command.has(policy_key) and policy is bool:
                         command[policy_key] = policy
