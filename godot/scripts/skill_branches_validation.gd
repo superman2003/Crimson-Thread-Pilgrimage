@@ -145,6 +145,20 @@ func run() -> void:
 		if tab.visible:
 			visible_tabs.append(String(tab.get_meta("build_category", "")))
 	check(visible_tabs == ["强化"] and ui.build_category == "强化", "beside an artisan the build page opens on 强化 only")
+	# The visible artisan list must still scroll once deferred layout has settled.
+	await tick(12)
+	var recipes_scroll: ScrollContainer = ui.equipment_scroll
+	var recipes_bar := recipes_scroll.get_v_scroll_bar()
+	check(recipes_bar.visible and recipes_bar.max_value > recipes_bar.page, "artisan recipes retain a scroll range after panel open")
+	var branch_button: Control
+	for row in ui.build_grid.get_children():
+		if row.get_meta("build_id", "") == "branch_cleave_a":
+			branch_button = row
+			break
+	if branch_button != null:
+		recipes_scroll.scroll_vertical = roundi(branch_button.position.y)
+		await tick(4)
+	check(branch_button != null and recipes_scroll.scroll_vertical > 0 and recipes_scroll.get_global_rect().has_point(branch_button.get_global_rect().get_center()), "the long-thrust recipe below the first page can be brought into view")
 	ui.build_selection = "branch_cleave_a"
 	ui.refresh_build()
 	await tick(2)

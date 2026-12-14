@@ -195,6 +195,7 @@ func run() -> void:
                     break
                 check(true, "")
         if index == 0:
+            await check_court_descent()
             await check_tread_underside("sw21")
             await check_solid_underside(Vector2(2920, 3636), "terrain_court_station_ramp")
             await check_solid_underside(Vector2(3550, 2252), "terrain_court_upper_ramp")
@@ -215,6 +216,29 @@ func run() -> void:
     for failure in failures:
         push_error(failure)
     quit(0 if failures.is_empty() else 1)
+
+
+func check_court_descent() -> void:
+    # The corner under hw03 can register as either a wall or a ceiling
+    # depending on the subpixel position at the start of the descent.
+    for start_x in [3072.90625, 3073.0]:
+        var start := Vector2(start_x, 3608)
+        if not await place(start):
+            check(false, "cannot settle on hw02 at %s" % start)
+            continue
+        await frames(3)
+        Input.action_press("move_left")
+        var clear := true
+        var goal := Vector2(2766, 3784)
+        for tick in 100:
+            await frames(1)
+            if player.is_on_ceiling() or player.is_on_wall():
+                clear = false
+                break
+            if landed(goal):
+                break
+        release_input()
+        check(clear and landed(goal), "hw02 to hw01 from %s clips or stalls at %s" % [start, player.position])
 
 
 func check_solid_underside(feet: Vector2, terrain_id: String) -> void:

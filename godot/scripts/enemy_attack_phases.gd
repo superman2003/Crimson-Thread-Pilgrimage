@@ -718,7 +718,10 @@ static func try_damage_player(actor: Node, command: Dictionary, previous_positio
                 target.remove_meta(PLAYER_DAMAGE.INCOMING_ATTACKER_META)
         var guard_after := float(target.get("guard_timer")) if is_instance_valid(target) and not target.is_queued_for_deletion() and target.get("guard_timer") != null else 0.0
         var blocked := guard_before > 0.0 and guard_after <= 0.0
-        if (accepted or blocked) and shares_contact:
+        # A full-cycle melee strike can be guarded, but its later body contact
+        # remains unguardable. Only a wound spends that shared opportunity.
+        var guard_spends_contact := blocked and not bool(command.get("share_body_and_strike_full_cycle", false))
+        if shares_contact and (accepted or guard_spends_contact):
             actor.paid_body_or_strike_serial = actor.attack_execution_serial
         if accepted and not actor.dying and not actor.is_queued_for_deletion():actor._play_combat_material("impact",-12.0)
         if accepted and not actor.dying and not actor.is_queued_for_deletion() and bool(command.get("leech",false)):
