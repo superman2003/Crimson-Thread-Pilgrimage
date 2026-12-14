@@ -28,6 +28,17 @@ static func build_dialogue(ui: Node) -> void:
     ui.dialogue_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
     ui.dialogue_scroll.focus_mode=Control.FOCUS_ALL
     ui.dialogue.add_child(ui.dialogue_scroll)
+    # Keep the reading focus outside the scrolled text and out of hit testing.
+    var focus_mark:=ColorRect.new()
+    focus_mark.name="DialogueReadingFocus"
+    focus_mark.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    focus_mark.color=ui.GOLD
+    focus_mark.position=ui.dialogue_scroll.position-Vector2(9,0)
+    focus_mark.size=Vector2(3,ui.dialogue_scroll.size.y)
+    focus_mark.hide()
+    ui.dialogue.add_child(focus_mark)
+    ui.dialogue_scroll.focus_entered.connect(focus_mark.show)
+    ui.dialogue_scroll.focus_exited.connect(focus_mark.hide)
     ui.dialogue_body=ui._label(ui.dialogue_scroll,"",Vector2.ZERO,Vector2(854,140),int(ui.accessibility["subtitle_size"]),ui.IVORY)
     ui.dialogue_body.add_theme_font_override("font",ui.FONT)
     ui.dialogue_body.size_flags_horizontal=Control.SIZE_EXPAND_FILL
