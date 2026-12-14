@@ -94,7 +94,7 @@ PROFILES={
  A('pollen_arcs','弦音花粉','fan',reach=440,shot_count=4,spread=.6,projectile_speed=145,skin='pollen',snare=.85,windup=.85),
  A('pollen_spots','错位花粉圈','pool',reach=400,shot_count=2,spacing=105,radius=36,warning=.95,hazard_life=1.5,windup=.7)]),
 'thorn_bloom_mote':profile('flight','花心投种，落点生刺；近处吐针',[
- A('bloom_seeds','花种落刺','rootline',reach=340,shot_count=2,spacing=80,targeted=True,warning=.7,radius=25,windup=.7),
+ A('bloom_seeds','花种落刺','rootline',reach=340,shot_count=2,spacing=80,targeted=True,warning=.7,radius=25,windup=.7,single_wound_per_release=True),
  A('bloom_needle','花蕊针','projectile',reach=340,projectile_speed=240,skin='thorn',windup=.5)],hover_height=135),
 'obsidian_spearman':profile('ground','长枪平刺与上挑，攻击距离不同',[
  A('obsidian_thrust','黑曜直刺','lunge',reach=240,active=.3,lunge_speed=230,hit_width=172,offset=82,hit_height=42,windup=.6),
