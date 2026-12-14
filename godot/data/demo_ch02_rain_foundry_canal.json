@@ -5934,12 +5934,34 @@
       "rect": [
         6040,
         1840,
-        380,
+        329,
         40
       ],
       "color": "2c3540",
       "material": "wet_metal",
       "collision_role": "floor",
+      "route_role": "branch",
+      "art": {
+        "variant": 0,
+        "flip_h": true,
+        "body_variants": [
+          0,
+          8,
+          11
+        ]
+      }
+    },
+    {
+      "id": "pw_floor_lift_lip",
+      "rect": [
+        6369,
+        1840,
+        51,
+        40
+      ],
+      "color": "2c3540",
+      "material": "wet_metal",
+      "collision_role": "one_way",
       "route_role": "branch",
       "art": {
         "variant": 0,
