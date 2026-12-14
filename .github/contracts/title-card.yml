@@ -4,6 +4,8 @@ on:
     paths:
       - 'godot/scripts/title_card*.gd'
       - 'godot/scripts/achievements.gd'
+      - 'godot/scripts/achievement_notice.gd'
+      - 'godot/scripts/pause_menu.gd'
       - 'godot/scripts/main_level.gd'
       - 'godot/scripts/level_travel_async.gd'
       - 'godot/scripts/level_activation.gd'
@@ -60,10 +62,20 @@ jobs:
             /godot/scripts/boss_rush.gd
             /godot/scripts/audio_retirement.gd
             /godot/scripts/achievements.gd
+            /godot/scripts/achievement_notice.gd
             /godot/scripts/journey_progress.gd
             /godot/scripts/permanent_ability_roles.gd
             /godot/scripts/journey_desk_store.gd
             /godot/scripts/title_card_validation.gd
+            /godot/scripts/hand_drawn_assets.gd
+            /godot/scripts/background_resource_job.gd
+            /godot/scripts/dialog_focus_bridge.gd
+            /godot/scripts/pause_menu.gd
+            /godot/scripts/ui_spacing_scale.gd
+            /godot/scripts/input_prompt_bindings.gd
+            /godot/scripts/world_state.gd
+            /godot/scripts/world_coordinates.gd
+            /godot/data/world_layout.json
             /tools/run_title_card_contract.py
           sparse-checkout-cone-mode: false
       - name: Install Godot 4.6.1
