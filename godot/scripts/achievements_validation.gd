@@ -124,7 +124,15 @@ func run() -> void:
     var record3:=fresh_record();record3.sync(journey(1,1,0.0,0.0),900)
     launcher.pressed.emit();await process_frame
     check(desk.window.visible and desk.list.item_count==MODEL.LIST.size(),"the settings window lists every achievement")
-    check(desk.list.get_item_text(0).begins_with("● ") and desk.list.get_item_text(2).begins_with("● ") and desk.list.is_item_disabled(1),"settings list shows what is earned")
+    check(desk.list.get_item_text(0)=="● 第一缕线" and desk.list.get_item_text(2).begins_with("● ") and desk.list.get_item_text(1)=="○ 八线俱全",
+        "settings list shows names and what is earned without duplicating objectives")
+    var goal := desk.list.get_node_or_null("../Goal") as Label
+    check(goal!=null and goal.text=="取得第一项永久能力" and goal.autowrap_mode==TextServer.AUTOWRAP_WORD_SMART,
+        "a complete wrapped goal is visible by default")
+    check(not desk.list.is_item_disabled(1), "an unearned achievement can be inspected")
+    desk.list.select(1)
+    desk.list.item_selected.emit(1)
+    check(goal!=null and goal.text=="取得全部八项永久能力","selecting the locked entry reveals its complete goal")
     shell.settings.visible=false;await process_frame
     check(not desk.window.visible,"the window closes with the settings page")
     shell.queue_free();await process_frame
@@ -138,7 +146,10 @@ func run() -> void:
     var window:=card.get_node_or_null("Achievements") as AcceptDialog
     var list:=window.find_child("List",true,false) as ItemList if window!=null else null
     check(window!=null and window.visible and paused and is_instance_valid(card),"the list opens over the card; the world stays held")
-    check(list!=null and list.item_count==MODEL.LIST.size() and list.get_item_text(0).begins_with("● 第一缕线") and list.get_item_text(1).begins_with("○ ") and list.is_item_disabled(1),"earned and unearned entries are told apart")
+    check(list!=null and list.item_count==MODEL.LIST.size() and list.get_item_text(0)=="● 第一缕线" and list.get_item_text(1)=="○ 八线俱全" and not list.is_item_disabled(1),
+        "the title list distinguishes earned entries and lets players inspect locked ones")
+    var title_goal := list.get_node_or_null("../Goal") as Label if list!=null else null
+    check(title_goal!=null and title_goal.text=="取得第一项永久能力", "the title list shows the selected goal as well")
     window.hide();card.choose("continue");await process_frame
     check(not paused,"continuing still releases the world")
     CARD.shown=false
