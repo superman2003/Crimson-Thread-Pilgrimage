@@ -571,31 +571,23 @@ static func input(ui: Node, event: InputEvent) -> void:
             ui._scroll_journal(step)
             ui.get_viewport().set_input_as_handled()
             return
-    if ui.bag.visible and ui.bag_category != "旅记":
-        var horizontal_nav := event.is_action_pressed("ui_left", true) or event.is_action_pressed("ui_right", true)
-        var joy_vertical_nav := event is InputEventJoypadButton and (event.is_action_pressed("ui_up", true) or event.is_action_pressed("ui_down", true))
-        if ((event is InputEventKey or event is InputEventJoypadButton) and horizontal_nav) or joy_vertical_nav:
-            # Let native GUI navigation choose the neighbor first. Only an
-            # actual key/d-pad movement onto a tile previews that item.
+    if ui.bag.visible and (event is InputEventKey or event is InputEventJoypadButton):
+        var vertical := event.is_action_pressed("ui_up", true) or event.is_action_pressed("ui_down", true)
+        var horizontal := event.is_action_pressed("ui_left", true) or event.is_action_pressed("ui_right", true)
+        if ui.bag_category != "旅记" and (vertical or horizontal):
+            # Preview only after the GUI picks the spatial neighbor.
             BAG.select_after_native_focus.call_deferred(ui, BAG.item_focus_id(ui))
-    if ui.bag.visible and event is InputEventKey:
-        var nav_code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-        if nav_code in [KEY_UP,KEY_DOWN]:
-            if not event.pressed:
-                ui.set_meta("bag_vertical_native", false)
-            else:
-                var focused_ctrl: Control = ui.get_viewport().gui_get_focus_owner()
-                if focused_ctrl == null or ui.bag_grid.is_ancestor_of(focused_ctrl):
-                    ui.set_meta("bag_vertical_native", false)
-                    # Main polls these keys to move bag selection; consume GUI navigation
-                    # so one key never advances both the gameplay selection and focus.
-                    ui.get_viewport().set_input_as_handled()
-                    return
-                ui.set_meta("bag_vertical_native", true)
-                if nav_code == KEY_DOWN and ui.bag_category != "旅记" and ui.bag_tabs.has(focused_ctrl):
-                    # Enter the grid at its native neighbor, then preview that
-                    # tile. Do not step selection or handle the GUI event.
-                    BAG.select_after_native_focus.call_deferred(ui, BAG.item_focus_id(ui))
+        if event is InputEventKey and event.pressed:
+            var arrow: bool = event.keycode in [KEY_UP, KEY_DOWN] or (event.keycode == 0 and event.physical_keycode in [KEY_UP, KEY_DOWN])
+            if vertical or arrow:
+                if ui.bag_category == "旅记":
+                    var focused_ctrl: Control = ui.get_viewport().gui_get_focus_owner()
+                    if focused_ctrl == null or ui.bag_grid.is_ancestor_of(focused_ctrl):
+                        # The journal still consumes the sequential action.
+                        ui.get_viewport().set_input_as_handled()
+                        return
+                # A release may happen outside the bag. Suppress only this press.
+                ui.set_meta("bag_vertical_event", event)
     if build_pressed:
         ui._request_build_toggle()
         ui.get_viewport().set_input_as_handled()
