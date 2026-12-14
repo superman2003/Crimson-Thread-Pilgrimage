@@ -29,6 +29,7 @@ func run() -> void:
 	await PHYSICS_REGRESSIONS.run(self)
 	_check_phase_censor_fan_receipt()
 	_check_kneeling_crossbow_release_wound()
+	_check_old_road_chariot_caltrop_wound()
 	RETIRE.retire_tree(root)
 	preload("res://scripts/audio_director.gd")._stream_cache.clear()
 	await process_frame
@@ -125,4 +126,60 @@ func _check_kneeling_crossbow_release_wound() -> void:
 		var hp_before := target.hp
 		heavy[0]._apply_player_contact(target, heavy[0].position)
 		check(target.hp == hp_before - 1, "floor-level heavy bolt can still deal its own wound")
+	stage.queue_free()
+
+
+
+func _check_old_road_chariot_caltrop_wound() -> void:
+	var stage := FIXTURES.MotionStage.new()
+	root.add_child(stage)
+	var target := FIXTURES.PaidTarget.new()
+	stage.add_child(target)
+	var chapter: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+		"res://data/demo_ch05_obsidian_pilgrim_road.json"))
+	var placement: Dictionary = {}
+	for entry: Dictionary in chapter.enemy_spawns:
+		if entry.id == "E02":
+			placement = entry
+			break
+	check(placement.get("elite", false), "old-road chariot fixture uses the authored elite placement")
+	if placement.is_empty():
+		stage.queue_free()
+		return
+	var chariot := FIXTURES.Enemy.new()
+	chariot.configure(placement, "", false, chapter.ai_profiles.pilgrim_chariot)
+	stage.add_child(chariot)
+	chariot.attack_direction = -1
+	chariot.attack_target = Vector2(250, 40)
+	var caltrops: Dictionary = {}
+	var has_drift := false
+	for command: Dictionary in chariot.ai_commands:
+		if command.id == "chariot_caltrops":
+			caltrops = command
+		elif command.id == "chariot_elite_drift":
+			has_drift = true
+	check(not caltrops.is_empty() and has_drift, "old-road chariot retains caltrops and elite drift")
+	if caltrops.is_empty():
+		stage.queue_free()
+		return
+	chariot._spawn_command_effects(caltrops, true)
+	var first := chariot.owned_attack_effects.duplicate()
+	check(first.size() == 3, "old-road chariot still creates three patches")
+	if first.size() == 3:
+		for patch: Node in first:
+			check(patch.damage == 2 and not patch.get_meta("blockable", true)
+				and is_equal_approx(patch.arm_delay, 1.6),
+				"each old-road patch keeps its damage, warning, and unblockability")
+		target.reject_next = true
+		check(not first[2]._apply_player_contact(target, first[2].position) and target.hp == 20,
+			"a rejected contact does not wound")
+		check(first[1]._apply_player_contact(target, first[1].position) and target.hp == 18,
+			"the center patch still wounds after a rejected contact")
+		check(not first[0]._apply_player_contact(target, first[0].position) and target.hp == 18,
+			"a neighboring old-road patch does not re-wound in the same cast")
+		var before := target.hp
+		chariot._spawn_command_effects(caltrops, true)
+		var later := chariot.owned_attack_effects.slice(first.size())
+		check(later.size() == 3 and later[0]._apply_player_contact(target, later[0].position)
+			and target.hp == before - 2, "the next old-road cast can wound again")
 	stage.queue_free()

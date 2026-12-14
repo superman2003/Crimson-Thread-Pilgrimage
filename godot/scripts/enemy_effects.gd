@@ -108,7 +108,8 @@ static func spawn_command_effects(actor: Node, command: Dictionary, warning: boo
         actor._effect("beam",origin,aim,command,warn,float(command.get("hazard_life",.4)))
     elif type in ["pool","rootline"]:
         var ground_wound_receipt: Array[bool] = []
-        if bool(command.get("single_wound_per_release", false)):
+        var one_wound_attacks: Array = actor.ai_profile.get("single_wound_ground_attacks", [])
+        if bool(command.get("single_wound_per_release", false)) or String(command.get("id", "")) in one_wound_attacks:
             ground_wound_receipt.append(false)
         for i in range(count):
             var x = actor.attack_target.x+(i-(count-1)*.5)*float(command.get("spacing",90))
