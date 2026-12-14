@@ -169,6 +169,10 @@ def build(path, number):
                                 box(3776, 4640, 3872, 4672),
                                 box(3648, 4672, 3872, 4704))
         solid = solid.difference(unary_union(archive_descent_cuts))
+    if number == 4:
+        # Carry the south bed's lip into the first solid cell below the wax step.
+        # Leave the 78px climb intact; avoid a 48px-wide, one-cell-deep toe trap.
+        solid = solid.union(box(4544, 2432, 4608, 2464))
     # Conservative rasterisation: only fully solid cells receive a collider.
     cell=32; prepared=prep(solid); rows=[]
     for y in range(-256,d['world']['height']+256,cell):

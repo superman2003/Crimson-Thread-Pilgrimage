@@ -1265,6 +1265,7 @@
         "animation": "attack",
         "desire_cost": 0.7,
         "mechanic": "断页大刀",
+        "share_body_and_strike_full_cycle": true,
         "blockable": true,
         "offset_y": -54
       },
@@ -1317,6 +1318,7 @@
           "animation": "attack",
           "desire_cost": 0.9,
           "mechanic": "断契回斩",
+          "share_body_and_strike_full_cycle": true,
           "blockable": false,
           "elite_only": true
         }
@@ -1428,6 +1430,7 @@
         "id": "vine_roots",
         "name": "三段根刺",
         "type": "rootline",
+        "single_wound_per_release": true,
         "range": 320,
         "windup": 0.7,
         "active": 0.24,
@@ -1803,7 +1806,8 @@
         "warning": 0.7,
         "radius": 25,
         "blockable": false,
-        "min_range": 105
+        "min_range": 105,
+        "single_wound_per_release": true
       },
       {
         "id": "bloom_needle",
@@ -2710,7 +2714,8 @@
         "projectile_speed": 210,
         "skin": "metal",
         "blockable": true,
-        "min_range": 105
+        "min_range": 105,
+        "single_wound_per_release": true
       }
     ],
     "hover_height": 175,

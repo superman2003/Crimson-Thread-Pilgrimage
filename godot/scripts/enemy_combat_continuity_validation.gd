@@ -15,6 +15,9 @@ class Target extends CharacterBody2D:
         if not accept:return false
         hp-=amount;return true
 
+class GroundStage extends Node2D:
+    var chapter_terrain: Node
+
 class SoundEnemy extends "res://scripts/enemy_actor.gd":
     var heard: Array=[]
     func _play_sfx(key: String,volume: float=-6,pitch: float=1,priority: int=1) -> void:
@@ -30,6 +33,8 @@ func check(ok: bool,label: String) -> void:
 
 func run() -> void:
     _check_beeswax_trial_hover()
+    _check_vine_root_volley_wounds()
+    _check_bloom_seed_wounds()
     var stage:=Node2D.new();root.add_child(stage)
     var target:=Target.new();target.position=Vector2(360,300);target.add_to_group("player");stage.add_child(target)
     var enemy:=SoundEnemy.new()
@@ -337,3 +342,101 @@ func _check_beeswax_trial_hover() -> void:
     check(bee._target_in_engage_window(waiting, 300.0) and bee._has_line_of_sight(waiting),
         "a nearby eligible target still has line of sight and attack range")
     arena.free()
+
+
+func _check_vine_root_volley_wounds() -> void:
+    var stage := GroundStage.new()
+    root.add_child(stage)
+    var enemy := SoundEnemy.new()
+    enemy.configure({"id": "vine_volley", "kind": "vine_crawler", "hp": 7}, "", false)
+    enemy.position = Vector2(300, 300)
+    stage.add_child(enemy)
+    enemy.set_physics_process(false)
+    var target := Target.new()
+    stage.add_child(target)
+    var command: Dictionary = {}
+    for attack: Dictionary in enemy.ai_commands:
+        if attack.get("id") == "vine_roots":
+            command = attack
+        elif attack.get("id") == "vine_bite":
+            check(not bool(attack.get("single_wound_per_release", false)), "vine bite does not share the eruption rule")
+    if command.is_empty():
+        check(false, "the production vine rootline is configured")
+        stage.free()
+        return
+    for direction: int in [-1, 1]:
+        enemy.attack_direction = direction
+        var prior_count := enemy.owned_attack_effects.size()
+        enemy._spawn_command_effects(command, true)
+        var blasts := enemy.owned_attack_effects.slice(prior_count)
+        check(blasts.size() == 3, "vine rootline keeps all three eruptions")
+        if blasts.size() != 3:
+            continue
+        for i: int in range(3):
+            check(blasts[i].effect_kind == "eruption" and is_equal_approx(blasts[i].position.x, 300.0 + direction * (i + 1) * 85.0)
+                and is_equal_approx(blasts[i].arm_delay, 1.25 + i * 0.12),
+                "vine rootline keeps each warning position and stagger")
+        var before := target.hp
+        target.accept = false
+        check(not blasts[0]._apply_player_contact(target, blasts[0].position) and target.hp == before,
+            "a rejected contact does not spend this cast's wound")
+        target.accept = true
+        check(blasts[0]._apply_player_contact(target, blasts[0].position) and target.hp == before - 1,
+            "the first reachable eruption in each cast still wounds")
+        check(not blasts[1]._apply_player_contact(target, blasts[1].position)
+            and not blasts[2]._apply_player_contact(target, blasts[2].position) and target.hp == before - 1,
+            "the two sibling eruptions cannot chain extra wounds after knockback")
+    stage.free()
+
+
+func _check_bloom_seed_wounds() -> void:
+    var stage := GroundStage.new()
+    root.add_child(stage)
+    var enemy := SoundEnemy.new()
+    enemy.configure({"id": "E05", "kind": "thorn_bloom_mote", "hp": 8}, "", false)
+    enemy.position = Vector2(300, 200)
+    enemy.attack_target = Vector2(460, 320)
+    stage.add_child(enemy)
+    enemy.set_physics_process(false)
+    var target := Target.new()
+    stage.add_child(target)
+    var seeds: Dictionary = {}
+    var needle: Dictionary = {}
+    for attack: Dictionary in enemy.ai_commands:
+        if attack.id == "bloom_seeds":
+            seeds = attack
+        elif attack.id == "bloom_needle":
+            needle = attack
+    if seeds.is_empty() or needle.is_empty():
+        check(false, "the production bloom has both attacks")
+        stage.free()
+        return
+    check(not bool(seeds.get("blockable", true)), "seed eruptions remain unblockable")
+    for first: int in [0, 1]:
+        var prior_count := enemy.owned_attack_effects.size()
+        enemy._spawn_command_effects(seeds, true)
+        var pair := enemy.owned_attack_effects.slice(prior_count)
+        check(pair.size() == 2, "both seed clusters remain")
+        if pair.size() != 2:
+            continue
+        for i: int in range(2):
+            check(pair[i].effect_kind == "eruption" and is_equal_approx(pair[i].position.x, 420.0 + 80.0 * i)
+                and is_equal_approx(pair[i].arm_delay, 1.4 + 0.12 * i) and is_equal_approx(pair[i].radius, 25.0),
+                "each seed keeps its targeted position, radius and stagger")
+        var before := target.hp
+        target.accept = false
+        check(not pair[first]._apply_player_contact(target, pair[first].position) and target.hp == before,
+            "rejected seed contact does not spend this cast's wound")
+        target.accept = true
+        check(pair[first]._apply_player_contact(target, pair[first].position) and target.hp == before - 1,
+            "either seed can be the first wound of a fresh cast")
+        check(not pair[1 - first]._apply_player_contact(target, pair[1 - first].position) and target.hp == before - 1,
+            "knockback into the sibling cluster cannot wound again")
+    var count := enemy.owned_attack_effects.size()
+    enemy._spawn_command_effects(needle, false)
+    var shots := enemy.owned_attack_effects.slice(count)
+    var hp := target.hp
+    check(shots.size() == 1 and shots[0].shared_wound_receipt.is_empty()
+        and shots[0]._apply_player_contact(target, shots[0].position) and target.hp == hp - 1,
+        "the next needle wounds independently of the seed pair")
+    stage.free()

@@ -5,7 +5,9 @@ class PaidTarget extends CharacterBody2D:
 	var hp := 20
 	var ui_input_locked := false
 	var reject_next := false
-	func take_damage(amount: int, _point: Vector2, _blockable: bool) -> bool:
+	var last_blockable := false
+	func take_damage(amount: int, _point: Vector2, blockable: bool) -> bool:
+		last_blockable = blockable
 		if reject_next:
 			reject_next = false
 			return false
