@@ -550,6 +550,9 @@ func _apply_active_pose(
 	var variant := CELS.normalize_crest_variant(crest_key)
 	current_crest_variant = variant
 	var target_frames := CELS.get_lazy_frames(variant, anim_name)
+	if target_frames.get_frame_count(anim_name) == 0:
+		_deactivate(player)
+		return
 	if sprite_frames != target_frames:
 		sprite_frames = target_frames
 	if animation != anim_name:

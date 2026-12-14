@@ -246,14 +246,6 @@ func _bag_focus_flow(scene: Node) -> void:
 
 
 
-func _expected_details(scene: Node, item_id: String, summary: String, full: String) -> String:
-    var entry: Dictionary = scene._item_data(item_id)
-    if item_id != "currency" and (entry.get("category", "") not in ["Materials", "Currency"] or entry.get("description", "") == ""):
-        return full
-    var suffix := "\n【功能】" + summary
-    return summary + "\n" + full.trim_suffix(suffix)
-
-
 func _verify_expandable_card(scene: Node, ui: Node, bag: Variant, details: Button, english: Dictionary,
         item_id: String, expected_short: String = "") -> void:
     bag.show_inventory_detail(ui, item_id)
@@ -275,6 +267,14 @@ func _verify_expandable_card(scene: Node, ui: Node, bag: Variant, details: Butto
         item_id + " Details keeps authored text and material use without duplicating the function")
     details.pressed.emit()
     _assert(ui.bag_description.text == shown and not bool(details.get_meta("expanded")), item_id + " Collapse returns to the short text")
+
+
+func _expected_details(scene: Node, item_id: String, summary: String, full: String) -> String:
+    var entry: Dictionary = scene._item_data(item_id)
+    if item_id != "currency" and (entry.get("category", "") not in ["Materials", "Currency"] or entry.get("description", "") == ""):
+        return full
+    var suffix := "\n【功能】" + summary
+    return summary + "\n" + full.trim_suffix(suffix)
 
 
 func _compact_bag_copy_and_full_catalog_gate(scene: Node) -> void:

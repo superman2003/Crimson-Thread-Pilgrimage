@@ -1348,7 +1348,11 @@ func _clear_telegraph() -> void:
 
 
 func shares_body_and_strike_contact() -> bool:
-    if state != "active" or active_attack.is_empty():
+    if active_attack.is_empty():
+        return false
+    if bool(active_attack.get("share_body_and_strike_full_cycle", false)) and state in ["windup", "active", "recover"]:
+        return true
+    if state != "active":
         return false
     var attack_type := String(active_attack.get("type", ""))
     return bool(active_attack.get("share_body_and_strike_contact", attack_type in ["vault", "lunge", "dive"]))
@@ -1381,6 +1385,12 @@ func _on_body_entered(body: Node) -> void:
             if paid_body_or_strike_serial == attack_execution_serial:
                 return
             contact_timer = 0.65
+            if bool(active_attack.get("share_body_and_strike_full_cycle", false)):
+                # Standing melee keeps body contact unguardable in every phase.
+                # The weapon retains its own guard rules and shares this receipt.
+                if DAMAGE_CONTACT.apply(body, damage, global_position, false):
+                    paid_body_or_strike_serial = attack_execution_serial
+                return
             var guard_before := float(body.get("guard_timer")) if body.get("guard_timer") != null else 0.0
             var body_blockable: bool = bool(active_attack.get("blockable", false))
             var guard_source_pos := ENEMY_ATTACK_PHASES.strike_source_position(self, body as Node2D, active_attack, Vector2.INF)
