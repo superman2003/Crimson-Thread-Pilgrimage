@@ -184,7 +184,8 @@ static func nearest_interactable(level: Node, radius: float, use_cache: bool = f
     var level_id := level.get_instance_id()
     var player_pos: Vector2 = level.player.global_position
     var children := LEVEL_HOST.children(level)
-    var state := [level.demo_complete, sealed_fight(level), level.locked_gate_bodies.size()]
+    var bell_tongue_trial: bool = level.get("active_challenge_id") == "ch06_bell_tongue_trial"
+    var state := [level.demo_complete, sealed_fight(level), level.locked_gate_bodies.size(), bell_tongue_trial]
     if use_cache and frame == _cache_frame and level_id == _cache_level_id and radius == _cache_radius \
             and player_pos == _cache_player_pos and children.size() == _cache_child_count and state == _cache_state:
         if not _cache_has_result:
@@ -210,6 +211,9 @@ static func nearest_interactable(level: Node, radius: float, use_cache: bool = f
         # The closed combat gate is scenery until this encounter has ended.
         # Actual dispatch and the world-space prompt share this decision.
         if kind == "boss_gate" and sealed_fight(level):
+            continue
+        # The adjacent speaker must not interrupt the active Bell Tongue trial.
+        if bell_tongue_trial and kind == "npc" and area.name == &"npc_crown_tongue":
             continue
         var distance: float = player_pos.distance_squared_to(area.global_position)
         if not is_finite(distance) or distance > radius * radius:

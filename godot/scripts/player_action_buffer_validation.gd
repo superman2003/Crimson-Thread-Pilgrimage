@@ -310,8 +310,9 @@ func _run() -> void:
     await _frames(28)
     _check(player.dash_count == 0 and player.buffered_action == &"", "Earlier press still expires; grace cannot queue across long recovery")
 
-    await _reset()
     var authored_catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/build_catalog.json"))
+    await _verify_cleave_handoff(authored_catalog.skills.cleave.duplicate(true))
+    await _reset()
     var quick_ward: Dictionary = authored_catalog.skills.ward.duplicate(true)
     var quick_modifiers: Dictionary = quick_ward.branches.b.modifiers
     quick_ward.id = "ward"
@@ -468,6 +469,37 @@ func _run() -> void:
     for failure in failures: push_error(failure)
     print("PLAYER_ACTION_BUFFER checks=%d failures=%d" % [checks, failures.size()])
     quit(0 if failures.is_empty() else 1)
+
+
+func _verify_cleave_handoff(cleave: Dictionary) -> void:
+    cleave.id = "cleave"
+    for ticks: int in [6, 7]:
+        await _reset()
+        player.configure_selected_skill(cleave)
+        player.energy = 100
+        player.skill_cooldown = 0.0
+        _check(player.cast_selected_skill(), "Cleave starts for the basic handoff")
+        for frame in range(45):
+            if player.attack_timer <= ticks / 60.0:
+                break
+            await _frames(1)
+        _check(player.attack_timer > (ticks - 1) / 60.0 and player.attack_timer <= ticks / 60.0,
+            "Cleave has exactly %d physics ticks left" % ticks)
+        var before := player.strike_count
+        Input.action_press("move_left")
+        Input.action_press("attack")
+        await _frames(1)
+        Input.action_release("move_left")
+        await _frames(ticks - 1)
+        _check(player.strike_count == before and player.attack_timer == 0.0, "Basic never interrupts cleave")
+        await _frames(1)
+        var expected := before + int(ticks == 6)
+        var first_legal := player.strike_count
+        _check(first_legal == expected and (ticks == 7 or player.current_attack_direction == Vector2.LEFT),
+            "Only a press within 100ms starts a basic on the first legal tick with its original aim")
+        await _frames(30)
+        Input.action_release("attack")
+        _check(player.strike_count == first_legal and player.buffered_action == &"", "Held input never repeats or fires late")
 
 
 func _resume_button(down: bool, index: JoyButton = JOY_BUTTON_B) -> void:
