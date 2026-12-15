@@ -9,6 +9,7 @@ const MOTION := preload("res://scripts/decorative_motion.gd")
 const BUCKET_WIDTH := 512.0
 const CULL_QUANTUM := 128.0
 const CULL_MARGIN := 112.0
+const MOTIF_PADDING := 36.0
 const CAVE_GRID := 256.0
 const RUSH_RADIUS_X := 56.0
 const RUSH_RADIUS_Y := 52.0
@@ -558,11 +559,11 @@ func refresh_view(explicit_world_bounds: Rect2 = Rect2()) -> void:
         raw = _compute_world_viewport()
     if not raw.has_area():
         return
-    var margin := 384.0 if not _use_aa else CULL_MARGIN
-    var quantum := 512.0 if not _use_aa else CULL_QUANTUM
-    var grown := raw.grow(margin)
-    var start := (grown.position / quantum).floor() * quantum
-    var finish := (grown.end / quantum).ceil() * quantum
+    # Software GL replays cached drawing commands every frame. Keep the same
+    # overscan as hardware GL instead of submitting several adjacent floors.
+    var grown := raw.grow(CULL_MARGIN)
+    var start := (grown.position / CULL_QUANTUM).floor() * CULL_QUANTUM
+    var finish := (grown.end / CULL_QUANTUM).ceil() * CULL_QUANTUM
     var quantized := Rect2(start, finish - start)
     if quantized == _cull_bounds:
         return
@@ -788,8 +789,7 @@ func _draw_static_back_canvas(canvas: CanvasItem) -> void:
     var bounds := _active_draw_bounds()
     var b0 := floori(bounds.position.x / BUCKET_WIDTH)
     var b1 := floori(bounds.end.x / BUCKET_WIDTH)
-    var min_y := bounds.position.y - 36.0
-    var max_y := bounds.end.y + 36.0
+    var visible_centers := bounds.grow(MOTIF_PADDING)
     var ref_y := bounds.get_center().y
 
     for b in range(b0, b1 + 1):
@@ -802,14 +802,14 @@ func _draw_static_back_canvas(canvas: CanvasItem) -> void:
             for c_idx in c_list:
                 var piece: Dictionary = coping_pieces[c_idx]
                 var p: Vector2 = piece.pos
-                if p.y >= min_y and p.y <= max_y:
+                if visible_centers.has_point(p):
                     _draw_coping_piece(canvas, piece, bucket_origin)
         if static_back_buckets.has(b):
             var s_list: PackedInt32Array = static_back_buckets[b]
             for idx in s_list:
                 var c: Dictionary = clusters[idx]
                 var p: Vector2 = c.pos
-                if p.y >= min_y and p.y <= max_y:
+                if visible_centers.has_point(p):
                     _draw_cluster(canvas, c, 0.0, bucket_origin)
     canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -818,8 +818,7 @@ func _draw() -> void:
     var bounds := _active_draw_bounds()
     var b0 := floori(bounds.position.x / BUCKET_WIDTH)
     var b1 := floori(bounds.end.x / BUCKET_WIDTH)
-    var min_y := bounds.position.y - 36.0
-    var max_y := bounds.end.y + 36.0
+    var visible_centers := bounds.grow(MOTIF_PADDING)
     var ref_y := bounds.get_center().y
 
     for b in range(b0, b1 + 1):
@@ -831,7 +830,7 @@ func _draw() -> void:
         for idx in list:
             var c: Dictionary = clusters[idx]
             var p: Vector2 = c.pos
-            if p.y >= min_y and p.y <= max_y:
+            if visible_centers.has_point(p):
                 _draw_cluster(self, c, bend_angles[idx], bucket_origin)
     draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -840,8 +839,7 @@ func _draw_front_canvas(canvas: CanvasItem) -> void:
     var bounds := _active_draw_bounds()
     var b0 := floori(bounds.position.x / BUCKET_WIDTH)
     var b1 := floori(bounds.end.x / BUCKET_WIDTH)
-    var min_y := bounds.position.y - 36.0
-    var max_y := bounds.end.y + 36.0
+    var visible_centers := bounds.grow(MOTIF_PADDING)
     var ref_y := bounds.get_center().y
     for b in range(b0, b1 + 1):
         if front_buckets.has(b):
@@ -851,7 +849,7 @@ func _draw_front_canvas(canvas: CanvasItem) -> void:
             for idx in list:
                 var c: Dictionary = clusters[idx]
                 var p: Vector2 = c.pos
-                if p.y >= min_y and p.y <= max_y:
+                if visible_centers.has_point(p):
                     _draw_cluster(canvas, c, bend_angles[idx], bucket_origin)
     canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
