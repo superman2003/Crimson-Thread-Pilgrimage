@@ -284,6 +284,48 @@ func check_camp_wheel_spacing(stage: Node2D) -> void:
     deck.queue_free()
 
 
+func check_wetwall_wheel_edge(stage: Node2D) -> void:
+    var region: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch02_rain_foundry_canal.json"))
+    var spawn: Dictionary = {}
+    for entry in region.enemy_spawns:
+        if entry.id == "E14":
+            spawn = entry
+            break
+    check(spawn.get("kind") == "waterwheel_knight", "wetwall wheel placement exists")
+    if spawn.is_empty(): return
+    var target := CharacterBody2D.new()
+    target.collision_layer = 0
+    stage.add_child(target)
+    # At the leash, spacing has no room to turn into a real retreat.
+    # Check the decision and the post-motion aim independently on both sides.
+    for side in [-1, 1]:
+        var wheel := ENEMY.new()
+        wheel.configure(spawn.duplicate(true), "", false, region.ai_profiles.waterwheel_knight)
+        wheel.position = Vector2(1170, 3620)
+        stage.add_child(wheel)
+        wheel.set_physics_process(false)
+        wheel.position.x += side * wheel.leash_radius
+        var before := wheel.global_position
+        target.position = before - Vector2(side * 32, 0)
+        wheel._face_target(target)
+        wheel.attack_desire = 0.0
+        wheel.ground_motion_planning = true
+        wheel._move_in_combat(1.0/60.0, target)
+        check(wheel.last_ai_decision == "space" and wheel.direction == -side,
+            "wetwall wheel keeps facing the player while planning a blocked retreat")
+        wheel.ground_motion_planning = false
+        await physics_frame
+        wheel._apply_step_locomotion(1.0/60.0, null, target, before, true, true)
+        check(absf(wheel.global_position.x - before.x) < 0.02 and wheel.direction == -side
+            and wheel.requested_sprite_flip == (side > 0),
+            "wetwall wheel does not turn away on a subpixel step")
+        target.position = wheel.global_position + Vector2(side * 35, 0)
+        wheel._face_target(target)
+        check(wheel.direction == side, "wetwall wheel can still face a player who crossed it")
+        wheel.queue_free()
+    target.queue_free()
+
+
 func check_grounded_locomotion(stage: Node2D) -> void:
     const GROUND_Y := 860.0
     var terrain := StaticBody2D.new()
@@ -605,6 +647,7 @@ func run() -> void:
     check_pursuit_at_territory_edge(stage)
     await check_root_vault_spacing_aim(stage)
     await check_camp_wheel_spacing(stage)
+    await check_wetwall_wheel_edge(stage)
     await check_grounded_locomotion(stage)
     if not output.is_empty():
         DirAccess.make_dir_recursive_absolute(output)
