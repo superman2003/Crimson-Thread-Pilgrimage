@@ -49,6 +49,8 @@ const CIRCUITS := [
             [WALK, Vector2(2315, 3850)], [JUMP, Vector2(2444, 3866)],
             [WALK_GROUNDED, Vector2(2630, 3892)], [WALK_GROUNDED, Vector2(2444, 3866)],
             [JUMP, Vector2(2252, 3812)], [WALK_GROUNDED, Vector2(1680, 3752)]]],
+        ["west bank under the court ramp in both directions", Vector2(2590, 3892), [
+            [WALK_GROUNDED, Vector2(2940, 3892)], [WALK_GROUNDED, Vector2(2590, 3892)]], true],
         ["court stairwell to the sealed station and back", Vector2(2314, 3850), [
             [JUMP, Vector2(2444, 3866)], [LINE_UP, Vector2(2421, 3856)],
             [JUMP, Vector2(2480, 3728)], [LINE_UP, Vector2(2470, 3728)],
@@ -197,6 +199,7 @@ func run() -> void:
         if index == 0:
             await check_court_descent()
             await check_tread_underside("sw21")
+            await check_solid_underside(Vector2(2766, 3892), "terrain_court_ground_ramp")
             await check_solid_underside(Vector2(2920, 3636), "terrain_court_station_ramp")
             await check_solid_underside(Vector2(3550, 2252), "terrain_court_upper_ramp")
             await check_cistern_gate()
