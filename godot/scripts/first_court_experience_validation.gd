@@ -232,6 +232,7 @@ func _first_court() -> void:
     world.player.set_physics_process(false)
     for enemy in get_nodes_in_group("enemy"): enemy.set_physics_process(false)
     check(preload("res://scripts/world_ready_validation_helper.gd").original_camera_zones(world)==42,"All 42 authored first-court rooms have dedicated framing")
+    _cistern_west_return(world)
     var camera: Camera2D = world.player.get_node("Camera2D")
     for zone in world.player.room_camera.zones:
         world.player.global_position=zone.triggers[0].get_center()
@@ -484,6 +485,25 @@ func _first_court() -> void:
 
 
 ## Positioned collision fixture for an otherwise continuous no-jump route.
+func _cistern_west_return(world: Node) -> void:
+    var rooms := ROOMS.new()
+    var focus := FOCUS.new()
+    rooms.configure(world.config.map_rooms, focus)
+    var shaft := Vector2(2880, 4400)
+    # Follow the drop with the previous lock still active. A fresh arrival
+    # would discard that lock and could hide the missing room handoff.
+    for x in [2651, 2706, 2769]:
+        var landing := Vector2(x, 4926)
+        rooms.update(focus, shaft)
+        check(rooms.current.get("id") == "cistern_shaft", "West drop begins in the shaft")
+        for tick in range(1, 37):
+            rooms.update(focus, shaft.lerp(landing, tick / 36.0), 1.0 / 60.0)
+        check(world._room_for_position(landing).get("id") == "cistern_ring",
+            "West return tread at x=%d belongs to the cistern ring" % x)
+        check(rooms.current.get("id") == "cistern_ring" and rooms.display_bounds.end.y >= landing.y + 48.0,
+            "West return tread at x=%d remains in frame after the drop" % x)
+
+
 func _gear_terrace_road_clearance(world: Node) -> void:
     var player: CharacterBody2D = world.player
     player.set_physics_process(false)
