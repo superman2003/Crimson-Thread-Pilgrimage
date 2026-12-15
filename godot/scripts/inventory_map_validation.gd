@@ -355,6 +355,7 @@ func _compact_bag_copy_and_full_catalog_gate(scene: Node) -> void:
             catalog[key] = ch_catalog[key]
 
     var expected := {
+        "shell_shards": "安坐钟龛时自动补给战具。",
         "testimony_01": "井喉壁后封存的第一份证词。",
         "testimony_02": "沉没档案舱里的第二份证词。",
         "testimony_03": "封存书堆木匣里的第三份证词。",
@@ -405,7 +406,7 @@ func _compact_bag_copy_and_full_catalog_gate(scene: Node) -> void:
         _verify_expandable_card(scene, ui, bag, details, english, item_id, expected[item_id])
     var translator := preload("res://scripts/game_translation.gd").new()
     translator.configure(english)
-    for material in ["crown_echo_shard", "currency", "smith_oath_plate"]:
+    for material in ["crown_echo_shard", "currency", "smith_oath_plate", "shell_shards"]:
         bag.show_inventory_detail(ui, material)
         var use_line: String = ui.bag_description.text
         details.pressed.emit()
