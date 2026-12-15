@@ -109,6 +109,16 @@ const CIRCUITS := [
         ["tide shrine back to the undercanal", Vector2(1710, 4950), [
             [WALK_GROUNDED, Vector2(1654, 4950)], [JUMP, Vector2(1568, 4860)],
             [JUMP, Vector2(1750, 4760)], [WALK, Vector2(2047, 4800)]]],
+        ["lower rain curtain switchback from a standing jump", Vector2(1312, 4540), [
+            [LINE_UP, Vector2(1352, 4540)],
+            [JUMP, Vector2(1455, 4430)], [LINE_UP, Vector2(1455, 4430)],
+            [JUMP, Vector2(1320, 4320)], [LINE_UP, Vector2(1348, 4320)],
+            [JUMP, Vector2(1455, 4210)]], true],
+        ["upper rain curtain switchback from a standing jump", Vector2(1312, 4100), [
+            [LINE_UP, Vector2(1352, 4100)],
+            [JUMP, Vector2(1455, 3990)], [LINE_UP, Vector2(1455, 3990)],
+            [JUMP, Vector2(1320, 3880)], [LINE_UP, Vector2(1368, 3880)],
+            [JUMP, Vector2(1455, 3770)]], true],
         ["aqueduct to the sealed high-water-tower overlook", Vector2(1350, 836), [
             [WALK_GROUNDED, Vector2(1412, 853)], [JUMP, Vector2(1560, 780)], [JUMP, Vector2(1750, 740)],
             [LINE_UP, Vector2(1780, 740)], [WALK, Vector2(1750, 740)], [WALK, Vector2(1560, 780)],
