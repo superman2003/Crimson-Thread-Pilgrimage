@@ -133,6 +133,9 @@ func _run() -> void:
             wayfinding._process(0)
             var zh_caption: String = wayfinding.interaction_caption
             var mouth_caption: Node2D = wayfinding._caption_layer()
+            var wall := LEVEL_HOST.find(scene, "CaveVerticalWallDressing") as Node2D
+            var rock_z: int = scene.cave_world.z_index
+            var trim_z := wall.z_index
             check(mouth_caption.visible and not zh_caption.is_empty(),
                 String(mouth.portal)+": source portal caption is visible before entry")
             if String(mouth.portal)=="upgrade_archive_obsidian_branch_a":
@@ -172,6 +175,11 @@ func _run() -> void:
                 quit(1)
                 return
             check(passage.route.id==route.id,"Selected connector descriptor matches mouth")
+            var lane := passage.get_node("AuthoredFloor") as Polygon2D
+            var lane_z: int = passage.z_index + lane.z_index
+            check(scene.cave_world.visible and wall.visible and scene.cave_world.z_index < lane_z
+                and wall.z_index < lane_z and lane_z < scene.player.z_index,
+                String(mouth.portal)+": frozen rock and wall trim stay behind the walkable lane and player")
             check(not mouth_caption.visible and not wayfinding.nearby
                 and is_equal_approx(wayfinding.self_modulate.a, WAYFINDING.DISTANT_SIGN_ALPHA),
                 String(mouth.portal)+": frozen source portal caption is hidden and plaque dims during transit")
@@ -185,6 +193,8 @@ func _run() -> void:
                 passage.step()
                 release()
                 check(not passage.active and not scene.world_loading and scene.player.collision_layer==1,"Esc restores source region and ordinary collision")
+                check(scene.cave_world.z_index == rock_z and wall.z_index == trim_z,
+                    String(mouth.portal)+": cancellation restores both source rock layers")
                 check(mouth_caption.visible and passage.passage_cue==null and not passage.has_node("PassageEntryCue"),
                     String(mouth.portal)+": Esc restores source caption and clears entry cue")
                 wayfinding._process(0)
@@ -243,6 +253,9 @@ func _run() -> void:
             check(passage.passage_cue==null and not passage.has_node("PassageEntryCue"),
                 String(mouth.portal)+": arrival clears the entry cue")
             check(String(scene.config.id)==String(other.region),String(route.id)+" "+side+": terminal commits expected region")
+            var destination_wall := LEVEL_HOST.find(scene, "CaveVerticalWallDressing") as Node2D
+            check(scene.cave_world.z_index == rock_z and destination_wall.z_index == trim_z,
+                String(mouth.portal)+": arrival keeps destination rock in the foreground")
             if String(scene.config.id)!=String(other.region):
                 UI_LANGUAGE.apply("zh_CN")
                 quit(1)

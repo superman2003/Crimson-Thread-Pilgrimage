@@ -15,6 +15,9 @@ const SUPPORT_REGION := Rect2(96, 652, 249, 566)
 const LANTERN_REGION := Rect2(984, 627, 144, 576)
 const PATH := "res://data/world_passages.json"
 const TRANSIT_LAYER := 64
+# CaveWorld (+12) and its trim (+13) must both sit behind the tube floor
+# (-5) while the source remains on screen. Sibling order alone cannot do it.
+const FROZEN_ROCK_OFFSET := 20
 static var definitions: Array = []
 static var connections: Dictionary = {}
 static var connection_generation := -1
@@ -899,6 +902,7 @@ func _finish_arrival() -> void:
 func _freeze_current_region() -> void:
     _suppress_source_portal_caption()
     frozen.clear()
+    var wall := LEVEL_HOST.find(host, "CaveVerticalWallDressing")
     # Region nodes one by one: the persistent container itself is never frozen,
     # so the destination built into it starts live, as fresh host children did.
     for node in LEVEL_HOST.children(host):
@@ -909,6 +913,9 @@ func _freeze_current_region() -> void:
         if node is CanvasLayer or ((node is CanvasItem) and _hidden_in_transit(node)):
             record["visible"] = node.visible
             node.visible = false
+        elif node == host.cave_world or node == wall:
+            record["z_index"] = node.z_index
+            node.z_index -= FROZEN_ROCK_OFFSET
         frozen.append(record)
 
 
@@ -967,6 +974,8 @@ func _return_to_source(cancelled: bool) -> void:
             node.process_mode = record.mode
             if record.has("visible"):
                 node.visible = bool(record.visible)
+            if record.has("z_index"):
+                node.z_index = int(record.z_index)
     host.player.collision_layer = original_layer
     host.player.collision_mask = original_mask
     host.world_loading = false
