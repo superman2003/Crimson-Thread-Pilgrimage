@@ -220,6 +220,31 @@ func _healing_and_duel() -> void:
     stage.queue_free()
     await frames(4)
 
+func _crown_walk_drop(world: Node) -> void:
+    var rooms := ROOMS.new()
+    var focus := FOCUS.new()
+    rooms.configure(world.config.map_rooms, focus)
+    # Keep the live lock from the low walkway. An instant reset at the
+    # landing would hide a missing handoff between the two rooms.
+    rooms.update(focus, Vector2(3011, 780))
+    var ledge := Vector2(3406, 1408)
+    for point in [Vector2(3129, 781), Vector2(3214, 893), Vector2(3243, 975),
+            Vector2(3300, 1208), Vector2(3328, 1344), ledge]:
+        rooms.update(focus, point, 0.1)
+    check(world._room_for_position(ledge).get("id") == "bell_ascent",
+        "The west rock steps below the belfry belong to the bell shaft")
+    check(rooms.current.get("id") == "bell_ascent" and rooms.display_bounds.end.y >= ledge.y + 48.0,
+        "Walking off the crown keeps the landing inside the camera limits")
+    # Stepping a little farther east can keep the shaft's edge margin
+    # active on the court floor even when the room label already changed.
+    for x in [3508, 3550, 3600, 3680]:
+        rooms.update(focus, Vector2(3496, 1504))
+        for tick in range(1, 41):
+            rooms.update(focus, Vector2(3496, 1504).lerp(Vector2(x, 2126), tick / 40.0), 1.0 / 60.0)
+        check(rooms.current.get("id") == "court_hub",
+            "The next drop hands off to the upper court at x=%d" % x)
+
+
 func _first_court() -> void:
     var world = load("res://scenes/World.tscn").instantiate()
     world.world_resume=false
@@ -228,6 +253,7 @@ func _first_court() -> void:
     await preload("res://scripts/world_ready_validation_helper.gd").wait_for(world)
     current_scene=world
     await frames(8)
+    _crown_walk_drop(world)
     world.set_process(false)
     world.player.set_physics_process(false)
     for enemy in get_nodes_in_group("enemy"): enemy.set_physics_process(false)
