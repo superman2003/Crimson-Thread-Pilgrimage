@@ -86,6 +86,12 @@ const CIRCUITS := [
             [JUMP, Vector2(2680, 5684)], [LINE_UP, Vector2(2663, 5684)],
             [JUMP, Vector2(2612, 5588)], [WALK_GROUNDED, Vector2(2460, 5588)],
             [WALK, Vector2(2676, 5684)], [WALK, Vector2(2721, 5760)]]],
+        ["east balcony walks below the signal shelf to the moth roost", Vector2(4690, 2790), [
+            [WALK_GROUNDED, Vector2(5060, 2730)]], true],
+        ["moth roost descends to the east balcony", Vector2(5060, 2730), [
+            [WALK_GROUNDED, Vector2(4690, 2790)]], true],
+        ["east balcony still reaches the signal shelf", Vector2(4690, 2790), [
+            [JUMP, Vector2(4814, 2666)]]],
         ["attic lookout approach", Vector2(4200, 910), [
             [JUMP, Vector2(4300, 798)], [JUMP, Vector2(4390, 716)]]],
         ["two levels of the cistern ring", Vector2(3140, 5120), [
