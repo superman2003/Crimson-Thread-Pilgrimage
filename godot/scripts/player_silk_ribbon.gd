@@ -6,9 +6,11 @@ extends Node2D
 
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 const CREST_MOVESETS := preload("res://scripts/player_crest_movesets.gd")
+const LEVEL_HOST := preload("res://scripts/level_host.gd")
 
 const NODE_NAME := &"PlayerSilkRibbon"
 const META_KEY := &"_player_silk_ribbon"
+const PROBE_OPT_IN_META := &"enable_silk_ribbon_probe"
 const RIBBON_Z := 1
 const PRIMARY_COUNT := 7
 const SECONDARY_COUNT := 5
@@ -93,7 +95,7 @@ func _init() -> void:
 
 
 static func is_reduced_flash(player: Node) -> bool:
-	if player == null or not is_instance_valid(player):
+	if not is_instance_valid(player):
 		return false
 	if player.has_method("_reduced_flash_enabled") and bool(player.call("_reduced_flash_enabled")):
 		return true
@@ -101,24 +103,47 @@ static func is_reduced_flash(player: Node) -> bool:
 	if prefs is Dictionary and not bool((prefs as Dictionary).get("flash_enabled", true)):
 		return true
 	var feel_node: Variant = player.get("feel")
-	if feel_node is Object and is_instance_valid(feel_node) and feel_node.get("_flash_enabled") == false:
+	if is_instance_valid(feel_node) and feel_node is Object and feel_node.get("_flash_enabled") == false:
 		return true
 	if player.is_inside_tree():
 		var a11y := player.get_tree().root.get_node_or_null("AccessibilityState")
-		if a11y != null and (a11y.get("reduced_flash") == true or a11y.get("flash_enabled") == false):
+		if is_instance_valid(a11y) and (a11y.get("reduced_flash") == true or a11y.get("flash_enabled") == false):
 			return true
 	return false
 
 
+static func _has_live_gameplay_host(player: Node) -> bool:
+	if not is_instance_valid(player) or not (player is Node2D):
+		return false
+	if player.get_meta(PROBE_OPT_IN_META, false) == true:
+		return true
+	if not player.is_inside_tree():
+		return false
+	var host: Variant = LEVEL_HOST.of(player)
+	if not is_instance_valid(host) or not (host is Node):
+		return false
+	var host_node := host as Node
+	# Real gameplay hosts: main_level.gd (Main / World / GeneratedMain) exposes world_node()/world_mode;
+	# sparring_arena.gd exposes chapter_terrain + level. Isolated bare-stage pixel-comparison fixtures
+	# (e.g. player_idle_motion_validation.gd) use a plain Node2D/SubViewport parent and stay untouched.
+	if host_node.has_method("world_node") or host_node.get("world_mode") != null:
+		return true
+	if host_node.get("chapter_terrain") != null and host_node.get("level") != null:
+		return true
+	return false
+
+
 static func ensure_attached(player: Node) -> Node2D:
-	if player == null or not is_instance_valid(player) or not (player is Node2D) or player.is_queued_for_deletion():
+	if not is_instance_valid(player) or not (player is Node2D) or player.is_queued_for_deletion():
+		return null
+	if not _has_live_gameplay_host(player):
 		return null
 	if player.has_meta(META_KEY):
 		var cached: Variant = player.get_meta(META_KEY)
-		if cached is Node2D and is_instance_valid(cached) and not (cached as Node).is_queued_for_deletion() and (cached as Node).get_parent() == player:
+		if is_instance_valid(cached) and cached is Node2D and not (cached as Node).is_queued_for_deletion() and (cached as Node).get_parent() == player:
 			return cached as Node2D
 	var existing := player.get_node_or_null(NodePath(NODE_NAME)) as Node2D
-	if existing != null and is_instance_valid(existing) and not existing.is_queued_for_deletion():
+	if is_instance_valid(existing) and not existing.is_queued_for_deletion():
 		player.set_meta(META_KEY, existing)
 		return existing
 	var ribbon := new()
@@ -136,11 +161,11 @@ static func ensure_attached(player: Node) -> Node2D:
 
 
 static func get_ribbon(player: Node) -> Node2D:
-	if player == null or not is_instance_valid(player):
+	if not is_instance_valid(player):
 		return null
 	if player.has_meta(META_KEY):
 		var cached: Variant = player.get_meta(META_KEY)
-		if cached is Node2D and is_instance_valid(cached) and not (cached as Node).is_queued_for_deletion():
+		if is_instance_valid(cached) and cached is Node2D and not (cached as Node).is_queued_for_deletion():
 			return cached as Node2D
 	return player.get_node_or_null(NodePath(NODE_NAME)) as Node2D
 
@@ -155,7 +180,7 @@ func _player() -> Node2D:
 	if owner_ref == null:
 		return null
 	var p: Variant = owner_ref.get_ref()
-	if p is Node2D and is_instance_valid(p) and not (p as Node).is_queued_for_deletion():
+	if is_instance_valid(p) and p is Node2D and not (p as Node).is_queued_for_deletion():
 		return p as Node2D
 	return null
 
@@ -243,7 +268,8 @@ func primary_mean_knot_radius() -> float:
 func _is_character_body_visible(player: Node2D) -> bool:
 	if not player.is_visible_in_tree():
 		return false
-	var sp := player.get("sprite") as CanvasItem
+	var raw_sp: Variant = player.get("sprite")
+	var sp: CanvasItem = raw_sp as CanvasItem if (is_instance_valid(raw_sp) and raw_sp is CanvasItem) else null
 	var rig := player.get_node_or_null("PlayerAcrobaticsRig") as CanvasItem
 	if sp != null and not sp.visible and (rig == null or not rig.visible):
 		return false
@@ -257,7 +283,7 @@ func _compute_visibility_alpha(player: Node2D) -> float:
 		var reveal_total := maxf(0.01, _float_prop(player, &"RESPAWN_REVEAL_SECONDS", 0.18))
 		alpha = minf(alpha, clampf(1.0 - reveal_t / reveal_total, 0.0, 1.0))
 	var fm: Variant = player.get("flash_material")
-	if fm is ShaderMaterial:
+	if is_instance_valid(fm) and fm is ShaderMaterial:
 		var raw_pres: Variant = (fm as ShaderMaterial).get_shader_parameter("presentation_alpha")
 		if raw_pres is float or raw_pres is int:
 			alpha = minf(alpha, clampf(float(raw_pres), 0.0, 1.0))
@@ -272,7 +298,7 @@ func _process(delta: float) -> void:
 
 func step_simulation(delta: float) -> void:
 	var player := _player()
-	if player == null or not player.is_inside_tree():
+	if player == null or not player.is_inside_tree() or not _has_live_gameplay_host(player):
 		current_alpha = 0.0
 		if visible:
 			visible = false
@@ -346,7 +372,7 @@ func step_simulation(delta: float) -> void:
 	# 1. Grapple / Combat Needle-Harpoon tether & arrival vault ring burst
 	var grapple_t := _float_prop(player, &"grapple_timer", 0.0)
 	var anchor_obj: Variant = player.get("grapple_anchor")
-	var anchor_node: Node2D = anchor_obj as Node2D if (anchor_obj is Node2D and is_instance_valid(anchor_obj)) else null
+	var anchor_node: Node2D = anchor_obj as Node2D if (is_instance_valid(anchor_obj) and anchor_obj is Node2D) else null
 	if grapple_t > 0.0 and anchor_node != null:
 		tether_active = true
 		tether_is_harpoon = player.get("grapple_is_combat_harpoon") == true
@@ -612,7 +638,7 @@ func _draw() -> void:
 	if not visible or current_alpha <= 0.001 or not _initialized_rope:
 		return
 	var player := _player()
-	if player == null or not _is_character_body_visible(player):
+	if player == null or not _has_live_gameplay_host(player) or not _is_character_body_visible(player):
 		return
 
 	for i in range(PRIMARY_COUNT):

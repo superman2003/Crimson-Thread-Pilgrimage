@@ -29,6 +29,10 @@ class QuietPlayer extends "res://scripts/player_controller.gd":
 	func _should_play_sfx() -> bool:
 		return false
 
+class LiveLevelHostStub extends Node2D:
+	func world_node(_path: NodePath) -> Node:
+		return null
+
 var checks := 0
 var failures: Array[String] = []
 var arena: Node2D = null
@@ -155,7 +159,28 @@ func _run() -> void:
 
 
 func _verify_silk_ribbon_lifecycle_and_verlet() -> void:
-	# Lazy attachment via PlayerBladeArc.ensure_attached(player)
+	# 0. Bare-stage pixel-fixture guard: without a live gameplay host or explicit opt-in,
+	#    SILK_RIBBON.ensure_attached skips attaching so bare Sprite2D parity fixtures stay untouched.
+	_check(SILK_RIBBON.ensure_attached(player) == null and player.get_node_or_null("PlayerSilkRibbon") == null,
+		"Bare Node2D stage without live level host or probe opt-in skips PlayerSilkRibbon attachment")
+	# Real gameplay host (exposing world_node()) attaches automatically without probe opt-in:
+	var live_host := LiveLevelHostStub.new()
+	root.add_child(live_host)
+	var host_player := PLAYER_SCENE.instantiate() as CharacterBody2D
+	host_player.set_script(QuietPlayer)
+	host_player.get_node("Camera2D").enabled = false
+	live_host.add_child(host_player)
+	host_player.set_physics_process(false)
+	host_player.feel = null
+	var live_ribbon := SILK_RIBBON.ensure_attached(host_player)
+	_check(live_ribbon != null and live_ribbon.get_parent() == host_player,
+		"Live gameplay host attaches PlayerSilkRibbon automatically without probe meta")
+	AUDIO_RETIREMENT.retire_tree(live_host)
+	host_player.free()
+	live_host.free()
+
+	# Opt in bare-stage validation player and verify lazy attachment via PlayerBladeArc.ensure_attached(player)
+	player.set_meta(SILK_RIBBON.PROBE_OPT_IN_META, true)
 	BLADE_ARC.ensure_attached(player)
 	var ribbon := player.get_node_or_null("PlayerSilkRibbon") as Node2D
 	_check(ribbon != null and ribbon.get_script() == SILK_RIBBON and ribbon.get_parent() == player,
@@ -277,6 +302,22 @@ func _verify_silk_ribbon_lifecycle_and_verlet() -> void:
 	harpoon_foe.queue_free()
 	player.grapple_recovery_timer = 0.0
 	player.velocity = Vector2.ZERO
+
+	# 5b. Freed grapple_anchor guard (prevents "Left operand of 'is' is a previously freed instance"):
+	var doomed_anchor := Node2D.new()
+	doomed_anchor.global_position = player.global_position + Vector2(160.0, -55.0)
+	arena.add_child(doomed_anchor)
+	player.grapple_anchor = doomed_anchor
+	player.grapple_is_combat_harpoon = false
+	player.grapple_timer = 0.25
+	ribbon.step_simulation(1.0 / 60.0)
+	_check(ribbon.tether_active, "Valid grapple_anchor activates non-harpoon tether")
+	doomed_anchor.free()
+	ribbon.step_simulation(1.0 / 60.0)
+	_check(not ribbon.tether_active, "Freed grapple_anchor clears tether cleanly without script errors")
+	player.grapple_anchor = null
+	player.grapple_timer = 0.0
+	ribbon.vault_burst_timer = 0.0
 
 	# 6. Crest palettes (crimson / bell / salt) & reduced_flash / freeze / death guards
 	var seen_palettes: Dictionary = {}
@@ -474,6 +515,7 @@ func _verify_real_gl_pixels() -> void:
 	sub_player.feel = null
 
 	# 1. Verify PlayerSilkRibbon renders visible ribbon + harpoon tether pixels in OpenGL3
+	sub_player.set_meta(SILK_RIBBON.PROBE_OPT_IN_META, true)
 	var sub_ribbon := SILK_RIBBON.ensure_attached(sub_player)
 	sub_ribbon.set_process(false)
 	sub_player.hold_sprinting = true
