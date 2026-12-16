@@ -13,6 +13,8 @@ const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 
 const GROUP := &"physical_shortcut_gate"
 const DURATION := 0.45
+const LATCH_SPARK_DURATION := 0.24
+const VIEW_CULL_MARGIN := 240.0
 const WORLD_SOLID_LAYER := 1
 const MECHANISM_LAYER := 512
 const CAMERA_NUDGE_TRAUMA := 0.14
@@ -20,6 +22,9 @@ const GATE_WALLSHAFT_SFX := "res://assets/audio/sfx/generated/env_gate_wallshaft
 const GATE_HOOKRING_SFX := "res://assets/audio/sfx/generated/env_gate_hookring.ogg"
 const GATE_GUARDBREAK_SFX := "res://assets/audio/sfx/generated/env_gate_guardbreak.ogg"
 const LEVER_LATCH_SFX := "res://assets/audio/sfx/kenney/rpg/metalLatch.ogg"
+const LATCH_SPARK_COL := Color(1.0, 0.89, 0.58, 1.0)
+const LATCH_CORE_COL := Color(1.0, 0.96, 0.84, 1.0)
+const ARCH_RECESS_COL := Color(0.04, 0.05, 0.06, 0.88)
 
 var shortcut_id := ""
 var lever_id := ""
@@ -37,16 +42,37 @@ var animating := false
 var nudge_count := 0
 var last_nudge_strength := 0.0
 var sfx_trigger_count := 0
+var latch_spark_count := 0
 var collision_shape: CollisionShape2D
 var mechanism_art: Node2D
 var _camera_nudge_timer := 0.0
 var _camera_nudge_peak := 0.0
 var _camera_nudge_applied := Vector2.ZERO
+var _latch_spark_timer := 0.0
+var _last_draw_primitives := 0
 var _bound_level_ref: WeakRef
 
 
 class GateMechanismArt extends Node2D:
 	var owner_gate: Node2D
+	var _culled_offscreen := false
+	var _vis_probe := 0.0
+
+	func _init() -> void:
+		set_process(false)
+
+	func _process(delta: float) -> void:
+		if not _culled_offscreen:
+			set_process(false)
+			return
+		_vis_probe += delta
+		if _vis_probe < 0.12:
+			return
+		_vis_probe = 0.0
+		if owner_gate != null and is_instance_valid(owner_gate) and bool(owner_gate.call("_is_mechanism_onscreen", self)):
+			_culled_offscreen = false
+			set_process(false)
+			queue_redraw()
 
 	func _draw() -> void:
 		if owner_gate != null and is_instance_valid(owner_gate):
@@ -292,6 +318,7 @@ func set_open(value: bool, animate: bool = false, play_feedback: bool = false) -
 	var target := 1.0 if value else 0.0
 	var state_changed := (is_open != value)
 	is_open = value
+	_latch_spark_timer = 0.0
 	if animate and state_changed and is_inside_tree():
 		animating = true
 	else:
@@ -342,6 +369,18 @@ func _eased_travel() -> float:
 
 func _lift_distance() -> float:
 	return maxf(28.0, gate_size.y - (12.0 if has_explicit_rect else 22.0))
+
+
+func ratchet_gear_angle() -> float:
+	return clampf(travel, 0.0, 1.0) * TAU * 1.5
+
+
+func is_latch_spark_active() -> bool:
+	return _latch_spark_timer > 0.0
+
+
+func last_draw_primitive_count() -> int:
+	return _last_draw_primitives
 
 
 func _apply_kinematic_pose() -> void:
@@ -429,12 +468,14 @@ func _bound_level() -> Node:
 
 
 func _update_processing_state() -> void:
-	set_process(animating or _camera_nudge_timer > 0.0)
+	set_process(animating or _camera_nudge_timer > 0.0 or _latch_spark_timer > 0.0)
 
 
 func _process(delta: float) -> void:
 	var target := 1.0 if is_open else 0.0
+	var redraw_needed := false
 	if animating:
+		var was_animating := animating
 		if DURATION <= 0.001:
 			travel = target
 			animating = false
@@ -443,12 +484,22 @@ func _process(delta: float) -> void:
 			if is_equal_approx(travel, target):
 				travel = target
 				animating = false
+		if was_animating and not animating and is_open and is_equal_approx(travel, 1.0):
+			latch_spark_count += 1
+			_latch_spark_timer = LATCH_SPARK_DURATION if DECORATIVE_MOTION.enabled else 0.0
 		_apply_kinematic_pose()
-		if is_instance_valid(mechanism_art):
-			mechanism_art.queue_redraw()
+		redraw_needed = true
+	elif _latch_spark_timer > 0.0:
+		if not DECORATIVE_MOTION.enabled:
+			_latch_spark_timer = 0.0
+		else:
+			_latch_spark_timer = maxf(0.0, _latch_spark_timer - maxf(delta, 0.0))
+		redraw_needed = true
+	if redraw_needed and is_instance_valid(mechanism_art):
+		mechanism_art.queue_redraw()
 	if _camera_nudge_timer > 0.0 or _camera_nudge_applied != Vector2.ZERO:
 		_step_fallback_camera_nudge(delta)
-	if not animating and _camera_nudge_timer <= 0.0:
+	if not animating and _camera_nudge_timer <= 0.0 and _latch_spark_timer <= 0.0:
 		_update_processing_state()
 
 
@@ -546,12 +597,74 @@ func _palette() -> Dictionary:
 	}
 
 
+func _mechanism_local_bounds() -> Rect2:
+	var pad := 36.0
+	if gate_kind == "drop_bridge":
+		var span := maxf(gate_size.x, 96.0)
+		return Rect2(-span - pad, -span - pad, (span + pad) * 2.0, (span + pad) * 2.0)
+	var half_w := gate_size.x * 0.5 + 26.0
+	var lift_span := _lift_distance() + gate_size.y * 0.5 + 34.0
+	return Rect2(-half_w, -gate_size.y * 0.5 - 30.0, half_w * 2.0, lift_span + gate_size.y * 0.5 + 34.0)
+
+
+func _is_mechanism_onscreen(canvas: Node2D) -> bool:
+	if canvas == null or not is_instance_valid(canvas) or not canvas.is_inside_tree():
+		return true
+	var vp := canvas.get_viewport_rect()
+	if not vp.has_area():
+		return true
+	var xform := canvas.get_global_transform_with_canvas()
+	if not xform.is_finite():
+		return true
+	var local := _mechanism_local_bounds()
+	var p0 := xform * local.position
+	var p1 := xform * Vector2(local.end.x, local.position.y)
+	var p2 := xform * local.end
+	var p3 := xform * Vector2(local.position.x, local.end.y)
+	var bounds := Rect2(p0, Vector2.ZERO).expand(p1).expand(p2).expand(p3)
+	return vp.grow(VIEW_CULL_MARGIN).intersects(bounds)
+
+
 func _draw_mechanism(canvas: Node2D) -> void:
+	if not _is_mechanism_onscreen(canvas):
+		_last_draw_primitives = 0
+		if canvas is GateMechanismArt:
+			(canvas as GateMechanismArt)._culled_offscreen = true
+			canvas.set_process(true)
+		return
+	if canvas is GateMechanismArt:
+		(canvas as GateMechanismArt)._culled_offscreen = false
+		canvas.set_process(false)
+	_last_draw_primitives = 0
 	var pal := _palette()
 	if gate_kind == "drop_bridge":
 		_draw_drop_bridge(canvas, pal)
 	else:
 		_draw_portcullis(canvas, pal)
+
+
+func _draw_latch_spark_burst(canvas: Node2D, anchor: Vector2, burst_dir: Vector2, dust_col: Color) -> void:
+	if _latch_spark_timer <= 0.0:
+		return
+	var progress := 1.0 - clampf(_latch_spark_timer / LATCH_SPARK_DURATION, 0.0, 1.0)
+	var fade := 1.0 - progress
+	var base_angle := burst_dir.angle() if not burst_dir.is_zero_approx() else -PI * 0.25
+	var rays := PackedVector2Array()
+	for idx in 5:
+		var spread := (float(idx) - 2.0) * 0.44
+		var ray_dir := Vector2.RIGHT.rotated(base_angle + spread)
+		var r0 := 2.0 + progress * 5.0
+		var r1 := 8.5 + progress * 15.0 + float(idx % 2) * 3.5
+		rays.append(anchor + ray_dir * r0)
+		rays.append(anchor + ray_dir * r1)
+	canvas.draw_multiline(rays, Color(LATCH_SPARK_COL.r, LATCH_SPARK_COL.g, LATCH_SPARK_COL.b, fade * 0.94), 1.8, false)
+	canvas.draw_circle(anchor, lerpf(5.8, 1.4, progress), Color(LATCH_CORE_COL.r, LATCH_CORE_COL.g, LATCH_CORE_COL.b, fade * 0.72))
+	var dust_alpha := fade * 0.44
+	var d1 := anchor + Vector2(-7.0 - progress * 8.0, -3.0 - progress * 7.0)
+	var d2 := anchor + Vector2(6.5 + progress * 9.0, -2.0 - progress * 6.0)
+	canvas.draw_circle(d1, 2.8 + progress * 3.2, Color(dust_col.r, dust_col.g, dust_col.b, dust_alpha))
+	canvas.draw_circle(d2, 2.4 + progress * 2.8, Color(dust_col.r, dust_col.g, dust_col.b, dust_alpha))
+	_last_draw_primitives += 4
 
 
 func _draw_portcullis(canvas: Node2D, pal: Dictionary) -> void:
@@ -572,7 +685,7 @@ func _draw_portcullis(canvas: Node2D, pal: Dictionary) -> void:
 	var arch_top := -half_h - 20.0 + frame_off.y
 	var arch_bot := half_h + frame_off.y
 
-	# 1. Stationary gothic stone archway & recessed threshold
+	# 1. Stationary gothic stone archway & recessed threshold (4-5 prims)
 	var outer := PackedVector2Array([
 		Vector2(-half_w - 9.0, arch_bot),
 		Vector2(-half_w - 8.0, arch_top + 22.0),
@@ -583,72 +696,114 @@ func _draw_portcullis(canvas: Node2D, pal: Dictionary) -> void:
 		Vector2(half_w + 9.0, arch_bot),
 	])
 	canvas.draw_colored_polygon(outer, stone)
-	canvas.draw_polyline(outer, stone_hi, 2.0, true)
-	canvas.draw_rect(Rect2(-half_w + 4.0, arch_top + 14.0, (half_w - 4.0) * 2.0, arch_bot - (arch_top + 14.0)), Color(0.04, 0.05, 0.06, 0.88))
+	canvas.draw_polyline(outer, stone_hi, 2.0, false)
+	canvas.draw_rect(Rect2(-half_w + 4.0, arch_top + 14.0, (half_w - 4.0) * 2.0, arch_bot - (arch_top + 14.0)), ARCH_RECESS_COL)
+	canvas.draw_rect(Rect2(-half_w - 11.0, arch_bot - 4.0, (half_w + 11.0) * 2.0, 6.0), stone_hi)
+	_last_draw_primitives += 4
 
 	# Open passage beacon ribbon inside arch when lifted
 	if eased > 0.08:
 		var open_tint := Color(glow.r, glow.g, glow.b, 0.24 * eased)
 		canvas.draw_rect(Rect2(-half_w + 7.0, arch_bot - gate_size.y * 0.72 * eased, (half_w - 7.0) * 2.0, gate_size.y * 0.72 * eased), open_tint)
+		_last_draw_primitives += 1
 
-	# 2. Stationary counterweight chain & dropping iron weight on outer jamb
+	# 2. Stationary counterweight chain & dropping iron weight synced directly to `travel` (6 prims)
 	var chain_side := -1.0 if closed_origin.x < 0.0 else 1.0
 	var chain_x := chain_side * (half_w + 13.0)
 	var pulley_pos := Vector2(chain_x, arch_top + 14.0)
-	var weight_y := lerpf(arch_top + 30.0, arch_bot - 22.0, eased)
-	# Link-by-link forged chain
-	var link_y := pulley_pos.y + 6.0
-	var link_idx := 0
-	while link_y < weight_y - 4.0:
-		var link_w := 2.6 if link_idx % 2 == 0 else 1.3
-		canvas.draw_rect(Rect2(chain_x - link_w, link_y, link_w * 2.0, 5.0), bar_hi if link_idx % 2 == 0 else iron)
-		link_y += 5.5
-		link_idx += 1
-	# Heavy cast-iron counterweight cylinder
+	var weight_y := lerpf(arch_top + 30.0, arch_bot - 22.0, clampf(travel, 0.0, 1.0))
+	canvas.draw_line(pulley_pos + Vector2(0.0, 4.0), Vector2(chain_x, weight_y + 2.0), iron, 3.2, false)
+	var chain_links := PackedVector2Array()
+	var chain_phase := fmod(clampf(travel, 0.0, 1.0) * 44.0, 8.0)
+	var link_y := pulley_pos.y + 7.0 + chain_phase
+	while link_y < weight_y - 3.0:
+		chain_links.append(Vector2(chain_x - 2.3, link_y))
+		chain_links.append(Vector2(chain_x + 2.3, link_y))
+		link_y += 8.0
+	if not chain_links.is_empty():
+		canvas.draw_multiline(chain_links, bar_hi, 2.0, false)
+		_last_draw_primitives += 1
 	canvas.draw_rect(Rect2(chain_x - 6.5, weight_y, 13.0, 20.0), iron)
-	canvas.draw_rect(Rect2(chain_x - 5.0, weight_y + 2.0, 10.0, 4.0), bronze)
-	canvas.draw_line(Vector2(chain_x - 5.0, weight_y + 18.0), Vector2(chain_x + 5.0, weight_y + 18.0), bar_hi, 1.5, true)
+	canvas.draw_rect(Rect2(chain_x - 5.0, weight_y + 2.0, 10.0, 4.5), bronze)
 	canvas.draw_circle(pulley_pos, 6.5, iron)
-	canvas.draw_arc(pulley_pos, 5.5, 0.0, TAU, 16, bronze, 1.8, true)
+	canvas.draw_arc(pulley_pos, 5.5, 0.0, TAU, 14, bronze, 1.8, false)
+	_last_draw_primitives += 5
 
-	# 3. Moving wrought-iron portcullis grate & toothed rack (local space: rises with `self`)
-	var bar_count := maxi(3, int(round(gate_size.x / 11.0)))
+	# 3. Moving wrought-iron portcullis grate, forged iron spear-tips & riveted cross-braces (11-12 prims)
+	var bar_count := clampi(int(round(gate_size.x / 12.0)), 3, 4)
+	var bar_cores := PackedVector2Array()
+	var bar_edges := PackedVector2Array()
+	var bar_xs: Array[float] = []
 	for i in range(bar_count):
 		var u := 0.5 if bar_count == 1 else float(i) / float(bar_count - 1)
 		var bx := lerpf(-half_w + 6.0, half_w - 6.0, u)
-		canvas.draw_line(Vector2(bx, -half_h + 4.0), Vector2(bx, half_h - 5.0), iron, 4.2, true)
-		canvas.draw_line(Vector2(bx - 1.0, -half_h + 5.0), Vector2(bx - 1.0, half_h - 7.0), bar_hi, 1.3, true)
-		# Spearhead iron spike tips at bottom of portcullis
+		bar_xs.append(bx)
+		bar_cores.append(Vector2(bx, -half_h + 4.0))
+		bar_cores.append(Vector2(bx, half_h - 6.0))
+		bar_edges.append(Vector2(bx - 1.1, -half_h + 5.0))
+		bar_edges.append(Vector2(bx - 1.1, half_h - 8.0))
+	canvas.draw_multiline(bar_cores, iron, 4.2, false)
+	canvas.draw_multiline(bar_edges, bar_hi, 1.3, false)
+	_last_draw_primitives += 2
+	for bx in bar_xs:
+		# Forged iron spear-tip spikes with faceted bevel at portcullis foot
 		canvas.draw_colored_polygon(PackedVector2Array([
-			Vector2(bx - 3.2, half_h - 6.0),
-			Vector2(bx + 3.2, half_h - 6.0),
-			Vector2(bx, half_h + 1.0),
-		]), bar_hi.darkened(0.18))
+			Vector2(bx - 3.6, half_h - 7.0),
+			Vector2(bx, half_h - 10.5),
+			Vector2(bx + 3.6, half_h - 7.0),
+			Vector2(bx, half_h + 2.5),
+		]), bar_hi.darkened(0.14))
+		_last_draw_primitives += 1
 
-	# Central cast-iron toothed rack spine
+	# Central forged toothed rack spine engaged by the upper ratchet gear
+	var rack_teeth := PackedVector2Array()
 	var tooth_y := -half_h + 8.0
-	while tooth_y < half_h - 10.0:
-		canvas.draw_rect(Rect2(-4.5, tooth_y, 9.0, 4.0), bronze.darkened(0.15))
-		tooth_y += 9.0
+	while tooth_y < half_h - 12.0:
+		rack_teeth.append(Vector2(-4.5, tooth_y))
+		rack_teeth.append(Vector2(4.5, tooth_y))
+		tooth_y += 10.0
+	if not rack_teeth.is_empty():
+		canvas.draw_multiline(rack_teeth, bronze.darkened(0.14), 3.6, false)
+		_last_draw_primitives += 1
 
-	# Horizontal forged cross-straps & bronze rivets
+	# Forged riveted cross-braces
+	var brace_highlights := PackedVector2Array()
+	var brace_rivets := PackedVector2Array()
 	for frac: float in [0.22, 0.54, 0.84]:
 		var hy := lerpf(-half_h, half_h, frac)
 		canvas.draw_rect(Rect2(-half_w + 3.0, hy - 3.5, (half_w - 3.0) * 2.0, 7.0), iron)
-		canvas.draw_line(Vector2(-half_w + 4.0, hy - 2.2), Vector2(half_w - 4.0, hy - 2.2), bar_hi, 1.3, true)
-		canvas.draw_circle(Vector2(0.0, hy), 2.3, glow if is_open else bronze)
+		_last_draw_primitives += 1
+		brace_highlights.append(Vector2(-half_w + 4.0, hy - 2.2))
+		brace_highlights.append(Vector2(half_w - 4.0, hy - 2.2))
+		for bx in bar_xs:
+			brace_rivets.append(Vector2(bx - 1.3, hy))
+			brace_rivets.append(Vector2(bx + 1.3, hy))
+	canvas.draw_multiline(brace_highlights, bar_hi, 1.3, false)
+	canvas.draw_multiline(brace_rivets, glow if is_open else bronze, 2.8, false)
+	_last_draw_primitives += 2
 
-	# 4. Stationary upper pinion gear & ratchet pawl engaging the toothed rack
+	# 4. Rotating toothed ratchet gear wheel & spring-loaded locking pawl synced directly to `travel` (6 prims)
 	var gear_center := Vector2(0.0, arch_top + 13.0)
-	var gear_angle := eased * TAU * 1.25
+	var gear_angle := ratchet_gear_angle()
 	canvas.draw_circle(gear_center, 11.5, iron)
+	var gear_teeth := PackedVector2Array()
 	for tooth in range(8):
-		var dir := Vector2.RIGHT.rotated(gear_angle + TAU * float(tooth) / 8.0)
-		canvas.draw_line(gear_center + dir * 9.5, gear_center + dir * 14.0, bronze, 3.0, true)
-	canvas.draw_arc(gear_center, 9.5, 0.0, TAU, 20, bronze, 2.0, true)
+		var tooth_dir := Vector2.RIGHT.rotated(gear_angle + TAU * float(tooth) / 8.0)
+		gear_teeth.append(gear_center + tooth_dir * 9.0)
+		gear_teeth.append(gear_center + tooth_dir * 14.2)
+	canvas.draw_multiline(gear_teeth, bronze, 3.0, false)
+	canvas.draw_arc(gear_center, 9.5, 0.0, TAU, 16, bronze, 2.0, false)
 	canvas.draw_circle(gear_center, 3.2, glow if is_open else bar_hi)
-	# Threshold stone sill
-	canvas.draw_rect(Rect2(-half_w - 11.0, arch_bot - 4.0, (half_w + 11.0) * 2.0, 6.0), stone_hi)
+	var pawl_kick := sin(clampf(travel, 0.0, 1.0) * TAU * 8.0) * 2.2 if animating else 0.0
+	var pawl_pivot := gear_center + Vector2(15.0, -7.5)
+	var pawl_tip := gear_center + Vector2(8.5, -9.5 - pawl_kick)
+	canvas.draw_line(pawl_pivot, pawl_tip, bar_hi, 2.4, false)
+	canvas.draw_circle(pawl_pivot, 2.2, bronze)
+	_last_draw_primitives += 6
+
+	# 5. Deterministic lock-latch metallic spark/dust puff at `travel` completion (4 prims while active)
+	if _latch_spark_timer > 0.0:
+		_draw_latch_spark_burst(canvas, pawl_tip, Vector2(0.45, -0.88), stone_hi)
 
 
 func _draw_drop_bridge(canvas: Node2D, pal: Dictionary) -> void:
@@ -664,40 +819,94 @@ func _draw_drop_bridge(canvas: Node2D, pal: Dictionary) -> void:
 	var span := gate_size.x
 	var thick := gate_size.y
 	var half_t := thick * 0.5
+	var raw_t := clampf(travel, 0.0, 1.0)
 
-	# 1. Stationary world-space stanchion & suspension rope (drawn via inverse rotation of `self`)
+	# 1. Stationary world-space stanchion, counterweight & upper winch ratchet gear (11 prims)
 	var inv_rot := -rotation
-	var post_top := Vector2(0.0, -minf(span * 0.82, 92.0)).rotated(inv_rot)
-	var post_base := Vector2(0.0, half_t + 4.0).rotated(inv_rot)
-	canvas.draw_line(post_base, post_top, iron, 6.0, true)
-	canvas.draw_line(post_base, post_top, stone_hi, 2.0, true)
-	canvas.draw_circle(post_top, 5.5, bronze)
-	var tip_local := Vector2(dir * (span - 10.0), -half_t)
-	if not is_open and travel < 0.15:
-		# Taut uncut crimson-hemp suspension rope holding bridge upright
-		canvas.draw_line(post_top, tip_local, rope_col, 2.8, true)
-		canvas.draw_circle(tip_local, 3.2, bronze)
-	else:
-		# Snapped rope: short hanging tail from pulley + frayed end on bridge tip
-		var sway := 0.0 if not animating else sin(travel * PI * 3.0) * 6.0 * (1.0 - travel)
-		var hang_end := post_top + Vector2(dir * (8.0 + sway), 28.0).rotated(inv_rot)
-		canvas.draw_line(post_top, hang_end, rope_col, 2.4, true)
-		canvas.draw_line(tip_local, tip_local + Vector2(-dir * 8.0, 9.0).rotated(inv_rot), rope_col, 2.2, true)
+	var post_h := minf(span * 0.82, 92.0)
+	var post_top := Vector2(0.0, -post_h).rotated(inv_rot)
+	var post_base := Vector2(0.0, half_t + 5.0).rotated(inv_rot)
+	canvas.draw_line(post_base, post_top, iron, 6.0, false)
+	canvas.draw_line(post_base, post_top, stone_hi, 2.0, false)
+	# Counterweight block descending along rear face of stanchion in sync with `travel`
+	var cw_local := Vector2(-dir * 8.5, lerpf(-post_h + 18.0, -10.0, raw_t)).rotated(inv_rot)
+	canvas.draw_circle(cw_local, 5.2, iron)
+	canvas.draw_circle(cw_local, 2.6, bronze)
+	# Upper toothed ratchet winch wheel synchronized directly to `travel`
+	var winch_angle := ratchet_gear_angle() * dir
+	canvas.draw_circle(post_top, 8.8, iron)
+	var winch_teeth := PackedVector2Array()
+	for tooth in range(8):
+		var tdir := Vector2.RIGHT.rotated(winch_angle + TAU * float(tooth) / 8.0)
+		winch_teeth.append(post_top + tdir * 7.2)
+		winch_teeth.append(post_top + tdir * 11.4)
+	canvas.draw_multiline(winch_teeth, bronze, 2.4, false)
+	canvas.draw_arc(post_top, 7.2, 0.0, TAU, 14, bronze, 1.7, false)
+	canvas.draw_circle(post_top, 2.4, glow if is_open else bar_hi)
+	_last_draw_primitives += 8
 
-	# 2. Rotating heavy timber-and-bronze bridge leaf
+	# Taut forged suspension chains spanning stanchion winch to bridge eye-rings
+	var mid_eye := Vector2(dir * span * 0.54, -half_t)
+	var tip_local := Vector2(dir * (span - 10.0), -half_t)
+	canvas.draw_line(post_top, tip_local, iron, 2.6, false)
+	canvas.draw_line(post_top, mid_eye, rope_col if not is_open else iron.lerp(bar_hi, 0.35), 2.0, false)
+	var susp_ticks := PackedVector2Array()
+	var chain_vec := tip_local - post_top
+	var chain_perp := Vector2(-chain_vec.y, chain_vec.x).normalized() * 2.1
+	var tick_shift := fmod(raw_t * 3.0, 1.0) * 0.14
+	for step_i in range(1, 7):
+		var frac := clampf(float(step_i) / 7.0 + tick_shift * 0.4, 0.08, 0.94)
+		var pt := post_top + chain_vec * frac
+		susp_ticks.append(pt - chain_perp)
+		susp_ticks.append(pt + chain_perp)
+	canvas.draw_multiline(susp_ticks, bar_hi, 1.6, false)
+	_last_draw_primitives += 3
+
+	# 2. Rotating heavy timber-and-iron bridge leaf with forged iron hinge straps & rivets (10 prims)
 	var x0 := 0.0 if dir > 0.0 else -span
 	canvas.draw_rect(Rect2(x0, -half_t, span, thick), stone)
 	canvas.draw_rect(Rect2(x0 + 2.0, -half_t + 2.0, span - 4.0, maxf(4.0, thick - 5.0)), iron.lerp(bronze, 0.28))
-	canvas.draw_line(Vector2(x0, -half_t + 1.0), Vector2(x0 + span, -half_t + 1.0), glow if is_open else bronze, 2.2, true)
-	canvas.draw_line(Vector2(x0, half_t - 1.0), Vector2(x0 + span, half_t - 1.0), bar_hi, 1.6, true)
-
-	var plank_count := maxi(3, int(round(span / 22.0)))
+	canvas.draw_line(Vector2(x0, -half_t + 1.0), Vector2(x0 + span, -half_t + 1.0), glow if is_open else bronze, 2.2, false)
+	canvas.draw_line(Vector2(x0, half_t - 1.0), Vector2(x0 + span, half_t - 1.0), bar_hi, 1.6, false)
+	# Forged iron hinge straps extending from hinge drum across timber deck
+	var strap_len := minf(span * 0.42, 46.0)
+	var strap_x0 := 0.0 if dir > 0.0 else -strap_len
+	canvas.draw_rect(Rect2(strap_x0, -half_t + 1.5, strap_len, 3.8), iron)
+	canvas.draw_rect(Rect2(strap_x0, half_t - 5.3, strap_len, 3.8), iron)
+	var plank_lines := PackedVector2Array()
+	var plank_rivets := PackedVector2Array()
+	var plank_count := clampi(int(round(span / 24.0)), 3, 6)
 	for i in range(1, plank_count):
 		var px := x0 + span * float(i) / float(plank_count)
-		canvas.draw_line(Vector2(px, -half_t + 2.0), Vector2(px, half_t - 2.0), iron, 2.0, true)
-		canvas.draw_circle(Vector2(px - 4.0, 0.0), 1.7, bronze)
+		plank_lines.append(Vector2(px, -half_t + 2.0))
+		plank_lines.append(Vector2(px, half_t - 2.0))
+		plank_rivets.append(Vector2(px - 4.5, 0.0))
+		plank_rivets.append(Vector2(px - 2.0, 0.0))
+	for sr: float in [0.16, 0.30]:
+		var rx: float = dir * span * sr
+		plank_rivets.append(Vector2(rx - 1.2, -half_t + 3.4))
+		plank_rivets.append(Vector2(rx + 1.2, -half_t + 3.4))
+		plank_rivets.append(Vector2(rx - 1.2, half_t - 3.4))
+		plank_rivets.append(Vector2(rx + 1.2, half_t - 3.4))
+	canvas.draw_multiline(plank_lines, iron, 2.0, false)
+	canvas.draw_multiline(plank_rivets, bronze, 2.4, false)
+	canvas.draw_circle(mid_eye, 2.8, bronze)
+	canvas.draw_circle(tip_local, 3.2, bronze)
+	_last_draw_primitives += 10
 
-	# Hinge drum & bronze axle pin at origin
-	canvas.draw_circle(Vector2.ZERO, half_t * 0.78 + 3.0, iron)
-	canvas.draw_arc(Vector2.ZERO, half_t * 0.78 + 2.0, 0.0, TAU, 16, bronze, 2.0, true)
+	# 3. Hinge ratchet drum & bronze axle pin at origin (4 prims)
+	var drum_r := half_t * 0.78 + 3.2
+	canvas.draw_circle(Vector2.ZERO, drum_r, iron)
+	var drum_spokes := PackedVector2Array()
+	for s_idx in range(6):
+		var sdir := Vector2.RIGHT.rotated(winch_angle * 0.65 + TAU * float(s_idx) / 6.0)
+		drum_spokes.append(sdir * 3.0)
+		drum_spokes.append(sdir * (drum_r + 1.5))
+	canvas.draw_multiline(drum_spokes, bronze, 2.0, false)
+	canvas.draw_arc(Vector2.ZERO, drum_r - 1.0, 0.0, TAU, 14, bronze, 1.8, false)
 	canvas.draw_circle(Vector2.ZERO, 2.6, glow if is_open else bar_hi)
+	_last_draw_primitives += 4
+
+	# 4. Deterministic lock-latch metallic spark/dust puff on bridge lock-in (4 prims while active)
+	if _latch_spark_timer > 0.0:
+		_draw_latch_spark_burst(canvas, tip_local + Vector2(0.0, half_t), Vector2(-dir * 0.4, -0.9), stone_hi)
