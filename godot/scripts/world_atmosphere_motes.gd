@@ -19,6 +19,9 @@ const WAKE_RUN_RADIUS := 132.0
 const WAKE_DASH_RADIUS := 172.0
 const WAKE_TELEPORT_MAX_STEP := 160.0
 const RIM_OWNER_META := &"rim_light_owner_id"
+const VIEW_CULL_MARGIN := 48.0
+const ALPHA_CULL_MIN := 0.015
+const DISC_SEGS := 10
 
 const THEME_CONFIG := {
 	"moss_cavern": {
@@ -146,9 +149,12 @@ var _spin := PackedFloat32Array()
 var _stretch := PackedFloat32Array()
 var _variant := PackedInt32Array()
 
-# Pre-allocated scratch buffers for zero-GC hand-drawn vector geometry in _draw_layer.
-var _poly4 := PackedVector2Array()
-var _poly6 := PackedVector2Array()
+# Pre-allocated scratch buffers for single-batch CanvasItem geometry in _draw_layer.
+var _batch_verts := PackedVector2Array()
+var _batch_cols := PackedColorArray()
+var _batch_indices := PackedInt32Array()
+var _disc_cos := PackedFloat32Array()
+var _disc_sin := PackedFloat32Array()
 
 var _near_drawer: NearMotesDrawer
 var _accum := 0.0
@@ -212,8 +218,12 @@ func _init() -> void:
 	_spin.resize(MOTE_COUNT)
 	_stretch.resize(MOTE_COUNT)
 	_variant.resize(MOTE_COUNT)
-	_poly4.resize(4)
-	_poly6.resize(6)
+	_disc_cos.resize(DISC_SEGS)
+	_disc_sin.resize(DISC_SEGS)
+	for k in DISC_SEGS:
+		var a := float(k) * (TAU / float(DISC_SEGS))
+		_disc_cos[k] = cos(a)
+		_disc_sin[k] = sin(a)
 
 
 func _ensure_near_drawer() -> void:
@@ -752,6 +762,29 @@ func _draw_layer(target: CanvasItem, near_layer: bool) -> void:
 	var sway_amp := float(cfg.sway)
 	var sway_freq := float(cfg.sway_freq)
 	var half := WRAP_SIZE * 0.5
+	var cull_min_x := _camera_center.x - (half.x + VIEW_CULL_MARGIN)
+	var cull_max_x := _camera_center.x + (half.x + VIEW_CULL_MARGIN)
+	var cull_min_y := _camera_center.y - (half.y + VIEW_CULL_MARGIN)
+	var cull_max_y := _camera_center.y + (half.y + VIEW_CULL_MARGIN)
+	var vp := target.get_viewport()
+	if vp != null:
+		var vrect := target.get_viewport_rect()
+		var xform := target.get_global_transform_with_canvas()
+		if vrect.size.x > 0.0 and vrect.size.y > 0.0 and absf(xform.determinant()) > 0.0001:
+			var inv := xform.affine_inverse()
+			var p0 := inv * vrect.position
+			var p1 := inv * Vector2(vrect.end.x, vrect.position.y)
+			var p2 := inv * vrect.end
+			var p3 := inv * Vector2(vrect.position.x, vrect.end.y)
+			cull_min_x = minf(minf(p0.x, p1.x), minf(p2.x, p3.x)) - VIEW_CULL_MARGIN
+			cull_max_x = maxf(maxf(p0.x, p1.x), maxf(p2.x, p3.x)) + VIEW_CULL_MARGIN
+			cull_min_y = minf(minf(p0.y, p1.y), minf(p2.y, p3.y)) - VIEW_CULL_MARGIN
+			cull_max_y = maxf(maxf(p0.y, p1.y), maxf(p2.y, p3.y)) + VIEW_CULL_MARGIN
+
+	_batch_verts.clear()
+	_batch_cols.clear()
+	_batch_indices.clear()
+
 	var start_idx := MID_COUNT if near_layer else 0
 	var end_idx := MOTE_COUNT if near_layer else MID_COUNT
 	for i in range(start_idx, end_idx):
@@ -778,6 +811,9 @@ func _draw_layer(target: CanvasItem, near_layer: bool) -> void:
 			wx += sin(elapsed * sway_freq + phase) * sway_amp
 			wy += cos(elapsed * (sway_freq * 0.75) + phase * 1.3) * (sway_amp * 0.42)
 
+		if wx < cull_min_x or wx > cull_max_x or wy < cull_min_y or wy > cull_max_y:
+			continue
+
 		var alpha_mult := _alpha[i]
 		if near_layer and _has_player_focus:
 			var d := Vector2(wx, wy).distance_to(_player_focus)
@@ -787,90 +823,194 @@ func _draw_layer(target: CanvasItem, near_layer: bool) -> void:
 				alpha_mult *= smoothstep(PLAYER_CLEAR_INNER, PLAYER_CLEAR_OUTER, d)
 
 		var base_col := secondary if variant == 1 else primary
+		if base_col.a * alpha_mult < ALPHA_CULL_MIN:
+			continue
 		var sz := _size[i]
 		var stretch := _stretch[i]
 		var ang := _angle[i]
 		var pos := Vector2(wx, wy)
 		match style:
 			0:
-				_draw_moss_cavern(target, pos, sz, stretch, ang, phase, variant, base_col, alpha_mult)
+				_draw_moss_cavern(pos, sz, stretch, ang, phase, variant, base_col, alpha_mult)
 			1:
-				_draw_rain_foundry(target, i, pos, sz, stretch, ang, variant, base_col, alpha_mult)
+				_draw_rain_foundry(i, pos, sz, stretch, ang, variant, base_col, alpha_mult)
 			2:
-				_draw_salt_archive(target, pos, sz, stretch, ang, phase, variant, base_col, alpha_mult)
+				_draw_salt_archive(pos, sz, stretch, ang, phase, variant, base_col, alpha_mult)
 			3:
-				_draw_string_greenhouse(target, pos, sz, stretch, ang, phase, variant, base_col, alpha_mult)
+				_draw_string_greenhouse(pos, sz, stretch, ang, phase, variant, base_col, alpha_mult)
 			4:
-				_draw_obsidian_pilgrim(target, i, pos, sz, stretch, ang, phase, variant, base_col, alpha_mult)
+				_draw_obsidian_pilgrim(i, pos, sz, stretch, ang, phase, variant, base_col, alpha_mult)
 			_:
-				_draw_silent_crown(target, pos, sz, stretch, ang, phase, variant, base_col, alpha_mult)
+				_draw_silent_crown(pos, sz, stretch, ang, phase, variant, base_col, alpha_mult)
+
+	if not _batch_indices.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(target.get_canvas_item(), _batch_indices, _batch_verts, _batch_cols)
 
 
-func _draw_moss_cavern(target: CanvasItem, pos: Vector2, sz: float, stretch: float, ang: float, phase: float, variant: int, base_col: Color, alpha_mult: float) -> void:
+func _batch_disc(center: Vector2, radius: float, col: Color) -> void:
+	if radius <= 0.05 or col.a < ALPHA_CULL_MIN:
+		return
+	var base := _batch_verts.size()
+	_batch_verts.append(center)
+	_batch_cols.append(col)
+	for k in DISC_SEGS:
+		_batch_verts.append(Vector2(center.x + _disc_cos[k] * radius, center.y + _disc_sin[k] * radius))
+		_batch_cols.append(col)
+	for k in DISC_SEGS:
+		var nxt := 1 if (k + 1 == DISC_SEGS) else (k + 2)
+		_batch_indices.append(base)
+		_batch_indices.append(base + k + 1)
+		_batch_indices.append(base + nxt)
+
+
+func _batch_ring(center: Vector2, radius: float, width: float, col: Color, a0: float, a1: float, segs: int) -> void:
+	if radius <= 0.1 or col.a < ALPHA_CULL_MIN or segs < 2:
+		return
+	var hw := maxf(0.5, width * 0.5)
+	var r_in := maxf(0.1, radius - hw)
+	var r_out := radius + hw
+	var closed := is_equal_approx(absf(a1 - a0), TAU)
+	var ring_pts := segs if closed else (segs + 1)
+	var base := _batch_verts.size()
+	var step := (a1 - a0) / float(segs)
+	for k in ring_pts:
+		var a := a0 + float(k) * step
+		var ca := cos(a)
+		var sa := sin(a)
+		_batch_verts.append(Vector2(center.x + ca * r_in, center.y + sa * r_in))
+		_batch_verts.append(Vector2(center.x + ca * r_out, center.y + sa * r_out))
+		_batch_cols.append(col)
+		_batch_cols.append(col)
+	for k in segs:
+		var i0 := base + k * 2
+		var i1 := base + ((0 if (closed and k + 1 == segs) else (k + 1)) * 2)
+		_batch_indices.append(i0)
+		_batch_indices.append(i0 + 1)
+		_batch_indices.append(i1 + 1)
+		_batch_indices.append(i0)
+		_batch_indices.append(i1 + 1)
+		_batch_indices.append(i1)
+
+
+func _batch_quad(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, col: Color) -> void:
+	if col.a < ALPHA_CULL_MIN:
+		return
+	var base := _batch_verts.size()
+	_batch_verts.append(p0)
+	_batch_verts.append(p1)
+	_batch_verts.append(p2)
+	_batch_verts.append(p3)
+	_batch_cols.append(col)
+	_batch_cols.append(col)
+	_batch_cols.append(col)
+	_batch_cols.append(col)
+	_batch_indices.append(base)
+	_batch_indices.append(base + 1)
+	_batch_indices.append(base + 2)
+	_batch_indices.append(base)
+	_batch_indices.append(base + 2)
+	_batch_indices.append(base + 3)
+
+
+func _batch_poly6(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, p4: Vector2, p5: Vector2, col: Color) -> void:
+	if col.a < ALPHA_CULL_MIN:
+		return
+	var base := _batch_verts.size()
+	_batch_verts.append(p0)
+	_batch_verts.append(p1)
+	_batch_verts.append(p2)
+	_batch_verts.append(p3)
+	_batch_verts.append(p4)
+	_batch_verts.append(p5)
+	for _k in 6:
+		_batch_cols.append(col)
+	for k in range(1, 5):
+		_batch_indices.append(base)
+		_batch_indices.append(base + k)
+		_batch_indices.append(base + k + 1)
+
+
+func _batch_segment(a: Vector2, b: Vector2, width: float, col: Color) -> void:
+	if col.a < ALPHA_CULL_MIN:
+		return
+	var d := b - a
+	var len_sq := d.length_squared()
+	if len_sq <= 0.0001:
+		return
+	var inv_len := 1.0 / sqrt(len_sq)
+	var hw := maxf(0.5, width * 0.5)
+	var n := Vector2(-d.y * inv_len * hw, d.x * inv_len * hw)
+	_batch_quad(a - n, b - n, b + n, a + n, col)
+
+
+func _draw_moss_cavern(pos: Vector2, sz: float, stretch: float, ang: float, phase: float, variant: int, base_col: Color, alpha_mult: float) -> void:
 	var pulse := 0.72 + 0.28 * sin(elapsed * 1.9 + phase)
 	var col := Color(base_col.r, base_col.g, base_col.b, base_col.a * alpha_mult * pulse)
+	if col.a < ALPHA_CULL_MIN:
+		return
 	if variant == 1:
 		# Soft bell-dust halo ring with pale luminous core.
-		target.draw_circle(pos, sz * 2.35, Color(col.r, col.g, col.b, col.a * 0.18))
-		target.draw_arc(pos, sz * 1.55 * stretch * 0.85, 0.0, TAU, 12, Color(col.r, col.g, col.b, col.a * 0.62), maxf(0.85, sz * 0.34), true)
-		target.draw_circle(pos, sz * 0.68, Color(0.97, 0.99, 0.88, col.a * 0.92))
+		_batch_disc(pos, sz * 2.25, Color(col.r, col.g, col.b, col.a * 0.18))
+		_batch_ring(pos, sz * 1.55 * stretch * 0.85, maxf(1.0, sz * 0.34), Color(col.r, col.g, col.b, col.a * 0.58), 0.0, TAU, 10)
+		_batch_disc(pos, sz * 0.68, Color(0.97, 0.99, 0.88, col.a * 0.92))
 		return
 	# Luminous moss-spore puff with twin trailing organic cilia.
-	target.draw_circle(pos, sz * 2.15, Color(col.r, col.g, col.b, col.a * 0.22))
-	target.draw_circle(pos, sz * 1.02, col)
-	target.draw_circle(pos + Vector2(-sz * 0.18, -sz * 0.18), sz * 0.46, Color(0.95, 0.99, 0.84, col.a * 0.88))
+	_batch_disc(pos, sz * 2.05, Color(col.r, col.g, col.b, col.a * 0.22))
+	_batch_disc(pos, sz * 1.02, col)
+	_batch_disc(pos + Vector2(-sz * 0.18, -sz * 0.18), sz * 0.46, Color(0.95, 0.99, 0.84, col.a * 0.88))
 	var tail_ang := PI * 0.5 + sin(elapsed * 2.8 + phase) * 0.32 + ang * 0.12
 	var cilia_len := sz * 2.25 * stretch
 	var c1 := Vector2(cos(tail_ang - 0.34), sin(tail_ang - 0.34)) * cilia_len
 	var c2 := Vector2(cos(tail_ang + 0.34), sin(tail_ang + 0.34)) * (cilia_len * 0.86)
-	var cilia_col := Color(col.r, col.g, col.b, col.a * 0.66)
-	target.draw_line(pos + c1 * 0.25, pos + c1, cilia_col, maxf(0.75, sz * 0.28), true)
-	target.draw_line(pos + c2 * 0.25, pos + c2, cilia_col, maxf(0.70, sz * 0.25), true)
+	var cilia_col := Color(col.r, col.g, col.b, col.a * 0.64)
+	_batch_segment(pos + c1 * 0.25, pos + c1, maxf(1.0, sz * 0.30), cilia_col)
+	_batch_segment(pos + c2 * 0.25, pos + c2, maxf(1.0, sz * 0.28), cilia_col)
 
 
-func _draw_rain_foundry(target: CanvasItem, i: int, pos: Vector2, sz: float, stretch: float, ang: float, variant: int, base_col: Color, alpha_mult: float) -> void:
+func _draw_rain_foundry(i: int, pos: Vector2, sz: float, stretch: float, ang: float, variant: int, base_col: Color, alpha_mult: float) -> void:
 	var col := Color(base_col.r, base_col.g, base_col.b, base_col.a * alpha_mult)
+	if col.a < ALPHA_CULL_MIN:
+		return
 	if variant == 1:
 		# Rising curling translucent forge-steam wisp.
 		var curl := Vector2(cos(ang), sin(ang))
 		var r_main := sz * 3.8 * stretch * 0.78
-		target.draw_circle(pos, r_main, Color(col.r, col.g, col.b, col.a * 0.34))
-		target.draw_circle(pos + curl * (sz * 2.2) + Vector2(0.0, -sz * 1.3), r_main * 0.68, Color(col.r, col.g, col.b, col.a * 0.44))
-		target.draw_circle(pos - curl * (sz * 1.6) + Vector2(0.0, sz * 1.1), r_main * 0.54, Color(col.r, col.g, col.b, col.a * 0.30))
-		target.draw_arc(pos + Vector2(0.0, -sz * 0.8), r_main * 0.78, ang, ang + 2.1, 8, Color(col.r, col.g, col.b, col.a * 0.48), maxf(0.85, sz * 0.34), true)
+		_batch_disc(pos, r_main, Color(col.r, col.g, col.b, col.a * 0.34))
+		_batch_disc(pos + curl * (sz * 2.2) + Vector2(0.0, -sz * 1.3), r_main * 0.68, Color(col.r, col.g, col.b, col.a * 0.44))
+		_batch_ring(pos + Vector2(0.0, -sz * 0.8), r_main * 0.78, maxf(1.0, sz * 0.34), Color(col.r, col.g, col.b, col.a * 0.46), ang, ang + 2.1, 6)
 		return
 	# Crisp velocity-aligned diagonal silver-cyan canal rain needle.
 	var vel := Vector2(_vx[i] + _swirl_x[i], _vy[i] + _swirl_y[i])
 	var mist_tail := vel * (0.040 * stretch)
 	var core_tail := vel * (0.022 * stretch)
-	target.draw_line(pos, pos - mist_tail, Color(col.r, col.g, col.b, col.a * 0.48), maxf(0.85, sz * 0.44), true)
-	target.draw_line(pos, pos - core_tail, Color(0.84, 0.94, 0.98, col.a * 0.92), maxf(1.0, sz * 0.58), true)
-	target.draw_circle(pos, maxf(0.75, sz * 0.36), Color(0.92, 0.98, 1.0, col.a * 0.95))
+	_batch_segment(pos, pos - mist_tail, maxf(1.0, sz * 0.44), Color(col.r, col.g, col.b, col.a * 0.48))
+	_batch_segment(pos, pos - core_tail, maxf(1.0, sz * 0.58), Color(0.84, 0.94, 0.98, col.a * 0.92))
+	_batch_disc(pos, maxf(0.8, sz * 0.36), Color(0.92, 0.98, 1.0, col.a * 0.95))
 
 
-func _draw_salt_archive(target: CanvasItem, pos: Vector2, sz: float, stretch: float, ang: float, phase: float, variant: int, base_col: Color, alpha_mult: float) -> void:
+func _draw_salt_archive(pos: Vector2, sz: float, stretch: float, ang: float, phase: float, variant: int, base_col: Color, alpha_mult: float) -> void:
 	if variant == 1:
 		# Sharp 4-point prismatic diamond salt-crystal glint.
 		var glint := 0.38 + 0.62 * pow(0.5 + 0.5 * sin(elapsed * 3.1 + phase), 2.0)
 		var col := Color(base_col.r, base_col.g, base_col.b, base_col.a * alpha_mult * glint)
+		if col.a < ALPHA_CULL_MIN:
+			return
 		var rx := sz * 1.35 * stretch * 0.82
 		var ry := sz * 2.15 * stretch * 0.82
 		var ca := cos(ang * 0.35)
 		var sa := sin(ang * 0.35)
 		var ux := Vector2(ca, sa)
 		var uy := Vector2(-sa, ca)
-		_poly4[0] = pos - uy * ry
-		_poly4[1] = pos + ux * rx
-		_poly4[2] = pos + uy * ry
-		_poly4[3] = pos - ux * rx
-		target.draw_colored_polygon(_poly4, Color(col.r, col.g, col.b, col.a * 0.72))
-		var ray_col := Color(0.96, 0.98, 1.0, col.a * 0.92)
-		target.draw_line(pos - uy * (ry * 1.45), pos + uy * (ry * 1.45), ray_col, maxf(0.75, sz * 0.28), true)
-		target.draw_line(pos - ux * (rx * 1.35), pos + ux * (rx * 1.35), ray_col, maxf(0.70, sz * 0.25), true)
-		target.draw_circle(pos, maxf(0.75, sz * 0.38), Color(1.0, 0.99, 0.96, col.a))
+		_batch_quad(pos - uy * ry, pos + ux * rx, pos + uy * ry, pos - ux * rx, Color(col.r, col.g, col.b, col.a * 0.72))
+		var ray_col := Color(0.96, 0.98, 1.0, col.a * 0.90)
+		_batch_segment(pos - uy * (ry * 1.45), pos + uy * (ry * 1.45), maxf(1.0, sz * 0.28), ray_col)
+		_batch_segment(pos - ux * (rx * 1.35), pos + ux * (rx * 1.35), maxf(1.0, sz * 0.26), ray_col)
+		_batch_disc(pos, maxf(0.8, sz * 0.38), Color(1.0, 0.99, 0.96, col.a))
 		return
 	# Miniature 3D-foreshortened tumbling vellum parchment page-flake.
 	var col := Color(base_col.r, base_col.g, base_col.b, base_col.a * alpha_mult)
+	if col.a < ALPHA_CULL_MIN:
+		return
 	var foreshort := maxf(0.24, absf(cos(elapsed * 2.1 + phase)))
 	var hw := sz * 1.95 * stretch * 0.85
 	var hh := sz * 1.28 * foreshort
@@ -879,34 +1019,38 @@ func _draw_salt_archive(target: CanvasItem, pos: Vector2, sz: float, stretch: fl
 	var ux := Vector2(ca, sa)
 	var uy := Vector2(-sa, ca)
 	var skew := sin(elapsed * 1.7 + phase) * (sz * 0.35)
-	_poly4[0] = pos - ux * hw - uy * hh + ux * skew
-	_poly4[1] = pos + ux * hw - uy * hh + ux * skew
-	_poly4[2] = pos + ux * hw + uy * hh - ux * skew
-	_poly4[3] = pos - ux * hw + uy * hh - ux * skew
-	target.draw_colored_polygon(_poly4, col)
-	var ink_col := Color(0.46, 0.40, 0.34, col.a * 0.78)
-	target.draw_line(_poly4[0], _poly4[1], ink_col, 0.85, true)
-	target.draw_line(_poly4[2], _poly4[3], ink_col, 0.85, true)
+	var q0 := pos - ux * hw - uy * hh + ux * skew
+	var q1 := pos + ux * hw - uy * hh + ux * skew
+	var q2 := pos + ux * hw + uy * hh - ux * skew
+	var q3 := pos - ux * hw + uy * hh - ux * skew
+	_batch_quad(q0, q1, q2, q3, col)
+	var ink_col := Color(0.46, 0.40, 0.34, col.a * 0.74)
+	_batch_segment(q0, q1, 1.0, ink_col)
+	_batch_segment(q2, q3, 1.0, ink_col)
 	if foreshort > 0.42:
 		# Subtle parchment ink script line across the tumbling vellum slip.
-		target.draw_line(pos - ux * (hw * 0.55), pos + ux * (hw * 0.55), Color(0.52, 0.45, 0.38, col.a * 0.52), 0.75, true)
+		_batch_segment(pos - ux * (hw * 0.55), pos + ux * (hw * 0.55), 1.0, Color(0.52, 0.45, 0.38, col.a * 0.50))
 
 
-func _draw_string_greenhouse(target: CanvasItem, pos: Vector2, sz: float, stretch: float, ang: float, phase: float, variant: int, base_col: Color, alpha_mult: float) -> void:
+func _draw_string_greenhouse(pos: Vector2, sz: float, stretch: float, ang: float, phase: float, variant: int, base_col: Color, alpha_mult: float) -> void:
 	if variant == 1:
 		# Breathing warm amber golden pollen cluster.
 		var breathe := 0.48 + 0.52 * (0.5 + 0.5 * sin(elapsed * 2.1 + phase))
 		var col := Color(base_col.r, base_col.g, base_col.b, base_col.a * alpha_mult * breathe)
-		target.draw_circle(pos, sz * 2.35, Color(col.r, col.g, col.b, col.a * 0.22))
+		if col.a < ALPHA_CULL_MIN:
+			return
+		_batch_disc(pos, sz * 2.35, Color(col.r, col.g, col.b, col.a * 0.22))
 		var orbit := elapsed * 1.3 + phase
 		var r_orb := sz * 0.85
 		for k in 3:
 			var oa := orbit + float(k) * (TAU / 3.0)
 			var gp := pos + Vector2(cos(oa), sin(oa)) * (r_orb * (0.75 if k == 2 else 1.0))
-			target.draw_circle(gp, sz * (0.52 if k == 0 else 0.38), Color(1.0, 0.91, 0.58, col.a * 0.92))
+			_batch_disc(gp, sz * (0.52 if k == 0 else 0.38), Color(1.0, 0.91, 0.58, col.a * 0.92))
 		return
 	# Fluttering curved conservatory flower-petal silhouette with center botanical vein.
 	var col := Color(base_col.r, base_col.g, base_col.b, base_col.a * alpha_mult)
+	if col.a < ALPHA_CULL_MIN:
+		return
 	var rock := sin(elapsed * 2.3 + phase) * 0.72 + ang * 0.35
 	var foreshort := maxf(0.38, absf(cos(elapsed * 1.9 + phase * 1.2)))
 	var plen := sz * 2.15 * stretch * 0.82
@@ -915,21 +1059,25 @@ func _draw_string_greenhouse(target: CanvasItem, pos: Vector2, sz: float, stretc
 	var sa := sin(rock)
 	var ux := Vector2(ca, sa)
 	var uy := Vector2(-sa, ca)
-	_poly6[0] = pos - ux * plen
-	_poly6[1] = pos - ux * (plen * 0.32) - uy * pw
-	_poly6[2] = pos + ux * (plen * 0.46) - uy * (pw * 0.82)
-	_poly6[3] = pos + ux * plen
-	_poly6[4] = pos + ux * (plen * 0.46) + uy * (pw * 0.82)
-	_poly6[5] = pos - ux * (plen * 0.32) + uy * pw
-	target.draw_colored_polygon(_poly6, col)
-	target.draw_line(pos - ux * (plen * 0.72), pos + ux * (plen * 0.74), Color(0.62, 0.76, 0.54, col.a * 0.65), maxf(0.75, sz * 0.26), true)
-	target.draw_circle(pos + ux * (plen * 0.35), sz * 0.36, Color(0.99, 0.96, 0.88, col.a * 0.72))
+	_batch_poly6(
+		pos - ux * plen,
+		pos - ux * (plen * 0.32) - uy * pw,
+		pos + ux * (plen * 0.46) - uy * (pw * 0.82),
+		pos + ux * plen,
+		pos + ux * (plen * 0.46) + uy * (pw * 0.82),
+		pos - ux * (plen * 0.32) + uy * pw,
+		col
+	)
+	_batch_segment(pos - ux * (plen * 0.72), pos + ux * (plen * 0.74), maxf(1.0, sz * 0.28), Color(0.62, 0.76, 0.54, col.a * 0.65))
+	_batch_disc(pos + ux * (plen * 0.35), sz * 0.36, Color(0.99, 0.96, 0.88, col.a * 0.72))
 
 
-func _draw_obsidian_pilgrim(target: CanvasItem, i: int, pos: Vector2, sz: float, stretch: float, ang: float, phase: float, variant: int, base_col: Color, alpha_mult: float) -> void:
+func _draw_obsidian_pilgrim(i: int, pos: Vector2, sz: float, stretch: float, ang: float, phase: float, variant: int, base_col: Color, alpha_mult: float) -> void:
 	if variant == 1:
 		# Tumbling cooling dark ash flake with subtle charcoal silhouette.
 		var col := Color(base_col.r, base_col.g, base_col.b, base_col.a * alpha_mult)
+		if col.a < ALPHA_CULL_MIN:
+			return
 		var foreshort := maxf(0.28, absf(cos(elapsed * 2.8 + phase)))
 		var rx := sz * 1.48 * stretch * 0.80
 		var ry := sz * 1.12 * foreshort
@@ -937,30 +1085,34 @@ func _draw_obsidian_pilgrim(target: CanvasItem, i: int, pos: Vector2, sz: float,
 		var sa := sin(ang)
 		var ux := Vector2(ca, sa)
 		var uy := Vector2(-sa, ca)
-		_poly4[0] = pos - ux * rx - uy * (ry * 0.22)
-		_poly4[1] = pos + ux * (rx * 0.16) - uy * ry
-		_poly4[2] = pos + ux * rx + uy * (ry * 0.26)
-		_poly4[3] = pos - ux * (rx * 0.22) + uy * ry
-		target.draw_colored_polygon(_poly4, col)
-		target.draw_line(_poly4[0], _poly4[1], Color(0.84, 0.42, 0.26, col.a * 0.46), 0.75, true)
+		var q0 := pos - ux * rx - uy * (ry * 0.22)
+		var q1 := pos + ux * (rx * 0.16) - uy * ry
+		var q2 := pos + ux * rx + uy * (ry * 0.26)
+		var q3 := pos - ux * (rx * 0.22) + uy * ry
+		_batch_quad(q0, q1, q2, q3, col)
+		_batch_segment(q0, q1, 1.0, Color(0.84, 0.42, 0.26, col.a * 0.46))
 		return
 	# Fast wind-driven diagonal glowing orange-crimson ember-cinder with brief tail.
 	var flicker := 0.74 + 0.26 * sin(elapsed * 5.2 + phase)
 	var col := Color(base_col.r, base_col.g, base_col.b, base_col.a * alpha_mult * flicker)
+	if col.a < ALPHA_CULL_MIN:
+		return
 	var vel := Vector2(_vx[i] + _swirl_x[i], _vy[i] + _swirl_y[i])
 	var outer_tail := vel * (0.042 * stretch)
 	var inner_tail := vel * (0.022 * stretch)
-	target.draw_line(pos, pos - outer_tail, Color(0.92, 0.26, 0.14, col.a * 0.56), maxf(1.2, sz * 0.72), true)
-	target.draw_line(pos, pos - inner_tail, col, maxf(1.0, sz * 0.52), true)
-	target.draw_circle(pos, sz * 1.35, Color(0.98, 0.42, 0.18, col.a * 0.24))
-	target.draw_circle(pos, maxf(0.9, sz * 0.62), Color(1.0, 0.90, 0.64, minf(1.0, col.a * 1.25)))
+	_batch_segment(pos, pos - outer_tail, maxf(1.2, sz * 0.72), Color(0.92, 0.26, 0.14, col.a * 0.56))
+	_batch_segment(pos, pos - inner_tail, maxf(1.0, sz * 0.52), col)
+	_batch_disc(pos, sz * 1.35, Color(0.98, 0.42, 0.18, col.a * 0.24))
+	_batch_disc(pos, maxf(0.9, sz * 0.62), Color(1.0, 0.90, 0.64, minf(1.0, col.a * 1.25)))
 
 
-func _draw_silent_crown(target: CanvasItem, pos: Vector2, sz: float, stretch: float, ang: float, phase: float, variant: int, base_col: Color, alpha_mult: float) -> void:
+func _draw_silent_crown(pos: Vector2, sz: float, stretch: float, ang: float, phase: float, variant: int, base_col: Color, alpha_mult: float) -> void:
 	if variant == 1:
 		# Crisp 6-ray cold starlight mote.
 		var twinkle := 0.42 + 0.58 * (0.5 + 0.5 * sin(elapsed * 2.9 + phase))
 		var col := Color(base_col.r, base_col.g, base_col.b, base_col.a * alpha_mult * twinkle)
+		if col.a < ALPHA_CULL_MIN:
+			return
 		var r_long := sz * 2.15 * stretch * 0.72
 		var r_short := r_long * 0.68
 		var rot := ang * 0.22
@@ -968,18 +1120,24 @@ func _draw_silent_crown(target: CanvasItem, pos: Vector2, sz: float, stretch: fl
 			var ra := rot + float(k) * (PI / 3.0)
 			var r_ray := r_long if k == 0 else r_short
 			var seg := Vector2(cos(ra), sin(ra)) * r_ray
-			target.draw_line(pos - seg, pos + seg, col, maxf(0.75, sz * 0.30), true)
-		target.draw_circle(pos, sz * 1.25, Color(col.r, col.g, col.b, col.a * 0.22))
-		target.draw_circle(pos, maxf(0.85, sz * 0.44), Color(0.97, 0.98, 1.0, minf(1.0, col.a * 1.15)))
+			_batch_segment(pos - seg, pos + seg, maxf(1.0, sz * 0.30), col)
+		_batch_disc(pos, sz * 1.25, Color(col.r, col.g, col.b, col.a * 0.22))
+		_batch_disc(pos, maxf(0.85, sz * 0.44), Color(0.97, 0.98, 1.0, minf(1.0, col.a * 1.15)))
 		return
 	# Ascending golden harmonic silk-filament wisp curving upward toward the Spire.
 	var shimmer := 0.70 + 0.30 * sin(elapsed * 2.4 + phase)
 	var col := Color(base_col.r, base_col.g, base_col.b, base_col.a * alpha_mult * shimmer)
+	if col.a < ALPHA_CULL_MIN:
+		return
 	var seg_h := sz * 2.35 * stretch
 	var amp := sz * 0.95
-	for k in 4:
+	var seg_w := maxf(1.0, sz * 0.40)
+	var p0 := Vector2(pos.x + sin(elapsed * 2.6 + phase) * amp * 0.4, pos.y - 0.5 * seg_h)
+	var prev := p0
+	for k in range(1, 4):
 		var t := float(k) / 3.0
 		var wave_x := sin(elapsed * 2.6 + phase + t * 3.1) * amp * (0.4 + 0.6 * t)
-		_poly4[k] = Vector2(pos.x + wave_x, pos.y + (t - 0.5) * seg_h)
-	target.draw_polyline(_poly4, col, maxf(0.95, sz * 0.40), true)
-	target.draw_circle(_poly4[0], maxf(0.8, sz * 0.42), Color(1.0, 0.94, 0.74, minf(1.0, col.a * 1.15)))
+		var nxt := Vector2(pos.x + wave_x, pos.y + (t - 0.5) * seg_h)
+		_batch_segment(prev, nxt, seg_w, col)
+		prev = nxt
+	_batch_disc(p0, maxf(0.8, sz * 0.42), Color(1.0, 0.94, 0.74, minf(1.0, col.a * 1.15)))
