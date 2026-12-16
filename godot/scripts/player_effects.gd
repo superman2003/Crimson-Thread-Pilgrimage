@@ -5,6 +5,7 @@ extends RefCounted
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
 const CONTACT_ART := preload("res://scripts/player_contact_art.gd")
 const BLADE_ARC := preload("res://scripts/player_blade_arc.gd")
+const SILK_RIBBON := preload("res://scripts/player_silk_ribbon.gd")
 static var _dash_ghost_material: CanvasItemMaterial = null
 
 static func _get_dash_ghost_material() -> CanvasItemMaterial:
@@ -14,6 +15,7 @@ static func _get_dash_ghost_material() -> CanvasItemMaterial:
     return _dash_ghost_material
 
 static func spawn_double_jump_vfx(player: Node) -> void:
+    SILK_RIBBON.ensure_attached(player)
     for index in range(2):
         var thread := Line2D.new()
         thread.name = "DoubleJumpThread"
@@ -29,6 +31,7 @@ static func spawn_double_jump_vfx(player: Node) -> void:
 
 
 static func spawn_dash_ghost(player: Node) -> void:
+    SILK_RIBBON.ensure_attached(player)
     var parent_node = player.get_parent()
     if parent_node == null or player.sprite == null or player.sprite.sprite_frames == null:
         return
@@ -52,6 +55,7 @@ static func spawn_dash_ghost(player: Node) -> void:
 
 
 static func spawn_heal_effect(player: Node) -> void:
+    SILK_RIBBON.ensure_attached(player)
     for index in range(3):
         add_heal_ring(player, 22.0 + float(index) * 15.0, 0.10 * float(index))
     for index in range(8):
@@ -91,20 +95,24 @@ static func add_heal_ring(player: Node, radius: float, delay: float) -> void:
 
 
 static func spawn_attack_vfx(player: Node, animation: StringName) -> void:
+    SILK_RIBBON.ensure_attached(player)
     if animation == &"hook_throw":
         player._spawn_hook_trail_vfx()
     elif animation == &"attack_2":
         player._spawn_skill_slash_vfx()
+        BLADE_ARC.trigger(player)
     elif animation == &"attack_1":
         BLADE_ARC.trigger(player)
 
 
 static func spawn_skill_slash_vfx(player: Node) -> void:
+    SILK_RIBBON.ensure_attached(player)
     if CONTACT_ART.supported_slash(player):
         CONTACT_ART.skill_slash(player)
 
 
 static func spawn_land_vfx(player: Node) -> void:
+    SILK_RIBBON.ensure_attached(player)
     var dust := Line2D.new()
     dust.name = "LandDustVfx"
     dust.points = PackedVector2Array([
@@ -124,6 +132,7 @@ static func spawn_land_vfx(player: Node) -> void:
 
 
 static func spawn_thread_snap_vfx(player: Node, source_position: Vector2) -> void:
+    SILK_RIBBON.ensure_attached(player)
     var parent_node = player.get_parent()
     if parent_node == null:
         return
