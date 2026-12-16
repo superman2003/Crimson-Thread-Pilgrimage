@@ -226,68 +226,69 @@ static func _is_bounds_onscreen(node: Node2D, local_bounds: Rect2, margin: float
 	return vp.grow(margin).intersects(canvas * local_bounds)
 
 
-static func _draw_chain_links(canvas: CanvasItem, from_pt: Vector2, to_pt: Vector2, ink: Color, chain_col: Color, metal_lit: Color, link_len: float = 13.0) -> void:
+static func _draw_chain_links(canvas: CanvasItem, from_pt: Vector2, to_pt: Vector2, ink: Color, chain_col: Color, metal_lit: Color, link_len: float = 16.0) -> void:
 	var span := to_pt - from_pt
 	var total := span.length()
 	if total < 2.0:
 		return
 	var dir := span / total
-	var perp := Vector2(-dir.y, dir.x)
-	var count := maxi(2, int(round(total / maxf(6.0, link_len))))
+	var count := maxi(2, int(round(total / maxf(8.0, link_len))))
 	var step := total / float(count)
 	for i in count:
 		var a := from_pt + dir * (float(i) * step + 1.0)
 		var b := from_pt + dir * (float(i + 1) * step - 1.0)
-		var mid := (a + b) * 0.5
+		canvas.draw_line(a, b, ink, 6.2 if i % 2 == 0 else 4.2, false)
+	for i in count:
+		var a := from_pt + dir * (float(i) * step + 1.0)
+		var b := from_pt + dir * (float(i + 1) * step - 1.0)
 		if i % 2 == 0:
-			var half_w := 3.1
-			var ring := PackedVector2Array([
-				a - perp * (half_w * 0.65),
-				a + perp * (half_w * 0.65),
-				mid + perp * half_w,
-				b + perp * (half_w * 0.65),
-				b - perp * (half_w * 0.65),
-				mid - perp * half_w,
-				a - perp * (half_w * 0.65),
-			])
-			canvas.draw_polyline(ring, ink, 3.2, true)
-			canvas.draw_polyline(ring, chain_col, 1.5, true)
-			canvas.draw_line(a + perp * (half_w * 0.55), b + perp * (half_w * 0.55), Color(metal_lit.r, metal_lit.g, metal_lit.b, 0.72), 0.9, true)
+			canvas.draw_line(a, b, chain_col, 3.8, false)
+			if step > 7.5:
+				canvas.draw_line(a + dir * 2.4, b - dir * 2.4, ink, 1.7, false)
 		else:
-			canvas.draw_line(a, b, ink, 4.4, true)
-			canvas.draw_line(a, b, chain_col, 2.0, true)
-			canvas.draw_line(a + perp * 0.7, b + perp * 0.7, Color(metal_lit.r, metal_lit.g, metal_lit.b, 0.68), 0.9, true)
-		canvas.draw_circle(a, 1.7, ink)
-		canvas.draw_circle(a, 0.9, metal_lit)
-	canvas.draw_circle(to_pt, 2.6, ink)
-	canvas.draw_circle(to_pt, 1.4, metal_lit)
+			canvas.draw_line(a, b, chain_col, 1.9, false)
+	for i in count:
+		var a := from_pt + dir * (float(i) * step + 1.0)
+		canvas.draw_rect(Rect2(a - Vector2(1.0, 1.0), Vector2(2.0, 2.0)), metal_lit)
+	canvas.draw_circle(to_pt, 2.5, ink)
+	canvas.draw_circle(to_pt, 1.3, metal_lit)
 
 
 static func _draw_gear_wheel(canvas: CanvasItem, center_pt: Vector2, radius: float, tooth_count: int, angle: float, ink: Color, body_col: Color, rim_col: Color, highlight_col: Color) -> void:
 	var teeth := maxi(5, tooth_count)
-	var inner_r := radius * 0.82
+	var step := TAU / float(teeth)
+	var inner_r := radius * 0.84
 	var outer_r := radius + clampf(radius * 0.28, 2.4, 4.2)
-	var half_base := (TAU / float(teeth)) * 0.28
-	var half_tip := (TAU / float(teeth)) * 0.16
+	var half_base := step * 0.28
+	var half_tip := step * 0.16
+	var ink_half_base := step * 0.33
+	var ink_half_tip := step * 0.20
+	var ink_poly := PackedVector2Array()
+	var rim_poly := PackedVector2Array()
+	ink_poly.resize(teeth * 4)
+	rim_poly.resize(teeth * 4)
 	for t_i in teeth:
-		var a := angle + float(t_i) * TAU / float(teeth)
-		var tooth_poly := PackedVector2Array([
-			center_pt + Vector2.from_angle(a - half_base) * inner_r,
-			center_pt + Vector2.from_angle(a - half_tip) * outer_r,
-			center_pt + Vector2.from_angle(a + half_tip) * outer_r,
-			center_pt + Vector2.from_angle(a + half_base) * inner_r,
-		])
-		canvas.draw_colored_polygon(tooth_poly, rim_col)
-		canvas.draw_polyline(PackedVector2Array([tooth_poly[0], tooth_poly[1], tooth_poly[2], tooth_poly[3], tooth_poly[0]]), ink, 1.5, true)
-	canvas.draw_circle(center_pt, radius + 1.0, ink)
+		var a := angle + float(t_i) * step
+		var idx := t_i * 4
+		ink_poly[idx] = center_pt + Vector2.from_angle(a - ink_half_base) * (radius + 0.8)
+		ink_poly[idx + 1] = center_pt + Vector2.from_angle(a - ink_half_tip) * (outer_r + 1.1)
+		ink_poly[idx + 2] = center_pt + Vector2.from_angle(a + ink_half_tip) * (outer_r + 1.1)
+		ink_poly[idx + 3] = center_pt + Vector2.from_angle(a + ink_half_base) * (radius + 0.8)
+		rim_poly[idx] = center_pt + Vector2.from_angle(a - half_base) * inner_r
+		rim_poly[idx + 1] = center_pt + Vector2.from_angle(a - half_tip) * outer_r
+		rim_poly[idx + 2] = center_pt + Vector2.from_angle(a + half_tip) * outer_r
+		rim_poly[idx + 3] = center_pt + Vector2.from_angle(a + half_base) * inner_r
+	canvas.draw_colored_polygon(ink_poly, ink)
+	canvas.draw_colored_polygon(rim_poly, rim_col)
 	canvas.draw_circle(center_pt, radius - 0.8, body_col)
-	canvas.draw_arc(center_pt, radius * 0.62, 0.0, TAU, 18, ink, 1.6, true)
-	canvas.draw_arc(center_pt, radius * 0.84, -PI * 0.85, -PI * 0.15, 10, Color(highlight_col.r, highlight_col.g, highlight_col.b, 0.78), 1.4, true)
-	for spoke_i in 4:
-		var sa := angle + float(spoke_i) * PI * 0.5
-		var s_dir := Vector2.from_angle(sa)
-		canvas.draw_line(center_pt + s_dir * (radius * 0.28), center_pt + s_dir * (radius * 0.62), ink, 2.0, true)
-		canvas.draw_line(center_pt + s_dir * (radius * 0.28), center_pt + s_dir * (radius * 0.62), highlight_col, 0.9, true)
+	canvas.draw_arc(center_pt, radius * 0.62, 0.0, TAU, 14, ink, 1.6, false)
+	canvas.draw_arc(center_pt, radius * 0.84, -PI * 0.85, -PI * 0.15, 8, Color(highlight_col.r, highlight_col.g, highlight_col.b, 0.78), 1.4, false)
+	for spoke_i in 2:
+		var s_dir := Vector2.from_angle(angle + float(spoke_i) * PI * 0.5)
+		var p0 := center_pt - s_dir * (radius * 0.62)
+		var p1 := center_pt + s_dir * (radius * 0.62)
+		canvas.draw_line(p0, p1, ink, 2.0, false)
+		canvas.draw_line(p0, p1, highlight_col, 0.9, false)
 	canvas.draw_circle(center_pt, radius * 0.30, ink)
 	canvas.draw_circle(center_pt, radius * 0.16, highlight_col)
 
@@ -485,6 +486,8 @@ class ResonanceBellGate extends Node2D:
 				gate_body.position = closed_rect.get_center() + slide_offset * gate_open_ratio
 			need_redraw = true
 
+		if last_draw_culled and preload("res://scripts/kinetic_gimmicks.gd")._is_bounds_onscreen(self, get_visual_bounds()):
+			need_redraw = true
 		if need_redraw:
 			queue_redraw()
 
@@ -510,19 +513,20 @@ class ResonanceBellGate extends Node2D:
 		var conduit_start := bell_position + Vector2(0.0, -34.0)
 		var gate_top := closed_rect.position + Vector2(closed_rect.size.x * 0.5, 8.0)
 		var mid_ctrl := (conduit_start + gate_top) * 0.5 + Vector2(0.0, -38.0)
-		var conduit_alpha := 0.68 if is_open else 0.22
+		var conduit_alpha := 0.68 if is_open else 0.24
 		var conduit_col := Color(gold.r, gold.g, gold.b, conduit_alpha)
 		var conduit_pts := PackedVector2Array()
-		for seg_i in 11:
-			var t := float(seg_i) / 10.0
+		for seg_i in 9:
+			var t := float(seg_i) / 8.0
 			var inv := 1.0 - t
 			var pt := inv * inv * conduit_start + 2.0 * inv * t * mid_ctrl + t * t * gate_top
 			if is_open:
 				var hum := sin(t * TAU * 3.0 - dec_t * 14.0) * (1.8 if MOTION.enabled else 0.0)
 				pt.y += hum * sin(t * PI)
 			conduit_pts.append(pt)
-		draw_polyline(conduit_pts, Color(ink.r, ink.g, ink.b, 0.42 if is_open else 0.22), 3.6 if is_open else 2.2, true)
-		draw_polyline(conduit_pts, conduit_col, 1.9 if is_open else 1.2, true)
+		if is_open:
+			draw_polyline(conduit_pts, Color(ink.r, ink.g, ink.b, 0.42), 3.6, false)
+		draw_polyline(conduit_pts, conduit_col, 1.9 if is_open else 1.4, false)
 		if is_open:
 			for bead_i in 3:
 				var bt := fposmod(dec_t * 0.72 + float(bead_i) / 3.0, 1.0)
@@ -543,10 +547,10 @@ class ResonanceBellGate extends Node2D:
 			yoke_top + Vector2(30.0, 2.0),
 		])
 		draw_colored_polygon(yoke_arch, stone_dark)
-		draw_polyline(PackedVector2Array([yoke_arch[0], yoke_arch[1], yoke_arch[2], yoke_arch[3], yoke_arch[4], yoke_arch[5], yoke_arch[6], yoke_arch[0]]), ink, 2.4, true)
+		draw_polyline(PackedVector2Array([yoke_arch[0], yoke_arch[1], yoke_arch[2], yoke_arch[3], yoke_arch[4], yoke_arch[5], yoke_arch[6], yoke_arch[0]]), ink, 2.4, false)
 		draw_rect(Rect2(yoke_top.x - 28.0, yoke_top.y - 5.0, 56.0, 9.0), ink)
 		draw_rect(Rect2(yoke_top.x - 25.0, yoke_top.y - 3.0, 50.0, 5.0), stone_mid)
-		draw_line(yoke_top + Vector2(-24.0, -3.0), yoke_top + Vector2(24.0, -3.0), metal_lit, 1.5, true)
+		draw_rect(Rect2(yoke_top.x - 24.0, yoke_top.y - 3.8, 48.0, 1.6), metal_lit)
 		# Carved gothic trefoil crest & side bronze saddle ears
 		for ear_side: float in [-1.0, 1.0]:
 			var ear_pt := yoke_top + Vector2(ear_side * 19.0, -2.0)
@@ -556,7 +560,7 @@ class ResonanceBellGate extends Node2D:
 		draw_circle(yoke_top + Vector2(0.0, -11.0), 2.8, gold if is_open else metal_lit)
 		# Articulated wrought-iron suspension chain to bell crown
 		var pivot_pt := bell_position + Vector2(0.0, -26.0)
-		kg._draw_chain_links(self, yoke_top + Vector2(0.0, 2.0), pivot_pt, ink, chain_col, metal_lit, 10.0)
+		kg._draw_chain_links(self, yoke_top + Vector2(0.0, 2.0), pivot_pt, ink, chain_col, metal_lit, 16.0)
 
 		var b_dir := Vector2.from_angle(PI * 0.5 + bell_sway_angle)
 		var b_perp := Vector2(-b_dir.y, b_dir.x)
@@ -595,18 +599,18 @@ class ResonanceBellGate extends Node2D:
 		for bp in bell_poly:
 			bell_outline.append(bp)
 		bell_outline.append(bell_poly[0])
-		draw_polyline(bell_outline, ink, 2.6, true)
+		draw_polyline(bell_outline, ink, 2.6, false)
 		# Engraved gothic shoulder & sound-bow relief bands + specular sheen
-		draw_line(shoulder_pt - b_perp * 14.0, shoulder_pt + b_perp * 14.0, gold if is_open else metal_lit, 2.2, true)
-		draw_line(waist_pt - b_perp * 17.5, waist_pt + b_perp * 17.5, ink, 1.8, true)
-		draw_line(waist_pt - b_perp * 17.0 + b_dir * 2.0, waist_pt + b_perp * 17.0 + b_dir * 2.0, metal_lit, 1.4, true)
-		draw_line(rim_center - b_perp * 24.0 - b_dir * 2.5, rim_center + b_perp * 24.0 - b_dir * 2.5, gold if is_open else metal_lit, 2.6, true)
-		draw_line(crown_pt - b_perp * 6.0 + b_dir * 3.0, rim_center - b_perp * 17.5 - b_dir * 4.0, Color(gold.r, gold.g, gold.b, 0.45 if is_open else 0.24), 2.2, true)
+		draw_line(shoulder_pt - b_perp * 14.0, shoulder_pt + b_perp * 14.0, gold if is_open else metal_lit, 2.2, false)
+		draw_line(waist_pt - b_perp * 17.5, waist_pt + b_perp * 17.5, ink, 1.8, false)
+		draw_line(waist_pt - b_perp * 17.0 + b_dir * 2.0, waist_pt + b_perp * 17.0 + b_dir * 2.0, metal_lit, 1.4, false)
+		draw_line(rim_center - b_perp * 24.0 - b_dir * 2.5, rim_center + b_perp * 24.0 - b_dir * 2.5, gold if is_open else metal_lit, 2.6, false)
+		draw_line(crown_pt - b_perp * 6.0 + b_dir * 3.0, rim_center - b_perp * 17.5 - b_dir * 4.0, Color(gold.r, gold.g, gold.b, 0.45 if is_open else 0.24), 2.2, false)
 		# Articulated bronze clapper rod & faceted striker orb
 		var clapper_sway := sin(bell_sway_angle * 1.7) * 6.0
 		var clapper_pt := rim_center + b_dir * 8.5 + b_perp * clapper_sway
-		draw_line(rim_center - b_dir * 4.0, clapper_pt, ink, 3.4, true)
-		draw_line(rim_center - b_dir * 4.0, clapper_pt, metal_lit, 1.4, true)
+		draw_line(rim_center - b_dir * 4.0, clapper_pt, ink, 3.4, false)
+		draw_line(rim_center - b_dir * 4.0, clapper_pt, metal_lit, 1.4, false)
 		draw_circle(clapper_pt, 6.0, ink)
 		draw_circle(clapper_pt, 4.1, gold if is_open else metal_lit)
 		draw_circle(clapper_pt - b_perp * 1.3 - b_dir * 1.3, 1.5, Color(1.0, 0.96, 0.82, 0.78))
@@ -616,18 +620,18 @@ class ResonanceBellGate extends Node2D:
 		var remain := acoustic_gauge_ratio()
 		var urgent := is_countdown_trembling()
 		# Subtle carved dormant dial bezel & 8 compass tick notches
-		draw_arc(bell_position, gauge_r, 0.0, TAU, 36, Color(ink.r, ink.g, ink.b, 0.56 if is_open else 0.24), 5.0 if is_open else 2.2, true)
-		draw_arc(bell_position, gauge_r, 0.0, TAU, 36, Color(metal.r, metal.g, metal.b, 0.36 if is_open else 0.22), 1.6, true)
+		draw_arc(bell_position, gauge_r, 0.0, TAU, 24, Color(ink.r, ink.g, ink.b, 0.56 if is_open else 0.24), 5.0 if is_open else 2.2, false)
+		draw_arc(bell_position, gauge_r, 0.0, TAU, 24, Color(metal.r, metal.g, metal.b, 0.36 if is_open else 0.22), 1.6, false)
 		for tick_i in 8:
 			var ta := -PI * 0.5 + float(tick_i) * TAU / 8.0
 			var t_dir := Vector2.from_angle(ta)
 			var lit_tick := is_open and (float(tick_i) / 8.0) <= remain
-			draw_line(bell_position + t_dir * (gauge_r - 3.6), bell_position + t_dir * (gauge_r + 3.4), gold if lit_tick else Color(metal_lit.r, metal_lit.g, metal_lit.b, 0.35), 1.6 if lit_tick else 1.1, true)
+			draw_line(bell_position + t_dir * (gauge_r - 3.6), bell_position + t_dir * (gauge_r + 3.4), gold if lit_tick else Color(metal_lit.r, metal_lit.g, metal_lit.b, 0.35), 1.6 if lit_tick else 1.1, false)
 		if is_open and remain > 0.0:
 			var pulse := 0.5 + 0.5 * sin(dec_t * 16.0) if MOTION.enabled else 0.5
 			var arc_col := gold.lerp(accent, 0.28 + 0.32 * pulse) if urgent else gold
-			draw_arc(bell_position, gauge_r, -PI * 0.5, -PI * 0.5 + TAU * remain, 36, Color(arc_col.r, arc_col.g, arc_col.b, 0.94), 3.4, true)
-			draw_arc(bell_position, gauge_r - 5.5, -PI * 0.5, -PI * 0.5 + TAU * remain, 28, Color(arc_col.r, arc_col.g, arc_col.b, 0.36), 1.4, true)
+			draw_arc(bell_position, gauge_r, -PI * 0.5, -PI * 0.5 + TAU * remain, 24, Color(arc_col.r, arc_col.g, arc_col.b, 0.94), 3.4, false)
+			draw_arc(bell_position, gauge_r - 5.5, -PI * 0.5, -PI * 0.5 + TAU * remain, 18, Color(arc_col.r, arc_col.g, arc_col.b, 0.36), 1.4, false)
 			var tip_pt := bell_position + Vector2.from_angle(-PI * 0.5 + TAU * remain) * gauge_r
 			draw_circle(tip_pt, 4.4, ink)
 			draw_circle(tip_pt, 2.8, arc_col)
@@ -635,18 +639,19 @@ class ResonanceBellGate extends Node2D:
 		for ring in wave_rings:
 			var rad := float(ring["radius"])
 			var a := float(ring["alpha"])
-			draw_arc(bell_position, rad, 0.0, TAU, 36, Color(gold.r, gold.g, gold.b, a * 0.78), 2.5, true)
+			draw_arc(bell_position, rad, 0.0, TAU, 24, Color(gold.r, gold.g, gold.b, a * 0.78), 2.5, false)
 			if rad > 14.0:
-				draw_arc(bell_position, rad - 7.5, 0.0, TAU, 28, Color(accent.r, accent.g, accent.b, a * 0.34), 1.3, true)
+				draw_arc(bell_position, rad - 7.5, 0.0, TAU, 18, Color(accent.r, accent.g, accent.b, a * 0.34), 1.3, false)
 
 		# 3. Distant Resonant Stone/Bronze Gate Frame & Shimmering Harmonic Chord Filaments
 		var frame_rect := closed_rect.grow_individual(5.0, 12.0, 5.0, 2.0)
 		draw_rect(Rect2(frame_rect.position.x, frame_rect.position.y, frame_rect.size.x, 14.0), ink)
 		draw_rect(Rect2(frame_rect.position.x + 2.0, frame_rect.position.y + 2.0, frame_rect.size.x - 4.0, 10.0), stone_mid)
-		draw_line(Vector2(frame_rect.position.x + 2.0, frame_rect.position.y + 2.0), Vector2(frame_rect.end.x - 2.0, frame_rect.position.y + 2.0), metal_lit, 1.6, true)
+		draw_rect(Rect2(frame_rect.position.x + 2.0, frame_rect.position.y + 1.2, frame_rect.size.x - 4.0, 1.6), metal_lit)
 		# Guide tracks with forged rail lugs
-		draw_line(closed_rect.position, Vector2(closed_rect.position.x, closed_rect.end.y), Color(stone_dark.r, stone_dark.g, stone_dark.b, 0.65), 2.8, true)
-		draw_line(Vector2(closed_rect.end.x, closed_rect.position.y), closed_rect.end, Color(stone_dark.r, stone_dark.g, stone_dark.b, 0.65), 2.8, true)
+		var track_col := Color(stone_dark.r, stone_dark.g, stone_dark.b, 0.65)
+		draw_rect(Rect2(closed_rect.position.x - 1.4, closed_rect.position.y, 2.8, closed_rect.size.y), track_col)
+		draw_rect(Rect2(closed_rect.end.x - 1.4, closed_rect.position.y, 2.8, closed_rect.size.y), track_col)
 
 		var jitter := Vector2(sin(tremor_phase) * tremor_intensity, cos(tremor_phase * 1.3) * tremor_intensity * 0.35)
 		var cur_rect := Rect2(closed_rect.position + slide_offset * gate_open_ratio + jitter, closed_rect.size)
@@ -656,29 +661,31 @@ class ResonanceBellGate extends Node2D:
 		var chord_amp := (1.4 + minf(2.2, tremor_intensity * 0.7)) if is_open else 0.55
 		var chord_active := MOTION.enabled
 		var bar_ratios := [0.26, 0.5, 0.74]
+		var bar_col := metal_lit if not is_open else gold.lerp(metal_lit, 0.35)
+		var y_top := cur_rect.position.y + 5.0
+		var y_bot := cur_rect.end.y - 5.0
+		var bar_h := maxf(2.0, y_bot - y_top)
 		for bar_idx in bar_ratios.size():
 			var bx := cur_rect.position.x + cur_rect.size.x * float(bar_ratios[bar_idx])
-			var y_top := cur_rect.position.y + 5.0
-			var y_bot := cur_rect.end.y - 5.0
-			draw_line(Vector2(bx, y_top), Vector2(bx, y_bot), metal_lit if not is_open else gold.lerp(metal_lit, 0.35), 2.2, true)
-			# Shimmering harmonic chord filament (standing-wave acoustic string)
+			if is_open:
+				draw_rect(Rect2(bx - 2.1, y_top + 4.0, 4.2, maxf(1.0, bar_h - 8.0)), Color(accent.r, accent.g, accent.b, 0.44))
+			draw_rect(Rect2(bx - 1.1, y_top, 2.2, bar_h), bar_col)
+		var fil_col := Color(gold.r, gold.g, gold.b, 0.88 if is_open else 0.32)
+		for bar_idx in bar_ratios.size():
+			var bx := cur_rect.position.x + cur_rect.size.x * float(bar_ratios[bar_idx])
 			var fil_pts := PackedVector2Array()
-			for s_i in 9:
-				var ft := float(s_i) / 8.0
+			for s_i in 7:
+				var ft := float(s_i) / 6.0
 				var env := sin(ft * PI)
 				var wave := sin(ft * TAU * 2.0 + dec_t * (16.0 if is_open else 4.5) + float(bar_idx) * 2.1) if chord_active else 0.0
 				fil_pts.append(Vector2(bx + wave * chord_amp * env, lerpf(y_top, y_bot, ft)))
-			var fil_col := Color(gold.r, gold.g, gold.b, 0.88 if is_open else 0.32)
-			draw_polyline(fil_pts, fil_col, 1.4 if is_open else 1.0, true)
-			if is_open:
-				var shimmer_col := Color(accent.r, accent.g, accent.b, 0.44)
-				draw_line(Vector2(bx, y_top + 4.0), Vector2(bx, y_bot - 4.0), shimmer_col, 4.2, true)
+			draw_polyline(fil_pts, fil_col, 1.4 if is_open else 1.0, false)
 		for rung_i in 4:
 			var ry := lerpf(cur_rect.position.y + 16.0, cur_rect.end.y - 14.0, float(rung_i) / 3.0)
-			draw_line(Vector2(cur_rect.position.x + 2.0, ry), Vector2(cur_rect.end.x - 2.0, ry), ink, 3.6, true)
-			draw_line(Vector2(cur_rect.position.x + 2.5, ry), Vector2(cur_rect.end.x - 2.5, ry), metal, 2.0, true)
-			draw_circle(Vector2(cur_rect.position.x + 4.5, ry), 1.2, metal_lit)
-			draw_circle(Vector2(cur_rect.end.x - 4.5, ry), 1.2, metal_lit)
+			draw_rect(Rect2(cur_rect.position.x + 2.0, ry - 1.8, cur_rect.size.x - 4.0, 3.6), ink)
+			draw_rect(Rect2(cur_rect.position.x + 2.5, ry - 1.0, cur_rect.size.x - 5.0, 2.0), metal)
+			draw_rect(Rect2(cur_rect.position.x + 3.4, ry - 1.1, 2.2, 2.2), metal_lit)
+			draw_rect(Rect2(cur_rect.end.x - 5.6, ry - 1.1, 2.2, 2.2), metal_lit)
 		# Gate crest tuning medallion
 		var crest_c := Vector2(frame_rect.get_center().x, frame_rect.position.y + 5.0) + jitter * 0.5
 		draw_circle(crest_c, 8.2, ink)
@@ -883,10 +890,10 @@ class SwingingBellPlatform extends Node2D:
 
 		var deck_c := platform_body.position
 		# Faint arc guide showing pendulum reach & carved end ticks
-		draw_arc(pivot, arm_length, PI * 0.5 - max_angle_rad, PI * 0.5 + max_angle_rad, 24, Color(chain_col.r, chain_col.g, chain_col.b, 0.18), 1.4, true)
+		draw_arc(pivot, arm_length, PI * 0.5 - max_angle_rad, PI * 0.5 + max_angle_rad, 16, Color(chain_col.r, chain_col.g, chain_col.b, 0.18), 1.4, false)
 		for lim_sign: float in [-1.0, 1.0]:
 			var lim_dir := Vector2(sin(lim_sign * max_angle_rad), cos(lim_sign * max_angle_rad))
-			draw_line(pivot + lim_dir * (arm_length - 5.0), pivot + lim_dir * (arm_length + 5.0), Color(metal_lit.r, metal_lit.g, metal_lit.b, 0.28), 1.4, true)
+			draw_line(pivot + lim_dir * (arm_length - 5.0), pivot + lim_dir * (arm_length + 5.0), Color(metal_lit.r, metal_lit.g, metal_lit.b, 0.28), 1.4, false)
 
 		# Heavy wrought-iron gothic overhead pivot anchor
 		var anchor_poly := PackedVector2Array([
@@ -896,24 +903,24 @@ class SwingingBellPlatform extends Node2D:
 			pivot + Vector2(-18.0, 4.0),
 		])
 		draw_colored_polygon(anchor_poly, stone_dark)
-		draw_polyline(PackedVector2Array([anchor_poly[0], anchor_poly[1], anchor_poly[2], anchor_poly[3], anchor_poly[0]]), ink, 2.4, true)
+		draw_polyline(PackedVector2Array([anchor_poly[0], anchor_poly[1], anchor_poly[2], anchor_poly[3], anchor_poly[0]]), ink, 2.4, false)
 		draw_rect(Rect2(pivot.x - 19.0, pivot.y - 8.0, 38.0, 9.0), stone_mid)
-		draw_line(pivot + Vector2(-19.0, -8.0), pivot + Vector2(19.0, -8.0), metal_lit, 1.5, true)
+		draw_rect(Rect2(pivot.x - 19.0, pivot.y - 8.8, 38.0, 1.6), metal_lit)
 		for bolt_x: float in [-13.0, 13.0]:
 			draw_circle(pivot + Vector2(bolt_x, -3.5), 2.3, ink)
-			draw_circle(pivot + Vector2(bolt_x, -3.5), 1.2, metal_lit)
+			draw_rect(Rect2(pivot.x + bolt_x - 1.1, pivot.y - 4.6, 2.2, 2.2), metal_lit)
 		draw_circle(pivot, 7.5, ink)
 		draw_circle(pivot, 5.2, metal)
 		draw_circle(pivot, 2.6, gold if ring_flash_timer > 0.0 else metal_lit)
 
 		# Articulated wrought-iron chain links up to the pivot anchor + forged deck clevis yoke
 		var clevis_pt := deck_c + Vector2(0.0, -10.0)
-		kg._draw_chain_links(self, pivot + Vector2(0.0, 4.0), clevis_pt, ink, chain_col, metal_lit, 13.5)
+		kg._draw_chain_links(self, pivot + Vector2(0.0, 4.0), clevis_pt, ink, chain_col, metal_lit, 16.0)
 		# Twin forged iron spreader straps gripping the walkable deck
 		for strap_side: float in [-1.0, 1.0]:
 			var strap_foot := deck_c + Vector2(strap_side * minf(22.0, platform_size.x * 0.22), 1.0)
-			draw_line(clevis_pt, strap_foot, ink, 4.2, true)
-			draw_line(clevis_pt, strap_foot, chain_col, 1.8, true)
+			draw_line(clevis_pt, strap_foot, ink, 4.2, false)
+			draw_line(clevis_pt, strap_foot, chain_col, 1.8, false)
 		draw_circle(clevis_pt, 4.2, ink)
 		draw_circle(clevis_pt, 2.3, gold if ring_flash_timer > 0.0 else metal_lit)
 
@@ -923,11 +930,12 @@ class SwingingBellPlatform extends Node2D:
 		draw_rect(d_rect, ink)
 		draw_rect(d_rect.grow(-2.2), wood)
 		# Plank seams & top forged bronze tread strip
-		draw_line(Vector2(d_rect.position.x + 2.0, d_rect.position.y + 2.2), Vector2(d_rect.end.x - 2.0, d_rect.position.y + 2.2), metal_lit, 2.8, true)
-		draw_line(Vector2(d_rect.position.x + 12.0, d_rect.end.y - 2.2), Vector2(d_rect.end.x - 12.0, d_rect.end.y - 2.2), metal, 1.6, true)
+		draw_rect(Rect2(d_rect.position.x + 2.0, d_rect.position.y + 0.8, d_rect.size.x - 4.0, 2.8), metal_lit)
+		draw_rect(Rect2(d_rect.position.x + 12.0, d_rect.end.y - 3.0, d_rect.size.x - 24.0, 1.6), metal)
+		var seam_col := Color(ink.r, ink.g, ink.b, 0.62)
 		for seam_ratio: float in [-0.24, 0.0, 0.24]:
 			var sx := deck_c.x + platform_size.x * seam_ratio
-			draw_line(Vector2(sx, d_rect.position.y + 4.0), Vector2(sx, d_rect.end.y - 3.0), Color(ink.r, ink.g, ink.b, 0.62), 1.4, true)
+			draw_rect(Rect2(sx - 0.7, d_rect.position.y + 4.0, 1.4, d_rect.size.y - 7.0), seam_col)
 		# Engraved bronze deck edge-caps on both ends
 		var cap_w := clampf(platform_size.x * 0.14, 13.0, 19.0)
 		for cap_side: float in [-1.0, 1.0]:
@@ -941,12 +949,14 @@ class SwingingBellPlatform extends Node2D:
 				Vector2(inner_x, d_rect.end.y + 1.5),
 			])
 			draw_colored_polygon(cap_poly, metal_lit if ring_flash_timer > 0.0 else metal)
-			draw_polyline(PackedVector2Array([cap_poly[0], cap_poly[1], cap_poly[2], cap_poly[3], cap_poly[4], cap_poly[0]]), ink, 2.0, true)
+			draw_polyline(PackedVector2Array([cap_poly[0], cap_poly[1], cap_poly[2], cap_poly[3], cap_poly[4], cap_poly[0]]), ink, 2.0, false)
 			# Engraved scrollwork filigree line & twin rivets on each bronze cap
 			var mid_cap_x := lerpf(inner_x, outer_x, 0.52)
-			draw_line(Vector2(inner_x + cap_side * 3.0, deck_c.y + platform_size.y * 0.5), Vector2(outer_x - cap_side * 2.0, deck_c.y + platform_size.y * 0.5), gold if ring_flash_timer > 0.0 else metal_lit, 1.5, true)
-			draw_circle(Vector2(mid_cap_x, d_rect.position.y + 4.2), 1.5, ink)
-			draw_circle(Vector2(mid_cap_x, d_rect.end.y - 4.2), 1.5, ink)
+			var x_lo := minf(inner_x + cap_side * 3.0, outer_x - cap_side * 2.0)
+			var x_hi := maxf(inner_x + cap_side * 3.0, outer_x - cap_side * 2.0)
+			draw_rect(Rect2(x_lo, deck_c.y + platform_size.y * 0.5 - 0.8, maxf(1.0, x_hi - x_lo), 1.6), gold if ring_flash_timer > 0.0 else metal_lit)
+			draw_rect(Rect2(mid_cap_x - 1.4, d_rect.position.y + 2.8, 2.8, 2.8), ink)
+			draw_rect(Rect2(mid_cap_x - 1.4, d_rect.end.y - 5.6, 2.8, 2.8), ink)
 			draw_circle(Vector2(mid_cap_x, deck_c.y + platform_size.y * 0.5), 1.8, gold if ring_flash_timer > 0.0 else metal_lit)
 		# Center bronze medallion stud on deck face
 		var med_c := Vector2(deck_c.x, deck_c.y + platform_size.y * 0.5)
@@ -956,8 +966,8 @@ class SwingingBellPlatform extends Node2D:
 		# Underslung sculpted bronze bell clapper weight (strike target!) + iron truss struts
 		var bell_top := deck_c + Vector2(0.0, platform_size.y)
 		for strut_side: float in [-1.0, 1.0]:
-			draw_line(deck_c + Vector2(strut_side * 26.0, platform_size.y), bell_top + Vector2(strut_side * 12.0, 9.0), ink, 3.2, true)
-			draw_line(deck_c + Vector2(strut_side * 26.0, platform_size.y), bell_top + Vector2(strut_side * 12.0, 9.0), chain_col, 1.4, true)
+			draw_line(deck_c + Vector2(strut_side * 26.0, platform_size.y), bell_top + Vector2(strut_side * 12.0, 9.0), ink, 3.2, false)
+			draw_line(deck_c + Vector2(strut_side * 26.0, platform_size.y), bell_top + Vector2(strut_side * 12.0, 9.0), chain_col, 1.4, false)
 		var bell_flare := 25.0
 		var bell_h := 35.0
 		var bell_poly := PackedVector2Array([
@@ -975,11 +985,11 @@ class SwingingBellPlatform extends Node2D:
 		for bp in bell_poly:
 			bell_outline.append(bp)
 		bell_outline.append(bell_poly[0])
-		draw_polyline(bell_outline, ink, 2.5, true)
-		draw_line(bell_top + Vector2(-15.0, 11.0), bell_top + Vector2(15.0, 11.0), metal_lit, 1.6, true)
-		draw_line(bell_top + Vector2(-bell_flare + 3.0, bell_h - 3.0), bell_top + Vector2(bell_flare - 3.0, bell_h - 3.0), gold if ring_flash_timer > 0.0 else metal_lit, 2.5, true)
+		draw_polyline(bell_outline, ink, 2.5, false)
+		draw_rect(Rect2(bell_top.x - 15.0, bell_top.y + 10.2, 30.0, 1.6), metal_lit)
+		draw_rect(Rect2(bell_top.x - bell_flare + 3.0, bell_top.y + bell_h - 4.2, (bell_flare - 3.0) * 2.0, 2.5), gold if ring_flash_timer > 0.0 else metal_lit)
 		var tongue := bell_top + Vector2(-sin(swing_angle) * 7.5, bell_h + 7.5)
-		draw_line(bell_top + Vector2(0.0, bell_h - 4.0), tongue, ink, 3.0, true)
+		draw_line(bell_top + Vector2(0.0, bell_h - 4.0), tongue, ink, 3.0, false)
 		draw_circle(tongue, 5.4, ink)
 		draw_circle(tongue, 3.6, gold)
 
@@ -989,11 +999,11 @@ class SwingingBellPlatform extends Node2D:
 			var bell_center := bell_top + Vector2(0.0, 18.0)
 			var arc_alpha := (1.0 - r_prog) * 0.80
 			var burst_col := Color(gold.r, gold.g, gold.b, arc_alpha)
-			draw_arc(bell_center, 18.0 + r_prog * 44.0, 0.0, TAU, 28, Color(gold.r, gold.g, gold.b, arc_alpha * 0.55), 1.8, true)
+			draw_arc(bell_center, 18.0 + r_prog * 44.0, 0.0, TAU, 20, Color(gold.r, gold.g, gold.b, arc_alpha * 0.55), 1.8, false)
 			# Bilateral directional golden sound-arcs radiating along strike impulse
 			var base_ang := 0.0 if last_strike_dir >= 0.0 else PI
-			draw_arc(bell_center, 20.0 + r_prog * 54.0, base_ang - 0.78, base_ang + 0.78, 16, burst_col, 2.8 * (1.0 - r_prog * 0.45), true)
-			draw_arc(bell_center, 15.0 + r_prog * 36.0, base_ang + PI - 0.58, base_ang + PI + 0.58, 12, Color(accent.r, accent.g, accent.b, arc_alpha * 0.68), 1.8, true)
+			draw_arc(bell_center, 20.0 + r_prog * 54.0, base_ang - 0.78, base_ang + 0.78, 12, burst_col, 2.8 * (1.0 - r_prog * 0.45), false)
+			draw_arc(bell_center, 15.0 + r_prog * 36.0, base_ang + PI - 0.58, base_ang + PI + 0.58, 10, Color(accent.r, accent.g, accent.b, arc_alpha * 0.68), 1.8, false)
 		if strike_spark_timer > 0.0:
 			var sp := 1.0 - strike_spark_timer / STRIKE_SPARK_DURATION
 			var fade := (1.0 - sp) * (1.0 - sp * 0.30)
@@ -1006,8 +1016,8 @@ class SwingingBellPlatform extends Node2D:
 			var spark_gold := Color(gold.r, gold.g, gold.b, fade * 0.90)
 			if sp < 0.45:
 				var star_r := (1.0 - sp / 0.45) * 14.0
-				draw_line(origin + Vector2(-star_r, 0.0), origin + Vector2(star_r, 0.0), hot_col, 2.2, true)
-				draw_line(origin + Vector2(0.0, -star_r * 0.78), origin + Vector2(0.0, star_r * 0.78), hot_col, 2.0, true)
+				draw_line(origin + Vector2(-star_r, 0.0), origin + Vector2(star_r, 0.0), hot_col, 2.2, false)
+				draw_line(origin + Vector2(0.0, -star_r * 0.78), origin + Vector2(0.0, star_r * 0.78), hot_col, 2.0, false)
 			for s_i in 8:
 				var spread := -1.15 + float(s_i) * (2.30 / 7.0)
 				var ang := (0.0 if dir_x > 0.0 else PI) + spread * 0.65
@@ -1016,8 +1026,13 @@ class SwingingBellPlatform extends Node2D:
 				var head := origin + vel * sp + Vector2(0.0, 26.0 * sp * sp)
 				var tail_t := maxf(0.0, sp - 0.16)
 				var tail := origin + vel * tail_t + Vector2(0.0, 26.0 * tail_t * tail_t)
-				draw_line(tail, head, spark_gold, 2.2 if s_i % 2 == 0 else 1.5, true)
-				draw_circle(head, 1.5, hot_col)
+				draw_line(tail, head, spark_gold, 2.2 if s_i % 2 == 0 else 1.5, false)
+			for s_i in 8:
+				var spread := -1.15 + float(s_i) * (2.30 / 7.0)
+				var ang := (0.0 if dir_x > 0.0 else PI) + spread * 0.65
+				var speed := 34.0 + float((s_i * 19) % 29)
+				var head := origin + Vector2.from_angle(ang) * (speed * sp) + Vector2(0.0, 26.0 * sp * sp)
+				draw_rect(Rect2(head - Vector2(1.4, 1.4), Vector2(2.8, 2.8)), hot_col)
 
 
 # ==============================================================================
@@ -1166,24 +1181,25 @@ class SteamUpdraft extends Node2D:
 				Vector2(fx, base_y + 2.0),
 			])
 			draw_colored_polygon(gusset, stone_dark)
-			draw_polyline(PackedVector2Array([gusset[0], gusset[1], gusset[2], gusset[3], gusset[0]]), ink, 2.0, true)
-			draw_circle(Vector2(fx + side * 4.5, base_y - 5.5), 1.7, metal_lit)
+			draw_polyline(PackedVector2Array([gusset[0], gusset[1], gusset[2], gusset[3], gusset[0]]), ink, 2.0, false)
+			draw_rect(Rect2(fx + side * 4.5 - 1.5, base_y - 7.0, 3.0, 3.0), metal_lit)
 		draw_rect(n_rect, ink)
 		draw_rect(n_rect.grow(-2.2), stone_dark)
 		# Upper cast-iron grate hood with warm boiler backlight
 		var grate_rect := Rect2(n_rect.position.x + 5.0, n_rect.position.y + 2.5, n_rect.size.x - 10.0, 8.0)
 		var furnace_glow := 0.82 if is_venting else (0.14 + charge_ratio * 0.62)
 		draw_rect(grate_rect, Color(amber_col.r, amber_col.g, amber_col.b, furnace_glow * 0.55))
-		draw_line(Vector2(n_rect.position.x + 2.0, n_rect.position.y + 2.0), Vector2(n_rect.end.x - 2.0, n_rect.position.y + 2.0), metal_lit, 2.4, true)
+		draw_rect(Rect2(n_rect.position.x + 2.0, n_rect.position.y + 0.8, n_rect.size.x - 4.0, 2.4), metal_lit)
+		var slot_col := gold if is_venting else metal
 		for slot_i in 7:
 			var sx := lerpf(grate_rect.position.x + 3.0, grate_rect.end.x - 3.0, float(slot_i) / 6.0)
-			draw_line(Vector2(sx, grate_rect.position.y), Vector2(sx, grate_rect.end.y), ink, 3.0, true)
-			draw_line(Vector2(sx, grate_rect.position.y + 0.5), Vector2(sx, grate_rect.end.y - 0.5), gold if is_venting else metal, 1.4, true)
+			draw_rect(Rect2(sx - 1.5, grate_rect.position.y, 3.0, grate_rect.size.y), ink)
+			draw_rect(Rect2(sx - 0.7, grate_rect.position.y + 0.5, 1.4, grate_rect.size.y - 1.0), slot_col)
 		# Rivet studs along the cast-iron collar band
 		for r_i in 6:
 			var rx := lerpf(n_rect.position.x + 7.0, n_rect.end.x - 7.0, float(r_i) / 5.0)
-			draw_circle(Vector2(rx, n_rect.end.y - 3.0), 1.6, ink)
-			draw_circle(Vector2(rx, n_rect.end.y - 3.0), 0.9, metal_lit)
+			draw_rect(Rect2(rx - 1.6, n_rect.end.y - 4.6, 3.2, 3.2), ink)
+			draw_rect(Rect2(rx - 0.9, n_rect.end.y - 3.9, 1.8, 1.8), metal_lit)
 		# Glowing Amber Pressure-Charge Gauge Slit (smoothly fills during 1.4s charge, drains across 2.6s vent)
 		var slit_w := nozzle_w * 0.54
 		var slit_rect := Rect2(cx + jitter_x - slit_w * 0.5, base_y - 10.5, slit_w, 6.2)
@@ -1196,16 +1212,16 @@ class SteamUpdraft extends Node2D:
 		if fill_w > 0.5:
 			var fill_rect := Rect2(slit_rect.position.x + 1.0, slit_rect.position.y + 1.0, fill_w, slit_rect.size.y - 2.0)
 			draw_rect(fill_rect, amber_col)
-			draw_line(Vector2(fill_rect.position.x, fill_rect.position.y + 1.1), Vector2(fill_rect.end.x, fill_rect.position.y + 1.1), Color(1.0, 0.94, 0.72, 0.85), 1.2, true)
+			draw_rect(Rect2(fill_rect.position.x, fill_rect.position.y + 0.5, fill_rect.size.x, 1.2), Color(1.0, 0.94, 0.72, 0.85))
 		for tick_i in range(1, 4):
 			var tx := slit_rect.position.x + slit_rect.size.x * (float(tick_i) / 4.0)
-			draw_line(Vector2(tx, slit_rect.position.y), Vector2(tx, slit_rect.end.y), ink, 1.1, true)
+			draw_rect(Rect2(tx - 0.6, slit_rect.position.y, 1.2, slit_rect.size.y), ink)
 		# Brass pressure manometer dial on left collar with rotating needle
 		var dial_c := Vector2(slit_rect.position.x - 9.0, base_y - 7.5)
 		draw_circle(dial_c, 6.4, ink)
 		draw_circle(dial_c, 4.6, stone_mid)
 		var needle_ang := lerpf(-PI * 0.85, -PI * 0.15, gauge_fill)
-		draw_line(dial_c, dial_c + Vector2.from_angle(needle_ang) * 3.8, gold if (is_venting or charge_ratio > 0.68) else metal_lit, 1.4, true)
+		draw_line(dial_c, dial_c + Vector2.from_angle(needle_ang) * 3.8, gold if (is_venting or charge_ratio > 0.68) else metal_lit, 1.4, false)
 		draw_circle(dial_c, 1.3, gold)
 
 		# 2. Layered curling ink-shaded steam clouds & upward thermal streamlines (2.6s active vent)
@@ -1219,14 +1235,14 @@ class SteamUpdraft extends Node2D:
 				var lane_norm := (float(lane_i) - 2.0) / 2.0
 				var lane_off := lane_norm * (half_w * 0.72)
 				var pts := PackedVector2Array()
-				for step_i in 8:
-					var t := float(step_i) / 7.0
+				for step_i in 6:
+					var t := float(step_i) / 5.0
 					var py := lerpf(base_y - 22.0, updraft_rect.position.y + 8.0, t)
 					var wave := sin(dec_t * 9.2 + t * 5.4 + float(lane_i) * 1.45) * (4.5 + t * 7.0)
 					pts.append(Vector2(cx + lane_off + wave, py))
 				var is_core := lane_i == 2
 				var ribbon_a := steam_col.a * (0.44 if is_core else (0.28 if absf(lane_norm) <= 0.6 else 0.18)) * fade_tail
-				draw_polyline(pts, Color(steam_col.r, steam_col.g, steam_col.b, ribbon_a), 8.0 if is_core else 3.8, true)
+				draw_polyline(pts, Color(steam_col.r, steam_col.g, steam_col.b, ribbon_a), 8.0 if is_core else 3.8, false)
 			# Crisp rising thermal wind streamline streaks & upward chevrons
 			for streak_i in 6:
 				var sp := fposmod(dec_t * 2.1 + float(streak_i) * 0.167, 1.0)
@@ -1235,16 +1251,20 @@ class SteamUpdraft extends Node2D:
 				var slen := lerpf(24.0, 44.0, sin(sp * PI))
 				var sa := (1.0 - sp * 0.65) * 0.62 * fade_tail
 				var line_col := Color(accent.r, accent.g, accent.b, sa * 0.75).lerp(Color(steam_col.r, steam_col.g, steam_col.b, sa), 0.65)
-				draw_line(Vector2(sx, sy), Vector2(sx, sy + slen), line_col, 1.8, true)
-				# Small upward thermal chevron near streak head
+				draw_rect(Rect2(sx - 0.9, sy, 1.8, slen), line_col)
+			for streak_i in 6:
+				var sp := fposmod(dec_t * 2.1 + float(streak_i) * 0.167, 1.0)
+				var sy := lerpf(base_y - 24.0, updraft_rect.position.y + 18.0, sp)
+				var sx := cx + sin(float(streak_i) * 2.4 + dec_t * 1.4) * (half_w * 0.64)
+				var sa := (1.0 - sp * 0.65) * 0.62 * fade_tail
 				draw_polyline(PackedVector2Array([
 					Vector2(sx - 4.0, sy + 5.0),
 					Vector2(sx, sy),
 					Vector2(sx + 4.0, sy + 5.0),
-				]), Color(steam_col.r, steam_col.g, steam_col.b, sa * 0.85), 1.3, true)
+				]), Color(steam_col.r, steam_col.g, steam_col.b, sa * 0.85), 1.3, false)
 			# Layered curling ink-shaded steam clouds (zero GPUParticles2D budget!)
-			for puff_i in 10:
-				var seed_phase := fposmod(dec_t * 1.38 + float(puff_i) * 0.103, 1.0)
+			for puff_i in 8:
+				var seed_phase := fposmod(dec_t * 1.38 + float(puff_i) * 0.125, 1.0)
 				var py := lerpf(base_y - 24.0, updraft_rect.position.y + 12.0, seed_phase)
 				var curl_dir := -1.0 if puff_i % 2 == 0 else 1.0
 				var sway := sin(seed_phase * TAU * 1.45 + float(puff_i) * 2.05) * (half_w * 0.56)
@@ -1258,8 +1278,8 @@ class SteamUpdraft extends Node2D:
 				draw_circle(p_center + Vector2(curl_dir * rad * 0.48, -rad * 0.22), rad * 0.68, Color(steam_col.r, steam_col.g, steam_col.b, pa * 0.82))
 				# Fine hand-drawn ink outer curl rim arc & warm top rim catch
 				var curl_ang := (-PI * 0.15 if curl_dir > 0.0 else PI * 0.45) + seed_phase * 0.6 * curl_dir
-				draw_arc(p_center, rad * 0.96, curl_ang, curl_ang + PI * 0.82, 12, Color(ink.r, ink.g, ink.b, pa * 0.55), 1.35, true)
-				draw_arc(p_center, rad * 0.74, -PI * 0.85, -PI * 0.25, 10, Color(1.0, 0.99, 0.95, pa * 0.72), 1.3, true)
+				draw_arc(p_center, rad * 0.96, curl_ang, curl_ang + PI * 0.82, 8, Color(ink.r, ink.g, ink.b, pa * 0.55), 1.35, false)
+				draw_arc(p_center, rad * 0.74, -PI * 0.85, -PI * 0.25, 6, Color(1.0, 0.99, 0.95, pa * 0.72), 1.3, false)
 		else:
 			# Charging accumulator hiss wisps curling from boiler nozzle slots
 			for p_i in 5:
@@ -1270,7 +1290,7 @@ class SteamUpdraft extends Node2D:
 				var wa := (0.20 + 0.46 * charge_ratio) * (1.0 - sp)
 				draw_circle(Vector2(px, py + 1.5), rad * 0.9, Color(ink.r, ink.g, ink.b, wa * 0.30))
 				draw_circle(Vector2(px, py), rad, Color(steam_col.r, steam_col.g, steam_col.b, wa))
-				draw_arc(Vector2(px, py), rad * 0.92, 0.2, PI * 0.95, 8, Color(ink.r, ink.g, ink.b, wa * 0.42), 1.0, true)
+				draw_arc(Vector2(px, py), rad * 0.92, 0.2, PI * 0.95, 6, Color(ink.r, ink.g, ink.b, wa * 0.42), 1.0, false)
 
 
 # ==============================================================================
@@ -1404,6 +1424,12 @@ class WaterwheelFloatBridge extends Node2D:
 		var bot_y := center.y + amplitude + bridge_size.y + 22.0
 
 		# 1. Twin Brass Guide-Rod Pistons with top/bottom cast-iron cylinder caps & sliding stuffing-box collars
+		var shaft_h := maxf(2.0, (bot_y - 9.0) - (top_y + 9.0))
+		var sheath_y := deck_c.y + bridge_size.y
+		var sheath_h := maxf(1.0, (bot_y - 9.0) - sheath_y)
+		var lit_shaft := Color(metal_lit.r, metal_lit.g, metal_lit.b, 0.82)
+		var sheath_ink := Color(stone_dark.r, stone_dark.g, stone_dark.b, 0.62)
+		var sheath_mid := Color(chain_col.r, chain_col.g, chain_col.b, 0.50)
 		for side: float in [-1.0, 1.0]:
 			var rx := center.x + side * (half_w - 14.0)
 			# Cast-iron hydraulic cylinder anchor caps at top and bottom of stroke
@@ -1411,14 +1437,14 @@ class WaterwheelFloatBridge extends Node2D:
 				var c_rect := Rect2(rx - 8.5, cap_y, 17.0, 10.0)
 				draw_rect(c_rect, ink)
 				draw_rect(c_rect.grow(-1.8), stone_mid)
-				draw_line(Vector2(c_rect.position.x + 2.0, c_rect.position.y + 2.0), Vector2(c_rect.end.x - 2.0, c_rect.position.y + 2.0), metal_lit, 1.4, true)
+				draw_rect(Rect2(c_rect.position.x + 2.0, c_rect.position.y + 1.3, c_rect.size.x - 4.0, 1.4), metal_lit)
 			# Machined brass guide-rod piston shaft
-			draw_line(Vector2(rx, top_y + 9.0), Vector2(rx, bot_y - 9.0), ink, 6.4, true)
-			draw_line(Vector2(rx, top_y + 9.0), Vector2(rx, bot_y - 9.0), metal, 3.6, true)
-			draw_line(Vector2(rx - 1.0, top_y + 10.0), Vector2(rx - 1.0, bot_y - 10.0), Color(metal_lit.r, metal_lit.g, metal_lit.b, 0.82), 1.3, true)
+			draw_rect(Rect2(rx - 3.2, top_y + 9.0, 6.4, shaft_h), ink)
+			draw_rect(Rect2(rx - 1.8, top_y + 9.0, 3.6, shaft_h), metal)
+			draw_rect(Rect2(rx - 1.6, top_y + 10.0, 1.3, maxf(1.0, shaft_h - 2.0)), lit_shaft)
 			# Hydraulic cylinder sleeve below deck (compression shaft sheath)
-			draw_line(Vector2(rx, deck_c.y + bridge_size.y), Vector2(rx, bot_y - 9.0), Color(stone_dark.r, stone_dark.g, stone_dark.b, 0.62), 6.2, true)
-			draw_line(Vector2(rx, deck_c.y + bridge_size.y), Vector2(rx, bot_y - 9.0), Color(chain_col.r, chain_col.g, chain_col.b, 0.50), 2.4, true)
+			draw_rect(Rect2(rx - 3.1, sheath_y, 6.2, sheath_h), sheath_ink)
+			draw_rect(Rect2(rx - 1.2, sheath_y, 2.4, sheath_h), sheath_mid)
 
 		# 2. Coupled background double-rimmed brass waterwheel & eccentric crank rod
 		var wheel_r := clampf(amplitude * 0.52, 26.0, 48.0)
@@ -1427,24 +1453,27 @@ class WaterwheelFloatBridge extends Node2D:
 		var wheel_hi := Color(metal_lit.r, metal_lit.g, metal_lit.b, 0.58)
 		var ink_dim := Color(ink.r, ink.g, ink.b, 0.66)
 		draw_circle(wheel_c, wheel_r + 3.5, ink_dim)
-		draw_arc(wheel_c, wheel_r, 0.0, TAU, 30, wheel_dim, 5.0, true)
-		draw_arc(wheel_c, wheel_r * 0.66, 0.0, TAU, 24, Color(wood.r, wood.g, wood.b, 0.60), 3.0, true)
-		for paddle_i in 8:
-			var ang := wheel_angle + float(paddle_i) * TAU / 8.0
+		draw_arc(wheel_c, wheel_r, 0.0, TAU, 20, wheel_dim, 5.0, false)
+		draw_arc(wheel_c, wheel_r * 0.66, 0.0, TAU, 16, Color(wood.r, wood.g, wood.b, 0.60), 3.0, false)
+		# 4 diameter spokes = 8 paddles + 8 paddle blades (all batched draw_lines)
+		for spoke_i in 4:
+			var ang := wheel_angle + float(spoke_i) * (TAU / 8.0)
 			var dir := Vector2.from_angle(ang)
 			var perp := Vector2(-dir.y, dir.x)
-			draw_line(wheel_c + dir * 6.5, wheel_c + dir * (wheel_r + 6.5), ink_dim, 3.6, true)
-			draw_line(wheel_c + dir * 6.5, wheel_c + dir * (wheel_r + 5.5), wheel_dim, 2.0, true)
-			var tip := wheel_c + dir * (wheel_r + 4.5)
-			draw_line(tip - perp * 4.5, tip + perp * 4.5, wheel_hi, 2.4, true)
+			draw_line(wheel_c - dir * (wheel_r + 6.5), wheel_c + dir * (wheel_r + 6.5), ink_dim, 3.6, false)
+			draw_line(wheel_c - dir * (wheel_r + 5.5), wheel_c + dir * (wheel_r + 5.5), wheel_dim, 2.0, false)
+			var tip_a := wheel_c + dir * (wheel_r + 4.5)
+			var tip_b := wheel_c - dir * (wheel_r + 4.5)
+			draw_line(tip_a - perp * 4.5, tip_a + perp * 4.5, wheel_hi, 2.4, false)
+			draw_line(tip_b - perp * 4.5, tip_b + perp * 4.5, wheel_hi, 2.4, false)
 		draw_circle(wheel_c, 8.0, ink_dim)
 		draw_circle(wheel_c, 5.2, wheel_dim)
 		draw_circle(wheel_c, 2.4, metal_lit)
 		# Articulated eccentric crank pin & brass connecting rod to bridge deck
 		var crank_pin := wheel_c + Vector2.from_angle(wheel_angle) * (wheel_r * 0.72)
 		var deck_pin := deck_c + Vector2(0.0, bridge_size.y * 0.55)
-		draw_line(crank_pin, deck_pin, ink, 5.0, true)
-		draw_line(crank_pin, deck_pin, chain_col, 2.6, true)
+		draw_line(crank_pin, deck_pin, ink, 5.0, false)
+		draw_line(crank_pin, deck_pin, chain_col, 2.6, false)
 		draw_circle(crank_pin, 4.2, ink)
 		draw_circle(crank_pin, 2.3, metal_lit)
 
@@ -1458,58 +1487,61 @@ class WaterwheelFloatBridge extends Node2D:
 			Vector2(d_rect.position.x + 16.0, hull_bot),
 		])
 		draw_colored_polygon(hull_poly, metal.darkened(0.18))
-		draw_polyline(PackedVector2Array([hull_poly[0], hull_poly[1], hull_poly[2], hull_poly[3], hull_poly[0]]), ink, 2.4, true)
+		draw_polyline(PackedVector2Array([hull_poly[0], hull_poly[1], hull_poly[2], hull_poly[3], hull_poly[0]]), ink, 2.4, false)
 		# Curved riveted copper hull ribs bracing the pontoon belly
 		for rib_i in 5:
 			var t := float(rib_i) / 4.0
 			var rx_top := lerpf(d_rect.position.x + 16.0, d_rect.end.x - 16.0, t)
 			var rx_bot := lerpf(d_rect.position.x + 22.0, d_rect.end.x - 22.0, t)
-			draw_line(Vector2(rx_top, d_rect.end.y - 1.0), Vector2(rx_bot, hull_bot - 1.0), ink, 4.4, true)
-			draw_line(Vector2(rx_top, d_rect.end.y), Vector2(rx_bot, hull_bot - 1.5), metal_lit, 2.0, true)
-			draw_circle(Vector2(lerpf(rx_top, rx_bot, 0.5), lerpf(d_rect.end.y, hull_bot, 0.5)), 1.3, ink)
+			draw_line(Vector2(rx_top, d_rect.end.y - 1.0), Vector2(rx_bot, hull_bot - 1.0), ink, 4.4, false)
+			draw_line(Vector2(rx_top, d_rect.end.y), Vector2(rx_bot, hull_bot - 1.5), metal_lit, 2.0, false)
+		for rib_i in 5:
+			var t := float(rib_i) / 4.0
+			var rx_mid := lerpf(d_rect.position.x + 19.0, d_rect.end.x - 19.0, t)
+			draw_rect(Rect2(rx_mid - 1.2, lerpf(d_rect.end.y, hull_bot, 0.5) - 1.2, 2.4, 2.4), ink)
 		# Twin cylindrical riveted copper buoyancy pontoons flanking hull ends
 		for fx: float in [-half_w + 20.0, half_w - 20.0]:
 			var pc := Vector2(deck_c.x + fx, deck_c.y + bridge_size.y + 5.5)
 			draw_circle(pc, 9.2, ink)
 			draw_circle(pc, 7.0, metal)
-			draw_arc(pc, 5.2, -PI * 0.85, -PI * 0.15, 10, metal_lit, 1.5, true)
+			draw_arc(pc, 5.2, -PI * 0.85, -PI * 0.15, 8, metal_lit, 1.5, false)
 			draw_circle(pc, 2.2, ink)
 			draw_circle(pc, 1.1, metal_lit)
 
 		# Walkable copper-timber deck & sliding brass piston stuffing-box collars
 		draw_rect(d_rect, ink)
 		draw_rect(d_rect.grow(-2.4), wood)
-		draw_line(Vector2(d_rect.position.x + 2.0, d_rect.position.y + 2.2), Vector2(d_rect.end.x - 2.0, d_rect.position.y + 2.2), metal_lit, 2.8, true)
+		draw_rect(Rect2(d_rect.position.x + 2.0, d_rect.position.y + 0.8, d_rect.size.x - 4.0, 2.8), metal_lit)
 		for plank_i in 5:
 			var px := lerpf(d_rect.position.x + 18.0, d_rect.end.x - 18.0, float(plank_i) / 4.0)
-			draw_line(Vector2(px, d_rect.position.y + 3.0), Vector2(px, d_rect.end.y - 3.0), ink, 1.8, true)
-			draw_circle(Vector2(px, d_rect.position.y + bridge_size.y * 0.5), 1.8, metal_lit)
+			draw_rect(Rect2(px - 0.9, d_rect.position.y + 3.0, 1.8, d_rect.size.y - 6.0), ink)
+			draw_rect(Rect2(px - 1.6, d_rect.position.y + bridge_size.y * 0.5 - 1.6, 3.2, 3.2), metal_lit)
 		# Sliding brass stuffing-box piston sleeves bolted to bridge deck
 		for side: float in [-1.0, 1.0]:
 			var rx := center.x + side * (half_w - 14.0)
 			var sleeve := Rect2(rx - 6.5, deck_c.y - 3.5, 13.0, bridge_size.y + 7.0)
 			draw_rect(sleeve, ink)
 			draw_rect(sleeve.grow(-1.6), metal)
-			draw_line(Vector2(sleeve.position.x + 1.5, sleeve.position.y + 2.0), Vector2(sleeve.end.x - 1.5, sleeve.position.y + 2.0), metal_lit, 1.6, true)
-			draw_line(Vector2(sleeve.position.x + 1.5, sleeve.end.y - 2.0), Vector2(sleeve.end.x - 1.5, sleeve.end.y - 2.0), metal_lit, 1.6, true)
+			draw_rect(Rect2(sleeve.position.x + 1.5, sleeve.position.y + 1.2, sleeve.size.x - 3.0, 1.6), metal_lit)
+			draw_rect(Rect2(sleeve.position.x + 1.5, sleeve.end.y - 2.8, sleeve.size.x - 3.0, 1.6), metal_lit)
 
 		# 4. Churning Waterline Foam & Droplet Rings as the pontoon rises and dips
 		var churn := clampf(absf(platform_velocity.y) / 90.0, 0.25, 1.0)
 		var foam_col := accent.lerp(steam_col, 0.58)
 		var wave_pts := PackedVector2Array()
-		for w_i in 11:
-			var wt := float(w_i) / 10.0
+		for w_i in 9:
+			var wt := float(w_i) / 8.0
 			var wx := lerpf(d_rect.position.x + 6.0, d_rect.end.x - 6.0, wt)
 			var wy := hull_bot + 1.5 + sin(wt * TAU * 2.5 + dec_t * 6.5) * (1.8 + churn * 2.4)
 			wave_pts.append(Vector2(wx, wy))
-		draw_polyline(wave_pts, Color(foam_col.r, foam_col.g, foam_col.b, 0.36 + churn * 0.38), 2.4, true)
+		draw_polyline(wave_pts, Color(foam_col.r, foam_col.g, foam_col.b, 0.36 + churn * 0.38), 2.4, false)
 		# Expanding waterline droplet rings & churning spray droplets around hull flanks
 		for ring_i in 4:
 			var rp := fposmod(dec_t * (0.75 + churn * 0.65) + float(ring_i) * 0.25, 1.0)
 			var side_sign := -1.0 if ring_i % 2 == 0 else 1.0
 			var rc := Vector2(deck_c.x + side_sign * (half_w * (0.48 + rp * 0.32)), hull_bot + 2.0 + rp * 5.0)
 			var ring_a := (1.0 - rp) * (0.30 + churn * 0.42)
-			draw_arc(rc, 5.0 + rp * 12.0, PI * 0.08, PI * 0.92, 12, Color(foam_col.r, foam_col.g, foam_col.b, ring_a), 1.5, true)
+			draw_arc(rc, 5.0 + rp * 12.0, PI * 0.08, PI * 0.92, 8, Color(foam_col.r, foam_col.g, foam_col.b, ring_a), 1.5, false)
 		for drop_i in 6:
 			var dp := fposmod(dec_t * (1.2 + churn * 1.1) + float(drop_i) * 0.167, 1.0)
 			var dx := lerpf(d_rect.position.x + 14.0, d_rect.end.x - 14.0, float(drop_i) / 5.0) + sin(dec_t * 5.0 + float(drop_i)) * 4.0
@@ -1687,11 +1719,11 @@ class FlipPlate extends Node2D:
 			var block := Rect2(ax.x - 6.5, ax.y - 8.5, 13.0, 17.0)
 			draw_rect(block, ink)
 			draw_rect(block.grow(-1.6), stone_dark)
+			draw_rect(Rect2(ax.x - 1.1, ax.y - 6.9, 2.2, 2.2), metal_lit)
+			draw_rect(Rect2(ax.x - 1.1, ax.y + 4.7, 2.2, 2.2), metal_lit)
 			draw_circle(ax, 5.2, ink)
 			draw_circle(ax, 3.6, stone_mid)
 			draw_circle(ax, 1.9, gold if state == "warn" else (metal_lit if is_solid else metal))
-			draw_circle(ax + Vector2(0.0, -5.8), 1.1, metal_lit)
-			draw_circle(ax + Vector2(0.0, 5.8), 1.1, metal_lit)
 
 		# 2. Visible meshing brass escapement gear teeth (primary + counter-rotating pinion + ratchet pawl)
 		var gear_ang := plate_angle * 1.5 + (dec_t * 1.25 if state != "warn" else dec_t * 10.5)
@@ -1707,19 +1739,19 @@ class FlipPlate extends Node2D:
 		var pawl_anchor := center_pivot + Vector2(-15.5, 10.5)
 		var pawl_chatter := (sin(dec_t * 58.0) * 0.14) if (state == "warn" and MOTION.enabled) else 0.0
 		var pawl_tip := center_pivot + Vector2(-9.5, 6.0).rotated(pawl_chatter)
-		draw_line(pawl_anchor, pawl_tip, ink, 4.0, true)
-		draw_line(pawl_anchor, pawl_tip, gold if state == "warn" else metal_lit, 2.0, true)
+		draw_line(pawl_anchor, pawl_tip, ink, 4.0, false)
+		draw_line(pawl_anchor, pawl_tip, gold if state == "warn" else metal_lit, 2.0, false)
 		draw_circle(pawl_anchor, 3.2, ink)
 		draw_circle(pawl_anchor, 1.7, metal_lit)
 
 		# 3. Spring-ratchet tension indicator arc gauge around escapement housing
 		var tension_r := 17.5
-		draw_arc(center_pivot, tension_r, PI * 0.15, PI * 0.85, 16, Color(ink.r, ink.g, ink.b, 0.52), 3.6, true)
-		draw_arc(center_pivot, tension_r, PI * 0.15, PI * 0.85, 16, Color(metal.r, metal.g, metal.b, 0.34), 1.4, true)
+		draw_arc(center_pivot, tension_r, PI * 0.15, PI * 0.85, 12, Color(ink.r, ink.g, ink.b, 0.52), 3.6, false)
+		draw_arc(center_pivot, tension_r, PI * 0.15, PI * 0.85, 12, Color(metal.r, metal.g, metal.b, 0.34), 1.4, false)
 		if state == "warn" and warn_tension_ratio > 0.01:
 			var t_end := lerpf(PI * 0.85, PI * 0.15, warn_tension_ratio)
 			var tension_col := gold.lerp(accent, 0.35 * warn_tension_ratio)
-			draw_arc(center_pivot, tension_r, t_end, PI * 0.85, 18, Color(tension_col.r, tension_col.g, tension_col.b, 0.94), 2.8, true)
+			draw_arc(center_pivot, tension_r, t_end, PI * 0.85, 12, Color(tension_col.r, tension_col.g, tension_col.b, 0.94), 2.8, false)
 			var pip := center_pivot + Vector2.from_angle(t_end) * tension_r
 			draw_circle(pip, 3.2, ink)
 			draw_circle(pip, 1.9, Color(1.0, 0.96, 0.80, 0.95))
@@ -1735,16 +1767,17 @@ class FlipPlate extends Node2D:
 			c - dir_x * half.x + dir_y * half.y,
 		])
 		draw_colored_polygon(corners, wood if state != "flipped" else Color(wood.r, wood.g, wood.b, 0.72))
-		draw_polyline(PackedVector2Array([corners[0], corners[1], corners[2], corners[3], corners[0]]), ink, 2.5, true)
+		draw_polyline(PackedVector2Array([corners[0], corners[1], corners[2], corners[3], corners[0]]), ink, 2.5, false)
 		var rim_col := gold if state == "warn" else metal_lit
-		draw_line(corners[0] + dir_y * 2.0, corners[1] + dir_y * 2.0, rim_col, 2.6, true)
+		draw_line(corners[0] + dir_y * 2.0, corners[1] + dir_y * 2.0, rim_col, 2.6, false)
 		# Bronze end-caps & central hinge strap across the rotating plate
 		for end_sign: float in [-1.0, 1.0]:
 			var cap_in := c + dir_x * (end_sign * (half.x - 11.0))
-			var cap_out := c + dir_x * (end_sign * (half.x - 1.5))
-			draw_line(cap_in - dir_y * (half.y - 2.0), cap_in + dir_y * (half.y - 2.0), ink, 2.2, true)
-			draw_circle((cap_in + cap_out) * 0.5, 1.9, rim_col)
-		draw_line(c - dir_y * (half.y - 2.0), c + dir_y * (half.y - 2.0), ink, 3.2, true)
+			draw_line(cap_in - dir_y * (half.y - 2.0), cap_in + dir_y * (half.y - 2.0), ink, 2.2, false)
+		draw_line(c - dir_y * (half.y - 2.0), c + dir_y * (half.y - 2.0), ink, 3.2, false)
+		for end_sign: float in [-1.0, 1.0]:
+			var cap_mid := c + dir_x * (end_sign * (half.x - 6.25))
+			draw_rect(Rect2(cap_mid - Vector2(1.7, 1.7), Vector2(3.4, 3.4)), rim_col)
 		draw_circle(c, 3.2, ink)
 		draw_circle(c, 1.8, rim_col)
 
@@ -1760,8 +1793,14 @@ class FlipPlate extends Node2D:
 				var tail_d := maxf(2.0, dist - 5.5)
 				var tail := spark_origin + Vector2.from_angle(ang) * tail_d + Vector2(0.0, sp * sp * 4.0)
 				var sa := (1.0 - sp) * intensity * 0.92
-				draw_line(tail, head, Color(gold.r, gold.g, gold.b, sa), 1.6, true)
-				draw_circle(head, 1.2, Color(1.0, 0.97, 0.84, sa))
+				draw_line(tail, head, Color(gold.r, gold.g, gold.b, sa), 1.6, false)
+			for s_i in 6:
+				var sp := fposmod(dec_t * (3.2 + warn_tension_ratio * 2.4) + float(s_i) * 0.167, 1.0)
+				var ang := PI * 0.55 + (float(s_i) - 2.5) * 0.34
+				var dist := 4.0 + sp * (16.0 + warn_tension_ratio * 10.0)
+				var head := spark_origin + Vector2.from_angle(ang) * dist + Vector2(0.0, sp * sp * 7.0)
+				var sa := (1.0 - sp) * intensity * 0.92
+				draw_rect(Rect2(head - Vector2(1.1, 1.1), Vector2(2.2, 2.2)), Color(1.0, 0.97, 0.84, sa))
 
 
 # ==============================================================================

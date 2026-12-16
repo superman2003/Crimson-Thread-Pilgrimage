@@ -97,6 +97,7 @@ class BellwayStationRig extends Node2D:
     const LANTERN_DIM := Color("#46382c")
     const ARCH_SHADOW := Color(0.05, 0.045, 0.045, 0.54)
     const VISUAL_BOUNDS := Rect2(-76.0, -106.0, 152.0, 156.0)
+    const DRAW_CULL_MARGIN := 260.0
     var portal_id := ""
     var region_id := ""
     var target_region_id := ""
@@ -106,6 +107,7 @@ class BellwayStationRig extends Node2D:
     var resonance_count := 0
     var lantern_phase := 0.0
     var lantern_sway_angle := 0.0
+    var last_draw_culled := false
     var _lantern_seed := 0.7
     var _lantern_motion: RefCounted
     var _lantern_bounds: Array[Rect2] = [VISUAL_BOUNDS]
@@ -127,6 +129,17 @@ class BellwayStationRig extends Node2D:
 
     func get_visual_bounds() -> Rect2:
         return VISUAL_BOUNDS
+
+    func _is_bounds_onscreen(margin: float = DRAW_CULL_MARGIN) -> bool:
+        if not is_inside_tree():
+            return true
+        var vp := get_viewport_rect()
+        if not vp.has_area():
+            return true
+        var canvas := get_global_transform_with_canvas()
+        if not canvas.is_finite():
+            return true
+        return vp.grow(margin).intersects(canvas * VISUAL_BOUNDS)
 
     func configure_station(area: Area2D, host_region: String, pdata: Dictionary) -> void:
         portal_area = area
@@ -152,6 +165,8 @@ class BellwayStationRig extends Node2D:
             queue_redraw()
 
     func step_lantern(delta: float) -> void:
+        if last_draw_culled and _is_bounds_onscreen():
+            queue_redraw()
         if not DECORATIVE_MOTION.enabled:
             if not is_zero_approx(lantern_sway_angle):
                 lantern_sway_angle = 0.0
@@ -189,6 +204,10 @@ class BellwayStationRig extends Node2D:
             set_process(false)
 
     func _draw() -> void:
+        if not _is_bounds_onscreen():
+            last_draw_culled = true
+            return
+        last_draw_culled = false
         var floor_y := 40.0
         var arch_top := -76.0
         var col_x := 35.0
@@ -197,23 +216,24 @@ class BellwayStationRig extends Node2D:
 
         # 1. Twin Gothic Wrought-Bronze Archway Columns, Pedestal Plinths & Filigree Spandrels
         # Subtle grounding floor shadow beneath plinths
-        draw_line(Vector2(-col_x - 11.0, floor_y), Vector2(col_x + 11.0, floor_y), ARCH_SHADOW, 3.0, true)
+        draw_rect(Rect2(-col_x - 11.0, floor_y - 1.5, (col_x + 11.0) * 2.0, 3.0), ARCH_SHADOW)
+        var shaft_h := (floor_y - 12.0) - capital_y
         for side: float in [-1.0, 1.0]:
             var rx := side * col_x
             # Stepped gothic stone-and-bronze pedestal plinth
             draw_rect(Rect2(rx - 9.5, floor_y - 6.0, 19.0, 6.0), BRONZE_DARK)
             draw_rect(Rect2(rx - 7.5, floor_y - 12.0, 15.0, 7.0), RAIL_IRON)
-            draw_line(Vector2(rx - 9.5, floor_y - 6.0), Vector2(rx + 9.5, floor_y - 6.0), BRONZE_MID, 1.5, true)
-            draw_line(Vector2(rx - 7.5, floor_y - 12.0), Vector2(rx + 7.5, floor_y - 12.0), BRONZE_HI, 1.6, true)
+            draw_rect(Rect2(rx - 9.5, floor_y - 6.8, 19.0, 1.5), BRONZE_MID)
+            draw_rect(Rect2(rx - 7.5, floor_y - 12.8, 15.0, 1.6), BRONZE_HI)
             # Fluted wrought-bronze column shaft (iron core + twin bronze flutes + glint)
-            draw_line(Vector2(rx, floor_y - 12.0), Vector2(rx, capital_y), BRONZE_DARK, 7.2, true)
-            draw_line(Vector2(rx, floor_y - 12.0), Vector2(rx, capital_y), RAIL_IRON, 4.8, true)
-            draw_line(Vector2(rx - side * 1.6, floor_y - 13.0), Vector2(rx - side * 1.6, capital_y + 1.0), BRONZE_MID, 1.6, true)
-            draw_line(Vector2(rx + side * 1.4, floor_y - 13.0), Vector2(rx + side * 1.4, capital_y + 1.0), RAIL_GLINT, 1.1, true)
+            draw_rect(Rect2(rx - 3.6, capital_y, 7.2, shaft_h), BRONZE_DARK)
+            draw_rect(Rect2(rx - 2.4, capital_y, 4.8, shaft_h), RAIL_IRON)
+            draw_rect(Rect2(rx - side * 1.6 - 0.8, capital_y + 1.0, 1.6, shaft_h - 2.0), BRONZE_MID)
+            draw_rect(Rect2(rx + side * 1.4 - 0.55, capital_y + 1.0, 1.1, shaft_h - 2.0), RAIL_GLINT)
             # Mid-shaft banded bronze collar ring & rivets
             for band_y: float in [6.0, -28.0]:
                 draw_rect(Rect2(rx - 5.2, band_y - 2.2, 10.4, 4.4), BRONZE_DARK)
-                draw_line(Vector2(rx - 4.6, band_y), Vector2(rx + 4.6, band_y), BRONZE_HI, 1.6, true)
+                draw_rect(Rect2(rx - 4.6, band_y - 0.8, 9.2, 1.6), BRONZE_HI)
             # Sculpted gothic column capital
             var cap_poly := PackedVector2Array([
                 Vector2(rx - 4.5, capital_y + 5.0),
@@ -222,23 +242,23 @@ class BellwayStationRig extends Node2D:
                 Vector2(rx - 8.0, capital_y - 1.5),
             ])
             draw_colored_polygon(cap_poly, BRONZE_DARK.lerp(BRONZE_MID, 0.55))
-            draw_polyline(PackedVector2Array([cap_poly[0], cap_poly[1], cap_poly[2], cap_poly[3], cap_poly[0]]), BRONZE_DARK, 1.6, true)
-            draw_line(Vector2(rx - 8.0, capital_y - 1.5), Vector2(rx + 8.0, capital_y - 1.5), BRONZE_HI, 1.7, true)
+            draw_polyline(PackedVector2Array([cap_poly[0], cap_poly[1], cap_poly[2], cap_poly[3], cap_poly[0]]), BRONZE_DARK, 1.6, false)
+            draw_rect(Rect2(rx - 8.0, capital_y - 2.3, 16.0, 1.7), BRONZE_HI)
 
             # Gothic filigree spandrels nestled symmetrically in the upper arch corners
             var sp_outer := Vector2(rx, capital_y - 1.0)
             var sp_top := Vector2(side * 14.0, arch_top + 1.5)
             var sp_inner := Vector2(side * 25.0, capital_y + 10.0)
-            draw_line(sp_outer, sp_inner, BRONZE_DARK, 3.0, true)
-            draw_line(sp_outer, sp_inner, FILIGREE_BRASS, 1.4, true)
-            draw_line(sp_inner, Vector2(rx, capital_y + 17.0), BRONZE_MID, 1.3, true)
+            draw_line(sp_outer, sp_inner, BRONZE_DARK, 3.0, false)
+            draw_line(sp_outer, sp_inner, FILIGREE_BRASS, 1.4, false)
+            draw_line(sp_inner, Vector2(rx, capital_y + 17.0), BRONZE_MID, 1.3, false)
             var scroll_c := Vector2(side * 27.5, capital_y + 6.5)
-            draw_arc(scroll_c, 5.2, 0.0, TAU, 16, BRONZE_DARK, 2.4, true)
-            draw_arc(scroll_c, 5.2, 0.0, TAU, 16, FILIGREE_BRASS, 1.2, true)
+            draw_arc(scroll_c, 5.2, 0.0, TAU, 10, BRONZE_DARK, 2.4, false)
+            draw_arc(scroll_c, 5.2, 0.0, TAU, 10, FILIGREE_BRASS, 1.2, false)
             draw_circle(scroll_c, 1.5, BRONZE_HI)
             var upper_scroll := Vector2(side * 22.0, arch_top + 10.0)
-            draw_arc(upper_scroll, 3.6, 0.0, TAU, 12, FILIGREE_BRASS, 1.15, true)
-            draw_line(sp_top, upper_scroll, Color(FILIGREE_BRASS.r, FILIGREE_BRASS.g, FILIGREE_BRASS.b, 0.72), 1.0, true)
+            draw_arc(upper_scroll, 3.6, 0.0, TAU, 8, FILIGREE_BRASS, 1.15, false)
+            draw_line(sp_top, upper_scroll, Color(FILIGREE_BRASS.r, FILIGREE_BRASS.g, FILIGREE_BRASS.b, 0.72), 1.0, false)
 
         # Pointed Gothic Ogive Arch Crown & Finial Spire
         var outer_arch := PackedVector2Array([
@@ -250,9 +270,9 @@ class BellwayStationRig extends Node2D:
             Vector2(31.0, arch_top + 7.0),
             Vector2(col_x, capital_y),
         ])
-        draw_polyline(outer_arch, BRONZE_DARK, 8.2, true)
-        draw_polyline(outer_arch, RAIL_IRON, 5.6, true)
-        draw_polyline(outer_arch, BRONZE_MID, 2.8, true)
+        draw_polyline(outer_arch, BRONZE_DARK, 8.2, false)
+        draw_polyline(outer_arch, RAIL_IRON, 5.6, false)
+        draw_polyline(outer_arch, BRONZE_MID, 2.8, false)
         # Inner ogive filigree molding rib
         var inner_arch := PackedVector2Array([
             Vector2(-col_x + 4.5, capital_y),
@@ -263,7 +283,7 @@ class BellwayStationRig extends Node2D:
             Vector2(26.0, arch_top + 9.0),
             Vector2(col_x - 4.5, capital_y),
         ])
-        draw_polyline(inner_arch, FILIGREE_BRASS, 1.4, true)
+        draw_polyline(inner_arch, FILIGREE_BRASS, 1.4, false)
         # Sculpted bronze gothic finial spire atop arch apex
         var spire_poly := PackedVector2Array([
             Vector2(-5.5, arch_top - 10.0),
@@ -271,13 +291,13 @@ class BellwayStationRig extends Node2D:
             Vector2(5.5, arch_top - 10.0),
         ])
         draw_colored_polygon(spire_poly, BRONZE_MID)
-        draw_polyline(PackedVector2Array([spire_poly[0], spire_poly[1], spire_poly[2], spire_poly[0]]), BRONZE_DARK, 1.6, true)
+        draw_polyline(PackedVector2Array([spire_poly[0], spire_poly[1], spire_poly[2], spire_poly[0]]), BRONZE_DARK, 1.6, false)
         draw_circle(Vector2(0.0, arch_top - 10.0), 3.4, BRONZE_DARK)
         draw_circle(Vector2(0.0, arch_top - 10.0), 1.9, BRONZE_HI if station_open else SEAL_AMBER)
 
         # Engraved wrought-bronze transom crossbar & central suspension boss
-        draw_line(Vector2(-col_x + 2.0, capital_y - 1.5), Vector2(col_x - 2.0, capital_y - 1.5), BRONZE_DARK, 4.4, true)
-        draw_line(Vector2(-col_x + 3.0, capital_y - 1.5), Vector2(col_x - 3.0, capital_y - 1.5), BRONZE_HI, 1.8, true)
+        draw_rect(Rect2(-col_x + 2.0, capital_y - 3.7, (col_x - 2.0) * 2.0, 4.4), BRONZE_DARK)
+        draw_rect(Rect2(-col_x + 3.0, capital_y - 2.4, (col_x - 3.0) * 2.0, 1.8), BRONZE_HI)
         draw_circle(Vector2(0.0, capital_y - 1.5), 4.2, BRONZE_DARK)
         draw_circle(Vector2(0.0, capital_y - 1.5), 2.3, BRONZE_HI)
 
@@ -285,10 +305,10 @@ class BellwayStationRig extends Node2D:
         var plate_c := Vector2(-col_x, -12.0)
         draw_rect(Rect2(plate_c.x - 11.5, plate_c.y - 8.5, 23.0, 17.0), BRONZE_DARK)
         draw_rect(Rect2(plate_c.x - 11.5, plate_c.y - 8.5, 23.0, 17.0), BRONZE_HI if station_open else SEAL_AMBER, false, 1.5)
-        draw_line(plate_c + Vector2(-7.0, -3.0), plate_c + Vector2(7.0, -3.0), BRONZE_HI, 1.3, true)
-        draw_line(plate_c + Vector2(-5.5, 2.5), plate_c + Vector2(5.5, 2.5), BRONZE_MID, 1.3, true)
+        draw_rect(Rect2(plate_c.x - 7.0, plate_c.y - 3.6, 14.0, 1.3), BRONZE_HI)
+        draw_rect(Rect2(plate_c.x - 5.5, plate_c.y + 1.8, 11.0, 1.3), BRONZE_MID)
         for rv: Vector2 in [Vector2(-9.0, -6.0), Vector2(9.0, -6.0), Vector2(-9.0, 6.0), Vector2(9.0, 6.0)]:
-            draw_circle(plate_c + rv, 1.0, BRONZE_HI)
+            draw_rect(Rect2(plate_c + rv - Vector2(1.0, 1.0), Vector2(2.0, 2.0)), BRONZE_HI)
 
         # 3. Gently swaying warm amber station lantern on forged right-column scroll bracket
         var lantern_pivot := Vector2(col_x + 12.5, capital_y + 4.0)
@@ -296,13 +316,13 @@ class BellwayStationRig extends Node2D:
             Vector2(col_x, capital_y + 15.0),
             Vector2(col_x + 6.0, capital_y + 7.5),
             lantern_pivot,
-        ]), BRONZE_DARK, 3.8, true)
+        ]), BRONZE_DARK, 3.8, false)
         draw_polyline(PackedVector2Array([
             Vector2(col_x, capital_y + 15.0),
             Vector2(col_x + 6.0, capital_y + 7.5),
             lantern_pivot,
-        ]), RAIL_GLINT, 1.5, true)
-        draw_arc(Vector2(col_x + 5.5, capital_y + 11.5), 3.0, 0.0, TAU, 10, FILIGREE_BRASS, 1.1, true)
+        ]), RAIL_GLINT, 1.5, false)
+        draw_arc(Vector2(col_x + 5.5, capital_y + 11.5), 3.0, 0.0, TAU, 8, FILIGREE_BRASS, 1.1, false)
         draw_circle(lantern_pivot, 2.2, BRONZE_DARK)
         draw_circle(lantern_pivot, 1.2, BRONZE_HI)
 
@@ -319,8 +339,8 @@ class BellwayStationRig extends Node2D:
             draw_circle(glass_c, 11.5 * glow_pulse, LANTERN_GLOW_INNER)
 
         # Lantern hanging stem, gothic roof hood, bronze rib cage & warm amber glass
-        draw_line(lantern_pivot, cap_top, BRONZE_DARK, 2.6, true)
-        draw_line(lantern_pivot, cap_top, BRONZE_MID, 1.2, true)
+        draw_line(lantern_pivot, cap_top, BRONZE_DARK, 2.6, false)
+        draw_line(lantern_pivot, cap_top, BRONZE_MID, 1.2, false)
         var glass_poly := PackedVector2Array([
             cap_top + l_down * 3.0 - l_right * 4.5,
             cap_top + l_down * 3.0 + l_right * 4.5,
@@ -332,16 +352,16 @@ class BellwayStationRig extends Node2D:
             draw_circle(glass_c, 3.0, LANTERN_CORE)
         else:
             draw_circle(glass_c, 1.3, Color(SEAL_AMBER.r, SEAL_AMBER.g, SEAL_AMBER.b, 0.35))
-        draw_polyline(PackedVector2Array([glass_poly[0], glass_poly[1], glass_poly[2], glass_poly[3], glass_poly[0]]), BRONZE_DARK, 1.7, true)
-        draw_line(cap_top + l_down * 3.0, lan_bot - l_down * 2.5, BRONZE_DARK, 1.3, true)
+        draw_polyline(PackedVector2Array([glass_poly[0], glass_poly[1], glass_poly[2], glass_poly[3], glass_poly[0]]), BRONZE_DARK, 1.7, false)
+        draw_line(cap_top + l_down * 3.0, lan_bot - l_down * 2.5, BRONZE_DARK, 1.3, false)
         var hood_poly := PackedVector2Array([
             cap_top,
             cap_top + l_down * 3.6 + l_right * 6.8,
             cap_top + l_down * 3.6 - l_right * 6.8,
         ])
         draw_colored_polygon(hood_poly, BRONZE_MID)
-        draw_polyline(PackedVector2Array([hood_poly[0], hood_poly[1], hood_poly[2], hood_poly[0]]), BRONZE_DARK, 1.5, true)
-        draw_line(lan_bot - l_down * 2.5 - l_right * 4.2, lan_bot - l_down * 2.5 + l_right * 4.2, BRONZE_HI if station_open else BRONZE_MID, 1.6, true)
+        draw_polyline(PackedVector2Array([hood_poly[0], hood_poly[1], hood_poly[2], hood_poly[0]]), BRONZE_DARK, 1.5, false)
+        draw_line(lan_bot - l_down * 2.5 - l_right * 4.2, lan_bot - l_down * 2.5 + l_right * 4.2, BRONZE_HI if station_open else BRONZE_MID, 1.6, false)
         draw_circle(lan_bot, 2.0, BRONZE_DARK)
         draw_circle(lan_bot, 1.0, BRONZE_HI)
 
@@ -353,8 +373,8 @@ class BellwayStationRig extends Node2D:
             swing = sin(p * TAU * 3.0) * 0.30 * (1.0 - p)
         var bell_tip := bell_pivot + Vector2(0.0, 19.0).rotated(swing)
         var bell_col := BRONZE_HI if station_open else BRONZE_MID.darkened(0.22)
-        draw_line(bell_pivot, bell_pivot + Vector2(0.0, 5.0), BRONZE_DARK, 3.2, true)
-        draw_line(bell_pivot, bell_pivot + Vector2(0.0, 5.0), BRONZE_MID, 1.6, true)
+        draw_rect(Rect2(bell_pivot.x - 1.6, bell_pivot.y, 3.2, 5.0), BRONZE_DARK)
+        draw_rect(Rect2(bell_pivot.x - 0.8, bell_pivot.y, 1.6, 5.0), BRONZE_MID)
         var bell_poly := PackedVector2Array([
             bell_pivot + Vector2(-5.2, 5.0).rotated(swing),
             bell_pivot + Vector2(5.2, 5.0).rotated(swing),
@@ -364,8 +384,8 @@ class BellwayStationRig extends Node2D:
             bell_pivot + Vector2(-8.0, 11.5).rotated(swing),
         ])
         draw_colored_polygon(bell_poly, BRONZE_DARK.lerp(bell_col, 0.72))
-        draw_polyline(PackedVector2Array([bell_poly[0], bell_poly[1], bell_poly[2], bell_poly[3], bell_poly[4], bell_poly[5], bell_poly[0]]), BRONZE_DARK, 2.0, true)
-        draw_line(bell_pivot + Vector2(-9.5, 16.5).rotated(swing), bell_pivot + Vector2(9.5, 16.5).rotated(swing), bell_col, 1.7, true)
+        draw_polyline(PackedVector2Array([bell_poly[0], bell_poly[1], bell_poly[2], bell_poly[3], bell_poly[4], bell_poly[5], bell_poly[0]]), BRONZE_DARK, 2.0, false)
+        draw_line(bell_pivot + Vector2(-9.5, 16.5).rotated(swing), bell_pivot + Vector2(9.5, 16.5).rotated(swing), bell_col, 1.7, false)
         draw_circle(bell_tip + Vector2(0.0, 2.6).rotated(swing * 1.35), 2.8, BRONZE_DARK)
         draw_circle(bell_tip + Vector2(0.0, 2.6).rotated(swing * 1.35), 1.8, bell_col if station_open else SEAL_AMBER)
 
@@ -374,12 +394,12 @@ class BellwayStationRig extends Node2D:
             Vector2(24.0, capital_y - 1.5),
             Vector2(26.5, -24.0),
             Vector2(25.0, -3.0),
-        ]), BRONZE_DARK, 3.0, true)
+        ]), BRONZE_DARK, 3.0, false)
         draw_polyline(PackedVector2Array([
             Vector2(24.0, capital_y - 1.5),
             Vector2(26.5, -24.0),
             Vector2(25.0, -3.0),
-        ]), CORD_CRIMSON, 1.7, true)
+        ]), CORD_CRIMSON, 1.7, false)
         draw_circle(Vector2(25.0, -2.0), 3.0, BRONZE_DARK)
         draw_circle(Vector2(25.0, -2.0), 1.8, BRONZE_HI)
 
@@ -390,7 +410,7 @@ class BellwayStationRig extends Node2D:
                 var jaw_x := jaw_side * 12.5
                 draw_rect(Rect2(jaw_x - 3.0, clamp_y - 6.0, 6.0, 11.0), BRONZE_DARK)
                 draw_rect(Rect2(jaw_x - 2.0, clamp_y - 5.0, 4.0, 9.0), CLAMP_IRON)
-                draw_circle(Vector2(jaw_x, clamp_y), 1.5, BRONZE_MID)
+                draw_rect(Rect2(jaw_x - 1.3, clamp_y - 1.3, 2.6, 2.6), BRONZE_MID)
             draw_rect(Rect2(-14.5, clamp_y - 3.2, 29.0, 6.4), BRONZE_DARK)
             draw_rect(Rect2(-13.2, clamp_y - 2.0, 26.4, 4.0), BRONZE_MID)
             draw_rect(Rect2(-4.2, clamp_y - 4.0, 8.4, 8.0), BRONZE_DARK)
@@ -403,8 +423,8 @@ class BellwayStationRig extends Node2D:
             var seal_bot_r := Vector2(col_x - 3.0, 14.0)
             var seal_center := Vector2(0.0, -6.0)
             for seg: Array in [[seal_top_l, seal_bot_r], [seal_top_r, seal_bot_l]]:
-                draw_line(seg[0], seg[1], SEAL_CRIMSON_DARK, 3.8, true)
-                draw_line(seg[0], seg[1], CORD_CRIMSON, 1.9, true)
+                draw_line(seg[0], seg[1], SEAL_CRIMSON_DARK, 3.8, false)
+                draw_line(seg[0], seg[1], CORD_CRIMSON, 1.9, false)
             draw_circle(seal_center, 6.5, BRONZE_DARK)
             draw_circle(seal_center, 4.8, CORD_CRIMSON)
             draw_circle(seal_center, 2.5, SEAL_AMBER)
@@ -422,10 +442,10 @@ class BellwayStationRig extends Node2D:
                 var width := lerpf(2.6, 1.2, ring_p)
                 var col := Color(WAVE_GOLD.r, WAVE_GOLD.g, WAVE_GOLD.b, alpha)
                 if ring_idx % 2 == 0:
-                    draw_arc(wave_origin, radius, -PI * 0.84, -PI * 0.16, 20, col, width, true)
-                    draw_arc(wave_origin, radius, PI * 0.16, PI * 0.84, 20, col, width, true)
+                    draw_arc(wave_origin, radius, -PI * 0.84, -PI * 0.16, 14, col, width, false)
+                    draw_arc(wave_origin, radius, PI * 0.16, PI * 0.84, 14, col, width, false)
                 else:
-                    draw_arc(wave_origin, radius, 0.0, TAU, 32, Color(DUST_GOLD.r, DUST_GOLD.g, DUST_GOLD.b, alpha * 0.62), width * 0.85, true)
+                    draw_arc(wave_origin, radius, 0.0, TAU, 20, Color(DUST_GOLD.r, DUST_GOLD.g, DUST_GOLD.b, alpha * 0.62), width * 0.85, false)
             # Drifting golden bell-dust motes blooming gently outward & upward during 0.52s chime
             for mote_i in range(12):
                 var mp := clampf(progress * 1.18 - float(mote_i % 4) * 0.07, 0.0, 1.0)
@@ -441,8 +461,8 @@ class BellwayStationRig extends Node2D:
         elif station_open and DECORATIVE_MOTION.enabled:
             var breath := 0.18 + 0.09 * sin(lantern_phase * 2.1 + _lantern_seed)
             var subtle := Color(WAVE_GOLD.r, WAVE_GOLD.g, WAVE_GOLD.b, breath)
-            draw_arc(wave_origin, 16.5, -PI * 0.28, PI * 0.28, 12, subtle, 1.35, true)
-            draw_arc(wave_origin, 16.5, PI * 0.72, PI * 1.28, 12, subtle, 1.35, true)
+            draw_arc(wave_origin, 16.5, -PI * 0.28, PI * 0.28, 8, subtle, 1.35, false)
+            draw_arc(wave_origin, 16.5, PI * 0.72, PI * 1.28, 8, subtle, 1.35, false)
 
 static func routes() -> Array:
     if definitions.is_empty():
