@@ -92,28 +92,31 @@ func _run() -> void:
             for i in range(ceili((lift.bottom_y-lift.top_y)/lift.speed*60)+8):await physics_frame
             check(absf(lift.basket.position.y-lift.bottom_y)<1,String(id)+" basket returns to lower landing")
             check(absf(scene.player.global_position.y-lift.bottom_y)<12,String(id)+" live player physics rides down to the lower landing")
-            if String(lift.name) == "ch04_cave_lift":
+            if String(lift.name) in ["ch02_pendulum_lift", "ch04_cave_lift"]:
                 # Check close to both deck edges, not only near the middle. A
                 # rider's body is wider than the remaining deck at these offsets.
+                if String(lift.name) == "ch02_pendulum_lift":
+                    check(scene.locked_gate_bodies.has("gate_hook_chain"),
+                        "The chain gate is still locked for the first pendulum ride")
                 var travel_frames := ceili((lift.bottom_y-lift.top_y)/lift.speed*60)+8
                 for offset: float in [-60.0, 60.0]:
-                    var side := "left" if offset < 0.0 else "right"
+                    var edge := "%s %s edge" % [lift.name, "left" if offset < 0.0 else "right"]
                     scene.player.global_position = Vector2(lift.x + offset, lift.bottom_y)
                     scene.player.velocity = Vector2.ZERO
                     for i in range(8): await physics_frame
-                    check(scene.player.is_on_floor(), "C4 %s-edge rider stands on the lower deck" % side)
-                    check(lift.request(scene.player.global_position), "C4 cage accepts a %s-edge rider" % side)
+                    check(scene.player.is_on_floor(), edge + ": rider stands on the lower deck")
+                    check(lift.request(scene.player.global_position), edge + ": cage accepts the rider")
                     for i in range(travel_frames): await physics_frame
                     var reached_top: bool = not lift.obstructed and absf(lift.basket.position.y-lift.top_y)<1 \
                         and absf(scene.player.global_position.y-lift.top_y)<4
-                    check(reached_top, "C4 %s-edge rider can ascend the entire vine shaft" % side)
+                    check(reached_top, edge + ": rider can ascend the entire shaft")
                     if not reached_top:
                         break
-                    check(lift.request(scene.player.global_position), "C4 %s-edge rider can request descent" % side)
+                    check(lift.request(scene.player.global_position), edge + ": rider can request descent")
                     for i in range(travel_frames): await physics_frame
                     check(not lift.obstructed and absf(lift.basket.position.y-lift.bottom_y)<1
                         and absf(scene.player.global_position.y-lift.bottom_y)<4,
-                        "C4 %s-edge rider can descend the entire vine shaft" % side)
+                        edge + ": rider can descend the entire shaft")
         scene.player.set_physics_process(false)
         var lift: Node=scene.cave_lifts[0]
         check(not lift.request(Vector2.ZERO),String(id)+" remote lift activation rejected")
