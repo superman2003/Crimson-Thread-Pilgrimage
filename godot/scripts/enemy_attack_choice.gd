@@ -107,8 +107,11 @@ static func return_to_spawn(actor: Node, delta: float) -> void:
         if not actor.ground_motion_planning and not ground_handoff:
             actor.global_position = actor.spawn_position
             actor.reset_physics_interpolation()
-        actor.direction = 1
-        actor._set_sprite_flip(false)
+        # A stationary enemy is already at its post. Losing the target at
+        # the leash edge shouldn't turn it east between two westward casts.
+        if actor.locomotion != "stationary":
+            actor.direction = 1
+            actor._set_sprite_flip(false)
         actor._set_enemy_animation("idle")
         return
     actor.direction = -1 if dx < 0.0 else 1

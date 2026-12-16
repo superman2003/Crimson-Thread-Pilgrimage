@@ -150,6 +150,16 @@ func run() -> void:
         ENGAGEMENT.investigate(fixed,.02)
         check(fixed.direction==1 and not fixed.requested_sprite_flip and fixed.last_ai_decision=="investigate",
             kind+" holds its last aim during a stationary search")
+        # A stationary sentry at home can switch from recovery to return for
+        # a single frame when a target on the same side crosses the leash.
+        fixed.spawn_position=fixed.global_position
+        for side in [-1,1]:
+            look_target.position=fixed.global_position+Vector2(240*side,0)
+            fixed._face_target(look_target)
+            for dt in [0.0,1.0/60.0]:
+                fixed._return_to_spawn(dt)
+                check(fixed.direction==side and fixed.requested_sprite_flip==(side<0),
+                    kind+" keeps its aim at home across the leash boundary on side "+str(side))
         fixed.free()
     check(fixed_kinds==8,"all eight shipped stationary enemies use the shared facing rule")
     minor.direction=-1
