@@ -279,11 +279,16 @@ func _verify_dialogue_portrait_stage(world: Node) -> void:
 	var scroll_top_y: float = ui.dialogue_scroll.position.y
 	check(id_end_y <= DIALOGUE.DIVIDER_RULE_Y and DIALOGUE.DIVIDER_RULE_Y <= scroll_top_y,
 		"calligraphic divider rule sits cleanly between dialogue_identity (%.1f) and dialogue_scroll (%.1f)" % [id_end_y, scroll_top_y])
-	# Verify decorative motion off settles candle glow without error.
+	# Verify decorative motion off settles candle glow without error, even from within 0.005 of 0.92.
+	portrait_frame.set("candle_glow_strength", 0.9197)
 	MOTION.enabled = false
 	portrait_frame._process(0.05)
 	check(bool(portrait_frame.get("candle_glow_active")) and is_equal_approx(float(portrait_frame.get("candle_glow_strength")), 0.92),
 		"DECORATIVE_MOTION.enabled=false settles portrait candle underglow steadily")
+	portrait_frame.set("candle_glow_strength", 0.9197)
+	portrait_frame.call("sync_portrait_state")
+	check(bool(portrait_frame.get("candle_glow_active")) and is_equal_approx(float(portrait_frame.get("candle_glow_strength")), 0.92),
+		"sync_portrait_state snaps portrait candle underglow steadily when motion is disabled")
 	MOTION.enabled = true
 	# Verify 17px and 26px subtitle viewport fit across 1280x720 and 960x600.
 	ui.dialogue_inquiry_button.show()

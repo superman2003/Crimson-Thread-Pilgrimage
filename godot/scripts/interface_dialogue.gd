@@ -49,13 +49,19 @@ class DialoguePortraitFrame extends Control:
     func sync_portrait_state() -> void:
         var portrait: Variant = portrait_ref.get_ref() if portrait_ref != null else null
         var has_tex := is_instance_valid(portrait) and portrait is TextureRect and (portrait as TextureRect).texture != null
+        var motion_on := _motion_enabled()
         var next_strength := 0.0
         if has_tex:
-            next_strength = (0.90 + 0.10 * sin(_phase * 3.8)) if _motion_enabled() else 0.92
+            if motion_on:
+                next_strength = 0.90 + 0.10 * sin(_phase * 3.8)
+            else:
+                next_strength = 0.92
+                _phase = 0.0
+                _redraw_accum = 0.0
         else:
             _phase = 0.0
             _redraw_accum = 0.0
-        var changed := has_tex != candle_glow_active or absf(next_strength - candle_glow_strength) > 0.005
+        var changed := has_tex != candle_glow_active or not is_equal_approx(next_strength, candle_glow_strength)
         candle_glow_active = has_tex
         candle_glow_strength = next_strength
         if changed:
@@ -69,7 +75,7 @@ class DialoguePortraitFrame extends Control:
         var portrait: Variant = portrait_ref.get_ref() if portrait_ref != null else null
         var has_tex := is_instance_valid(portrait) and portrait is TextureRect and (portrait as TextureRect).texture != null
         if not has_tex:
-            if candle_glow_active or candle_glow_strength > 0.0:
+            if candle_glow_active or not is_zero_approx(candle_glow_strength):
                 candle_glow_active = false
                 candle_glow_strength = 0.0
                 _phase = 0.0
@@ -77,11 +83,12 @@ class DialoguePortraitFrame extends Control:
                 queue_redraw()
             return
         if not _motion_enabled():
-            if not candle_glow_active or absf(candle_glow_strength - 0.92) > 0.005:
-                candle_glow_active = true
-                candle_glow_strength = 0.92
-                _phase = 0.0
-                _redraw_accum = 0.0
+            var changed := not candle_glow_active or not is_equal_approx(candle_glow_strength, 0.92)
+            candle_glow_active = true
+            candle_glow_strength = 0.92
+            _phase = 0.0
+            _redraw_accum = 0.0
+            if changed:
                 queue_redraw()
             return
         var step_dt := clampf(delta, 0.0, 0.1)
