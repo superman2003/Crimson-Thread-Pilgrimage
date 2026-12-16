@@ -1,0 +1,5 @@
+## 2026-12-16：六章精英红线余烬威压光环、敌方弹幕拖尾与射线冠层（WP-R11-3）
+
+- 新增零分配 `EnemyEliteAura`（`godot/scripts/enemy_elite_aura.gd`），并通过 `level_residents.gd` 在预制与直接生成两条路径自动挂载到六章全部 10 名精英敌人（作为 `EnemyActor` 同级底层子节点，零碰撞体、零粒子节点，不触碰 `EnemyActor.sprite` 材质/缩放/调制，亦不占用 `SECONDARY_GROUP` 命中火花预算）：包含脚底暗绯赤金威压纹环（高空飞行精英自动切换为背部光晕）、6 缕零 GC 缓升红线余烬丝缕与躯干后上方锯齿荆冠徽记，在 `windup`/`active` 阶段增强威压并在 `dying`/`hp<=0` 时平滑消散，完整遵守 `flash_enabled == false`（alpha `<= 0.35`）、`DECORATIVE_MOTION` 冻结、视口裁剪与 `world_residency_active()` 休眠约束。
+- 升级 `godot/scripts/enemy_attack_effect.gd` 的 `_draw()` 与物理步进，为 `projectile` 与 `wave` 增加 7 槽位零 GC 环形轨迹缓冲，绘制双色渐细刀锋拖尾缎带与弹头微光，并在 `blockable == false` 时附加暗绯锯齿内环以强化不可格挡识别；为武装后的 `beam` 叠加外层大气光晕、中层预警能鞘与象牙白炽热细芯，并在触墙截断（`length < beam_max_length - 2.0`）处渲染贴壁终结星芒与回弹火花，同时 100% 保留既有碰撞箱、伤痕回执、返回速度和静态像素契约，且在低闪模式下收敛光晕强度。
+- 新增验证脚本 `godot/scripts/r11_elite_projectile_craft_validation.gd` 与 CI 合同 `.github/contracts/r11-elite-projectile-craft.yml`，经 Godot 4.6 Headless 与 OpenGL3 `--verbose` 零报错零泄漏验证，并回归通过既有精英动作矩阵、弹道发射、战斗视觉预算、普通敌/Boss 技能美术、特效生命周期、帧校正与受击反馈及全部 Python 静态门禁。
