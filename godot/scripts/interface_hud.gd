@@ -4,6 +4,7 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const ART := preload("res://scripts/hand_drawn_assets.gd")
 const CHROME := preload("res://scripts/pilgrimage_chrome.gd")
+const SPOOL_CHROME := preload("res://scripts/hud_spool_chrome.gd")
 const HEAL_READOUT := preload("res://scripts/heal_resource_readout.gd")
 const HUD_OCCLUSION := preload("res://scripts/hud_occlusion.gd")
 const MOTION := preload("res://scripts/decorative_motion.gd")
@@ -98,6 +99,7 @@ static func build_hud(ui: Node) -> void:
     ui.thread_thresholds.position=Vector2(80,81)
     ui.thread_thresholds.size=Vector2(224,13)
     ui.hud_card.add_child(ui.thread_thresholds)
+    SPOOL_CHROME.mount_hud_filigree(ui)
     ui.currency_emblem=ui._icon(ui,ART.item("currency"),Vector2(1130,31),Vector2(28,28))
     ui.currency=ui._label(ui,"0",Vector2(1168,30),Vector2(88,30),TYPE.READING,ui.GOLD)
     ui.location_rule=CHROME.new()
@@ -164,6 +166,7 @@ static func build_hud(ui: Node) -> void:
         name_lbl.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
         name_lbl.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
         ui.tactical_names.append(name_lbl)
+        SPOOL_CHROME.mount_tactical_filigree(card,index)
     ui.tutorial_hint=ui._label(ui,"",Vector2(28,687),Vector2(620,23),TYPE.CAPTION,ui.MUTED)
     ui.tutorial_hint.modulate.a=TUTORIAL_REST_ALPHA
     var quick_entries := [["B  构筑",ui._request_build_toggle],["Tab  行囊",func():ui.level._toggle_backpack()],
@@ -472,6 +475,8 @@ static func apply_compact_hud(ui: Node, compact: bool, delta: float = 0.0) -> vo
             button.modulate.a = move_toward(button.modulate.a, target_mod_alpha, step * 3.2)
         else:
             button.modulate.a = target_mod_alpha
+    if ui != null and is_instance_valid(ui.hud_card) and ui.hud_card.visible:
+        SPOOL_CHROME.tick_hud_filigree(ui, step)
 
 
 static func hud_groups(ui: Node) -> Dictionary:
@@ -508,6 +513,12 @@ static func refresh_thread_thresholds(ui: Node, player: Node) -> void:
         ui.thread_thresholds.skill_cost=skill_cost
         ui.thread_thresholds.maximum=maximum
         ui.thread_thresholds.queue_redraw()
+    var crest_id := String(ui.hud_crest.get_meta("crest_id", "crimson")) if is_instance_valid(ui.hud_crest) else "crimson"
+    if system != null and "state" in system and system.state is Dictionary:
+        var sys_crest := String(system.state.get("crest", ""))
+        if not sys_crest.is_empty():
+            crest_id = sys_crest
+    SPOOL_CHROME.sync_hud_filigree(ui, energy, maximum, heal_cost, crest_id, is_hurt)
 
 
 static func skill_readiness(ui: Node, item: Dictionary, remaining: float, active: bool) -> Dictionary:
@@ -529,6 +540,7 @@ static func refresh_tactical_cards(ui: Node, snapshot: Dictionary, build_state: 
     if ui.hud_crest.get_meta("crest_id","")!=crest_id:
         ui.hud_crest.set_meta("crest_id",crest_id)
         ui.hud_crest.texture=seal_icon_texture(crest_id)
+    SPOOL_CHROME.sync_hud_crest(ui, crest_id)
     for index in ui.tactical_cards.size():
         var is_skill: bool=index<2
         var slot: int=index%2
@@ -545,6 +557,7 @@ static func refresh_tactical_cards(ui: Node, snapshot: Dictionary, build_state: 
         var next_modulate: Color = ui.tactical_icons[index].modulate
         var active = slot==int(build_state.get("active_skill_slot" if is_skill else "active_tool_slot",0)) and dormant_reason.is_empty()
         var slot_ready := false
+        var slot_state_kind := "exhausted"
         for item in snapshot.get("skills" if is_skill else "tools",[]):
             if String(item.get("id",""))!=id:continue
             var item_name:=String(item.get("name",id))
@@ -553,6 +566,7 @@ static func refresh_tactical_cards(ui: Node, snapshot: Dictionary, build_state: 
             if not dormant_reason.is_empty():
                 next_value=dormant_reason
                 next_modulate=Color(0.45,0.45,0.45)
+                slot_state_kind="dormant"
                 break
             if is_skill:
                 var remaining:=float(system.cooldowns.get(id,0)) if system!=null else 0.0
@@ -561,6 +575,7 @@ static func refresh_tactical_cards(ui: Node, snapshot: Dictionary, build_state: 
                 next_value=String(readiness.text)
                 next_tooltip=item_name+" · "+String(readiness.detail)
                 next_modulate=Color.WHITE if readiness.available else Color(0.45,0.45,0.45)
+                slot_state_kind = "ready" if slot_ready else ("cooldown" if remaining > 0.0 or next_value.ends_with("s") else "insufficient")
             else:
                 var count := int(item.get("count",0))
                 var readiness: Dictionary = ui.level.get_tool_readiness(id) if ui.level.has_method("get_tool_readiness") else {"available":count>0,"text":"" if count>0 else "已用尽","detail":""}
@@ -568,6 +583,8 @@ static func refresh_tactical_cards(ui: Node, snapshot: Dictionary, build_state: 
                 next_value=String(readiness.text) if not String(readiness.text).is_empty() else "× %d" % count
                 next_tooltip=item_name+" · 剩余 %d / %d 次。" % [count,int(item.get("capacity",count))]+String(readiness.detail)
                 next_modulate=Color.WHITE if bool(readiness.available) else Color(0.45,0.45,0.45)
+                slot_state_kind = "ready" if slot_ready else ("exhausted" if count <= 0 else "cooldown")
+        SPOOL_CHROME.sync_tactical_filigree(ui.tactical_cards[index], active, slot_ready, slot_state_kind, crest_id)
         var signature := "%s|%s|%s|%s" % [id, str(active), dormant_reason, str(slot_ready)]
         if ui.tactical_signatures[index]!=signature:
             ui.tactical_signatures[index]=signature
