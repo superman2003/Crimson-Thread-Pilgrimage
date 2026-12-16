@@ -1,0 +1,6 @@
+## 2026-12-16：六区升降笼机械工艺、八项能力古铜浮雕与三结局巨门纹章（WP-R12-5 / A01 / N05）
+
+- 升级 `godot/scripts/cave_lift.gd`：在不改动 `MovingBasket` 的 `132×22` 物理甲板碰撞盒、乘员清障与召回逻辑且不增加任何碰撞体的前提下，为六区升降笼补全顶置旋转主冠滑轮、底坑张紧导向轮（按 `basket.position.y / radius` 确定性旋转）、井道反向铸铁配重块（严格按 `top_y + bottom_y - basket.position.y` 运行）、随行微微摆动并在运行中暖光增强的轿厢提灯（停靠后平滑阻尼归竖，`DECORATIVE_MOTION.enabled = false` 时锁定 `0.0`），以及抵达上下站时持续 `0.22s` 的甲板靴黄铜锁扣闪光与微尘。
+- 升级 `godot/scripts/ability_gate_sign.gd`：完整保留 `NEAR = 112.0` 近距半径、`is_caption_suppressed()` 单提示互斥与命名文本色板，将门面徽记升级为八角古铜浮雕徽章，并在近距唤醒柔和的内圈鎏金微光；为 8 项核心能力（`thread_dash`、`silk_wall_grip`、`echo_hook`、`double_thread_jump`、`thorn_downstrike`、`lantern_phase`、`crown_resonance`、`bell_guard`）分别绘制可辨识的专属浮雕纹样。
+- 升级 `godot/scripts/ending_gates.gd`：在严格保留既有 4 层深度顺序、`EndingGateCraft.elapsed` 冻结策略（界面覆盖层、区域加载、角色死亡与减弱动效均冻结）与类/节点命名的前提下，深化无声王冠三扇结局巨门的哥特石刻、门槛光柱与纹章拱顶拱心石——`ending_a` 青铜钟楼共鸣拱与金色谐振光环、`ending_b` 黑曜绯红断裂剪刃拱与崩断绯线余烬火花、`ending_c` 象牙绯红织机玫瑰拱与攀升交织挂毯丝线。
+- 新增 `godot/scripts/r12_lifts_seals_endings_validation.gd` 与 `.github/contracts/r12-lifts-seals-endings.yml`，并在本地通过 Godot 4.6 无头与 OpenGL3 专项验证、`lift_service` / `ability_gate_signs` / `world_wayfinding`（含 `interaction_targeting`） / `ending_doors_beat` / `ending_aftermath` / `decorative_motion` 既有回归，以及全部 Python 静态审计门禁。
