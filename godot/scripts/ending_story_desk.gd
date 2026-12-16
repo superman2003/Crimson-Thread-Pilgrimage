@@ -12,6 +12,7 @@ const CREDITS_CATALOG := preload("res://scripts/credits_catalog.gd")
 const MOTION := preload("res://scripts/decorative_motion.gd")
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const SPACING := preload("res://scripts/ui_spacing_scale.gd")
+const CHROME := preload("res://scripts/ending_theater_chrome.gd")
 
 const NAME := "EndingStoryDesk"
 const IVORY := Color("e8d7b8")
@@ -49,10 +50,13 @@ var licenses_button: Button
 var backdrop_layer: CanvasLayer
 var backdrop_curtain: Control
 var theater_frame: PanelContainer
+var folio_filigree: Control
+var page_pips: Control
 var emblem: Control
 var theater_heading: Label
 var theater_meta: Label
 var summary_panel: PanelContainer
+var summary_chrome: Control
 var summary_completion_value: Label
 var summary_clock_value: Label
 var summary_bosses_value: Label
@@ -79,44 +83,15 @@ class EndingCrownEmblem extends Control:
         queue_redraw()
 
     func _draw() -> void:
-        var c := size * 0.5
-        var r := minf(size.x, size.y) * 0.44
-        draw_arc(c, r, 0.0, TAU, 36, Color(COPPER, 0.65), 1.1, true)
-        draw_arc(c, r * 0.78, 0.0, TAU, 28, Color(accent, 0.35), 0.9, true)
-        if ending_id == "ending_a":
-            var bell := PackedVector2Array([
-                c + Vector2(0.0, -r * 0.62), c + Vector2(r * 0.34, -r * 0.20),
-                c + Vector2(r * 0.46, r * 0.34), c + Vector2(-r * 0.46, r * 0.34),
-                c + Vector2(-r * 0.34, -r * 0.20), c + Vector2(0.0, -r * 0.62)
-            ])
-            draw_polyline(bell, accent, 1.8, true)
-            draw_circle(c + Vector2(0.0, r * 0.46), 2.4, accent)
-        elif ending_id == "ending_b":
-            draw_polyline(PackedVector2Array([
-                c + Vector2(-r * 0.54, r * 0.38), c + Vector2(-r * 0.42, -r * 0.48),
-                c + Vector2(-r * 0.14, -r * 0.12)
-            ]), accent, 1.9, true)
-            draw_polyline(PackedVector2Array([
-                c + Vector2(r * 0.14, -r * 0.18), c + Vector2(r * 0.44, -r * 0.50),
-                c + Vector2(r * 0.54, r * 0.38)
-            ]), accent, 1.9, true)
-            draw_line(c + Vector2(-r * 0.46, r * 0.42), c + Vector2(-r * 0.10, r * 0.42), Color(COPPER, 0.8), 1.4, true)
-            draw_line(c + Vector2(r * 0.10, r * 0.42), c + Vector2(r * 0.46, r * 0.42), Color(COPPER, 0.8), 1.4, true)
-        else:
-            var halo := PackedVector2Array([
-                c + Vector2(0.0, -r * 0.62), c + Vector2(r * 0.56, 0.0),
-                c + Vector2(0.0, r * 0.62), c + Vector2(-r * 0.56, 0.0),
-                c + Vector2(0.0, -r * 0.62)
-            ])
-            draw_polyline(halo, accent, 1.7, true)
-            draw_line(c + Vector2(-r * 0.56, 0.0), c + Vector2(r * 0.56, 0.0), Color(RED, 0.85), 1.2, true)
-            draw_line(c + Vector2(0.0, -r * 0.62), c + Vector2(0.0, r * 0.62), Color(RED, 0.85), 1.2, true)
-            draw_circle(c, 3.0, RED)
+        CHROME.draw_crown_medallion(self, size, ending_id, accent)
 
 
 class EndingTheaterCurtain extends Control:
+    var ending_id := "ending_a"
+    var theater_phase := "epilogue"
     var accent: Color = GOLD
     var curtain_tint: Color = CURTAIN_EPILOGUE
+    var curtain_motes: Control
     var pulse := 0.0
     var _clock := 0.0
     var _motion_redraws := 0
@@ -124,6 +99,12 @@ class EndingTheaterCurtain extends Control:
     func _ready() -> void:
         mouse_filter = Control.MOUSE_FILTER_IGNORE
         set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        if not is_instance_valid(curtain_motes):
+            curtain_motes = CHROME.EpilogueCurtainMotes.new()
+            curtain_motes.name = "EpilogueCurtainMotes"
+            add_child(curtain_motes)
+        curtain_motes.configure(ending_id, accent, theater_phase)
+        curtain_motes.sync_pulse(pulse)
         visibility_changed.connect(_on_visibility_changed)
         set_process(is_visible_in_tree() and MOTION.enabled)
 
@@ -131,9 +112,16 @@ class EndingTheaterCurtain extends Control:
         _clock = 0.0
         set_process(is_visible_in_tree() and MOTION.enabled)
 
-    func configure(tint: Color, backdrop_color: Color) -> void:
+    func configure(tint: Color, backdrop_color: Color, next_ending: String = "", next_phase: String = "") -> void:
         accent = tint
         curtain_tint = backdrop_color
+        if not next_ending.is_empty():
+            ending_id = next_ending
+        if not next_phase.is_empty():
+            theater_phase = next_phase
+        if is_instance_valid(curtain_motes):
+            curtain_motes.configure(ending_id, accent, theater_phase)
+            curtain_motes.sync_pulse(pulse)
         set_process(is_visible_in_tree() and MOTION.enabled)
         queue_redraw()
 
@@ -148,6 +136,8 @@ class EndingTheaterCurtain extends Control:
         if _clock >= 1.0 / 30.0:
             _clock = fmod(_clock, 1.0 / 30.0)
             _motion_redraws += 1
+            if is_instance_valid(curtain_motes):
+                curtain_motes.sync_pulse(pulse)
             queue_redraw()
 
     func _draw() -> void:
@@ -161,8 +151,8 @@ class EndingTheaterCurtain extends Control:
         var inset := 22.0
         var frame_rect := Rect2(Vector2(inset, inset), size - Vector2(inset * 2.0, inset * 2.0))
         if frame_rect.size.x > 40.0 and frame_rect.size.y > 40.0:
-            draw_rect(frame_rect, Color(COPPER, 0.36), false, 1.0, true)
-            draw_rect(frame_rect.grow(-6.0), Color(accent, 0.22), false, 1.0, true)
+            draw_rect(frame_rect, Color(COPPER, 0.36), false, 1.0)
+            draw_rect(frame_rect.grow(-6.0), Color(accent, 0.22), false, 1.0)
             for corner: Vector2 in [
                 frame_rect.position,
                 Vector2(frame_rect.end.x, frame_rect.position.y),
@@ -173,7 +163,7 @@ class EndingTheaterCurtain extends Control:
                     corner + Vector2(0.0, -5.0), corner + Vector2(3.5, 0.0),
                     corner + Vector2(0.0, 5.0), corner + Vector2(-3.5, 0.0),
                     corner + Vector2(0.0, -5.0)
-                ]), Color(accent, 0.72), 1.1, true)
+                ]), Color(accent, 0.72), 1.1)
 
 
 func _folio_style(border_tint: Color, bg_tint: Color, pad: int = 16) -> StyleBoxFlat:
@@ -234,7 +224,7 @@ func _ready() -> void:
 
     emblem = EndingCrownEmblem.new()
     emblem.name = "CrownEmblem"
-    emblem.custom_minimum_size = Vector2(42, 42)
+    emblem.custom_minimum_size = Vector2(46, 46)
     emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
     header.add_child(emblem)
 
@@ -257,6 +247,13 @@ func _ready() -> void:
     theater_meta.add_theme_color_override("font_color", MUTED)
     header_text.add_child(theater_meta)
 
+    page_pips = CHROME.ManuscriptFolioFiligree.new()
+    page_pips.name = "FolioPagePips"
+    page_pips.kind = "page_pips"
+    page_pips.custom_minimum_size = Vector2(0, 14)
+    page_pips.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    column.add_child(page_pips)
+
     reader = RichTextLabel.new()
     reader.name = "TheaterReader"
     reader.custom_minimum_size = Vector2(640, 260)
@@ -273,6 +270,12 @@ func _ready() -> void:
     summary_panel.add_theme_stylebox_override("panel", _folio_style(Color(COPPER, 0.72), SUMMARY_BG, 12))
     summary_panel.visible = false
     column.add_child(summary_panel)
+
+    summary_chrome = CHROME.ManuscriptFolioFiligree.new()
+    summary_chrome.name = "SummaryMedallionChrome"
+    summary_chrome.kind = "summary_medallions"
+    summary_chrome.custom_minimum_size = Vector2.ZERO
+    summary_panel.add_child(summary_chrome)
 
     var summary_box := VBoxContainer.new()
     summary_box.add_theme_constant_override("separation", SPACING.TIGHT)
@@ -310,6 +313,12 @@ func _ready() -> void:
     credits_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     credits_content.add_theme_constant_override("separation", SPACING.BLOCK)
     credits_scroll.add_child(credits_content)
+
+    folio_filigree = CHROME.ManuscriptFolioFiligree.new()
+    folio_filigree.name = "ManuscriptFolioFiligree"
+    folio_filigree.kind = "folio_frame"
+    folio_filigree.custom_minimum_size = Vector2.ZERO
+    theater_frame.add_child(folio_filigree)
 
     credits_button = add_button("演职员与来源", false, "credits")
     credits_button.visible = false
@@ -433,6 +442,8 @@ func _ending_tint() -> Color:
 
 func _apply_theater_visuals() -> void:
     var tint := _ending_tint()
+    var total_p := maxi(1, pages.size())
+    var show_hint := is_instance_valid(revisit_hint_label) and revisit_hint_label.visible
     if is_instance_valid(emblem):
         emblem.configure(ending, tint)
     if is_instance_valid(theater_frame):
@@ -440,7 +451,13 @@ func _apply_theater_visuals() -> void:
     if is_instance_valid(theater_heading):
         theater_heading.add_theme_color_override("font_color", ENDING_TINTS.get(ending, GOLD) if phase != "preview" else GOLD)
     if is_instance_valid(backdrop_curtain):
-        backdrop_curtain.configure(tint, CURTAIN_PREVIEW if phase == "preview" else CURTAIN_EPILOGUE)
+        backdrop_curtain.configure(tint, CURTAIN_PREVIEW if phase == "preview" else CURTAIN_EPILOGUE, ending, phase)
+    if is_instance_valid(folio_filigree):
+        folio_filigree.configure(ending, tint, phase, page, total_p, revisit_mode, show_hint)
+    if is_instance_valid(page_pips):
+        page_pips.configure(ending, tint, phase, page, total_p, revisit_mode, show_hint)
+    if is_instance_valid(summary_chrome):
+        summary_chrome.configure(ending, tint, phase, page, total_p, revisit_mode, show_hint)
     _sync_backdrop_visibility()
 
 
@@ -763,6 +780,15 @@ func _add_credit_line(text_value: String, font_size: int, color_value: Color) ->
     return label
 
 
+func _add_credits_divider(major: bool = true) -> Control:
+    var divider := CHROME.CreditsChapterDivider.new()
+    divider.name = "CreditsMajorDivider" if major else "CreditsMinorDivider"
+    divider.accent = _ending_tint()
+    divider.major = major
+    credits_content.add_child(divider)
+    return divider
+
+
 func _build_credits_roll(level: Node) -> void:
     credits_en_subtitle = null
     for child in credits_content.get_children():
@@ -780,14 +806,18 @@ func _build_credits_roll(level: Node) -> void:
             String(_last_summary_data.clock),
             int(_last_summary_data.bosses)
         ], TYPE.BODY, IVORY)
+    _add_credits_divider(true)
     _add_credit_line("巡礼编纂与世界构建", TYPE.TITLE, GOLD)
     _add_credit_line("六城叙事、手札铭文与三结局余韵", TYPE.BODY, IVORY)
+    _add_credits_divider(false)
     _add_credit_line("动作战斗与手绘美术", TYPE.TITLE, GOLD)
     _add_credit_line("绯线机动体系、钟龛生态与首领乐章演出", TYPE.BODY, IVORY)
+    _add_credits_divider(false)
     _add_credit_line("声景混音与无障碍阅读", TYPE.TITLE, GOLD)
     _add_credit_line("自适应声场、手柄焦点桥接与动态阅读字号", TYPE.BODY, IVORY)
     var catalog := CREDITS_CATALOG.new()
     if catalog.load_catalog() and not catalog.entries.is_empty():
+        _add_credits_divider(true)
         _add_credit_line("随包致谢与开源来源", TYPE.TITLE, GOLD)
         for group_name in catalog.groups():
             if group_name == "全部":
@@ -795,9 +825,11 @@ func _build_credits_roll(level: Node) -> void:
             var rows := catalog.select("", group_name)
             if rows.is_empty():
                 continue
+            _add_credits_divider(false)
             _add_credit_line(group_name, TYPE.ACTION, GOLD)
             for row in rows:
                 _add_credit_line("%s\n%s" % [String(row.title), String(row.source)], TYPE.CAPTION, MUTED)
+    _add_credits_divider(true)
     _add_credit_line("感谢你走完六城沉默之路。", TYPE.SECTION, IVORY)
     var tail_pad := Control.new()
     tail_pad.custom_minimum_size = Vector2(0, 48)
