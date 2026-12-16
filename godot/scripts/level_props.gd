@@ -10,6 +10,7 @@ const WORLD_STATE_SCRIPT := preload("res://scripts/world_state.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 const PHYSICAL_SHORTCUT_GATE := preload("res://scripts/physical_shortcut_gate.gd")
 const INK_ART := preload("res://scripts/world_structural_ink_art.gd")
+const RELIQUARY_ART := preload("res://scripts/world_silk_cocoon_and_relics.gd")
 
 
 static func _theme_id_for_level(level: Node) -> String:
@@ -309,6 +310,7 @@ static func collectible(level: Node, data: Dictionary) -> void:
     if sprite.texture != null:
         sprite.scale=Vector2.ONE*(32.0/maxf(sprite.texture.get_width(),sprite.texture.get_height()))
     area.add_child(sprite)
+    RELIQUARY_ART.attach_reliquary_visual(area, sprite, collectible_kind, item_id, _theme_id_for_level(level))
     area.set_meta("manual_pickup",collectible_kind=="item" and level._is_story_key_item(item_id))
     if bool(area.get_meta("manual_pickup")):
         area.add_to_group("interactable")

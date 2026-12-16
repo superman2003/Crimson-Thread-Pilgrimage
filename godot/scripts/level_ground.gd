@@ -6,6 +6,7 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const WORLD_STATE_SCRIPT := preload("res://scripts/world_state.gd")
 const LEVEL_AUDIO := preload("res://scripts/level_audio.gd")
 const VISUAL_POLICY := preload("res://scripts/combat_visual_policy.gd")
+const SILK_COCOON := preload("res://scripts/world_silk_cocoon_and_relics.gd")
 const DEATH_CACHE_HALO_DURATION := 0.42
 const DEATH_CACHE_HALO_GOLD := Color(0.949, 0.757, 0.306, 1.0)
 const DEATH_CACHE_HALO_CRIMSON := Color(0.902, 0.224, 0.314, 1.0)
@@ -16,6 +17,11 @@ class DeathCacheRecoveryHalo extends Node2D:
     var age := 0.0
     var duration := DEATH_CACHE_HALO_DURATION
     var reduced_flash := false
+    var last_peak_alpha := 0.0
+    var _strand_buf := PackedVector2Array()
+
+    func _init() -> void:
+        _strand_buf.resize(5)
 
     func _process(delta: float) -> void:
         age += maxf(delta, 0.0)
@@ -25,28 +31,16 @@ class DeathCacheRecoveryHalo extends Node2D:
         queue_redraw()
 
     func _draw() -> void:
-        var t := clampf(age / maxf(duration, 0.001), 0.0, 1.0)
-        var ease_out := 1.0 - pow(1.0 - t, 3.0)
-        var fade_in := clampf(t / 0.14, 0.0, 1.0)
-        var fade_out := 1.0 - clampf((t - 0.42) / 0.58, 0.0, 1.0)
-        var alpha := fade_in * fade_out * (0.45 if reduced_flash else 0.95)
-        if alpha <= 0.005:
-            return
-        var center := Vector2(0.0, -32.0)
-        var outer_radius := lerpf(50.0, 14.0, ease_out)
-        var inner_radius := lerpf(16.0, 34.0, ease_out)
-        draw_arc(center, outer_radius, 0.0, TAU, 32, Color(DEATH_CACHE_HALO_CRIMSON, alpha * 0.9), 2.2 if reduced_flash else 3.0, true)
-        draw_arc(center, inner_radius, 0.0, TAU, 32, Color(DEATH_CACHE_HALO_GOLD, alpha * 0.95), 2.0 if reduced_flash else 2.6, true)
-        var thread_outer := lerpf(54.0, 16.0, ease_out)
-        var thread_inner := lerpf(32.0, 6.0, ease_out)
-        for index in 6:
-            var angle := TAU * float(index) / 6.0 + ease_out * 0.45
-            var dir := Vector2(cos(angle), sin(angle))
-            var strand_color := DEATH_CACHE_HALO_GOLD if index % 2 == 0 else DEATH_CACHE_HALO_CRIMSON
-            draw_line(center + dir * thread_outer, center + dir * thread_inner, Color(strand_color, alpha * 0.85), 1.8 if reduced_flash else 2.2, true)
-        if not reduced_flash and t < 0.38:
-            var core_t := t / 0.38
-            draw_circle(center, lerpf(11.0, 2.5, core_t), Color(DEATH_CACHE_HALO_IVORY, alpha * (1.0 - core_t) * 0.65))
+        last_peak_alpha = SILK_COCOON.draw_recovery_halo(
+            self,
+            age,
+            duration,
+            reduced_flash,
+            _strand_buf,
+            DEATH_CACHE_HALO_GOLD,
+            DEATH_CACHE_HALO_CRIMSON,
+            DEATH_CACHE_HALO_IVORY
+        )
 
 static func update_safe_ground(level: Node) -> void:
     if level.player == null or not is_instance_valid(level.player):
@@ -124,13 +118,19 @@ static func spawn_death_cache(level: Node) -> void:
     shape.shape = circle
     area.add_child(shape)
     var ring := Line2D.new()
+    ring.name = "DeathRecoveryRing"
     ring.closed = true
     ring.width = 4.0
     ring.default_color = Color("e9c276")
     for i in range(17):
         var angle := TAU * float(i) / 16.0
         ring.add_point(Vector2(cos(angle), sin(angle)) * 24.0 - Vector2(0, 32))
+    ring.visible = false
     area.add_child(ring)
+    var flash_enabled := true
+    if is_instance_valid(level.player):
+        flash_enabled = bool(level.player.get_meta("accessibility", {}).get("flash_enabled", true))
+    SILK_COCOON.attach_silk_cocoon(area, int(cache.get("currency", 0)), not flash_enabled)
     level._add_wayfinding(area)
     area.body_entered.connect(level._on_interactable_entered.bind(area))
     area.body_exited.connect(level._on_interactable_exited.bind(area))
