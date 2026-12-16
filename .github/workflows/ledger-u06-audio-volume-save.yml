@@ -64,7 +64,8 @@ jobs:
       - name: Install pinned Godot 4.6.1
         run: |
           GH_TOKEN="${{ github.token }}" gh release download 4.6.1-stable -R godotengine/godot -p "${{ matrix.archive }}" -O "$RUNNER_TEMP/godot.zip" --clobber || curl --fail --location --retry 8 --retry-delay 15 --retry-all-errors --connect-timeout 30 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/4.6.1-stable/${{ matrix.archive }}"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          ${{ matrix.python }} -m zipfile -e "$RUNNER_TEMP/godot.zip" "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/${{ matrix.engine }}"
       - name: Native production component contract
         run: ${{ matrix.python }} tools/run_audio_volume_save_contract.py --engine "$RUNNER_TEMP/godot/${{ matrix.engine }}" --log-dir "$RUNNER_TEMP/native-contract"
       - uses: actions/upload-artifact@v6
