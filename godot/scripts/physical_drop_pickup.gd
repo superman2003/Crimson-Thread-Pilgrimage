@@ -21,6 +21,7 @@ const MAGNET_RADIUS := 340.0
 const MAGNET_POP_DELAY := 0.14
 const PICKUP_POP_DELAY := 0.06
 const MAX_LIFETIME := 9.0
+const MAGNET_TRAIL_MAX := 7
 
 var level_ref: WeakRef = null
 var active_drop := false
@@ -33,6 +34,10 @@ var magnet_locked := false
 var magnet_speed := 520.0
 var bounce_count := 0
 var spin_phase := 0.0
+var floor_hint_y := 0.0
+var has_floor_hint := false
+var magnet_heading := Vector2.ZERO
+var magnet_trail: PackedVector2Array = PackedVector2Array()
 
 
 static func _ensure_pool(level: Node) -> Node2D:
@@ -202,6 +207,10 @@ func _activate(level: Node, origin: Vector2, kind: String, amount: int, initial_
     magnet_speed = 520.0
     bounce_count = 0
     spin_phase = fmod(absf(origin.x * 0.13 + origin.y * 0.07), TAU)
+    floor_hint_y = origin.y + 20.0
+    has_floor_hint = true
+    magnet_heading = Vector2.ZERO
+    magnet_trail.clear()
     global_position = origin
     visible = true
     set_physics_process(true)
@@ -214,6 +223,9 @@ func _deactivate() -> void:
     active_drop = false
     magnet_locked = false
     resting_on_floor = false
+    has_floor_hint = false
+    magnet_heading = Vector2.ZERO
+    magnet_trail.clear()
     velocity = Vector2.ZERO
     visible = false
     set_physics_process(false)
@@ -255,6 +267,12 @@ func _physics_process(delta: float) -> void:
             resting_on_floor = false
             magnet_speed = minf(980.0, magnet_speed + 860.0 * delta)
             var to_player := target_pos - global_position
+            if to_player.length_squared() > 0.0001:
+                magnet_heading = to_player.normalized()
+            if magnet_trail.is_empty() or magnet_trail[magnet_trail.size() - 1].distance_squared_to(global_position) >= 9.0:
+                magnet_trail.append(global_position)
+                while magnet_trail.size() > MAGNET_TRAIL_MAX:
+                    magnet_trail.remove_at(0)
             var step := magnet_speed * delta
             if to_player.length() <= maxf(PICKUP_RADIUS * 0.85, step):
                 global_position = target_pos
@@ -288,6 +306,8 @@ func _physics_process(delta: float) -> void:
             var normal: Vector2 = hit.get("normal", Vector2.UP)
             global_position = Vector2(hit.position) + normal * 3.0
             if normal.y < -0.55:
+                floor_hint_y = float(hit.position.y)
+                has_floor_hint = true
                 var impact_speed := absf(velocity.y)
                 if impact_speed > 95.0 and bounce_count < 3:
                     velocity.y = -impact_speed * BOUNCE_DAMPING
@@ -298,11 +318,14 @@ func _physics_process(delta: float) -> void:
                 else:
                     velocity.y = 0.0
                     resting_on_floor = true
+                    floor_hint_y = global_position.y + 3.0
             else:
                 velocity.x = -velocity.x * WALL_DAMPING
         else:
             global_position = finish
             if resting_on_floor:
+                floor_hint_y = global_position.y + 3.0
+                has_floor_hint = true
                 # Verify floor still beneath when sliding horizontally
                 var floor_check := PhysicsRayQueryParameters2D.create(global_position, global_position + Vector2(0.0, 8.0), 1, exclude)
                 floor_check.collide_with_areas = false
@@ -311,23 +334,133 @@ func _physics_process(delta: float) -> void:
     queue_redraw()
 
 
+func _is_reduced_flash() -> bool:
+    var level := level_ref.get_ref() as Node if level_ref != null else null
+    if is_instance_valid(level):
+        var player: Variant = level.get("player")
+        if is_instance_valid(player):
+            if not bool(player.get_meta("accessibility", {}).get("flash_enabled", true)):
+                return true
+    return false
+
+
+func ground_shadow_metrics() -> Dictionary:
+    if not active_drop or magnet_locked or not has_floor_hint:
+        return {"visible": false, "offset_y": 0.0, "rx": 0.0, "alpha": 0.0}
+    var offset_y := 4.8 if resting_on_floor else clampf(floor_hint_y - global_position.y, 4.8, 36.0)
+    var height_t := clampf((offset_y - 4.8) / 31.2, 0.0, 1.0)
+    var base_rx := 6.0 if drop_kind == "resin" else 5.4
+    return {
+        "visible": true,
+        "offset_y": offset_y,
+        "rx": lerpf(base_rx, base_rx * 0.48, height_t),
+        "alpha": lerpf(0.42, 0.14, height_t),
+    }
+
+
+func _draw_magnet_ribbon(reduced: bool) -> void:
+    var spine := PackedVector2Array()
+    for pt in magnet_trail:
+        spine.append(pt - global_position)
+    if spine.is_empty():
+        var back := -magnet_heading if not magnet_heading.is_zero_approx() else Vector2(-1.0, 0.0)
+        spine.append(back * 22.0)
+        spine.append(back * 11.0)
+    elif spine.size() == 1:
+        var delta_v := spine[0]
+        var back := delta_v.normalized() if delta_v.length_squared() > 1.0 else (-magnet_heading if not magnet_heading.is_zero_approx() else Vector2(-1.0, 0.0))
+        spine.insert(0, back * maxf(18.0, delta_v.length() + 10.0))
+    spine.append(Vector2.ZERO)
+    var seg_count := spine.size() - 1
+    var alpha_cap := 0.34 if reduced else 1.0
+    const SILK_CRIMSON := Color("#c82644")
+    const SILK_GOLD := Color("#ffd166")
+    const SILK_IVORY := Color("#fff5d6")
+    for idx in range(seg_count):
+        var frac := float(idx + 1) / float(seg_count)
+        var p0 := spine[idx]
+        var p1 := spine[idx + 1]
+        draw_line(p0, p1, Color(SILK_CRIMSON.r, SILK_CRIMSON.g, SILK_CRIMSON.b, minf(alpha_cap, 0.78 * frac)), lerpf(0.7, 4.6, frac), true)
+        draw_line(p0, p1, Color(SILK_GOLD.r, SILK_GOLD.g, SILK_GOLD.b, minf(alpha_cap, 0.88 * frac)), lerpf(0.4, 2.3, frac), true)
+        if idx >= seg_count - 2:
+            draw_line(p0, p1, Color(SILK_IVORY.r, SILK_IVORY.g, SILK_IVORY.b, minf(alpha_cap, 0.92 * frac)), 1.0, true)
+    # Two tiny silk-sheen sparkles trailing along the pull ribbon.
+    if seg_count >= 2:
+        var m0 := spine[maxi(0, seg_count - 2)].lerp(spine[seg_count - 1], 0.45)
+        draw_circle(m0, 1.4, Color(SILK_GOLD.r, SILK_GOLD.g, SILK_GOLD.b, minf(alpha_cap, 0.80)))
+
+
 func _draw() -> void:
     if not active_drop:
         return
-    var shimmer := 0.85 + 0.15 * sin(age * 9.0 + spin_phase)
+    var reduced := _is_reduced_flash()
+    var shimmer := 0.86 if reduced else (0.82 + 0.18 * sin(age * 9.5 + spin_phase))
+    if magnet_locked:
+        _draw_magnet_ribbon(reduced)
+    else:
+        var shadow := ground_shadow_metrics()
+        if bool(shadow.visible):
+            draw_set_transform(Vector2(0.0, float(shadow.offset_y)), 0.0, Vector2(1.0, 0.34))
+            draw_circle(Vector2.ZERO, float(shadow.rx), Color(0.07, 0.08, 0.11, float(shadow.alpha)))
+            draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
     if drop_kind == "shard":
-        var ang := spin_phase + (age * 5.0 if not resting_on_floor else 0.35)
+        var ang := spin_phase + (age * 6.5 if not resting_on_floor else 0.35)
         var d1 := Vector2(cos(ang), sin(ang))
         var d2 := Vector2(-d1.y, d1.x)
-        var pts := PackedVector2Array([
-            d1 * 6.5,
-            d2 * 4.0,
-            -d1 * 5.5,
-            -d2 * 3.5,
+        var facet_flip := 0.5 if reduced else (0.5 + 0.5 * sin(ang * 2.0))
+        var tip := d1 * 7.2
+        var right_wing := d2 * 4.2 + d1 * 0.8
+        var tail := -d1 * 5.8
+        var left_wing := -d2 * 3.6 - d1 * 0.6
+        var outline := PackedVector2Array([
+            tip * 1.16,
+            right_wing * 1.18,
+            tail * 1.16,
+            left_wing * 1.18,
         ])
-        draw_colored_polygon(pts, Color(0.84, 0.88, 0.93, 0.96))
-        draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.98, 0.99, 1.0, shimmer), 1.3)
+        draw_colored_polygon(outline, Color("#18202a"))
+        var lit_face := PackedVector2Array([tip, right_wing, tail])
+        var shade_face := PackedVector2Array([tip, tail, left_wing])
+        var lit_col := Color("#c6d6e6").lerp(Color("#f4fbff"), facet_flip * 0.72)
+        var shade_col := Color("#65788e").lerp(Color("#9ab0c7"), facet_flip * 0.45)
+        draw_colored_polygon(lit_face, lit_col)
+        draw_colored_polygon(shade_face, shade_col)
+        # Sharp metallic-chitin spine glint & tip sparkle.
+        draw_line(tail * 0.75, tip * 0.92, Color(0.98, 0.99, 1.0, 0.55 + 0.40 * facet_flip), 1.35, true)
+        draw_polyline(PackedVector2Array([tip, right_wing, tail, left_wing, tip]), Color(0.95, 0.98, 1.0, shimmer * 0.88), 1.15, true)
+        if facet_flip > 0.62 and not reduced:
+            var glint_pos := tip * 0.55 + right_wing * 0.28
+            draw_line(glint_pos - Vector2(3.2, 0.0), glint_pos + Vector2(3.2, 0.0), Color(1.0, 1.0, 1.0, 0.90), 1.1, true)
+            draw_line(glint_pos - Vector2(0.0, 3.2), glint_pos + Vector2(0.0, 3.2), Color(1.0, 1.0, 1.0, 0.90), 1.1, true)
     else:
-        draw_circle(Vector2.ZERO, 5.2, Color(0.93, 0.68, 0.22, 0.96))
-        draw_circle(Vector2(-1.4, -1.5), 2.1, Color(1.0, 0.93, 0.68, shimmer))
-        draw_arc(Vector2.ZERO, 5.4, 0.0, TAU, 16, Color(0.58, 0.34, 0.08, 0.90), 1.2)
+        var rot := spin_phase + (age * 4.2 if not resting_on_floor else 0.25)
+        var axis := Vector2(cos(rot), sin(rot))
+        var perp := Vector2(-axis.y, axis.x)
+        var halo_a := minf(0.16, 0.16 * shimmer) if reduced else (0.24 * shimmer)
+        draw_circle(Vector2.ZERO, 7.6, Color(0.94, 0.46, 0.22, halo_a))
+        # Dark obsidian-ink bead contour & rich amber-crimson body.
+        draw_circle(Vector2.ZERO, 6.0, Color("#241412"))
+        draw_circle(Vector2.ZERO, 5.1, Color("#b83e1f"))
+        # Multi-facet amber-crimson & honey-gold rosary planes.
+        var amber_facet := PackedVector2Array([
+            Vector2.ZERO,
+            axis * 4.6,
+            (axis * 0.55 + perp * 0.82) * 4.8,
+            perp * 4.2,
+        ])
+        draw_colored_polygon(amber_facet, Color("#de7226"))
+        var gold_facet := PackedVector2Array([
+            Vector2(-0.5, -0.5),
+            Vector2(-4.4, -1.8),
+            Vector2(-1.8, -4.6),
+            Vector2(2.2, -3.4),
+        ])
+        draw_colored_polygon(gold_facet, Color("#f6b846"))
+        # Warm crimson-ruby lower rim bounce & crisp ivory-gold specular highlight.
+        draw_arc(Vector2.ZERO, 4.2, 0.45, 2.35, 10, Color(0.96, 0.26, 0.36, 0.78), 1.35, true)
+        draw_circle(Vector2(-1.6, -1.8), 1.85, Color(1.0, 0.95, 0.74, shimmer))
+        if not reduced:
+            draw_circle(Vector2(-2.1, -2.2), 0.9, Color(1.0, 0.99, 0.92, 0.96))
+        # Subtle rosary string eye dot at center-bottom.
+        draw_circle(Vector2(0.8, 1.2), 0.85, Color("#3a1914"))
+        draw_arc(Vector2.ZERO, 5.2, 0.0, TAU, 16, Color(0.56, 0.24, 0.10, 0.90), 1.1, true)
