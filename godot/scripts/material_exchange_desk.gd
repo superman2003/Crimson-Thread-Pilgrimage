@@ -18,6 +18,16 @@ var strand_amount: SpinBox
 var seal_strand_button: Button
 var unseal_strand_button: Button
 var strand_label: Label
+var balance_tray: Control
+var _last_tray_has_selection := false
+var _last_tray_quote_ok := false
+var _last_tray_row: Dictionary = {}
+var _last_tray_batches := 1
+
+func _load_chrome() -> Script:
+    if not ResourceLoader.exists("res://scripts/wishboard_alchemy_chrome.gd", "Script"):
+        return null
+    return load("res://scripts/wishboard_alchemy_chrome.gd") as Script
 
 static func install(shell: Control) -> void:
     var world: Variant=shell.level.get("world_mode")
@@ -33,6 +43,9 @@ func _build() -> void:
     window=preload("res://scripts/journey_desk_window.gd").new();window.title="地区材料兑换";ui.build_panel.add_child(window);window.bind_overlay(ui,ui.build_panel)
     window.text(window.column,"本区巡礼印作凭证，只兑换已到过的邻区材料。每份交出 3 份本区材料与 8 松脂，收入 1 份目标材料。每次最多十份，循环兑换始终亏损。",62)
     list=ItemList.new();list.custom_minimum_size=Vector2(880,150);window.column.add_child(list);list.item_selected.connect(func(_index: int):_default_target();refresh())
+    var chrome:=_load_chrome()
+    if chrome!=null:
+        balance_tray=chrome.create_alchemy_balance_tray(window.column)
     var row: HBoxContainer=window.row(window.column)
     var label:=Label.new();label.text="兑换份数";row.add_child(label)
     amount=SpinBox.new();amount.min_value=1;amount.max_value=MARKET.LIMIT;amount.step=1;amount.value=1;row.add_child(amount);amount.value_changed.connect(func(_value: float):refresh())
@@ -83,7 +96,10 @@ func open_conversion() -> void:
 func refresh() -> void:
     _refresh_strand_controls()
     maximum_button.disabled=true;review_button.disabled=true;deficit_button.disabled=true;deficit_label.text="请选择一条已知兑换。"
-    if list.get_selected_items().is_empty():detail.text="先探索邻区，再带本区巡礼印回钟龛；未到地区不会提前列出。";return
+    if list.get_selected_items().is_empty():
+        detail.text="先探索邻区，再带本区巡礼印回钟龛；未到地区不会提前列出。"
+        _sync_balance_tray(false,false,{},int(amount.value))
+        return
     var row: Dictionary=rows[list.get_selected_items()[0]]
     var quote:=MARKET.quote(ui.level,String(row.id),amount.value)
     var available:=MARKET.maximum(ui.level,String(row.id))
@@ -95,6 +111,25 @@ func refresh() -> void:
     var stock_plan:=_stock_plan(row)
     deficit_button.disabled=not stock_plan.ok
     deficit_label.text=String(stock_plan.reason)
+    _sync_balance_tray(true,bool(quote.ok),row,int(amount.value))
+
+func _sync_balance_tray(has_selection: bool, quote_ok: bool, row: Dictionary, batches: int) -> void:
+    _last_tray_has_selection=has_selection
+    _last_tray_quote_ok=quote_ok
+    _last_tray_row=row
+    _last_tray_batches=batches
+    if not is_instance_valid(balance_tray) or not balance_tray.has_method("sync_exchange") or not is_instance_valid(ui) or not is_instance_valid(ui.level):
+        return
+    var sb:=int(strand_amount.value) if is_instance_valid(strand_amount) else 1
+    var seal_q:=MARKET.quote_seal_strand(ui.level,sb)
+    var unseal_q:=MARKET.quote_unseal_strand(ui.level,sb)
+    var held_val: Variant=ui.level.inventory_counts.get(MARKET.SEALED_STRAND_ITEM,0)
+    var held:=int(held_val) if MARKET.counter(held_val) else 0
+    var money:=int(ui.level.currency_count) if MARKET.counter(ui.level.currency_count,9999999) else 0
+    var in_per:=int(row.get("input_amount",3)) if has_selection else 3
+    var res_per:=int(row.get("currency",8)) if has_selection else 8
+    var out_per:=int(row.get("output_amount",1)) if has_selection else 1
+    balance_tray.call("sync_exchange",has_selection,quote_ok,batches,in_per,res_per,out_per,held,money,bool(seal_q.ok),bool(unseal_q.ok),sb)
 
 func _default_target() -> void:
     if list.get_selected_items().is_empty():return
@@ -141,6 +176,11 @@ func _refresh_strand_controls() -> void:
     var held:=int(held_val) if MARKET.counter(held_val) else 0
     var money:=int(ui.level.currency_count) if MARKET.counter(ui.level.currency_count,9999999) else 0
     strand_label.text="封蜡松脂串持有：%d 串 · 当前碎钱：%d（120 封存 1 串防掉落，拆封返还 100）。" % [held,money]
+    if is_instance_valid(balance_tray) and balance_tray.has_method("sync_exchange"):
+        var in_per:=int(_last_tray_row.get("input_amount",3)) if _last_tray_has_selection else 3
+        var res_per:=int(_last_tray_row.get("currency",8)) if _last_tray_has_selection else 8
+        var out_per:=int(_last_tray_row.get("output_amount",1)) if _last_tray_has_selection else 1
+        balance_tray.call("sync_exchange",_last_tray_has_selection,_last_tray_quote_ok,_last_tray_batches,in_per,res_per,out_per,held,money,bool(seal_q.ok),bool(unseal_q.ok),batches)
 
 func ask_seal_strand() -> void:
     if not is_instance_valid(window) or not window.visible:return

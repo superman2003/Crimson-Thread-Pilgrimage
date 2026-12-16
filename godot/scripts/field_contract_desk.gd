@@ -12,6 +12,13 @@ var confirm: ConfirmationDialog
 var rows: Array=[]
 var selected:=""
 var pending: Dictionary={}
+var notice_backdrop: Control
+var notice_header: Control
+
+func _load_chrome() -> Script:
+    if not ResourceLoader.exists("res://scripts/wishboard_alchemy_chrome.gd", "Script"):
+        return null
+    return load("res://scripts/wishboard_alchemy_chrome.gd") as Script
 
 static func install(shell: Control) -> void:
     var world: Variant=shell.level.get("world_mode")
@@ -56,7 +63,14 @@ func _build() -> void:
     region_filter.item_selected.connect(func(_index: int):refresh())
     var columns: HBoxContainer=window.row(window.column)
     list=ItemList.new();list.custom_minimum_size=Vector2(315,275);columns.add_child(list)
-    detail=RichTextLabel.new();detail.custom_minimum_size=Vector2(575,275);columns.add_child(detail)
+    detail=RichTextLabel.new();detail.custom_minimum_size=Vector2(575,275)
+    var chrome:=_load_chrome()
+    if chrome!=null:
+        var wrapped: Dictionary=chrome.wrap_contract_detail(columns,detail)
+        notice_backdrop=wrapped.get("backdrop") as Control
+        notice_header=wrapped.get("header") as Control
+    else:
+        columns.add_child(detail)
     list.item_selected.connect(func(index: int):selected=String(rows[index].contract_id);_selection())
     var actions: HBoxContainer=window.row(window.column)
     window.button(actions,"接取所选",func():ask("accept"));window.button(actions,"确认登记与回礼",func():ask("claim"));window.button(actions,"取消所选",func():ask("cancel"))
@@ -92,12 +106,16 @@ func refresh() -> void:
 
 func _selection() -> void:
     detail.text="尚无匹配的已知契约。"
+    var active_row: Dictionary={}
     for row in rows:
         if row.contract_id!=selected:continue
+        active_row=row
         var lines: Array[String]=[String(row.title),String(row.description),""]
         for step in row.steps:lines.append(("● " if step.complete else "○ ")+String(step.label))
         lines.append("\n回礼："+String(row.reward_name)+" × 1\n"+String(row.guidance))
         detail.text="\n".join(lines)
+    if is_instance_valid(notice_backdrop) and notice_backdrop.has_method("sync_contract"):
+        notice_backdrop.call("sync_contract",active_row)
 
 func ask(action: String) -> void:
     var quote: Dictionary=CONTRACTS.quote(ui.level,selected,action)
