@@ -227,6 +227,52 @@ func check_root_vault_spacing_aim(stage: Node2D) -> void:
     target.queue_free()
 
 
+func check_court_heavy_spacing(stage: Node2D) -> void:
+    var region: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch01_moss_bell_court.json"))
+    var spawn: Dictionary = {}
+    for entry in region.enemy_spawns:
+        if entry.id == "E13" and entry.kind == "corridor_heavy":
+            spawn = entry
+            break
+    check(not spawn.is_empty(), "forecourt heavy has the authored placement")
+    if spawn.is_empty(): return
+    var target := CharacterBody2D.new()
+    target.collision_layer = 0
+    stage.add_child(target)
+    const DT := 1.0 / 60.0
+    for side in [-1, 1]:
+        var heavy := ENEMY.new()
+        heavy.configure(spawn, "", false, region.ai_profiles.corridor_heavy)
+        heavy.position = Vector2(4240, 3860)
+        stage.add_child(heavy)
+        heavy.set_physics_process(false)
+        heavy.attack_desire = 0.0
+        heavy.direction = side
+        heavy._set_sprite_flip(side < 0)
+        await physics_frame
+        # At the end of hit recovery the player is still on the same side,
+        # first inside the spacing threshold, then just outside it.
+        for gap in [31.0, 51.0]:
+            var before := heavy.global_position
+            target.position = before + Vector2(side * gap, 40.0)
+            heavy.ground_motion_planning = true
+            heavy.ground_target_speed = 0.0
+            heavy.ground_stop_x = INF
+            heavy._move_in_combat(DT, target)
+            heavy.ground_motion_planning = false
+            heavy._apply_step_locomotion(DT, null, target, before, true, true)
+            if gap == 31.0:
+                check(heavy.last_ai_decision == "space" and (heavy.position.x - before.x) * side < -0.015,
+                    "E13 still takes a real backstep away from the player")
+            else:
+                check(heavy.last_ai_decision == "threaten", "E13 settles at its original spacing threshold")
+            check(heavy.direction == side and heavy.animated_sprite.flip_h == (side < 0),
+                "E13 keeps its body and sprite facing the player during %s on side %d" % [heavy.last_ai_decision, side])
+        heavy.queue_free()
+        await process_frame
+    target.queue_free()
+
+
 func check_camp_wheel_spacing(stage: Node2D) -> void:
     var region: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/demo_ch05_obsidian_pilgrim_road.json"))
     var spawn: Dictionary = {}
@@ -604,6 +650,7 @@ func run() -> void:
     check_committed_vault_at_territory_edge(stage)
     check_pursuit_at_territory_edge(stage)
     await check_root_vault_spacing_aim(stage)
+    await check_court_heavy_spacing(stage)
     await check_camp_wheel_spacing(stage)
     await check_grounded_locomotion(stage)
     if not output.is_empty():
