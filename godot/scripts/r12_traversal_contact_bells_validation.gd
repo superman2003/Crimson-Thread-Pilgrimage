@@ -198,6 +198,18 @@ func _verify_movement_art(real_gl: bool) -> void:
 			_check(int(node.get_meta("secondary_units", 0)) == 1 and node.paint_overlay.is_valid(),
 				"land MotionVisual consumes exactly 1 SECONDARY_GROUP unit with valid procedural overlay")
 			node.queue_redraw()
+	# Frame-spike resilience: slow llvmpipe frame spikes (e.g. 0.25s delta) must clamp per-frame age <= 0.032s
+	# so a Tier 1 soft land (0.18s) survives 5 spiked frames (0.16s < 0.18s) and expires cleanly on frame 6.
+	if l1 != null:
+		l1.set_process(false)
+		l1._process(0.25) # first draw sample
+		for _spike in range(5):
+			l1._process(0.25)
+		_check(not l1.is_queued_for_deletion() and l1.age <= 0.161 and l1.age >= 0.159,
+			"Tier 1 land MotionVisual clamps slow frame spikes to 0.032s/frame and survives 5 spiked frames")
+		l1._process(0.25)
+		_check(l1.is_queued_for_deletion(),
+			"Tier 1 land MotionVisual still expires cleanly once clamped age reaches 0.18s")
 	MOVEMENT_ART.clear(player)
 
 	# Double-jump silk wings, wall-jump rebound, and PlayerSkidDust heel streaks.

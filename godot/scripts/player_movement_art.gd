@@ -11,6 +11,7 @@ const SILK_CRIMSON := Color("#e03b57")
 const SILK_IVORY := Color("#fbf5e6")
 const SPARK_GOLD := Color("#f7d688")
 const REDUCED_OVERLAY_ALPHA := 0.36
+const MAX_FRAME_DELTA := 0.032
 
 static func land_tier_profile(tier: int) -> Dictionary:
     if tier >= 3:
@@ -49,7 +50,7 @@ static func _overlay_color(base: Color, alpha: float, reduced: bool) -> Color:
         clamped = minf(clamped, REDUCED_OVERLAY_ALPHA)
     return Color(base.r, base.g, base.b, clamped)
 
-static func _quad_curve(p0: Vector2, p1: Vector2, p2: Vector2, steps: int = 8) -> PackedVector2Array:
+static func _quad_curve(p0: Vector2, p1: Vector2, p2: Vector2, steps: int = 5) -> PackedVector2Array:
     var count := maxi(2, steps)
     var pts := PackedVector2Array()
     pts.resize(count + 1)
@@ -190,9 +191,9 @@ static func _paint_land_overlay(host: Node2D, tier: int, t: float, fade: float, 
         var shock_rx := lerpf(16.0, spread_x * 0.98, ease_out)
         var shock_alpha := (1.0 - t * 0.72) * fade
         host.draw_set_transform(Vector2(0.0, -2.5), 0.0, Vector2(1.0, 0.24))
-        host.draw_arc(Vector2.ZERO, shock_rx + 1.8, 0.0, TAU, 28, _overlay_color(INK_DUST, 0.44 * shock_alpha, reduced), 3.4, true)
-        host.draw_arc(Vector2.ZERO, shock_rx, 0.0, TAU, 28, _overlay_color(DUST_PALE, 0.76 * shock_alpha, reduced), lerpf(3.0, 0.9, t), true)
-        host.draw_arc(Vector2.ZERO, shock_rx * 0.68, 0.0, TAU, 24, _overlay_color(SILK_CRIMSON, 0.52 * shock_alpha, reduced), lerpf(2.0, 0.6, t), true)
+        host.draw_arc(Vector2.ZERO, shock_rx + 1.8, 0.0, TAU, 18, _overlay_color(INK_DUST, 0.44 * shock_alpha, reduced), 3.4, false)
+        host.draw_arc(Vector2.ZERO, shock_rx, 0.0, TAU, 18, _overlay_color(DUST_PALE, 0.76 * shock_alpha, reduced), lerpf(3.0, 0.9, t), false)
+        host.draw_arc(Vector2.ZERO, shock_rx * 0.68, 0.0, TAU, 16, _overlay_color(SILK_CRIMSON, 0.52 * shock_alpha, reduced), lerpf(2.0, 0.6, t), false)
         host.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
     # Outward sweeping dust wisps / twin low-skimming air-cushion arcs / billowing plumes.
     for side: float in [-1.0, 1.0]:
@@ -205,20 +206,20 @@ static func _paint_land_overlay(host: Node2D, tier: int, t: float, fade: float, 
             var y0 := -1.5 - 2.0 * layer_ratio
             var y1 := -rise * (0.55 if tier == 1 else 0.78)
             var y2 := -rise * (0.85 if tier >= 3 else 0.48)
-            var curve := _quad_curve(Vector2(x0, y0), Vector2(x1, y1), Vector2(x2, y2), 8)
+            var curve := _quad_curve(Vector2(x0, y0), Vector2(x1, y1), Vector2(x2, y2), 5)
             var arc_alpha := (0.68 - 0.12 * layer_ratio) * (1.0 - t * 0.55) * fade
-            host.draw_polyline(curve, _overlay_color(INK_DUST, arc_alpha * 0.68, reduced), stroke_w + 1.4, true)
+            host.draw_polyline(curve, _overlay_color(INK_DUST, arc_alpha * 0.68, reduced), stroke_w + 1.4, false)
             var dust_col := DUST_PALE if arc_idx == 0 else DUST_WARM
-            host.draw_polyline(curve, _overlay_color(dust_col, arc_alpha, reduced), maxf(1.0, stroke_w * (1.0 - 0.2 * layer_ratio)), true)
+            host.draw_polyline(curve, _overlay_color(dust_col, arc_alpha, reduced), maxf(1.0, stroke_w * (1.0 - 0.2 * layer_ratio)), false)
             if tier >= 3 and arc_idx == 0:
                 var curl_tip := Vector2(x2, y2)
                 var curl_pts := _quad_curve(
                     curl_tip,
                     curl_tip + Vector2(side * 6.0, -7.0),
                     curl_tip + Vector2(-side * 4.0, -10.5),
-                    6
+                    4
                 )
-                host.draw_polyline(curl_pts, _overlay_color(DUST_PALE, arc_alpha * 0.82, reduced), 1.8, true)
+                host.draw_polyline(curl_pts, _overlay_color(DUST_PALE, arc_alpha * 0.82, reduced), 1.8, false)
     # Tier 2 / Tier 3 kicked stone pebble specks hopping along deterministic ballistic arcs.
     if pebble_count > 0:
         for i in range(pebble_count):
@@ -259,23 +260,23 @@ static func _paint_double_jump_wings(host: Node2D, _direction: int, t: float, fa
             Vector2(side * 4.0, -2.0),
             Vector2(side * span * 0.62, -13.0 + droop * 0.35),
             Vector2(side * span, 4.0 + droop),
-            9
+            5
         )
         var mid := _quad_curve(
             Vector2(side * 3.0, 0.0),
             Vector2(side * span * 0.56, -7.5 + droop * 0.45),
             Vector2(side * span * 0.86, 8.0 + droop * 0.9),
-            8
+            5
         )
         var inner := _quad_curve(
             Vector2(side * 2.5, 2.0),
             Vector2(side * span * 0.44, -2.0 + droop * 0.5),
             Vector2(side * span * 0.68, 12.0 + droop * 0.75),
-            7
+            4
         )
-        host.draw_polyline(outer, _overlay_color(SILK_CRIMSON, 0.82 * alpha, reduced), lerpf(2.8, 1.1, t), true)
-        host.draw_polyline(mid, _overlay_color(SILK_IVORY, 0.90 * alpha, reduced), lerpf(2.0, 0.8, t), true)
-        host.draw_polyline(inner, _overlay_color(SILK_CRIMSON, 0.60 * alpha, reduced), lerpf(1.5, 0.6, t), true)
+        host.draw_polyline(outer, _overlay_color(SILK_CRIMSON, 0.82 * alpha, reduced), lerpf(2.8, 1.1, t), false)
+        host.draw_polyline(mid, _overlay_color(SILK_IVORY, 0.90 * alpha, reduced), lerpf(2.0, 0.8, t), false)
+        host.draw_polyline(inner, _overlay_color(SILK_CRIMSON, 0.60 * alpha, reduced), lerpf(1.5, 0.6, t), false)
         # Delicate drifting gossamer wingtip motes.
         for mote_i in range(2):
             var m_off := float(mote_i) * 0.25
@@ -422,7 +423,7 @@ class MotionVisual extends Node2D:
             var floor_body := support.get_ref() as Node2D
             if is_instance_valid(floor_body) and not floor_body.is_queued_for_deletion():
                 global_position = floor_body.to_global(support_point)
-        if sampled:age+=maxf(0,delta)
+        if sampled:age+=clampf(delta,0.0,MAX_FRAME_DELTA) if is_finite(delta) else 0.0
         else:sampled=true
         reduced=not bool(player.get_meta("accessibility",{}).get("flash_enabled",true))
         opacity=.4 if reduced else .8
@@ -456,9 +457,10 @@ class SkidDustVisual extends Node2D:
             visible = false
             queue_free()
             return
+        var step_dt := clampf(delta, 0.0, MAX_FRAME_DELTA) if is_finite(delta) else 0.0
         if sampled:
-            age += maxf(0.0, delta)
-            global_position.x += float(direction) * 28.0 * maxf(0.0, delta)
+            age += step_dt
+            global_position.x += float(direction) * 28.0 * step_dt
         else:
             sampled = true
         reduced = not bool(player.get_meta("accessibility", {}).get("flash_enabled", true))
