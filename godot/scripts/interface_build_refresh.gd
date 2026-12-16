@@ -1,10 +1,12 @@
 extends RefCounted
+const CREST_LOOM := preload("res://scripts/crest_loom_chrome.gd")
 const NAMED_TEXT := preload("res://scripts/user_named_text.gd")
 ## Refreshing the build page, loadout restore and changes, entry details, craft cart and the save desk.
 ## Moved out of pilgrimage_interface.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 
 static func _render_field_build_view(ui: Node, system: Variant, snapshot: Dictionary) -> void:
+    CREST_LOOM.hide_panel(ui)
     for tab in ui.build_tabs:tab.hide()
     for button in ui.family_selector_buttons:button.hide()
     for button in ui.build_slot_buttons:button.hide()
@@ -290,6 +292,7 @@ static func refresh_build(ui: Node) -> void:
         ui.build_grid.remove_child(child)
         child.queue_free()
     if snapshot.is_empty():
+        CREST_LOOM.hide_panel(ui)
         ui.build_summary.text="行装系统尚未就绪"
         ui.build_detail.text="请从完整世界入口开始巡礼。"
         return
@@ -334,11 +337,13 @@ static func refresh_build(ui: Node) -> void:
     if first!=null:
         var current_focus = ui.get_viewport().gui_get_focus_owner()
         if ui.build_panel.visible and (current_focus==null or not ui.build_panel.is_ancestor_of(current_focus)):first.grab_focus()
+        var shown_entry: Variant = entries[0]
         for value in entries:
             if String(value.get("id",value.get("name","")))==ui.build_selection:
-                ui._show_build_detail(value)
-                return
-        ui._show_build_detail(entries[0])
+                shown_entry = value
+                break
+        ui._show_build_detail(shown_entry)
+    CREST_LOOM.sync_panel(ui, snapshot, at_workstation, at_artisan, seal_page, family_id, slots)
 
 
 static func open_loadout_restore(ui: Node, name: String) -> void:
@@ -585,6 +590,7 @@ static func show_build_detail(ui: Node, entry: Dictionary) -> void:
     if ui.build_art!=null and entry.has("slots"):
         ui.build_art.seal_id=String(entry.get("id","crimson"))
         ui.build_art.queue_redraw()
+        CREST_LOOM.sync_seal_preview(ui, String(ui.build_art.seal_id))
     var entry_name:=String(entry.get("name",entry.get("id","")))
     var player_named: bool = ui.build_category == "构筑" and entry.get("exists", false) and not NAMED_TEXT.is_default_loadout(entry_name)
     ui.build_heading.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED if player_named else Node.AUTO_TRANSLATE_MODE_INHERIT
