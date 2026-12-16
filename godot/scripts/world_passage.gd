@@ -68,17 +68,35 @@ var staged_wait_frames := 0
 var staged_wait_started := 0
 
 
+class BellwayLanternDriver extends Node:
+    func _process(delta: float) -> void:
+        var parent := get_parent()
+        if is_instance_valid(parent) and parent.has_method("step_lantern"):
+            parent.call("step_lantern", delta)
+
+
 class BellwayStationRig extends Node2D:
     const RESONANCE_DURATION := 0.52
     const CHIME_SFX := "res://assets/audio/sfx/generated/env_shrine_wrap.ogg"
     const BRONZE_DARK := Color("#1c1714")
     const BRONZE_MID := Color("#7d623f")
     const BRONZE_HI := Color("#cfa968")
+    const FILIGREE_BRASS := Color("#b69052")
     const RAIL_IRON := Color("#23272e")
     const RAIL_GLINT := Color("#5b6673")
+    const CLAMP_IRON := Color("#2e2624")
     const CORD_CRIMSON := Color("#b84349")
+    const SEAL_CRIMSON_DARK := Color("#6e1f26")
     const SEAL_AMBER := Color("#d9923b")
     const WAVE_GOLD := Color(0.95, 0.80, 0.46, 0.78)
+    const DUST_GOLD := Color(1.0, 0.89, 0.58, 0.90)
+    const LANTERN_GLOW_OUTER := Color(0.98, 0.66, 0.24, 0.13)
+    const LANTERN_GLOW_MID := Color(0.99, 0.76, 0.34, 0.22)
+    const LANTERN_GLOW_INNER := Color(1.0, 0.86, 0.50, 0.36)
+    const LANTERN_CORE := Color(1.0, 0.93, 0.70, 0.96)
+    const LANTERN_DIM := Color("#46382c")
+    const ARCH_SHADOW := Color(0.05, 0.045, 0.045, 0.54)
+    const VISUAL_BOUNDS := Rect2(-76.0, -106.0, 152.0, 156.0)
     var portal_id := ""
     var region_id := ""
     var target_region_id := ""
@@ -86,6 +104,12 @@ class BellwayStationRig extends Node2D:
     var station_open := true
     var resonance_timer := 0.0
     var resonance_count := 0
+    var lantern_phase := 0.0
+    var lantern_sway_angle := 0.0
+    var _lantern_seed := 0.7
+    var _lantern_motion: RefCounted
+    var _lantern_bounds: Array[Rect2] = [VISUAL_BOUNDS]
+    var _lantern_driver: Node
     var portal_area: Area2D
 
     func _init() -> void:
@@ -95,7 +119,14 @@ class BellwayStationRig extends Node2D:
     func _ready() -> void:
         set_process(false)
         set_physics_process(false)
+        if _lantern_driver == null:
+            _lantern_driver = BellwayLanternDriver.new()
+            _lantern_driver.name = "LanternMotionDriver"
+            add_child(_lantern_driver)
         sync_from_portal()
+
+    func get_visual_bounds() -> Rect2:
+        return VISUAL_BOUNDS
 
     func configure_station(area: Area2D, host_region: String, pdata: Dictionary) -> void:
         portal_area = area
@@ -103,6 +134,7 @@ class BellwayStationRig extends Node2D:
         region_id = host_region
         target_region_id = String(pdata.get("target_config_id", ""))
         station_title = "钟道铜铃站台 · " + String(pdata.get("label", "旧通路"))
+        _lantern_seed = 0.55 + fposmod(float(abs(portal_id.hash() % 628)) * 0.01, TAU)
         area.set_meta("bellway_station", true)
         area.set_meta("bellway_title", station_title)
         var wf := area.get_node_or_null("Wayfinding") as CanvasItem
@@ -118,6 +150,22 @@ class BellwayStationRig extends Node2D:
         if next_open != station_open:
             station_open = next_open
             queue_redraw()
+
+    func step_lantern(delta: float) -> void:
+        if not DECORATIVE_MOTION.enabled:
+            if not is_zero_approx(lantern_sway_angle):
+                lantern_sway_angle = 0.0
+                queue_redraw()
+            return
+        if _lantern_motion == null:
+            _lantern_motion = DECORATIVE_MOTION.new()
+        if not _lantern_motion.step(self, delta, _lantern_bounds):
+            return
+        lantern_phase = _lantern_motion.elapsed
+        var base_amp := 0.115 if station_open else 0.028
+        var chime_kick := (resonance_timer / RESONANCE_DURATION) * 0.09 if resonance_timer > 0.0 else 0.0
+        lantern_sway_angle = sin(lantern_phase * 1.65 + _lantern_seed) * (base_amp + chime_kick)
+        queue_redraw()
 
     func ring_departure(level: Node = null) -> void:
         resonance_timer = RESONANCE_DURATION
@@ -143,77 +191,258 @@ class BellwayStationRig extends Node2D:
     func _draw() -> void:
         var floor_y := 40.0
         var arch_top := -76.0
-        # 1. Twin bronze-and-iron Bellway guide rails & floor plinths
+        var col_x := 35.0
+        var capital_y := arch_top + 18.0
+        var effective_sway := 0.0 if not DECORATIVE_MOTION.enabled else lantern_sway_angle
+
+        # 1. Twin Gothic Wrought-Bronze Archway Columns, Pedestal Plinths & Filigree Spandrels
+        # Subtle grounding floor shadow beneath plinths
+        draw_line(Vector2(-col_x - 11.0, floor_y), Vector2(col_x + 11.0, floor_y), ARCH_SHADOW, 3.0, true)
         for side: float in [-1.0, 1.0]:
-            var rx := side * 34.0
-            draw_rect(Rect2(rx - 7.0, floor_y - 10.0, 14.0, 10.0), RAIL_IRON)
-            draw_line(Vector2(rx - 7.0, floor_y - 10.0), Vector2(rx + 7.0, floor_y - 10.0), BRONZE_MID, 1.6, true)
-            draw_line(Vector2(rx, floor_y - 10.0), Vector2(rx, arch_top + 18.0), RAIL_IRON, 4.4, true)
-            draw_line(Vector2(rx - side * 1.1, floor_y - 12.0), Vector2(rx - side * 1.1, arch_top + 20.0), RAIL_GLINT, 1.3, true)
-        var crown_arc := PackedVector2Array([
-            Vector2(-34.0, arch_top + 18.0),
-            Vector2(-24.0, arch_top + 4.0),
-            Vector2(0.0, arch_top - 4.0),
-            Vector2(24.0, arch_top + 4.0),
-            Vector2(34.0, arch_top + 18.0),
+            var rx := side * col_x
+            # Stepped gothic stone-and-bronze pedestal plinth
+            draw_rect(Rect2(rx - 9.5, floor_y - 6.0, 19.0, 6.0), BRONZE_DARK)
+            draw_rect(Rect2(rx - 7.5, floor_y - 12.0, 15.0, 7.0), RAIL_IRON)
+            draw_line(Vector2(rx - 9.5, floor_y - 6.0), Vector2(rx + 9.5, floor_y - 6.0), BRONZE_MID, 1.5, true)
+            draw_line(Vector2(rx - 7.5, floor_y - 12.0), Vector2(rx + 7.5, floor_y - 12.0), BRONZE_HI, 1.6, true)
+            # Fluted wrought-bronze column shaft (iron core + twin bronze flutes + glint)
+            draw_line(Vector2(rx, floor_y - 12.0), Vector2(rx, capital_y), BRONZE_DARK, 7.2, true)
+            draw_line(Vector2(rx, floor_y - 12.0), Vector2(rx, capital_y), RAIL_IRON, 4.8, true)
+            draw_line(Vector2(rx - side * 1.6, floor_y - 13.0), Vector2(rx - side * 1.6, capital_y + 1.0), BRONZE_MID, 1.6, true)
+            draw_line(Vector2(rx + side * 1.4, floor_y - 13.0), Vector2(rx + side * 1.4, capital_y + 1.0), RAIL_GLINT, 1.1, true)
+            # Mid-shaft banded bronze collar ring & rivets
+            for band_y: float in [6.0, -28.0]:
+                draw_rect(Rect2(rx - 5.2, band_y - 2.2, 10.4, 4.4), BRONZE_DARK)
+                draw_line(Vector2(rx - 4.6, band_y), Vector2(rx + 4.6, band_y), BRONZE_HI, 1.6, true)
+            # Sculpted gothic column capital
+            var cap_poly := PackedVector2Array([
+                Vector2(rx - 4.5, capital_y + 5.0),
+                Vector2(rx + 4.5, capital_y + 5.0),
+                Vector2(rx + 8.0, capital_y - 1.5),
+                Vector2(rx - 8.0, capital_y - 1.5),
+            ])
+            draw_colored_polygon(cap_poly, BRONZE_DARK.lerp(BRONZE_MID, 0.55))
+            draw_polyline(PackedVector2Array([cap_poly[0], cap_poly[1], cap_poly[2], cap_poly[3], cap_poly[0]]), BRONZE_DARK, 1.6, true)
+            draw_line(Vector2(rx - 8.0, capital_y - 1.5), Vector2(rx + 8.0, capital_y - 1.5), BRONZE_HI, 1.7, true)
+
+            # Gothic filigree spandrels nestled symmetrically in the upper arch corners
+            var sp_outer := Vector2(rx, capital_y - 1.0)
+            var sp_top := Vector2(side * 14.0, arch_top + 1.5)
+            var sp_inner := Vector2(side * 25.0, capital_y + 10.0)
+            draw_line(sp_outer, sp_inner, BRONZE_DARK, 3.0, true)
+            draw_line(sp_outer, sp_inner, FILIGREE_BRASS, 1.4, true)
+            draw_line(sp_inner, Vector2(rx, capital_y + 17.0), BRONZE_MID, 1.3, true)
+            var scroll_c := Vector2(side * 27.5, capital_y + 6.5)
+            draw_arc(scroll_c, 5.2, 0.0, TAU, 16, BRONZE_DARK, 2.4, true)
+            draw_arc(scroll_c, 5.2, 0.0, TAU, 16, FILIGREE_BRASS, 1.2, true)
+            draw_circle(scroll_c, 1.5, BRONZE_HI)
+            var upper_scroll := Vector2(side * 22.0, arch_top + 10.0)
+            draw_arc(upper_scroll, 3.6, 0.0, TAU, 12, FILIGREE_BRASS, 1.15, true)
+            draw_line(sp_top, upper_scroll, Color(FILIGREE_BRASS.r, FILIGREE_BRASS.g, FILIGREE_BRASS.b, 0.72), 1.0, true)
+
+        # Pointed Gothic Ogive Arch Crown & Finial Spire
+        var outer_arch := PackedVector2Array([
+            Vector2(-col_x, capital_y),
+            Vector2(-31.0, arch_top + 7.0),
+            Vector2(-19.0, arch_top - 2.0),
+            Vector2(0.0, arch_top - 11.0),
+            Vector2(19.0, arch_top - 2.0),
+            Vector2(31.0, arch_top + 7.0),
+            Vector2(col_x, capital_y),
         ])
-        draw_polyline(crown_arc, RAIL_IRON, 6.0, true)
-        draw_polyline(crown_arc, BRONZE_MID, 2.6, true)
-        draw_line(Vector2(-32.0, arch_top + 16.0), Vector2(32.0, arch_top + 16.0), BRONZE_HI, 1.8, true)
+        draw_polyline(outer_arch, BRONZE_DARK, 8.2, true)
+        draw_polyline(outer_arch, RAIL_IRON, 5.6, true)
+        draw_polyline(outer_arch, BRONZE_MID, 2.8, true)
+        # Inner ogive filigree molding rib
+        var inner_arch := PackedVector2Array([
+            Vector2(-col_x + 4.5, capital_y),
+            Vector2(-26.0, arch_top + 9.0),
+            Vector2(-15.0, arch_top + 2.5),
+            Vector2(0.0, arch_top - 4.5),
+            Vector2(15.0, arch_top + 2.5),
+            Vector2(26.0, arch_top + 9.0),
+            Vector2(col_x - 4.5, capital_y),
+        ])
+        draw_polyline(inner_arch, FILIGREE_BRASS, 1.4, true)
+        # Sculpted bronze gothic finial spire atop arch apex
+        var spire_poly := PackedVector2Array([
+            Vector2(-5.5, arch_top - 10.0),
+            Vector2(0.0, arch_top - 21.0),
+            Vector2(5.5, arch_top - 10.0),
+        ])
+        draw_colored_polygon(spire_poly, BRONZE_MID)
+        draw_polyline(PackedVector2Array([spire_poly[0], spire_poly[1], spire_poly[2], spire_poly[0]]), BRONZE_DARK, 1.6, true)
+        draw_circle(Vector2(0.0, arch_top - 10.0), 3.4, BRONZE_DARK)
+        draw_circle(Vector2(0.0, arch_top - 10.0), 1.9, BRONZE_HI if station_open else SEAL_AMBER)
 
-        # 2. Engraved Bellway Station nameplate on left rail post
-        var plate_c := Vector2(-34.0, -14.0)
-        draw_rect(Rect2(plate_c.x - 11.0, plate_c.y - 8.0, 22.0, 16.0), BRONZE_DARK)
-        draw_rect(Rect2(plate_c.x - 11.0, plate_c.y - 8.0, 22.0, 16.0), BRONZE_HI if station_open else SEAL_AMBER, false, 1.4)
+        # Engraved wrought-bronze transom crossbar & central suspension boss
+        draw_line(Vector2(-col_x + 2.0, capital_y - 1.5), Vector2(col_x - 2.0, capital_y - 1.5), BRONZE_DARK, 4.4, true)
+        draw_line(Vector2(-col_x + 3.0, capital_y - 1.5), Vector2(col_x - 3.0, capital_y - 1.5), BRONZE_HI, 1.8, true)
+        draw_circle(Vector2(0.0, capital_y - 1.5), 4.2, BRONZE_DARK)
+        draw_circle(Vector2(0.0, capital_y - 1.5), 2.3, BRONZE_HI)
+
+        # 2. Engraved Bellway Station nameplate on left column
+        var plate_c := Vector2(-col_x, -12.0)
+        draw_rect(Rect2(plate_c.x - 11.5, plate_c.y - 8.5, 23.0, 17.0), BRONZE_DARK)
+        draw_rect(Rect2(plate_c.x - 11.5, plate_c.y - 8.5, 23.0, 17.0), BRONZE_HI if station_open else SEAL_AMBER, false, 1.5)
         draw_line(plate_c + Vector2(-7.0, -3.0), plate_c + Vector2(7.0, -3.0), BRONZE_HI, 1.3, true)
-        draw_line(plate_c + Vector2(-5.0, 2.5), plate_c + Vector2(5.0, 2.5), BRONZE_MID, 1.3, true)
+        draw_line(plate_c + Vector2(-5.5, 2.5), plate_c + Vector2(5.5, 2.5), BRONZE_MID, 1.3, true)
+        for rv: Vector2 in [Vector2(-9.0, -6.0), Vector2(9.0, -6.0), Vector2(-9.0, 6.0), Vector2(9.0, 6.0)]:
+            draw_circle(plate_c + rv, 1.0, BRONZE_HI)
 
-        # 3. Suspended bronze station chime bell & crimson silk pull-cord
-        var bell_pivot := Vector2(0.0, arch_top + 16.0)
+        # 3. Gently swaying warm amber station lantern on forged right-column scroll bracket
+        var lantern_pivot := Vector2(col_x + 12.5, capital_y + 4.0)
+        draw_polyline(PackedVector2Array([
+            Vector2(col_x, capital_y + 15.0),
+            Vector2(col_x + 6.0, capital_y + 7.5),
+            lantern_pivot,
+        ]), BRONZE_DARK, 3.8, true)
+        draw_polyline(PackedVector2Array([
+            Vector2(col_x, capital_y + 15.0),
+            Vector2(col_x + 6.0, capital_y + 7.5),
+            lantern_pivot,
+        ]), RAIL_GLINT, 1.5, true)
+        draw_arc(Vector2(col_x + 5.5, capital_y + 11.5), 3.0, 0.0, TAU, 10, FILIGREE_BRASS, 1.1, true)
+        draw_circle(lantern_pivot, 2.2, BRONZE_DARK)
+        draw_circle(lantern_pivot, 1.2, BRONZE_HI)
+
+        var l_down := Vector2(0.0, 1.0).rotated(effective_sway)
+        var l_right := Vector2(1.0, 0.0).rotated(effective_sway)
+        var cap_top := lantern_pivot + l_down * 5.0
+        var glass_c := lantern_pivot + l_down * 13.5
+        var lan_bot := lantern_pivot + l_down * 20.5
+
+        if station_open:
+            var glow_pulse := (0.92 + 0.08 * sin(lantern_phase * 2.6 + _lantern_seed)) if DECORATIVE_MOTION.enabled else 1.0
+            draw_circle(glass_c, 34.0 * glow_pulse, LANTERN_GLOW_OUTER)
+            draw_circle(glass_c, 21.0 * glow_pulse, LANTERN_GLOW_MID)
+            draw_circle(glass_c, 11.5 * glow_pulse, LANTERN_GLOW_INNER)
+
+        # Lantern hanging stem, gothic roof hood, bronze rib cage & warm amber glass
+        draw_line(lantern_pivot, cap_top, BRONZE_DARK, 2.6, true)
+        draw_line(lantern_pivot, cap_top, BRONZE_MID, 1.2, true)
+        var glass_poly := PackedVector2Array([
+            cap_top + l_down * 3.0 - l_right * 4.5,
+            cap_top + l_down * 3.0 + l_right * 4.5,
+            lan_bot - l_down * 2.5 + l_right * 3.5,
+            lan_bot - l_down * 2.5 - l_right * 3.5,
+        ])
+        draw_colored_polygon(glass_poly, SEAL_AMBER if station_open else LANTERN_DIM)
+        if station_open:
+            draw_circle(glass_c, 3.0, LANTERN_CORE)
+        else:
+            draw_circle(glass_c, 1.3, Color(SEAL_AMBER.r, SEAL_AMBER.g, SEAL_AMBER.b, 0.35))
+        draw_polyline(PackedVector2Array([glass_poly[0], glass_poly[1], glass_poly[2], glass_poly[3], glass_poly[0]]), BRONZE_DARK, 1.7, true)
+        draw_line(cap_top + l_down * 3.0, lan_bot - l_down * 2.5, BRONZE_DARK, 1.3, true)
+        var hood_poly := PackedVector2Array([
+            cap_top,
+            cap_top + l_down * 3.6 + l_right * 6.8,
+            cap_top + l_down * 3.6 - l_right * 6.8,
+        ])
+        draw_colored_polygon(hood_poly, BRONZE_MID)
+        draw_polyline(PackedVector2Array([hood_poly[0], hood_poly[1], hood_poly[2], hood_poly[0]]), BRONZE_DARK, 1.5, true)
+        draw_line(lan_bot - l_down * 2.5 - l_right * 4.2, lan_bot - l_down * 2.5 + l_right * 4.2, BRONZE_HI if station_open else BRONZE_MID, 1.6, true)
+        draw_circle(lan_bot, 2.0, BRONZE_DARK)
+        draw_circle(lan_bot, 1.0, BRONZE_HI)
+
+        # 4. Suspended bronze station chime bell & crimson silk pull-cord
+        var bell_pivot := Vector2(0.0, capital_y - 1.5)
         var swing := 0.0
         if resonance_timer > 0.0:
             var p := 1.0 - (resonance_timer / RESONANCE_DURATION)
             swing = sin(p * TAU * 3.0) * 0.30 * (1.0 - p)
-        var bell_tip := bell_pivot + Vector2(0.0, 18.0).rotated(swing)
-        var bell_col := BRONZE_HI if station_open else BRONZE_MID.darkened(0.18)
-        draw_line(bell_pivot, bell_pivot + Vector2(0.0, 5.0), BRONZE_MID, 2.2, true)
+        var bell_tip := bell_pivot + Vector2(0.0, 19.0).rotated(swing)
+        var bell_col := BRONZE_HI if station_open else BRONZE_MID.darkened(0.22)
+        draw_line(bell_pivot, bell_pivot + Vector2(0.0, 5.0), BRONZE_DARK, 3.2, true)
+        draw_line(bell_pivot, bell_pivot + Vector2(0.0, 5.0), BRONZE_MID, 1.6, true)
         var bell_poly := PackedVector2Array([
-            bell_pivot + Vector2(-5.0, 5.0).rotated(swing),
-            bell_pivot + Vector2(5.0, 5.0).rotated(swing),
-            bell_pivot + Vector2(10.5, 17.5).rotated(swing),
-            bell_pivot + Vector2(-10.5, 17.5).rotated(swing),
+            bell_pivot + Vector2(-5.2, 5.0).rotated(swing),
+            bell_pivot + Vector2(5.2, 5.0).rotated(swing),
+            bell_pivot + Vector2(8.0, 11.5).rotated(swing),
+            bell_pivot + Vector2(11.5, 18.5).rotated(swing),
+            bell_pivot + Vector2(-11.5, 18.5).rotated(swing),
+            bell_pivot + Vector2(-8.0, 11.5).rotated(swing),
         ])
         draw_colored_polygon(bell_poly, BRONZE_DARK.lerp(bell_col, 0.72))
-        draw_polyline(bell_poly, bell_col, 1.6, true)
-        draw_circle(bell_tip + Vector2(0.0, 2.8).rotated(swing * 1.35), 2.5, bell_col if station_open else SEAL_AMBER)
-        # Crimson pull-cord draped to right stanchion
-        draw_polyline(PackedVector2Array([
-            Vector2(24.0, arch_top + 16.0),
-            Vector2(26.0, -26.0),
-            Vector2(25.0, -4.0),
-        ]), CORD_CRIMSON, 1.8, true)
-        draw_circle(Vector2(25.0, -3.0), 2.4, BRONZE_HI)
-        if not station_open:
-            # Muted damper bar across the bell when locked by far-side latch or ability
-            draw_line(bell_pivot + Vector2(-11.0, 13.0), bell_pivot + Vector2(11.0, 13.0), SEAL_AMBER, 2.2, true)
+        draw_polyline(PackedVector2Array([bell_poly[0], bell_poly[1], bell_poly[2], bell_poly[3], bell_poly[4], bell_poly[5], bell_poly[0]]), BRONZE_DARK, 2.0, true)
+        draw_line(bell_pivot + Vector2(-9.5, 16.5).rotated(swing), bell_pivot + Vector2(9.5, 16.5).rotated(swing), bell_col, 1.7, true)
+        draw_circle(bell_tip + Vector2(0.0, 2.6).rotated(swing * 1.35), 2.8, BRONZE_DARK)
+        draw_circle(bell_tip + Vector2(0.0, 2.6).rotated(swing * 1.35), 1.8, bell_col if station_open else SEAL_AMBER)
 
-        # 4. Acoustic resonance soundwaves during departure ritual (or subtle harmonic cue when open)
-        var wave_origin := bell_pivot + Vector2(0.0, 13.0)
+        # Crimson silk pull-cord draped beside right column
+        draw_polyline(PackedVector2Array([
+            Vector2(24.0, capital_y - 1.5),
+            Vector2(26.5, -24.0),
+            Vector2(25.0, -3.0),
+        ]), BRONZE_DARK, 3.0, true)
+        draw_polyline(PackedVector2Array([
+            Vector2(24.0, capital_y - 1.5),
+            Vector2(26.5, -24.0),
+            Vector2(25.0, -3.0),
+        ]), CORD_CRIMSON, 1.7, true)
+        draw_circle(Vector2(25.0, -2.0), 3.0, BRONZE_DARK)
+        draw_circle(Vector2(25.0, -2.0), 1.8, BRONZE_HI)
+
+        if not station_open:
+            # Heavy forged bronze acoustic mute-clamp locked across the station chime bell
+            var clamp_y := bell_pivot.y + 13.5
+            for jaw_side: float in [-1.0, 1.0]:
+                var jaw_x := jaw_side * 12.5
+                draw_rect(Rect2(jaw_x - 3.0, clamp_y - 6.0, 6.0, 11.0), BRONZE_DARK)
+                draw_rect(Rect2(jaw_x - 2.0, clamp_y - 5.0, 4.0, 9.0), CLAMP_IRON)
+                draw_circle(Vector2(jaw_x, clamp_y), 1.5, BRONZE_MID)
+            draw_rect(Rect2(-14.5, clamp_y - 3.2, 29.0, 6.4), BRONZE_DARK)
+            draw_rect(Rect2(-13.2, clamp_y - 2.0, 26.4, 4.0), BRONZE_MID)
+            draw_rect(Rect2(-4.2, clamp_y - 4.0, 8.4, 8.0), BRONZE_DARK)
+            draw_rect(Rect2(-2.8, clamp_y - 2.6, 5.6, 5.2), SEAL_AMBER)
+
+            # Crossed crimson seal cords lashed across the locked archway with center wax medallion
+            var seal_top_l := Vector2(-col_x + 3.0, -26.0)
+            var seal_top_r := Vector2(col_x - 3.0, -26.0)
+            var seal_bot_l := Vector2(-col_x + 3.0, 14.0)
+            var seal_bot_r := Vector2(col_x - 3.0, 14.0)
+            var seal_center := Vector2(0.0, -6.0)
+            for seg: Array in [[seal_top_l, seal_bot_r], [seal_top_r, seal_bot_l]]:
+                draw_line(seg[0], seg[1], SEAL_CRIMSON_DARK, 3.8, true)
+                draw_line(seg[0], seg[1], CORD_CRIMSON, 1.9, true)
+            draw_circle(seal_center, 6.5, BRONZE_DARK)
+            draw_circle(seal_center, 4.8, CORD_CRIMSON)
+            draw_circle(seal_center, 2.5, SEAL_AMBER)
+
+        # 5. Layered concentric harmonic bell-wave rings & drifting golden bell-dust motes on departure chime
+        var wave_origin := bell_pivot + Vector2(0.0, 14.0)
         if resonance_timer > 0.0:
             var progress := 1.0 - (resonance_timer / RESONANCE_DURATION)
-            for ring_idx in range(3):
-                var ring_p := clampf(progress * 1.25 - float(ring_idx) * 0.22, 0.0, 1.0)
+            for ring_idx in range(4):
+                var ring_p := clampf(progress * 1.32 - float(ring_idx) * 0.18, 0.0, 1.0)
                 if ring_p <= 0.0 or ring_p >= 1.0:
                     continue
-                var radius := lerpf(13.0, 66.0, ring_p)
-                var alpha := (1.0 - ring_p) * 0.78
+                var radius := lerpf(12.0, 78.0, ring_p)
+                var alpha := (1.0 - ring_p) * (0.82 if ring_idx % 2 == 0 else 0.56)
+                var width := lerpf(2.6, 1.2, ring_p)
                 var col := Color(WAVE_GOLD.r, WAVE_GOLD.g, WAVE_GOLD.b, alpha)
-                draw_arc(wave_origin, radius, -PI * 0.82, -PI * 0.18, 18, col, 2.0, true)
-                draw_arc(wave_origin, radius, PI * 0.18, PI * 0.82, 18, col, 2.0, true)
+                if ring_idx % 2 == 0:
+                    draw_arc(wave_origin, radius, -PI * 0.84, -PI * 0.16, 20, col, width, true)
+                    draw_arc(wave_origin, radius, PI * 0.16, PI * 0.84, 20, col, width, true)
+                else:
+                    draw_arc(wave_origin, radius, 0.0, TAU, 32, Color(DUST_GOLD.r, DUST_GOLD.g, DUST_GOLD.b, alpha * 0.62), width * 0.85, true)
+            # Drifting golden bell-dust motes blooming gently outward & upward during 0.52s chime
+            for mote_i in range(12):
+                var mp := clampf(progress * 1.18 - float(mote_i % 4) * 0.07, 0.0, 1.0)
+                if mp <= 0.0 or mp >= 1.0:
+                    continue
+                var angle := float(mote_i) * (TAU / 12.0) + mp * 0.45
+                var radial := lerpf(10.0, 48.0 + float((mote_i * 7) % 19), mp)
+                var mote_pos := wave_origin + Vector2.from_angle(angle) * radial + Vector2(sin(mp * TAU + float(mote_i)) * 4.0, -mp * 22.0)
+                var ma := sin(mp * PI) * 0.88
+                var mrad := lerpf(2.5, 1.2, mp)
+                draw_circle(mote_pos, mrad * 2.1, Color(WAVE_GOLD.r, WAVE_GOLD.g, WAVE_GOLD.b, ma * 0.30))
+                draw_circle(mote_pos, mrad, Color(DUST_GOLD.r, DUST_GOLD.g, DUST_GOLD.b, ma))
         elif station_open and DECORATIVE_MOTION.enabled:
-            var subtle := Color(WAVE_GOLD.r, WAVE_GOLD.g, WAVE_GOLD.b, 0.22)
-            draw_arc(wave_origin, 16.0, -PI * 0.25, PI * 0.25, 10, subtle, 1.3, true)
-            draw_arc(wave_origin, 16.0, PI * 0.75, PI * 1.25, 10, subtle, 1.3, true)
+            var breath := 0.18 + 0.09 * sin(lantern_phase * 2.1 + _lantern_seed)
+            var subtle := Color(WAVE_GOLD.r, WAVE_GOLD.g, WAVE_GOLD.b, breath)
+            draw_arc(wave_origin, 16.5, -PI * 0.28, PI * 0.28, 12, subtle, 1.35, true)
+            draw_arc(wave_origin, 16.5, PI * 0.72, PI * 1.28, 12, subtle, 1.35, true)
 
 static func routes() -> Array:
     if definitions.is_empty():
