@@ -42,6 +42,9 @@ window/stretch/aspect="expand"
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+; Avoid upstream Godot 4.6.1 GLES3 canvas batch rollover crash (godotengine/godot#117602)
+; when dense 2D scenes hit exact default item_buffer_size=16384.
+gl_compatibility/item_buffer_size=65536
 
 [physics]
 
