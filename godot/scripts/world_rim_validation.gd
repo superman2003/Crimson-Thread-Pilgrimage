@@ -159,6 +159,22 @@ func _verify_surface_foliage_motion() -> void:
         check(_count_polygons_recursive(back) == 0 and _count_polygons_recursive(front) == 0, "surface foliage introduces zero Polygon2D nodes")
         check(_count_colliders_recursive(back) == 0 and _count_colliders_recursive(front) == 0, "surface foliage introduces zero collision shapes")
         check(back.sloped_cluster_count() > 0, "surface foliage aligns clusters along sloped landform normals")
+        # Cover both render paths even when the CI machine has only software GL.
+        var original_aa: bool = back._use_aa
+        for aa in [false, true]:
+            back._use_aa = aa
+            var view := Rect2(1198, 3440, 1024, 576)
+            back.refresh_view(view)
+            var cached: Rect2 = back._cull_bounds
+            check(cached.encloses(view.grow(36)), "camera edges keep a full plant of overscan")
+            check(view.grow(256).encloses(cached), "foliage does not cache distant rooms around the first shrine")
+            back.refresh_view(Rect2(view.position + Vector2.ONE, view.size))
+            check(back._cull_bounds == cached, "sub-cell camera motion reuses the cached foliage")
+            var next_view := Rect2(view.position + Vector2(1024, -720), view.size)
+            back.refresh_view(next_view)
+            check(back._cull_bounds.encloses(next_view.grow(36)), "a room change refreshes the cached foliage")
+        back._use_aa = original_aa
+        back.refresh_view()
         var reactive_pos := Vector2(240, 280)
         for c in back.clusters:
             if bool(c.reactive):
