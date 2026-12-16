@@ -2,6 +2,7 @@ extends RefCounted
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const LEVEL_AUDIO := preload("res://scripts/level_audio.gd")
 const RITUAL_SETPIECES := preload("res://scripts/ritual_setpieces.gd")
+const BOSS_CLIMAX_THEATER := preload("res://scripts/boss_climax_theater.gd")
 const BOSS_GATE_ROAR_ANNOUNCED_META := &"_boss_gate_roar_announced"
 const BOSS_ROAR_CHAPTER := {
     "rust_crown_guardian": "ch01",
@@ -46,6 +47,7 @@ static func spawn_boss(level: Node) -> void:
         if is_instance_valid(level.boss_arena_lock_body) and level.boss_actor.get("engage_announced") != null:
             level.boss_actor.set("engage_announced", true)
     level.boss_spawned = true
+    BOSS_CLIMAX_THEATER.attach_to_boss(LEVEL_HOST.region_parent(level), level.boss_actor, level)
     # Boss 曲按章 boss kind 选曲（终 Boss silent_crown_core 三乐章由血量轮询驱动）。
     # 直接走 AudioDirector 双轨切换，不再对 BGM 父总线调用 duck_bgm 避免刚起的 Boss 曲被自闷 1.5s。
     if level.audio_director != null:
@@ -101,9 +103,11 @@ static func set_boss_arena_locked(level: Node, locked: bool) -> void:
         if level.boss_arena_lock_body != null and is_instance_valid(level.boss_arena_lock_body):
             return
         var lock_rect: Rect2 = boss_arena_lock_rect(level)
+        var locked_rects: Array[Rect2] = [lock_rect]
         var material: String = level._theme_boss_material()
         level.boss_arena_lock_body = level._platform("boss_arena_lock_wall", lock_rect, level._color("2a1715"), material)
         level.boss_arena_lock_body.set_meta("temporary_boss_lock", true)
+        level.boss_arena_lock_body.set_meta("boss_gate_rect", lock_rect)
         # The boss floor can border a lower exit route. Fence only authored
         # exits during combat so knockback can't put the player off-camera.
         var boss_data: Dictionary = level.config.get("boss", {})
@@ -112,6 +116,8 @@ static func set_boss_arena_locked(level: Node, locked: bool) -> void:
             if exit_rect.has_area():
                 level.boss_arena_exit_lock_body = level._platform("boss_arena_exit_lock_wall", exit_rect, level._color("2a1715"), material)
                 level.boss_arena_exit_lock_body.set_meta("temporary_boss_lock", true)
+                level.boss_arena_exit_lock_body.set_meta("boss_gate_rect", exit_rect)
+                locked_rects.append(exit_rect)
         if level.player != null and is_instance_valid(level.player):
             var safe_x = lock_rect.position.x + lock_rect.size.x + 54.0
             if level.player.global_position.x < safe_x:
@@ -123,18 +129,27 @@ static func set_boss_arena_locked(level: Node, locked: bool) -> void:
         _play_boss_gate_roar(level)
         level._toast("钟门已合，战斗开始。")
         RITUAL_SETPIECES.play_boss_calligraphy_intro(level)
+        BOSS_CLIMAX_THEATER.notify_arena_gate_transition(level, true, locked_rects)
         return
 
     RITUAL_SETPIECES.dismiss_boss_calligraphy_intro(level)
     level.set_meta(BOSS_GATE_ROAR_ANNOUNCED_META, false)
+    var unsealed_rects: Array[Rect2] = []
     if level.boss_arena_lock_body != null and is_instance_valid(level.boss_arena_lock_body):
+        var saved_lock_rect: Variant = level.boss_arena_lock_body.get_meta("boss_gate_rect", Rect2())
+        unsealed_rects.append(saved_lock_rect as Rect2 if (saved_lock_rect is Rect2 and (saved_lock_rect as Rect2).has_area()) else boss_arena_lock_rect(level))
         level._spawn_route_open_effect(level.boss_arena_lock_body.global_position)
         level.boss_arena_lock_body.queue_free()
     level.boss_arena_lock_body = null
     if is_instance_valid(level.boss_arena_exit_lock_body):
+        var saved_exit_rect: Variant = level.boss_arena_exit_lock_body.get_meta("boss_gate_rect", Rect2())
+        if saved_exit_rect is Rect2 and (saved_exit_rect as Rect2).has_area():
+            unsealed_rects.append(saved_exit_rect as Rect2)
         level._spawn_route_open_effect(level.boss_arena_exit_lock_body.global_position)
         level.boss_arena_exit_lock_body.queue_free()
     level.boss_arena_exit_lock_body = null
+    if not unsealed_rects.is_empty():
+        BOSS_CLIMAX_THEATER.notify_arena_gate_transition(level, false, unsealed_rects)
     if is_instance_valid(level.player):
         level.player.remove_camera_lock("boss_arena")
 
