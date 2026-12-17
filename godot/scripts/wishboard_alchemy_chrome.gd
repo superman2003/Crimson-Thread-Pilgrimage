@@ -251,8 +251,6 @@ class WishParchmentHeader extends Control:
 		prim += _draw_nail(Vector2(size.x - 10.0, pin_y))
 		# Region heraldic title
 		var font: Font = get_theme_default_font()
-		if font == null:
-			font = ThemeDB.fallback_font
 		var header_text := tr("契约") if is_empty else (
 			("%s · %s" % [region_roman, tr(region_label)]) if not region_label.is_empty() else tr("契约")
 		)
@@ -260,15 +258,17 @@ class WishParchmentHeader extends Control:
 			PAL_GOLD_TEXT if seal_state == "ready" else PAL_HEADER_TITLE
 		)
 		var baseline := size.y * 0.64
-		draw_string(font, Vector2(26.0, baseline), header_text, HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.56, TYPE_SCALE.CONTROL, text_color)
-		prim += 1
+		if font != null:
+			draw_string(font, Vector2(26.0, baseline), header_text, HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.56, TYPE_SCALE.CONTROL, text_color)
+			prim += 1
 		# Visual step-completion wax beads stitched on crimson silk
 		var count := mini(step_states.size(), 6)
 		if count > 0:
 			var ratio_text := "%d/%d" % [completed_steps, total_steps]
 			var ratio_color := PAL_GOLD_TEXT if completed_steps == total_steps else PAL_COPPER_TEXT
-			draw_string(font, Vector2(size.x - 74.0, baseline), ratio_text, HORIZONTAL_ALIGNMENT_RIGHT, 50.0, TYPE_SCALE.CAPTION, ratio_color)
-			prim += 1
+			if font != null:
+				draw_string(font, Vector2(size.x - 74.0, baseline), ratio_text, HORIZONTAL_ALIGNMENT_RIGHT, 50.0, TYPE_SCALE.CAPTION, ratio_color)
+				prim += 1
 			var step_gap := 18.0
 			var right_x := size.x - 84.0
 			var left_x := right_x - float(count - 1) * step_gap
@@ -743,8 +743,6 @@ class AlchemyBalanceTray extends Control:
 			return
 		var prim := 0
 		var font: Font = get_theme_default_font()
-		if font == null:
-			font = ThemeDB.fallback_font
 		# Outer apothecary tray frame & recessed chamber
 		draw_rect(Rect2(Vector2.ZERO, size), PAL_TRAY_BG)
 		draw_rect(Rect2(Vector2(4.0, 4.0), size - Vector2(8.0, 8.0)), PAL_TRAY_WELL)
@@ -829,18 +827,20 @@ class AlchemyBalanceTray extends Control:
 		var batch_tag := "×%d" % batch_amount if has_selection else "3:1"
 		var left_text_col := PAL_GOLD_TEXT if balance_state == "affordable" else (PAL_CRIMSON_TEXT if balance_state == "deficit" else PAL_HEADER_MUTED)
 		var right_text_col := PAL_IVORY_TEXT if has_selection else PAL_HEADER_MUTED
-		draw_string(font, Vector2(14.0, size.y - 12.0), left_label, HORIZONTAL_ALIGNMENT_LEFT, 110.0, TYPE_SCALE.CAPTION, left_text_col)
-		draw_string(font, Vector2(split_x - 84.0, size.y - 12.0), right_label, HORIZONTAL_ALIGNMENT_RIGHT, 70.0, TYPE_SCALE.CAPTION, right_text_col)
-		draw_string(font, Vector2(fulcrum_x - 24.0, base_y - 2.0), batch_tag, HORIZONTAL_ALIGNMENT_CENTER, 48.0, TYPE_SCALE.BREADCRUMB, PAL_COPPER_TEXT)
-		prim += 3
+		if font != null:
+			draw_string(font, Vector2(14.0, size.y - 12.0), left_label, HORIZONTAL_ALIGNMENT_LEFT, 110.0, TYPE_SCALE.CAPTION, left_text_col)
+			draw_string(font, Vector2(split_x - 84.0, size.y - 12.0), right_label, HORIZONTAL_ALIGNMENT_RIGHT, 70.0, TYPE_SCALE.CAPTION, right_text_col)
+			draw_string(font, Vector2(fulcrum_x - 24.0, base_y - 2.0), batch_tag, HORIZONTAL_ALIGNMENT_CENTER, 48.0, TYPE_SCALE.BREADCRUMB, PAL_COPPER_TEXT)
+			prim += 3
 
 		# === RIGHT CHAMBER: Sealed Amber 松脂串 (120 -> 1 -> 100) Wax-Cord Emblem ===
 		var rx0 := split_x + 14.0
 		var rw := size.x - rx0 - 14.0
-		draw_string(font, Vector2(rx0, 23.0), tr("封蜡松脂串"), HORIZONTAL_ALIGNMENT_LEFT, rw - 64.0, TYPE_SCALE.CAPTION, PAL_HEADER_TITLE)
 		var count_col := PAL_AMBER_TEXT if held_strands > 0 else PAL_HEADER_MUTED
-		draw_string(font, Vector2(rx0 + rw - 68.0, 23.0), "×%d" % held_strands, HORIZONTAL_ALIGNMENT_RIGHT, 68.0, TYPE_SCALE.CONTROL, count_col)
-		prim += 2
+		if font != null:
+			draw_string(font, Vector2(rx0, 23.0), tr("封蜡松脂串"), HORIZONTAL_ALIGNMENT_LEFT, rw - 64.0, TYPE_SCALE.CAPTION, PAL_HEADER_TITLE)
+			draw_string(font, Vector2(rx0 + rw - 68.0, 23.0), "×%d" % held_strands, HORIZONTAL_ALIGNMENT_RIGHT, 68.0, TYPE_SCALE.CONTROL, count_col)
+			prim += 2
 
 		# Draped braided wax-cord between brass end-knots
 		var cord_y := size.y * 0.50
@@ -882,12 +882,14 @@ class AlchemyBalanceTray extends Control:
 		prim += 2
 
 		# Bottom engraving: 120 -> 1 -> 100 rate & live resin balance droplet
-		draw_string(font, Vector2(rx0, size.y - 12.0), "120→1→100", HORIZONTAL_ALIGNMENT_LEFT, 110.0, TYPE_SCALE.BREADCRUMB, PAL_COPPER_TEXT)
 		var drop_pos := Vector2(rx0 + rw - 64.0, size.y - 16.0)
 		draw_colored_polygon(_diamond(drop_pos, 3.6, 4.8), PAL_AMBER if can_seal_strand else PAL_RULE_MUTED)
+		prim += 1
 		var money_col := PAL_AMBER_TEXT if can_seal_strand else PAL_HEADER_MUTED
-		draw_string(font, Vector2(rx0 + rw - 58.0, size.y - 12.0), "%d" % resin_balance, HORIZONTAL_ALIGNMENT_RIGHT, 58.0, TYPE_SCALE.CAPTION, money_col)
-		prim += 3
+		if font != null:
+			draw_string(font, Vector2(rx0, size.y - 12.0), "120→1→100", HORIZONTAL_ALIGNMENT_LEFT, 110.0, TYPE_SCALE.BREADCRUMB, PAL_COPPER_TEXT)
+			draw_string(font, Vector2(rx0 + rw - 58.0, size.y - 12.0), "%d" % resin_balance, HORIZONTAL_ALIGNMENT_RIGHT, 58.0, TYPE_SCALE.CAPTION, money_col)
+			prim += 2
 		last_draw_primitives = prim
 
 
