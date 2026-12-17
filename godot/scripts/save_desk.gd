@@ -1,19 +1,30 @@
 extends ConfirmationDialog
 const INSPECT=preload("res://scripts/save_inspector.gd")
+const CHROME_PATH:="res://scripts/journey_reliquary_chrome.gd"
 var owner_ref: WeakRef
 var slot:=1
 var action:="switch"
 var quote: Dictionary={}
+var seal_banner: Control
 var slots: OptionButton
 var actions: OptionButton
 var description: RichTextLabel
 var overview: AcceptDialog
+var overview_banner: Control
 var overview_list: ItemList
 var overview_detail: RichTextLabel
 var overview_rows: Array=[]
+static func _chrome() -> GDScript:
+    return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
 func _ready() -> void:
     title="存档槽与备份核对";min_size=Vector2i(750,540);dialog_hide_on_ok=false
     var column:=VBoxContainer.new();column.add_theme_constant_override("separation",12);add_child(column)
+    var chrome:=_chrome()
+    if chrome!=null:
+        seal_banner=chrome.SaveSlotSealBanner.new()
+        seal_banner.name="SaveSlotSealBanner"
+        seal_banner.custom_minimum_size=Vector2(690,52)
+        column.add_child(seal_banner)
     slots=OptionButton.new()
     for index in range(1,4):slots.add_item("存档槽 %d" % index,index)
     column.add_child(slots)
@@ -21,7 +32,7 @@ func _ready() -> void:
     actions=OptionButton.new();actions.add_item("切换到主档（空槽开始新旅途）");actions.add_item("恢复备份并进入该槽")
     column.add_child(actions)
     actions.item_selected.connect(func(index: int):action="switch" if index==0 else "recover";refresh_quote())
-    description=RichTextLabel.new();description.custom_minimum_size=Vector2(690,350);description.bbcode_enabled=false;description.scroll_active=true;description.focus_mode=Control.FOCUS_ALL;column.add_child(description)
+    description=RichTextLabel.new();description.custom_minimum_size=Vector2(690,284 if seal_banner!=null else 350);description.bbcode_enabled=false;description.scroll_active=true;description.focus_mode=Control.FOCUS_ALL;column.add_child(description)
     get_cancel_button().text="留在当前旅途";confirmed.connect(_confirm_operation)
     add_button("查看三槽与备份总览",true,"overview")
     custom_action.connect(func(command: String):
@@ -47,6 +58,17 @@ func refresh_quote() -> void:
     description.scroll_to_line(0)
     get_ok_button().disabled=not quote.get("ok",false)
     get_ok_button().text="恢复备份并进入" if action=="recover" else "确认切换旅途"
+    _sync_seal_banner(ui)
+func _sync_seal_banner(ui: Node) -> void:
+    if not is_instance_valid(seal_banner) or not is_instance_valid(ui) or not is_instance_valid(ui.level):return
+    var raw_slots: Array=ui.level.get_save_slots() if ui.level.has_method("get_save_slots") else _fallback_slot_snapshots()
+    seal_banner.sync_state(raw_slots,int(ui.level.world_slot),slot,action,bool(quote.get("ok",false)))
+func _fallback_slot_snapshots() -> Array:
+    if not quote.has("primary"):return []
+    var entry: Dictionary=quote.primary.duplicate(true) if quote.primary is Dictionary else {}
+    entry["slot"]=slot
+    entry["backup"]=quote.backup.duplicate(true) if quote.get("backup") is Dictionary else {}
+    return [entry]
 func _confirm_operation() -> void:
     var ui=owner_ref.get_ref()
     if not is_instance_valid(ui):hide();return
@@ -65,9 +87,15 @@ func open_overview() -> void:
     if not is_instance_valid(overview):
         overview=AcceptDialog.new();overview.title="三个存档槽与备份";overview.min_size=Vector2i(800,600)
         var column:=VBoxContainer.new();column.add_theme_constant_override("separation",12);overview.add_child(column)
+        var chrome:=_chrome()
+        if chrome!=null:
+            overview_banner=chrome.SaveSlotSealBanner.new()
+            overview_banner.name="OverviewSlotSealBanner"
+            overview_banner.custom_minimum_size=Vector2(740,48)
+            column.add_child(overview_banner)
         overview_list=ItemList.new();overview_list.custom_minimum_size=Vector2(740,100);column.add_child(overview_list)
         overview_list.item_selected.connect(func(_index: int):_overview_selection())
-        overview_detail=RichTextLabel.new();overview_detail.custom_minimum_size=Vector2(740,330)
+        overview_detail=RichTextLabel.new();overview_detail.custom_minimum_size=Vector2(740,268 if overview_banner!=null else 330)
         overview_detail.bbcode_enabled=false;overview_detail.focus_mode=Control.FOCUS_ALL;column.add_child(overview_detail)
         var controls:=HBoxContainer.new();column.add_child(controls)
         for pair in [["刷新磁盘快照","refresh"],["核对所选主档","switch"],["核对所选备份","recover"]]:
@@ -94,6 +122,16 @@ func _overview_selection() -> void:
     var selected:=overview_list.get_selected_items()
     overview_detail.text="暂无可核对记录。" if selected.is_empty() else preload("res://scripts/save_slot_overview.gd").describe(overview_rows[selected[0]],INSPECT.describe)
     overview_detail.scroll_to_line(0)
+    if is_instance_valid(overview_banner):
+        var ui: Variant=owner_ref.get_ref() if owner_ref!=null else null
+        var current_world_slot:=int(ui.level.world_slot) if is_instance_valid(ui) and is_instance_valid(ui.level) else slot
+        var chosen_slot:=slot
+        var row_ok:=false
+        if not selected.is_empty() and selected[0]<overview_rows.size():
+            var row: Dictionary=overview_rows[selected[0]]
+            chosen_slot=int(row.slot)
+            row_ok=not bool(row.current)
+        overview_banner.sync_state(overview_rows,current_world_slot,chosen_slot,"switch",row_ok)
 
 func _overview_action(operation: String) -> void:
     if not visible or not overview.visible:return
