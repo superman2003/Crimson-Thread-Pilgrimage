@@ -8,6 +8,7 @@ const DESK := preload("res://scripts/ending_story_desk.gd")
 const CHROME := preload("res://scripts/ending_theater_chrome.gd")
 const READY := preload("res://scripts/world_ready_validation_helper.gd")
 const AUDIO := preload("res://scripts/audio_retirement.gd")
+const AUDIO_DIRECTOR := preload("res://scripts/audio_director.gd")
 
 const CROWN := "res://data/demo_ch06_silent_crown_core.json"
 const SAVE := "user://r13_ending_theater_craft_val.json"
@@ -199,10 +200,7 @@ func _validate_ending_theater() -> void:
 	var gate_c: Area2D = gates.get("ending_c") as Area2D
 	_check(gate_a != null and gate_b != null and gate_c != null, "all three crown gates spawn for theater validation")
 	if gate_a == null or gate_b == null or gate_c == null:
-		AUDIO.retire_tree(world)
-		world.queue_free()
-		await process_frame
-		_clean_save()
+		await _teardown_world(world)
 		return
 
 	var saved_win_size := root.size
@@ -434,16 +432,35 @@ func _validate_ending_theater() -> void:
 	world.ui_shell._fit_viewport()
 	await process_frame
 
-	# Clean teardown with zero leaks.
-	world._close_overlays()
-	AUDIO.retire_tree(world)
-	world.queue_free()
+	# Clean teardown with zero leaks (including PersistentSfx_* players on root
+	# spawned by ending_gates._play_sfx_persistent and static AudioDirector caches).
+	await _teardown_world(world)
+
+
+func _teardown_world(world: Node) -> void:
+	if is_instance_valid(world):
+		world._close_overlays()
+		if world.has_method("_release_region_audio"):
+			world._release_region_audio()
+	for node in root.get_children():
+		if node is AudioStreamPlayer and String(node.name).begins_with("PersistentSfx_"):
+			AUDIO.retire_tree(node)
+			node.queue_free()
+	AUDIO.retire_tree(root)
+	if is_instance_valid(world):
+		world.queue_free()
 	await process_frame
 	await process_frame
 	await process_frame
 	await process_frame
+	AUDIO_DIRECTOR._stream_cache.clear()
+	AUDIO_DIRECTOR._npc_voice_cache.clear()
+	AUDIO_DIRECTOR._voice_entries.clear()
+	AUDIO_DIRECTOR._explore_owners.clear()
+	AUDIO_DIRECTOR._explore_resume.clear()
 	_clean_save()
 	_check(await AUDIO.drain(self, 3000), "audio playback drains cleanly before exit")
+	await process_frame
 
 
 func _run() -> void:
