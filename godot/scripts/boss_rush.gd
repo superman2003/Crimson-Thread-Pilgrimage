@@ -6,6 +6,7 @@ extends CanvasLayer
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const RETIRE := preload("res://scripts/audio_retirement.gd")
 const DIALOG_FOCUS := preload("res://scripts/dialog_focus_bridge.gd")
+const CHROME := preload("res://scripts/pantheon_hall_chrome.gd")
 const STAGES: Array[String] = [
 	"res://data/demo_ch01_moss_bell_court.json", "res://data/demo_ch02_rain_foundry_canal.json",
 	"res://data/demo_ch03_saltwhite_archive.json", "res://data/demo_ch04_broken_string_greenhouse.json",
@@ -40,6 +41,10 @@ class MidRushShrineRoom extends Node2D:
 	var title_label: Label
 	var status_label: Label
 	var continue_button: Button
+	var sanctuary_backdrop: Control
+	var completed_gates := 3
+	var total_gates := 6
+	var active_bindings: Array[String] = []
 
 	func _ready() -> void:
 		name = "MidRushShrineRoom"
@@ -49,7 +54,13 @@ class MidRushShrineRoom extends Node2D:
 		var backdrop := ColorRect.new()
 		backdrop.color = Color(0.05, 0.04, 0.06, 0.94)
 		backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+		backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		layer.add_child(backdrop)
+		sanctuary_backdrop = CHROME.MidRushSanctuaryBackdrop.new()
+		sanctuary_backdrop.name = "MidRushSanctuaryBackdrop"
+		sanctuary_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+		sanctuary_backdrop.configure_sanctuary(completed_gates, total_gates, active_bindings)
+		layer.add_child(sanctuary_backdrop)
 		var center := CenterContainer.new()
 		center.set_anchors_preset(Control.PRESET_FULL_RECT)
 		layer.add_child(center)
@@ -78,7 +89,6 @@ class MidRushShrineRoom extends Node2D:
 				on_continue.call())
 		box.add_child(continue_button)
 		_focus_continue_when_settled.call_deferred()
-		queue_redraw()
 
 	func _focus_continue_when_settled() -> void:
 		if not is_inside_tree():
@@ -87,24 +97,13 @@ class MidRushShrineRoom extends Node2D:
 		if is_inside_tree() and is_instance_valid(continue_button):
 			continue_button.grab_focus()
 
-	func _draw() -> void:
-		var anchor := Vector2(640.0, 300.0)
-		draw_circle(anchor + Vector2(0.0, -24.0), 62.0, Color(0.91, 0.78, 0.45, 0.16))
-		draw_rect(Rect2(anchor + Vector2(-42.0, 18.0), Vector2(84.0, 14.0)), Color("3a332d"))
-		draw_line(anchor + Vector2(-26.0, 18.0), anchor + Vector2(-26.0, -48.0), Color("6e5a44"), 4.0)
-		draw_line(anchor + Vector2(26.0, 18.0), anchor + Vector2(26.0, -48.0), Color("6e5a44"), 4.0)
-		draw_line(anchor + Vector2(-30.0, -48.0), anchor + Vector2(30.0, -48.0), Color("bca07a"), 4.0)
-		draw_colored_polygon(PackedVector2Array([
-			anchor + Vector2(-10.0, -38.0), anchor + Vector2(10.0, -38.0),
-			anchor + Vector2(18.0, -8.0), anchor + Vector2(-18.0, -8.0)
-		]), Color("d8b66c"))
-
 signal finished(result: Dictionary)
 var stages: Array[String] = STAGES
 var store := preload("res://scripts/journey_desk_store.gd").new()
 var label: Label
 var quit_hint: Label
 var binding_hint: Label
+var stage_banner: Control
 var stage := -1
 var scene: Node
 var fighting := false
@@ -194,14 +193,30 @@ static func open_pantheon_setup(world: Node, parent: Node = null) -> AcceptDialo
 	var world_flags: Dictionary = world.get("story_flags") if is_instance_valid(world) and world.get("story_flags") is Dictionary else {}
 	var badge_label := Label.new()
 	badge_label.name = "BadgeSummary"
+	badge_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	badge_label.text = "已铭刻徽章：" + pantheon_badge_summary(world_flags)
 	box.add_child(badge_label)
+	var plaque := CHROME.PantheonBindingPlaque.new()
+	plaque.name = "PantheonBindingPlaque"
+	plaque.custom_minimum_size = Vector2(500, 108)
+	plaque.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	plaque.configure(world_flags, [])
+	box.add_child(plaque)
 	var checks := {}
+	var sync_plaque := func(_toggled: bool = false):
+		var chosen_now: Array[String] = []
+		for bid in BINDING_IDS:
+			var c: CheckBox = checks[bid]
+			if is_instance_valid(c) and c.button_pressed:
+				chosen_now.append(bid)
+		if is_instance_valid(plaque):
+			plaque.set_active_bindings(chosen_now)
 	for id in BINDING_IDS:
 		var spec: Dictionary = BINDING_SPECS[id]
 		var cb := CheckBox.new()
 		cb.name = "Bind_" + id
 		cb.text = "%s — %s" % [String(spec.name), String(spec.desc)]
+		cb.toggled.connect(sync_plaque)
 		box.add_child(cb)
 		checks[id] = cb
 	dialog.add_cancel_button("取消")
@@ -223,7 +238,7 @@ static func open_pantheon_setup(world: Node, parent: Node = null) -> AcceptDialo
 			var rush_Script := load("res://scripts/boss_rush.gd")
 			var controller: Node = rush_Script.new()
 			controller.begin(world, {"bindings": chosen}))
-	dialog.popup_centered(Vector2i(540, 320))
+	dialog.popup_centered(Vector2i(560, 456))
 	return dialog
 
 static func cumulative_abilities_for_stage(stage_path: String, stage_index: int = -1) -> Array[String]:
@@ -338,6 +353,15 @@ func begin(world: Node, options: Dictionary = {}) -> void:
 			if not path_copy.is_empty():
 				level.world_save_path = path_copy
 			return level
+	stage_banner = CHROME.MidRushSanctuaryBackdrop.new()
+	stage_banner.name = "StageBannerChrome"
+	stage_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	stage_banner.offset_left = -246
+	stage_banner.offset_right = 246
+	stage_banner.offset_top = 84
+	stage_banner.offset_bottom = 176 if not active_bindings.is_empty() else 154
+	stage_banner.configure_banner(0, stages.size(), false, active_bindings)
+	add_child(stage_banner)
 	label = Label.new()
 	label.name = "Clock"
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -632,6 +656,9 @@ func _begin_mid_rest() -> void:
 		return
 	var rest_room := MidRushShrineRoom.new()
 	rest_room.on_continue = complete_mid_rest
+	rest_room.completed_gates = mini(stage + 1, stages.size())
+	rest_room.total_gates = stages.size()
+	rest_room.active_bindings = active_bindings.duplicate()
 	_swap(scene, rest_room)
 	_refresh()
 
@@ -786,6 +813,8 @@ func _refresh() -> void:
 			quit_hint.text = "继续按住退出连战… %d%%" % pct
 		else:
 			quit_hint.text = "长按 Esc / Back 退出连战"
+	if is_instance_valid(stage_banner):
+		stage_banner.configure_banner(maxi(0, stage), stages.size(), in_mid_rest, active_bindings)
 
 func _persist_earned_badges_to_save(earned_flags: Dictionary) -> void:
 	if earned_flags.is_empty() or return_path.is_empty():
@@ -879,6 +908,8 @@ func _finish_defeat() -> void:
 		quit_hint.visible = false
 	if binding_hint != null:
 		binding_hint.visible = false
+	if is_instance_valid(stage_banner):
+		stage_banner.visible = false
 	var window := AcceptDialog.new()
 	window.name = "Result"
 	window.title = "首领连战"
@@ -936,6 +967,8 @@ func _finish(cleared: bool) -> void:
 		quit_hint.visible = false
 	if binding_hint != null:
 		binding_hint.visible = false
+	if is_instance_valid(stage_banner):
+		stage_banner.visible = false
 	var window := AcceptDialog.new()
 	window.name = "Result"
 	window.title = "首领连战"

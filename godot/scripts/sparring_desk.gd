@@ -1,9 +1,11 @@
 extends Node
 const POLICY := preload("res://scripts/sparring_policy.gd")
 const ARENA := preload("res://scripts/sparring_arena.gd")
+const CHROME := preload("res://scripts/pantheon_hall_chrome.gd")
 var ui: Control
 var window: AcceptDialog
 var list: ItemList
+var statue_showcase: Control
 var tier_selector: OptionButton
 var pantheon_button: Button
 var detail: Label
@@ -43,9 +45,14 @@ func _build() -> void:
 	window.bind_overlay(ui, ui.build_panel)
 	window.text(window.column, "只复演旅途中已击败的敌人。复制当前构筑与已得能力；练习资源独立，结束恢复原旅途。五分钟上限，无掉落、图鉴登记或通关奖励。", 62)
 	list = ItemList.new()
-	list.custom_minimum_size = Vector2(880, 200)
+	list.custom_minimum_size = Vector2(880, 152)
 	window.column.add_child(list)
 	list.item_selected.connect(func(_index: int): _selection())
+	statue_showcase = CHROME.StatueAltarShowcase.new()
+	statue_showcase.name = "StatueAltarShowcase"
+	statue_showcase.custom_minimum_size = Vector2(880, 114)
+	statue_showcase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	window.column.add_child(statue_showcase)
 	var controls: HBoxContainer = window.row(window.column)
 	tier_selector = OptionButton.new()
 	tier_selector.name = "StatueTierSelector"
@@ -63,7 +70,7 @@ func _build() -> void:
 	controls.add_child(tier_selector)
 	pantheon_button = window.button(controls, "万神殿连战（束缚选配）", _open_pantheon)
 	pantheon_button.name = "PantheonButton"
-	detail = window.text(window.column, "", 110)
+	detail = window.text(window.column, "", 88)
 	window.button(window.column, "确认开始所选复演", ask)
 	window.footer()
 	confirm = ConfirmationDialog.new()
@@ -118,15 +125,19 @@ func open() -> void:
 
 func _selection() -> void:
 	detail.text = "击败本区敌人后，对应轮战才会出现；未知敌人不提前展示。"
+	var flags: Dictionary = ui.level.story_flags if is_instance_valid(ui) and is_instance_valid(ui.level) and ui.level.get("story_flags") is Dictionary else {}
 	if list.get_selected_items().is_empty():
 		if is_instance_valid(tier_selector):
 			tier_selector.disabled = true
+		if is_instance_valid(statue_showcase):
+			statue_showcase.configure({}, flags, selected_tier, history)
 		return
 	var row: Dictionary = rows[list.get_selected_items()[0]]
 	var is_boss := bool(row.get("boss", false))
 	if is_instance_valid(tier_selector):
 		tier_selector.disabled = not is_boss
-	var flags: Dictionary = ui.level.story_flags if ui.level.get("story_flags") is Dictionary else {}
+	if is_instance_valid(statue_showcase):
+		statue_showcase.configure(row, flags, selected_tier, history)
 	var desc := String(row.title) + "\n" + ("重演原 Boss 招式。" if is_boss else "第一轮单敌，第二轮双敌。")
 	if is_boss:
 		desc += " 雕像印章：" + ARENA.statue_seals_summary(flags, String(row.id))
@@ -171,4 +182,6 @@ func _returned(record: Dictionary) -> void:
 	history = history.slice(0, 20)
 	var saved: bool = store.write({"history": history})
 	arena = null
+	if is_instance_valid(window) and window.visible:
+		_selection()
 	ui.level._toast("陪练结束，原旅途已恢复。" + ("复盘记录未写入，仍保留本次内存记录。" if not saved else ""))
