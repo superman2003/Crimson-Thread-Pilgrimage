@@ -6,7 +6,7 @@ extends CanvasLayer
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const RETIRE := preload("res://scripts/audio_retirement.gd")
 const DIALOG_FOCUS := preload("res://scripts/dialog_focus_bridge.gd")
-const CHROME := preload("res://scripts/pantheon_hall_chrome.gd")
+const CHROME_PATH := "res://scripts/pantheon_hall_chrome.gd"
 const STAGES: Array[String] = [
 	"res://data/demo_ch01_moss_bell_court.json", "res://data/demo_ch02_rain_foundry_canal.json",
 	"res://data/demo_ch03_saltwhite_archive.json", "res://data/demo_ch04_broken_string_greenhouse.json",
@@ -56,11 +56,13 @@ class MidRushShrineRoom extends Node2D:
 		backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 		backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		layer.add_child(backdrop)
-		sanctuary_backdrop = CHROME.MidRushSanctuaryBackdrop.new()
-		sanctuary_backdrop.name = "MidRushSanctuaryBackdrop"
-		sanctuary_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-		sanctuary_backdrop.configure_sanctuary(completed_gates, total_gates, active_bindings)
-		layer.add_child(sanctuary_backdrop)
+		var chrome: Variant = load(CHROME_PATH) if ResourceLoader.exists(CHROME_PATH) else null
+		if chrome != null:
+			sanctuary_backdrop = chrome.MidRushSanctuaryBackdrop.new()
+			sanctuary_backdrop.name = "MidRushSanctuaryBackdrop"
+			sanctuary_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+			sanctuary_backdrop.configure_sanctuary(completed_gates, total_gates, active_bindings)
+			layer.add_child(sanctuary_backdrop)
 		var center := CenterContainer.new()
 		center.set_anchors_preset(Control.PRESET_FULL_RECT)
 		layer.add_child(center)
@@ -139,6 +141,9 @@ var last_options: Dictionary = {}
 var make_stage: Callable
 var make_world: Callable
 
+static func _chrome() -> Variant:
+	return load(CHROME_PATH) if ResourceLoader.exists(CHROME_PATH) else null
+
 static func normalize_bindings(raw: Variant) -> Array[String]:
 	var clean: Array[String] = []
 	if raw is Array:
@@ -196,12 +201,15 @@ static func open_pantheon_setup(world: Node, parent: Node = null) -> AcceptDialo
 	badge_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	badge_label.text = "已铭刻徽章：" + pantheon_badge_summary(world_flags)
 	box.add_child(badge_label)
-	var plaque := CHROME.PantheonBindingPlaque.new()
-	plaque.name = "PantheonBindingPlaque"
-	plaque.custom_minimum_size = Vector2(500, 108)
-	plaque.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	plaque.configure(world_flags, [])
-	box.add_child(plaque)
+	var plaque: Control = null
+	var chrome: Variant = _chrome()
+	if chrome != null:
+		plaque = chrome.PantheonBindingPlaque.new()
+		plaque.name = "PantheonBindingPlaque"
+		plaque.custom_minimum_size = Vector2(500, 108)
+		plaque.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		plaque.configure(world_flags, [])
+		box.add_child(plaque)
 	var checks := {}
 	var sync_plaque := func(_toggled: bool = false):
 		var chosen_now: Array[String] = []
@@ -353,15 +361,17 @@ func begin(world: Node, options: Dictionary = {}) -> void:
 			if not path_copy.is_empty():
 				level.world_save_path = path_copy
 			return level
-	stage_banner = CHROME.MidRushSanctuaryBackdrop.new()
-	stage_banner.name = "StageBannerChrome"
-	stage_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	stage_banner.offset_left = -246
-	stage_banner.offset_right = 246
-	stage_banner.offset_top = 84
-	stage_banner.offset_bottom = 176 if not active_bindings.is_empty() else 154
-	stage_banner.configure_banner(0, stages.size(), false, active_bindings)
-	add_child(stage_banner)
+	var chrome: Variant = _chrome()
+	if chrome != null:
+		stage_banner = chrome.MidRushSanctuaryBackdrop.new()
+		stage_banner.name = "StageBannerChrome"
+		stage_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		stage_banner.offset_left = -246
+		stage_banner.offset_right = 246
+		stage_banner.offset_top = 84
+		stage_banner.offset_bottom = 176 if not active_bindings.is_empty() else 154
+		stage_banner.configure_banner(0, stages.size(), false, active_bindings)
+		add_child(stage_banner)
 	label = Label.new()
 	label.name = "Clock"
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -1,7 +1,7 @@
 extends Node
 const POLICY := preload("res://scripts/sparring_policy.gd")
 const ARENA := preload("res://scripts/sparring_arena.gd")
-const CHROME := preload("res://scripts/pantheon_hall_chrome.gd")
+const CHROME_PATH := "res://scripts/pantheon_hall_chrome.gd"
 var ui: Control
 var window: AcceptDialog
 var list: ItemList
@@ -16,6 +16,9 @@ var pending: Dictionary = {}
 var arena: Node2D
 var history: Array = []
 var store := preload("res://scripts/journey_desk_store.gd").new()
+
+static func _chrome() -> Variant:
+	return load(CHROME_PATH) if ResourceLoader.exists(CHROME_PATH) else null
 
 static func install(shell: Control) -> void:
 	var world: Variant = shell.level.get("world_mode")
@@ -48,11 +51,13 @@ func _build() -> void:
 	list.custom_minimum_size = Vector2(880, 152)
 	window.column.add_child(list)
 	list.item_selected.connect(func(_index: int): _selection())
-	statue_showcase = CHROME.StatueAltarShowcase.new()
-	statue_showcase.name = "StatueAltarShowcase"
-	statue_showcase.custom_minimum_size = Vector2(880, 114)
-	statue_showcase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	window.column.add_child(statue_showcase)
+	var chrome: Variant = _chrome()
+	if chrome != null:
+		statue_showcase = chrome.StatueAltarShowcase.new()
+		statue_showcase.name = "StatueAltarShowcase"
+		statue_showcase.custom_minimum_size = Vector2(880, 114)
+		statue_showcase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		window.column.add_child(statue_showcase)
 	var controls: HBoxContainer = window.row(window.column)
 	tier_selector = OptionButton.new()
 	tier_selector.name = "StatueTierSelector"
