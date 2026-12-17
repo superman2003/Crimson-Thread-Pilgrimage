@@ -60,7 +60,7 @@ jobs:
           if res.returncode != 0 or re.search(r"^\s*(SCRIPT ERROR|ERROR|USER ERROR):", res.stdout, re.M) or "R13_ENDING_THEATER_CRAFT_VALIDATION_PASS" not in res.stdout or "Leaked instance" in res.stdout or "resources still in use" in res.stdout:
               raise SystemExit(1)
           PY
-          "$engine" --headless --audio-driver Dummy --path godot --script res://scripts/ending_aftermath_validation.gd 2>&1 | tee "$RUNNER_TEMP/r13-ending-theater-craft-logs/ending_aftermath.log"
+          "$engine" --headless --fixed-fps 60 --audio-driver Dummy --path godot --script res://scripts/ending_aftermath_validation.gd 2>&1 | tee "$RUNNER_TEMP/r13-ending-theater-craft-logs/ending_aftermath.log"
           ! grep -E '^\s*(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/r13-ending-theater-craft-logs/ending_aftermath.log"
           grep -F 'ENDING_AFTERMATH' "$RUNNER_TEMP/r13-ending-theater-craft-logs/ending_aftermath.log"
           grep -F 'failures=0' "$RUNNER_TEMP/r13-ending-theater-craft-logs/ending_aftermath.log"
