@@ -101,7 +101,7 @@ class HudStub extends Control:
 	var boss_bar_chrome: Control
 
 	func display_font() -> Font:
-		return ThemeDB.fallback_font
+		return get_theme_default_font()
 
 	func _icon(parent: Control, texture: Texture2D, pos: Vector2, sz: Vector2) -> TextureRect:
 		var rect := TextureRect.new()
