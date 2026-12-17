@@ -6,6 +6,18 @@ const BINDING_POLICY = preload("res://scripts/input_binding_policy.gd")
 const PROMPT_BINDINGS := preload("res://scripts/input_prompt_bindings.gd")
 const BAG := preload("res://scripts/interface_bag.gd")
 const TYPE := preload("res://scripts/ui_type_scale.gd")
+const CALIBRATOR_CHROME_PATH := "res://scripts/settings_calibrator_chrome.gd"
+
+static func _calibrator_chrome() -> GDScript:
+    return load(CALIBRATOR_CHROME_PATH) as GDScript if ResourceLoader.exists(CALIBRATOR_CHROME_PATH) else null
+
+
+static func sync_calibrator_chrome(ui: Node) -> void:
+    if ui == null or not is_instance_valid(ui) or ui.settings == null or not is_instance_valid(ui.settings):
+        return
+    var filigree: Node = ui.settings.get_node_or_null("SettingsSanctumFiligree")
+    if filigree != null and filigree.has_method("sync_from_ui"):
+        filigree.sync_from_ui(ui)
 
 static func build_settings(ui: Node) -> void:
     # Direct callers and budgeted arrivals use the same ordered groups.
@@ -27,6 +39,18 @@ static func begin_settings(ui: Node) -> void:
     preload("res://scripts/decorative_motion_settings.gd").install(ui)
     ui._well(ui.settings,Vector2(22,98),Vector2(458,280))
     ui._well(ui.settings,Vector2(500,98),Vector2(487,280))
+    var chrome_script := _calibrator_chrome()
+    if chrome_script != null:
+        var filigree: Control = chrome_script.new()
+        filigree.name="SettingsSanctumFiligree"
+        filigree.position=Vector2.ZERO
+        filigree.size=Vector2(1010,618)
+        filigree.mouse_filter=Control.MOUSE_FILTER_IGNORE
+        filigree.focus_mode=Control.FOCUS_NONE
+        ui.settings.add_child(filigree)
+        ui.settings.move_child(filigree,mini(3,ui.settings.get_child_count()-1))
+        if filigree.has_method("bind_ui"):
+            filigree.bind_ui(ui)
     ui._label(ui.settings,"声音",Vector2(34,100),Vector2(440,26),20,ui.GOLD)
 
 
@@ -49,7 +73,8 @@ static func build_settings_audio(ui: Node) -> void:
                 if ui.level.audio_director.has_method("user_volume_save_status"):
                     var saved: Dictionary=ui.level.audio_director.user_volume_save_status()
                     ui._audio_save_feedback(saved)
-            ui.refresh_settings_selection())
+            ui.refresh_settings_selection()
+            sync_calibrator_chrome(ui))
         ui.settings.add_child(slider)
         ui.settings_sliders[key]=slider
     ui._accessibility_toggle("npc_landmarks","NPC声音地标",Vector2(34,292),Vector2(206,34),TYPE.CONTROL)
@@ -130,6 +155,7 @@ static func finish_settings_refresh(ui: Node) -> void:
     ui.legacy_settings.visible=false
     ui.refresh_settings_selection()
     ui._refresh_remap_labels()
+    sync_calibrator_chrome(ui)
 
 
 static func accessibility_slider(ui: Node, key: String, title: String, point: Vector2, minimum: float, maximum: float, increment: float) -> void:
@@ -146,7 +172,8 @@ static func accessibility_slider(ui: Node, key: String, title: String, point: Ve
         ui.accessibility[key]=int(value) if key=="subtitle_size" else value
         value_label.text=title+"  "+str(value)
         ui._save_accessibility()
-        ui._apply_accessibility())
+        ui._apply_accessibility()
+        sync_calibrator_chrome(ui))
     ui.settings.add_child(slider)
     ui.accessibility_controls[key]={"slider":slider,"label":value_label,"title":title}
 
@@ -164,7 +191,8 @@ static func accessibility_toggle(ui: Node, key: String, title: String, point: Ve
     toggle.toggled.connect(func(value: bool):
         ui.accessibility[key]=value
         ui._save_accessibility()
-        ui._apply_accessibility())
+        ui._apply_accessibility()
+        sync_calibrator_chrome(ui))
 
 
 static func get_accessibility(ui: Node, key: String, fallback: Variant=null) -> Variant:
@@ -364,6 +392,7 @@ static func sync_accessibility_controls(ui: Node) -> void:
         if is_instance_valid(row.label):row.label.text=String(row.title)+"  "+str(ui.accessibility[key])
     for key in ui.accessibility_toggles:
         if is_instance_valid(ui.accessibility_toggles[key]):ui.accessibility_toggles[key].set_pressed_no_signal(bool(ui.accessibility.get(key, key == "compact_hud")))
+    sync_calibrator_chrome(ui)
 
 
 static func open_controller_comfort(ui: Node) -> void:
