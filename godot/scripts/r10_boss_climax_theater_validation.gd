@@ -76,6 +76,11 @@ class RecordingFeel extends Node:
 		hitstops.append(duration_ms)
 
 
+class LockPlayerStub extends Node2D:
+	var hp: int = 5
+	var ui_input_locked: bool = false
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -413,6 +418,89 @@ func _test_six_boss_phase_surges_accessibility_and_freeze() -> void:
 		and safe_theater.last_gate_peak_alpha <= THEATER.MAX_REDUCED_ALPHA + 0.0001
 		and drawn_ok_bc,
 		"flash_enabled=false skips phase surge flash and clamps Beat B & Beat C drawn peak alpha <= 0.38")
+
+	# Reduced-motion (DECORATIVE_MOTION.enabled == false) transient gate flourish expiration regression:
+	# both "lock" and post-defeat "unseal" flourishes must stay static (0 intermediate redraws),
+	# respect pause/overlay/UI-lock freeze, and expire cleanly with 1 cleanup redraw and 0 lingering effects.
+	safe_theater.set_process(false)
+	safe_theater.reset_all()
+	var lock_player := LockPlayerStub.new()
+	host.add_child(lock_player)
+	host.player = lock_player
+	MOTION.enabled = false
+	safe_theater.stage_gate_flourish(true, [Rect2(300.0, 40.0, 46.0, 300.0)])
+	await _render_canvas_items()
+	var lock_redraws_initial: int = int(safe_theater.redraw_request_count)
+	_check(safe_theater.has_active_gate_flourish("lock") and safe_theater.active_gate_flourish_count() == 1
+		and not safe_theater.should_step_motion(),
+		"reduced-motion gate lock stages static flourish while should_step_motion() remains false")
+
+	# Pause, modal overlay, and ui_input_locked freeze reduced-motion gate timer without redrawing or expiring.
+	host.active_overlay = "map"
+	for _i in 12:
+		safe_theater._process(0.1)
+	_check(safe_theater.active_gate_flourish_count() == 1 and int(safe_theater.redraw_request_count) == lock_redraws_initial,
+		"modal overlay freezes reduced-motion gate lock expiration timer with 0 extra redraws")
+	host.active_overlay = ""
+
+	lock_player.ui_input_locked = true
+	for _i in 12:
+		safe_theater._process(0.1)
+	_check(safe_theater.active_gate_flourish_count() == 1 and int(safe_theater.redraw_request_count) == lock_redraws_initial,
+		"player.ui_input_locked freezes reduced-motion gate lock expiration timer with 0 extra redraws")
+	lock_player.ui_input_locked = false
+
+	paused = true
+	for _i in 12:
+		safe_theater._process(0.1)
+	paused = false
+	_check(safe_theater.active_gate_flourish_count() == 1 and int(safe_theater.redraw_request_count) == lock_redraws_initial,
+		"SceneTree.paused freezes reduced-motion gate lock expiration timer with 0 extra redraws")
+
+	# Unpaused intermediate frames (< 0.88s) advance expiration silently with 0 intermediate redraws.
+	for _i in 8:
+		safe_theater._process(0.1)
+	_check(safe_theater.has_active_gate_flourish("lock") and int(safe_theater.redraw_request_count) == lock_redraws_initial,
+		"reduced-motion gate lock stays static with 0 intermediate redraws prior to 0.88s expiry")
+
+	# Crossing 0.88s removes the lock flourish and triggers exactly 1 cleanup redraw.
+	safe_theater._process(0.1)
+	await _render_canvas_items()
+	var lock_cleared_draw: bool = (DisplayServer.get_name() == "headless") or is_zero_approx(float(safe_theater.last_drawn_peak_alpha))
+	_check(not safe_theater.has_active_gate_flourish("lock") and safe_theater.active_gate_flourish_count() == 0
+		and not safe_theater.has_any_active_effect()
+		and int(safe_theater.redraw_request_count) == lock_redraws_initial + 1
+		and lock_cleared_draw,
+		"reduced-motion gate lock expires cleanly at >=0.88s with 1 cleanup redraw and 0 lingering effects")
+
+	# Post-defeat doorway unseal flourish under reduced motion (boss defeated / cleared):
+	safe_boss.hp = 0
+	safe_boss.dying = true
+	host.boss_actor = null
+	safe_theater.stage_gate_flourish(false, [Rect2(300.0, 40.0, 46.0, 300.0), Rect2(940.0, 40.0, 46.0, 300.0)])
+	await _render_canvas_items()
+	var unseal_redraws_initial: int = int(safe_theater.redraw_request_count)
+	_check(safe_theater.has_active_gate_flourish("unseal") and safe_theater.active_gate_flourish_count() == 2
+		and not safe_theater.should_step_motion(),
+		"reduced-motion post-defeat gate unseal stages static doorway cues while should_step_motion() remains false")
+	for _i in 9:
+		safe_theater._process(0.1)
+	_check(safe_theater.active_gate_flourish_count() == 2 and int(safe_theater.redraw_request_count) == unseal_redraws_initial,
+		"reduced-motion gate unseal keeps doorway cues static with 0 intermediate redraws before 0.96s expiry")
+	safe_theater._process(0.1)
+	await _render_canvas_items()
+	var unseal_cleared_draw: bool = (DisplayServer.get_name() == "headless") or is_zero_approx(float(safe_theater.last_drawn_peak_alpha))
+	_check(not safe_theater.has_active_gate_flourish("unseal") and safe_theater.active_gate_flourish_count() == 0
+		and not safe_theater.has_any_active_effect()
+		and int(safe_theater.redraw_request_count) == unseal_redraws_initial + 1
+		and unseal_cleared_draw,
+		"reduced-motion post-defeat gate unseal expires cleanly at >=0.96s with 1 cleanup redraw and 0 lingering effects")
+	for _i in 4:
+		safe_theater._process(0.1)
+	_check(int(safe_theater.redraw_request_count) == unseal_redraws_initial + 1,
+		"reduced-motion theater stays completely idle (0 extra redraws) after gate unseal expires")
+	MOTION.enabled = true
+	safe_theater.set_process(true)
 
 	RETIRE.retire_tree(host)
 	host.queue_free()

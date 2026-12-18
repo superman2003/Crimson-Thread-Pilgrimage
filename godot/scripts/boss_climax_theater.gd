@@ -100,6 +100,7 @@ var _gate_effects: Array[Dictionary] = []
 # Diagnostics & Accessibility telemetry
 var reset_count: int = 0
 var last_drawn_peak_alpha: float = 0.0
+var redraw_request_count: int = 0
 
 
 func _init() -> void:
@@ -309,11 +310,16 @@ func _player() -> Node2D:
 	return null
 
 
+func _request_redraw() -> void:
+	redraw_request_count += 1
+	queue_redraw()
+
+
 func reset_all(redraw_after: bool = true) -> void:
 	_clear_boss_transients(false)
 	_gate_effects.clear()
 	if redraw_after and is_inside_tree():
-		queue_redraw()
+		_request_redraw()
 
 
 func _clear_boss_transients(redraw_after: bool = true) -> void:
@@ -325,7 +331,7 @@ func _clear_boss_transients(redraw_after: bool = true) -> void:
 	kneel_elapsed = 0.0
 	surge_elapsed = 0.0
 	if had_any and redraw_after and is_inside_tree():
-		queue_redraw()
+		_request_redraw()
 
 
 func has_any_active_effect() -> bool:
@@ -358,9 +364,7 @@ func _active_local_bounds() -> Array[Rect2]:
 	return bounds
 
 
-func should_step_motion() -> bool:
-	if not DECORATIVE_MOTION.enabled:
-		return false
+func _can_advance_lifecycle() -> bool:
 	if not is_inside_tree() or not is_visible_in_tree() or not can_process():
 		return false
 	var tree := get_tree()
@@ -382,6 +386,14 @@ func should_step_motion() -> bool:
 			return false
 		if "hp" in p and int(p.get("hp")) <= 0:
 			return false
+	return true
+
+
+func should_step_motion() -> bool:
+	if not DECORATIVE_MOTION.enabled:
+		return false
+	if not _can_advance_lifecycle():
+		return false
 	var bounds := _active_local_bounds()
 	if bounds.is_empty():
 		return false
@@ -453,12 +465,12 @@ func observe_now() -> void:
 		if not DECORATIVE_MOTION.enabled:
 			stagger_rupture_active = false
 			rupture_elapsed = 0.0
-		queue_redraw()
+		_request_redraw()
 
 	if not DECORATIVE_MOTION.enabled and phase_surge_active and cur_phase_pause <= 0.0 and _prev_phase_pause > 0.0:
 		phase_surge_active = false
 		surge_elapsed = 0.0
-		queue_redraw()
+		_request_redraw()
 
 	_prev_hp = cur_hp
 	_prev_max_hp = cur_max_hp
@@ -482,7 +494,7 @@ func _trigger_stagger_rupture(boss: Node) -> void:
 	last_rupture_used_flash = full_intensity
 	last_rupture_peak_alpha = 0.88 if full_intensity else MAX_REDUCED_ALPHA
 	last_rupture_nudged_camera = _nudge_player_camera(STAGGER_CAMERA_TRAUMA, _rupture_flash_allowed)
-	queue_redraw()
+	_request_redraw()
 
 
 func _trigger_phase_awakening_surge(boss: Node, boss_kind: String, from_phase: int, to_phase: int) -> void:
@@ -510,7 +522,7 @@ func _trigger_phase_awakening_surge(boss: Node, boss_kind: String, from_phase: i
 		"peak_alpha": last_surge_peak_alpha,
 		"used_flash": last_surge_used_flash,
 	})
-	queue_redraw()
+	_request_redraw()
 
 
 func stage_gate_flourish(locked: bool, gate_rects: Array) -> void:
@@ -544,7 +556,7 @@ func stage_gate_flourish(locked: bool, gate_rects: Array) -> void:
 		gate_unseal_count += 1
 	last_gate_mode = mode
 	last_gate_peak_alpha = 0.84 if full_intensity else MAX_REDUCED_ALPHA
-	queue_redraw()
+	_request_redraw()
 
 
 func _nudge_player_camera(base_trauma: float, flash_allowed: bool) -> bool:
@@ -577,14 +589,41 @@ func _nudge_player_camera(base_trauma: float, flash_allowed: bool) -> bool:
 	return false
 
 
+func _step_gate_effects(dt: float) -> bool:
+	var expired_any := false
+	for idx in range(_gate_effects.size() - 1, -1, -1):
+		var eff: Dictionary = _gate_effects[idx]
+		var next_t := float(eff.get("elapsed", 0.0)) + dt
+		var dur := maxf(0.05, float(eff.get("duration", GATE_LOCK_DURATION)))
+		if next_t >= dur:
+			_gate_effects.remove_at(idx)
+			expired_any = true
+		else:
+			eff["elapsed"] = next_t
+			_gate_effects[idx] = eff
+	return expired_any
+
+
 func _process(delta: float) -> void:
 	observe_now()
 	if not has_any_active_effect():
 		return
-	if not is_finite(delta) or delta <= 0.0 or not should_step_motion():
+	if not is_finite(delta) or delta <= 0.0:
 		return
 
 	var dt := minf(delta, 0.1)
+	if not DECORATIVE_MOTION.enabled:
+		# Reduced motion keeps doorway flourishes static (zero intermediate redraws),
+		# while still expiring finite lock/unseal cues once their duration elapses
+		# during unpaused gameplay so sparks/rings never linger indefinitely.
+		if not _gate_effects.is_empty() and _can_advance_lifecycle():
+			if _step_gate_effects(dt):
+				_request_redraw()
+		return
+
+	if not should_step_motion():
+		return
+
 	var need_redraw := false
 
 	if stagger_rupture_active:
@@ -606,19 +645,11 @@ func _process(delta: float) -> void:
 		need_redraw = true
 
 	if not _gate_effects.is_empty():
-		for idx in range(_gate_effects.size() - 1, -1, -1):
-			var eff: Dictionary = _gate_effects[idx]
-			var next_t := float(eff.get("elapsed", 0.0)) + dt
-			var dur := maxf(0.05, float(eff.get("duration", GATE_LOCK_DURATION)))
-			if next_t >= dur:
-				_gate_effects.remove_at(idx)
-			else:
-				eff["elapsed"] = next_t
-				_gate_effects[idx] = eff
+		_step_gate_effects(dt)
 		need_redraw = true
 
 	if need_redraw:
-		queue_redraw()
+		_request_redraw()
 
 
 func _world_to_local(world_pt: Vector2) -> Vector2:
