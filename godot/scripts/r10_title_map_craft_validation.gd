@@ -67,6 +67,17 @@ class SanctuaryStage extends Node2D:
 	func _sync_ui_input_lock() -> void:
 		pass
 
+	func _toggle_audio_settings() -> void:
+		if active_overlay == "settings":
+			_close_overlays()
+			return
+		active_overlay = "settings"
+		settings_panel.visible = true
+
+	func _close_overlays() -> void:
+		active_overlay = ""
+		settings_panel.visible = false
+
 	func get_save_slots() -> Array:
 		return [
 			{"slot": 1, "exists": true, "valid": true, "region_id": "demo_ch01_moss_bell_court", "completion": 38, "play_seconds": 4120},
@@ -210,6 +221,40 @@ func _verify_title_sanctuary_theater() -> void:
 		if focus_cursor == null or focus_cursor.target_action != String(action_key) or not focus_cursor.target_rect.is_equal_approx(btn.get_global_rect()):
 			all_focus_tracked = false
 	check(all_focus_tracked, "TitleFocusCursor tracks focus rectangle accurately across every menu button")
+
+	# Regression: focus moving from primary buttons -> save slots -> utility buttons (and non-button outside control)
+	# MUST track slot_buttons & utility_buttons accurately and clear cursor when focus leaves TitleCard buttons.
+	var all_slots_tracked: bool = card.slot_buttons.size() == 3
+	for slot_key in card.slot_buttons.keys():
+		var sbtn: Button = card.slot_buttons[slot_key]
+		sbtn.grab_focus()
+		await frames(1)
+		force_canvas_draw_if_gl()
+		if focus_cursor == null or focus_cursor.target_action != "slot_%d" % int(slot_key) or not focus_cursor.target_rect.is_equal_approx(sbtn.get_global_rect()):
+			all_slots_tracked = false
+	check(all_slots_tracked, "TitleFocusCursor follows focus accurately across all save slot buttons")
+
+	var all_utils_tracked: bool = card.utility_buttons.size() == 3
+	for util_key in card.utility_buttons.keys():
+		var ubtn: Button = card.utility_buttons[util_key]
+		ubtn.grab_focus()
+		await frames(1)
+		force_canvas_draw_if_gl()
+		if focus_cursor == null or focus_cursor.target_action != String(util_key) or not focus_cursor.target_rect.is_equal_approx(ubtn.get_global_rect()):
+			all_utils_tracked = false
+	check(all_utils_tracked, "TitleFocusCursor follows focus accurately across settings/language/credits utility buttons")
+
+	var foreign_ctrl := Control.new()
+	foreign_ctrl.focus_mode = Control.FOCUS_ALL
+	foreign_ctrl.size = Vector2(20, 20)
+	root.add_child(foreign_ctrl)
+	foreign_ctrl.grab_focus()
+	await frames(1)
+	force_canvas_draw_if_gl()
+	check(focus_cursor != null and focus_cursor.target_rect == Rect2(),
+		"TitleFocusCursor clears target_rect when focus moves to a non-button control outside TitleCard")
+	foreign_ctrl.free()
+
 	check(column != null and column.get_theme_constant("separation") == sep_before,
 		"focus transitions never alter container spacing constants")
 	card.buttons["continue"].grab_focus()
@@ -266,11 +311,29 @@ func _verify_title_sanctuary_theater() -> void:
 		"DECORATIVE_MOTION.enabled=false triggers zero steady-state motion redraws")
 	MOTION.enabled = true
 
+	# Returning from Settings via SettingsReturnWatcher MUST focus utility_buttons["settings"] AND frame it with TitleFocusCursor.
+	card._choose_utility("settings")
+	await frames(2)
+	check(not is_instance_valid(card) and stage.settings_panel.visible and stage.active_overlay == "settings",
+		"opening settings from TitleCard releases card and opens settings panel")
+	stage._close_overlays()
+	await frames(4)
+	force_canvas_draw_if_gl()
+	var returned_card: Node = stage.get_node_or_null("TitleCard")
+	var returned_cursor := returned_card.get_node_or_null("TitleFocusCursor") as Control if returned_card != null else null
+	var returned_settings_btn: Button = returned_card.utility_buttons.get("settings") if returned_card != null else null
+	check(returned_card != null and returned_cursor != null and returned_settings_btn != null
+		and returned_settings_btn.has_focus()
+		and returned_cursor.target_action == "settings"
+		and returned_cursor.target_rect.is_equal_approx(returned_settings_btn.get_global_rect()),
+		"returning from Settings focuses utility_buttons['settings'] and aligns TitleFocusCursor onto it")
+
 	# Compact 960x600 SubViewport fit check (works identically under headless Dummy and OpenGL3)
 	# with crest + divider + 4 buttons + 3 save slots + 3 utilities.
-	card.choose("continue")
+	if returned_card != null:
+		returned_card.choose("continue")
 	await frames(2)
-	check(not paused and not is_instance_valid(card) and stage.get_node_or_null("TitleCard") == null,
+	check(not paused and not is_instance_valid(returned_card) and stage.get_node_or_null("TitleCard") == null,
 		"choosing continue releases paused world and frees TitleCard cleanly")
 	stage.queue_free()
 	await frames(2)

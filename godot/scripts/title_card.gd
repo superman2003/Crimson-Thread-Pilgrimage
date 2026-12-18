@@ -511,6 +511,23 @@ class TitleFocusCursor extends Control:
 
 	func sync_target_rect(force_redraw: bool = false) -> Rect2:
 		var btn: Control = target_button_ref.get_ref() as Control if target_button_ref != null else null
+		var vp := get_viewport()
+		var owner_ctrl: Control = vp.gui_get_focus_owner() if vp != null else null
+		if owner_ctrl != null and owner_ctrl != btn:
+			var card_root := get_parent()
+			if owner_ctrl is BaseButton and owner_ctrl.is_visible_in_tree() and card_root != null and card_root.is_ancestor_of(owner_ctrl):
+				btn = owner_ctrl
+				target_button_ref = weakref(owner_ctrl)
+				var meta_action := String(owner_ctrl.get_meta("title_cursor_action", ""))
+				target_action = meta_action if not meta_action.is_empty() else String(owner_ctrl.name)
+				force_redraw = true
+			else:
+				target_action = ""
+				target_button_ref = null
+				if target_rect.size != Vector2.ZERO:
+					target_rect = Rect2()
+					queue_redraw()
+				return target_rect
 		if not is_instance_valid(btn) or not btn.is_visible_in_tree():
 			if target_rect.size != Vector2.ZERO:
 				target_rect = Rect2()
@@ -673,7 +690,9 @@ class SettingsReturnWatcher extends Node:
 					if card != null:
 						card.launch_card = launch_card
 						if not focus_action.is_empty() and card.utility_buttons.has(focus_action):
-							card.utility_buttons[focus_action].call_deferred("grab_focus")
+							var target_util: Control = card.utility_buttons[focus_action]
+							card._on_menu_button_focused(focus_action, target_util)
+							target_util.call_deferred("grab_focus")
 		elif return_kind == "pause":
 			if ResourceLoader.exists("res://scripts/pause_menu.gd", "Script"):
 				var pause_script: Variant = load("res://scripts/pause_menu.gd")
@@ -791,6 +810,7 @@ func setup(world: Node, has_journey: bool) -> void:
 		var action:=String(entry[0])
 		var button:=Button.new();button.text=entry[1];button.custom_minimum_size=Vector2(280,44)
 		button.add_theme_font_size_override("font_size",TYPE.TITLE)
+		button.set_meta("title_cursor_action", action)
 		button.pressed.connect(func():choose(action))
 		button.focus_entered.connect(_on_menu_button_focused.bind(action, button))
 		column.add_child(button);buttons[action]=button
@@ -809,7 +829,10 @@ func setup(world: Node, has_journey: bool) -> void:
 			var slot_btn:=Button.new();slot_btn.text=summary;slot_btn.custom_minimum_size=Vector2(210,56)
 			slot_btn.add_theme_font_size_override("font_size",TYPE.CAPTION)
 			slot_btn.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+			var slot_action := "slot_%d" % slot_idx
+			slot_btn.set_meta("title_cursor_action", slot_action)
 			slot_btn.pressed.connect(func():select_slot(slot_idx))
+			slot_btn.focus_entered.connect(_on_menu_button_focused.bind(slot_action, slot_btn))
 			slots_row.add_child(slot_btn);slot_buttons[slot_idx]=slot_btn
 	if shell is Control and is_instance_valid(shell):
 		var util_row:=HBoxContainer.new();util_row.alignment=BoxContainer.ALIGNMENT_CENTER
@@ -820,7 +843,9 @@ func setup(world: Node, has_journey: bool) -> void:
 			ubtn.add_theme_font_size_override("font_size",TYPE.CONTROL)
 			if uid == "language":
 				ubtn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			ubtn.set_meta("title_cursor_action", uid)
 			ubtn.pressed.connect(func():_choose_utility(uid))
+			ubtn.focus_entered.connect(_on_menu_button_focused.bind(uid, ubtn))
 			util_row.add_child(ubtn);utility_buttons[uid]=ubtn
 		language_cue_label = Label.new()
 		language_cue_label.name = "LanguageCue"
