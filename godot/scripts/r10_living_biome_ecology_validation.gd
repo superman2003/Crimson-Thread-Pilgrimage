@@ -44,9 +44,12 @@ class SimPlayer extends Node2D:
 	var hold_sprinting: bool = false
 	var swift_stepping: bool = false
 	var attack_timer: float = 0.0
+	var attack_sample_index: int = 0
+	var attack_vfx_started: bool = false
 	var current_attack: StringName = &"attack_1"
 	var current_attack_direction: Vector2 = Vector2.RIGHT
 	var active_skill: Dictionary = {}
+	var last_skill_cast_serial: int = 0
 	var traversal_downstrike_active: bool = false
 	var facing: int = 1
 	var grounded: bool = true
@@ -310,13 +313,47 @@ func _validate_critter_and_pendulum_mechanics() -> void:
 	var len_last: float = props.prop_length(last_p)
 	host.player.global_position = Vector2(anchor_last.x + 16.0, anchor_last.y + len_last + 36.0)
 	host.player.facing = -1
+	host.player.current_attack = &"attack_1"
 	host.player.current_attack_direction = Vector2.LEFT
+	host.player.attack_sample_index = 1
+	host.player.attack_vfx_started = false
 	host.player.attack_timer = 0.24
+	var slash_count_0: int = int(props.slash_impulse_count)
 	props._process(0.04)
+	host.player.attack_timer = 0.16
+	host.player.attack_vfx_started = true
 	props._process(0.04)
-	_check(props.prop_angular_velocity(last_p) < -0.25 and props.prop_angle(last_p) < -0.015,
-		"leftward slash within 96px wake imparts -X angular velocity (omega=%.3f angle=%.3f)" % [props.prop_angular_velocity(last_p), props.prop_angle(last_p)])
+	_check(props.prop_angular_velocity(last_p) < -0.25 and props.prop_angle(last_p) < -0.015
+		and int(props.slash_impulse_count) == slash_count_0 + 1,
+		"leftward slash within 96px wake imparts -X angular velocity once without double-firing (omega=%.3f angle=%.3f)" % [props.prop_angular_velocity(last_p), props.prop_angle(last_p)])
+
+	# Low-FPS buffered back-to-back combo swings & skills (no intervening attack_timer == 0.0 render frame).
+	host.player.attack_timer = 0.30
+	host.player.attack_sample_index = 2
+	host.player.attack_vfx_started = false
+	props._process(0.04)
+	_check(int(props.slash_impulse_count) == slash_count_0 + 2,
+		"buffered follow-up swing (reloaded attack_timer > prev without 0.0 frame) still triggers hanging prop slash impulse")
+	# Even when low FPS lets the next swing decay below previous attack_timer, attack_sample_index change still detects it.
+	host.player.attack_timer = 0.22
+	host.player.attack_sample_index = 0
+	props._process(0.04)
+	_check(int(props.slash_impulse_count) == slash_count_0 + 3,
+		"low-FPS follow-up swing detected via attack_sample_index even when attack_timer <= prev_attack_timer")
+	# Back-to-back skill identity / serial transition without dropping active_skill between render frames.
+	host.player.active_skill = {"id": "cleave", "kind": "melee"}
+	host.player.last_skill_cast_serial = 1
+	host.player.attack_timer = 0.20
+	props._process(0.04)
+	host.player.active_skill = {"id": "crosscut", "kind": "crosscut"}
+	host.player.last_skill_cast_serial = 2
+	host.player.attack_timer = 0.18
+	props._process(0.04)
+	_check(int(props.slash_impulse_count) == slash_count_0 + 5,
+		"back-to-back skill identity/serial transitions without zero frame each trigger hanging prop slash impulse")
+	host.player.active_skill.clear()
 	host.player.attack_timer = 0.0
+	props._process(0.04)
 
 	# Direct wake helper & jump wake verification.
 	var mid_idx: int = int(props.prop_count) / 2
@@ -375,6 +412,247 @@ func _validate_critter_and_pendulum_mechanics() -> void:
 		"DECORATIVE_MOTION.enabled=false suppresses critter startles and pendulum impulses")
 
 	MOTION.enabled = true
+	host.free()
+	await _frames(2)
+
+	await _validate_reduced_motion_cross_room_visibility()
+	await _validate_water_dive_dedup_and_low_fps_combo()
+
+
+func _validate_reduced_motion_cross_room_visibility() -> void:
+	# Two spatially disjoint rooms (> 2000px apart) so Room A and Room B have completely disjoint visible sets.
+	var two_room_cfg := {
+		"id": "synthetic_two_room_reduced_motion",
+		"biome_theme": "moss_cavern",
+		"world_width": 3600,
+		"world_height": 720,
+		"platforms": [
+			{"id": "room_a_floor", "rect": [80, 560, 560, 48], "material": "moss_stone"},
+			{"id": "room_a_ceil", "rect": [80, 120, 560, 40], "material": "moss_stone"},
+			{"id": "room_b_floor", "rect": [2680, 560, 560, 48], "material": "moss_stone"},
+			{"id": "room_b_ceil", "rect": [2680, 120, 560, 40], "material": "moss_stone"},
+		],
+		"save_points": [],
+		"npcs": [],
+		"cave_world": {"solid_rects": []},
+	}
+	var host := SimHost.new()
+	host.name = "R10TwoRoomReducedMotionHost"
+	root.add_child(host)
+	var critters := CRITTERS.attach(host, two_room_cfg, "moss_cavern")
+	var props := KINETIC_PROPS.attach(host, two_room_cfg, "moss_cavern")
+	critters.set_process(false)
+	props.set_process(false)
+
+	# Focus viewport on Room A (x=0..1280) with reduced motion enabled.
+	MOTION.enabled = false
+	root.canvas_transform = Transform2D.IDENTITY
+	critters._process(0.05)
+	props._process(0.05)
+	if DisplayServer.get_name() != "headless":
+		RenderingServer.force_draw(false)
+		await process_frame
+	var vis_c_a: int = critters.visible_critter_count()
+	var vis_p_a: int = props.visible_prop_count()
+	var c_redraws_a: int = int(critters.redraw_request_count)
+	var p_redraws_a: int = int(props.redraw_request_count)
+	var c_el_a: float = float(critters.elapsed)
+	var p_el_a: float = float(props.elapsed)
+	_check(vis_c_a >= 1 and vis_p_a >= 1,
+		"reduced-motion Room A exposes static critters (%d) and hanging props (%d)" % [vis_c_a, vis_p_a])
+	if DisplayServer.get_name() != "headless":
+		_check(critters.last_drawn_count == vis_c_a and props.last_drawn_count == vis_p_a,
+			"reduced-motion Room A OpenGL3 draws all visible critters and hanging props")
+
+	# Steady camera in Room A across 5 frames must keep 0 additional redraws.
+	for _i in 5:
+		critters._process(0.05)
+		props._process(0.05)
+	_check(int(critters.redraw_request_count) == c_redraws_a and int(props.redraw_request_count) == p_redraws_a,
+		"reduced-motion steady camera incurs 0 extra redraws for critters and hanging props")
+
+	# Pan camera to Room B (x=2400..3680) without calling refresh_view(): visibility change MUST trigger 1 redraw!
+	root.canvas_transform = Transform2D(0.0, Vector2(-2400.0, 0.0))
+	critters._process(0.05)
+	props._process(0.05)
+	if DisplayServer.get_name() != "headless":
+		RenderingServer.force_draw(false)
+		await process_frame
+	var vis_c_b: int = critters.visible_critter_count()
+	var vis_p_b: int = props.visible_prop_count()
+	_check(vis_c_b >= 1 and vis_p_b >= 1
+		and int(critters.redraw_request_count) == c_redraws_a + 1
+		and int(props.redraw_request_count) == p_redraws_a + 1
+		and is_equal_approx(critters.elapsed, c_el_a) and is_equal_approx(props.elapsed, p_el_a)
+		and is_equal_approx(critters.max_residual_motion(), 0.0) and is_equal_approx(props.max_abs_angle(), 0.0),
+		"reduced-motion cross-room camera pan triggers 1 visibility refresh redraw while keeping clocks/poses frozen (B critters=%d props=%d)" % [vis_c_b, vis_p_b])
+	if DisplayServer.get_name() != "headless":
+		_check(critters.last_drawn_count == vis_c_b and props.last_drawn_count == vis_p_b,
+			"reduced-motion Room B newly encountered critters (%d) and hanging props (%d) actually draw in OpenGL3" % [critters.last_drawn_count, props.last_drawn_count])
+
+	# Steady camera in Room B across 5 frames returns to 0 redraws.
+	var c_redraws_b: int = int(critters.redraw_request_count)
+	var p_redraws_b: int = int(props.redraw_request_count)
+	for _i in 5:
+		critters._process(0.05)
+		props._process(0.05)
+	_check(int(critters.redraw_request_count) == c_redraws_b and int(props.redraw_request_count) == p_redraws_b,
+		"reduced-motion steady camera in Room B incurs 0 additional redraws")
+
+	root.canvas_transform = Transform2D.IDENTITY
+	MOTION.enabled = true
+	host.free()
+	await _frames(2)
+
+
+func _validate_water_dive_dedup_and_low_fps_combo() -> void:
+	var water_cfg := {
+		"id": "synthetic_water_remediation",
+		"biome_theme": "rain_foundry",
+		"world_width": 1400,
+		"world_height": 720,
+		"platforms": [
+			{"id": "basin_floor", "rect": [120, 420, 960, 44], "material": "copper_stone"},
+		],
+		"water_surfaces": [
+			{"id": "sim_pool_0", "platform_id": "basin_floor", "rect": [124, 420, 952, 42]},
+		],
+		"save_points": [],
+		"npcs": [],
+	}
+	var host := SimHost.new()
+	host.name = "R10WaterRemediationHost"
+	root.add_child(host)
+	var water := PLANAR_WATER.attach(host, water_cfg, "rain_foundry")
+	water.set_process(false)
+	var p: SimPlayer = host.player
+	var stand_pos := Vector2(560.0, 420.0)
+
+	# 1. Downstrike airborne dive_plume within 30px of water must NOT emit a second heavy_land/land splash on touchdown.
+	p.global_position = stand_pos + Vector2(0.0, -120.0)
+	p.grounded = false
+	p.velocity = Vector2(0.0, 760.0)
+	p.traversal_downstrike_active = true
+	p.current_attack = &"attack_1"
+	p.current_attack_direction = Vector2.DOWN
+	p.attack_timer = 0.0
+	water._process(1.0 / 30.0)
+	p.attack_timer = 0.34
+	p.attack_sample_index = 1
+	water._process(1.0 / 30.0)
+	_check(water.plume_splash_count == 0,
+		"high airborne downstrike (120px above water) arms dive without premature plume")
+
+	# Approach within 22px of water surface while still airborne -> pays dive_plume once.
+	p.global_position = stand_pos + Vector2(0.0, -22.0)
+	p.velocity = Vector2(0.0, 760.0)
+	p.attack_timer = 0.28
+	water._process(1.0 / 30.0)
+	var ripples_after_dive: int = int(water.total_ripples_spawned)
+	_check(water.plume_splash_count == 1 and water.last_splash_event == "dive_plume",
+		"airborne downstrike within 30px of water pays single dive_plume")
+
+	# Touchdown with high impact_vy (760 >= HEAVY_LAND_MIN_VY) must suppress duplicate heavy_land / land splash!
+	p.global_position = stand_pos
+	p.grounded = true
+	p.velocity = Vector2.ZERO
+	p.attack_timer = 0.22
+	water._process(1.0 / 30.0)
+	_check(water.plume_splash_count == 1 and water.last_splash_event == "dive_plume"
+		and int(water.total_ripples_spawned) == ripples_after_dive,
+		"downstrike touchdown after paid dive_plume emits 0 duplicate heavy_land/land splashes")
+
+	# Also verify edge case where attack_timer hits 0.0 on the exact touchdown frame after airborne dive_plume paid.
+	p.traversal_downstrike_active = false
+	p.attack_timer = 0.0
+	water._process(1.0 / 30.0)
+	p.global_position = stand_pos + Vector2(0.0, -110.0)
+	p.grounded = false
+	p.velocity = Vector2(0.0, 760.0)
+	p.traversal_downstrike_active = true
+	p.attack_timer = 0.34
+	p.attack_sample_index = 2
+	water._process(1.0 / 30.0)
+	p.global_position = stand_pos + Vector2(0.0, -18.0)
+	p.attack_timer = 0.04
+	water._process(1.0 / 30.0)
+	var ripples_after_dive_2: int = int(water.total_ripples_spawned)
+	_check(water.plume_splash_count == 2 and water.last_splash_event == "dive_plume",
+		"second airborne downstrike pays single dive_plume cleanly")
+	p.global_position = stand_pos
+	p.grounded = true
+	p.velocity = Vector2.ZERO
+	p.traversal_downstrike_active = false
+	p.attack_timer = 0.0
+	water._process(1.0 / 30.0)
+	_check(water.plume_splash_count == 2 and water.last_splash_event == "dive_plume"
+		and int(water.total_ripples_spawned) == ripples_after_dive_2,
+		"touchdown on same frame attack_timer expires still suppresses duplicate heavy_land/land after paid dive_plume")
+
+	# Verify subsequent non-dive heavy landing still triggers heavy_land (proving _dive_plume_paid reset cleanly).
+	water._process(1.0 / 30.0)
+	p.global_position = stand_pos + Vector2(0.0, -100.0)
+	p.grounded = false
+	p.velocity = Vector2(0.0, 560.0)
+	p.attack_timer = 0.0
+	water._process(1.0 / 30.0)
+	p.global_position = stand_pos
+	p.grounded = true
+	p.velocity = Vector2.ZERO
+	water._process(1.0 / 30.0)
+	_check(water.plume_splash_count == 3 and water.last_splash_event == "heavy_land",
+		"non-dive heavy landing after dive recovery still erupts heavy_land plume")
+
+	# 2. Low-FPS buffered back-to-back melee swings & skills without intervening zero-timer render frame.
+	water.clear_ripples()
+	water.clear_droplets()
+	p.global_position = stand_pos
+	p.grounded = true
+	p.facing = 1
+	p.current_attack = &"attack_1"
+	p.current_attack_direction = Vector2.RIGHT
+	p.attack_timer = 0.0
+	p.active_skill.clear()
+	water._process(1.0 / 30.0)
+	var wakes_0: int = int(water.blade_wake_count)
+	p.attack_timer = 0.24
+	p.attack_sample_index = 1
+	p.attack_vfx_started = false
+	water._process(1.0 / 30.0)
+	p.attack_timer = 0.08
+	p.attack_vfx_started = true
+	water._process(1.0 / 30.0)
+	_check(int(water.blade_wake_count) == wakes_0 + 1,
+		"single melee swing triggers blade-wind water wake once without double-firing mid-swing")
+	# Buffered follow-up swing reloads attack_timer without an observed 0.0 render frame.
+	p.attack_timer = 0.30
+	p.attack_sample_index = 2
+	p.attack_vfx_started = false
+	water._process(1.0 / 30.0)
+	_check(int(water.blade_wake_count) == wakes_0 + 2,
+		"low-FPS buffered follow-up swing (reloaded attack_timer > prev without 0.0 frame) triggers second blade-wind water wake")
+	# Extreme low-FPS follow-up where attack_timer decayed below prev, caught by attack_sample_index change.
+	p.attack_timer = 0.20
+	p.attack_sample_index = 0
+	water._process(1.0 / 30.0)
+	_check(int(water.blade_wake_count) == wakes_0 + 3,
+		"extreme low-FPS buffered swing detected via attack_sample_index change triggers third blade-wind water wake")
+	# Back-to-back skill cast identity / serial reload without active_skill clearing between render frames.
+	p.active_skill = {"id": "cleave", "kind": "melee"}
+	p.last_skill_cast_serial = 1
+	p.attack_timer = 0.24
+	water._process(1.0 / 30.0)
+	p.active_skill = {"id": "crosscut", "kind": "crosscut"}
+	p.last_skill_cast_serial = 2
+	p.attack_timer = 0.20
+	water._process(1.0 / 30.0)
+	p.active_skill = {"id": "crosscut", "kind": "crosscut"}
+	p.last_skill_cast_serial = 3
+	p.attack_timer = 0.18
+	water._process(1.0 / 30.0)
+	_check(int(water.blade_wake_count) == wakes_0 + 6,
+		"back-to-back skill identity and cast serial transitions without zero frame each carve blade-wind water wakes")
+
 	host.free()
 	await _frames(2)
 

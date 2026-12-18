@@ -370,7 +370,12 @@ var _prev_player_pos: Vector2 = Vector2.ZERO
 var _prev_player_vel: Vector2 = Vector2.ZERO
 var _prev_on_floor: bool = true
 var _prev_attack_timer: float = 0.0
+var _prev_attack_sample_index: int = -1
+var _prev_attack_name: StringName = &""
+var _prev_attack_vfx_started: bool = false
 var _prev_skill_active: bool = false
+var _prev_skill_identity: String = ""
+var _prev_skill_cast_serial: int = -1
 var _peak_fall_vy: float = 0.0
 var _dive_plume_armed: bool = false
 var _dive_plume_paid: bool = false
@@ -944,6 +949,15 @@ func _update_player_reflection_and_wading(delta: float) -> void:
 	var player := _resolve_player()
 	if not _sync_player_reflection_mirror(player):
 		_has_prev_player = false
+		_prev_attack_timer = 0.0
+		_prev_attack_sample_index = -1
+		_prev_attack_name = &""
+		_prev_attack_vfx_started = false
+		_prev_skill_active = false
+		_prev_skill_identity = ""
+		_prev_skill_cast_serial = -1
+		_dive_plume_armed = false
+		_dive_plume_paid = false
 		return
 	var p_pos := player.global_position
 
@@ -960,6 +974,20 @@ func _update_player_reflection_and_wading(delta: float) -> void:
 		facing_val = 1.0
 	var raw_skill: Variant = player.get("active_skill")
 	var has_skill := raw_skill is Dictionary and not (raw_skill as Dictionary).is_empty()
+	var skill_identity := ""
+	if has_skill:
+		var sk_dict := raw_skill as Dictionary
+		skill_identity = "%s:%s" % [String(sk_dict.get("id", "")), String(sk_dict.get("kind", ""))]
+	var raw_sample_idx: Variant = player.get("attack_sample_index")
+	var has_sample_idx := raw_sample_idx is int
+	var attack_sample_idx := int(raw_sample_idx) if has_sample_idx else -1
+	var raw_attack_name: Variant = player.get("current_attack")
+	var cur_attack_name := StringName(raw_attack_name) if (raw_attack_name is StringName or raw_attack_name is String) else &""
+	var raw_vfx_started: Variant = player.get("attack_vfx_started")
+	var cur_vfx_started := bool(raw_vfx_started) if raw_vfx_started is bool else false
+	var raw_skill_serial: Variant = player.get("last_skill_cast_serial")
+	var has_skill_serial := raw_skill_serial is int
+	var skill_cast_serial := int(raw_skill_serial) if has_skill_serial else -1
 	var atk_dir := Vector2(facing_val, 0.0)
 	var raw_dir: Variant = player.get("current_attack_direction")
 	if raw_dir is Vector2 and (raw_dir as Vector2).length_squared() > 0.01:
@@ -970,20 +998,38 @@ func _update_player_reflection_and_wading(delta: float) -> void:
 		or (player.has_meta(&"_crest_move_id") and StringName(player.get_meta(&"_crest_move_id")) == &"crimson_dive")
 	)
 
-	if attack_t <= 0.0 and not has_skill:
+	if on_floor and _prev_on_floor and attack_t <= 0.0 and not has_skill:
 		_dive_plume_armed = false
 		_dive_plume_paid = false
+	elif not on_floor and attack_t <= 0.0 and not has_skill:
+		_dive_plume_armed = false
+		if cur_vel.y < -120.0:
+			_dive_plume_paid = false
 
-	# Blade-wind water carve or dive-slash arming on the first frame of a swing/skill.
-	var swing_started := (attack_t > 0.0 and _prev_attack_timer <= 0.0) or (has_skill and not _prev_skill_active)
+	# Blade-wind water carve or dive-slash arming on the first frame of a swing/skill,
+	# including buffered back-to-back swings when one render frame spans >= 2 physics ticks.
+	var attack_reloaded := attack_t > 0.0 and (
+		_prev_attack_timer <= 0.0
+		or attack_t > _prev_attack_timer + 0.005
+		or (_has_prev_player and has_sample_idx and _prev_attack_sample_index >= 0 and attack_sample_idx != _prev_attack_sample_index)
+		or (_has_prev_player and _prev_attack_timer > 0.0 and cur_attack_name != &"" and _prev_attack_name != &"" and cur_attack_name != _prev_attack_name)
+		or (_has_prev_player and _prev_attack_timer > 0.0 and _prev_attack_vfx_started and not cur_vfx_started)
+	)
+	var skill_reloaded := has_skill and (
+		not _prev_skill_active
+		or (_has_prev_player and skill_identity != _prev_skill_identity)
+		or (_has_prev_player and has_skill_serial and _prev_skill_cast_serial >= 0 and skill_cast_serial != _prev_skill_cast_serial)
+	)
+	var swing_started := attack_reloaded or skill_reloaded
 	if swing_started and DECORATIVE_MOTION.enabled:
 		if is_dive_slash:
 			_dive_plume_armed = true
-			if not _dive_plume_paid and find_basin_index_at(p_pos, 36.0) >= 0:
+			_dive_plume_paid = false
+			if find_basin_index_at(p_pos, 36.0) >= 0:
 				spawn_plume_splash(p_pos, maxf(maxf(cur_vel.y, _peak_fall_vy), 530.0), "dive_plume")
 				_dive_plume_paid = true
 		else:
-			var heavy_swing := has_skill or StringName(player.get("current_attack")) == &"attack_2"
+			var heavy_swing := has_skill or cur_attack_name == &"attack_2"
 			var wake_origin := p_pos + Vector2(atk_dir.x * 20.0, 0.0)
 			spawn_blade_slash_wake(wake_origin, atk_dir, 1.25 if heavy_swing else 1.0)
 
@@ -993,7 +1039,12 @@ func _update_player_reflection_and_wading(delta: float) -> void:
 		_prev_player_vel = cur_vel
 		_prev_on_floor = on_floor
 		_prev_attack_timer = attack_t
+		_prev_attack_sample_index = attack_sample_idx
+		_prev_attack_name = cur_attack_name
+		_prev_attack_vfx_started = cur_vfx_started
 		_prev_skill_active = has_skill
+		_prev_skill_identity = skill_identity
+		_prev_skill_cast_serial = skill_cast_serial
 		_peak_fall_vy = maxf(0.0, cur_vel.y) if not on_floor else 0.0
 		_wade_dist = 0.0
 		return
@@ -1009,14 +1060,18 @@ func _update_player_reflection_and_wading(delta: float) -> void:
 	if b_idx >= 0:
 		if not _prev_on_floor and on_floor:
 			var impact_vy := maxf(_prev_player_vel.y, _peak_fall_vy)
-			if (_dive_plume_armed or is_dive_slash) and not _dive_plume_paid:
-				spawn_plume_splash(p_pos, maxf(impact_vy, 530.0), "dive_plume")
-				_dive_plume_paid = true
-			elif impact_vy >= HEAVY_LAND_MIN_VY:
-				spawn_plume_splash(p_pos, impact_vy, "heavy_land")
-			else:
-				var land_strength := clampf(maxf(impact_vy, 180.0) / 460.0, 0.75, 1.55)
-				spawn_ripple(p_pos, land_strength, "land")
+			if not _dive_plume_paid:
+				if _dive_plume_armed or is_dive_slash:
+					spawn_plume_splash(p_pos, maxf(impact_vy, 530.0), "dive_plume")
+					_dive_plume_paid = true
+				elif impact_vy >= HEAVY_LAND_MIN_VY:
+					spawn_plume_splash(p_pos, impact_vy, "heavy_land")
+				else:
+					var land_strength := clampf(maxf(impact_vy, 180.0) / 460.0, 0.75, 1.55)
+					spawn_ripple(p_pos, land_strength, "land")
+			_dive_plume_armed = false
+			if attack_t <= 0.0 and not has_skill:
+				_dive_plume_paid = false
 			_peak_fall_vy = 0.0
 			_wade_dist = 0.0
 		elif _prev_on_floor and not on_floor and cur_vel.y < -120.0:
@@ -1038,11 +1093,20 @@ func _update_player_reflection_and_wading(delta: float) -> void:
 
 	if on_floor:
 		_peak_fall_vy = 0.0
+		if not _prev_on_floor:
+			_dive_plume_armed = false
+			if attack_t <= 0.0 and not has_skill:
+				_dive_plume_paid = false
 	_prev_player_pos = p_pos
 	_prev_player_vel = cur_vel
 	_prev_on_floor = on_floor
 	_prev_attack_timer = attack_t
+	_prev_attack_sample_index = attack_sample_idx
+	_prev_attack_name = cur_attack_name
+	_prev_attack_vfx_started = cur_vfx_started
 	_prev_skill_active = has_skill
+	_prev_skill_identity = skill_identity
+	_prev_skill_cast_serial = skill_cast_serial
 
 
 func _step_ripples(dt: float) -> void:

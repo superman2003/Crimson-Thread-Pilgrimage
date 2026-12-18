@@ -136,6 +136,7 @@ var active_pendulum_count: int = 0
 var wake_impulse_count: int = 0
 var slash_impulse_count: int = 0
 var last_drawn_count: int = 0
+var redraw_request_count: int = 0
 
 var _motion := DECORATIVE_MOTION.new()
 var _motion_bounds: Array[Rect2] = []
@@ -181,7 +182,11 @@ var _p_has_sprint: bool = false
 var _p_has_swift: bool = false
 var _p_has_attack: bool = false
 var _p_has_attack_dir: bool = false
+var _p_has_attack_name: bool = false
+var _p_has_attack_sample_index: bool = false
+var _p_has_attack_vfx_started: bool = false
 var _p_has_active_skill: bool = false
+var _p_has_skill_cast_serial: bool = false
 var _p_has_facing: bool = false
 var _p_has_on_floor: bool = false
 var _p_has_jumped: bool = false
@@ -189,7 +194,12 @@ var _p_has_jumped: bool = false
 var _has_prev_player: bool = false
 var _prev_on_floor: bool = true
 var _prev_attack_timer: float = 0.0
+var _prev_attack_sample_index: int = -1
+var _prev_attack_name: StringName = &""
+var _prev_attack_vfx_started: bool = false
 var _prev_skill_active: bool = false
+var _prev_skill_identity: String = ""
+var _prev_skill_cast_serial: int = -1
 
 
 func _init() -> void:
@@ -273,13 +283,20 @@ func configure(raw_theme: String, config: Dictionary) -> void:
 	wake_impulse_count = 0
 	slash_impulse_count = 0
 	last_drawn_count = 0
+	redraw_request_count = 0
+	_visible_count = 0
 	_has_explicit_view = false
 	_has_visibility_pass = false
 	_motion_settled_zero = false
 	_has_prev_player = false
 	_prev_on_floor = true
 	_prev_attack_timer = 0.0
+	_prev_attack_sample_index = -1
+	_prev_attack_name = &""
+	_prev_attack_vfx_started = false
 	_prev_skill_active = false
+	_prev_skill_identity = ""
+	_prev_skill_cast_serial = -1
 	_motion_bounds.clear()
 	_content_bounds = Rect2()
 	_platform_rects.clear()
@@ -543,6 +560,11 @@ func visible_prop_count() -> int:
 	return _visible_count
 
 
+func _request_redraw() -> void:
+	redraw_request_count += 1
+	queue_redraw()
+
+
 func refresh_view(explicit_local_bounds: Rect2 = Rect2()) -> void:
 	if explicit_local_bounds.has_area():
 		_has_explicit_view = true
@@ -550,7 +572,7 @@ func refresh_view(explicit_local_bounds: Rect2 = Rect2()) -> void:
 	else:
 		_has_explicit_view = false
 	_populate_visibility()
-	queue_redraw()
+	_request_redraw()
 
 
 func should_step(host: Node, delta: float) -> bool:
@@ -610,8 +632,8 @@ func _process(delta: float) -> void:
 		_has_prev_player = false
 		if not _motion_settled_zero:
 			_settle_zero_pose()
-		else:
-			_populate_visibility()
+		elif _populate_visibility():
+			_request_redraw()
 		return
 	if _host_paused(host):
 		return
@@ -623,15 +645,16 @@ func _process(delta: float) -> void:
 	var can_advance := _has_explicit_view or _motion.active(self, _motion_bounds)
 	if not can_advance:
 		_step_offscreen_sleep(dt)
-		_populate_visibility()
+		if _populate_visibility():
+			_request_redraw()
 		return
 
 	var stepped_30hz := _motion.step(self, dt, _motion_bounds)
 	elapsed = _motion.elapsed
 	_step_pendulums(dt)
-	_populate_visibility()
-	if (stepped_30hz or active_pendulum_count > 0) and _visible_count > 0:
-		queue_redraw()
+	var vis_changed := _populate_visibility()
+	if vis_changed or ((stepped_30hz or active_pendulum_count > 0) and _visible_count > 0):
+		_request_redraw()
 
 
 func _settle_zero_pose() -> void:
@@ -643,7 +666,7 @@ func _settle_zero_pose() -> void:
 		_omega[i] = 0.0
 		_wake_cd[i] = 0.0
 	_populate_visibility()
-	queue_redraw()
+	_request_redraw()
 
 
 func _step_offscreen_sleep(dt: float) -> void:
@@ -740,12 +763,38 @@ func _sample_player_wake(host: Node) -> void:
 	if is_zero_approx(facing_dir):
 		facing_dir = 1.0
 	var has_skill := false
+	var skill_identity := ""
 	if _p_has_active_skill:
 		var sk: Variant = player.get("active_skill")
 		has_skill = sk is Dictionary and not (sk as Dictionary).is_empty()
+		if has_skill:
+			var sk_dict := sk as Dictionary
+			skill_identity = "%s:%s" % [String(sk_dict.get("id", "")), String(sk_dict.get("kind", ""))]
+	var raw_sample_idx: Variant = player.get("attack_sample_index") if _p_has_attack_sample_index else null
+	var has_sample_idx := raw_sample_idx is int
+	var attack_sample_idx := int(raw_sample_idx) if has_sample_idx else -1
+	var raw_attack_name: Variant = player.get("current_attack") if _p_has_attack_name else null
+	var cur_attack_name := StringName(raw_attack_name) if (raw_attack_name is StringName or raw_attack_name is String) else &""
+	var raw_vfx_started: Variant = player.get("attack_vfx_started") if _p_has_attack_vfx_started else null
+	var cur_vfx_started := bool(raw_vfx_started) if raw_vfx_started is bool else false
+	var raw_skill_serial: Variant = player.get("last_skill_cast_serial") if _p_has_skill_cast_serial else null
+	var has_skill_serial := raw_skill_serial is int
+	var skill_cast_serial := int(raw_skill_serial) if has_skill_serial else -1
 	var jumped_flag := _p_has_jumped and bool(player.get("jumped_this_frame"))
 
-	var slash_just_started := (attack_t > 0.0 and _prev_attack_timer <= 0.0) or (has_skill and not _prev_skill_active)
+	var attack_reloaded := attack_t > 0.0 and (
+		_prev_attack_timer <= 0.0
+		or attack_t > _prev_attack_timer + 0.005
+		or (_has_prev_player and has_sample_idx and _prev_attack_sample_index >= 0 and attack_sample_idx != _prev_attack_sample_index)
+		or (_has_prev_player and _prev_attack_timer > 0.0 and cur_attack_name != &"" and _prev_attack_name != &"" and cur_attack_name != _prev_attack_name)
+		or (_has_prev_player and _prev_attack_timer > 0.0 and _prev_attack_vfx_started and not cur_vfx_started)
+	)
+	var skill_reloaded := has_skill and (
+		not _prev_skill_active
+		or (_has_prev_player and skill_identity != _prev_skill_identity)
+		or (_has_prev_player and has_skill_serial and _prev_skill_cast_serial >= 0 and skill_cast_serial != _prev_skill_cast_serial)
+	)
+	var slash_just_started := attack_reloaded or skill_reloaded
 	if slash_just_started or (attack_t > 0.0 and not _has_prev_player):
 		var atk_dir := Vector2(facing_dir, 0.0)
 		if _p_has_attack_dir:
@@ -770,7 +819,12 @@ func _sample_player_wake(host: Node) -> void:
 	_has_prev_player = true
 	_prev_on_floor = on_floor
 	_prev_attack_timer = attack_t
+	_prev_attack_sample_index = attack_sample_idx
+	_prev_attack_name = cur_attack_name
+	_prev_attack_vfx_started = cur_vfx_started
 	_prev_skill_active = has_skill
+	_prev_skill_identity = skill_identity
+	_prev_skill_cast_serial = skill_cast_serial
 
 
 func _compute_local_view_rect() -> bool:
@@ -795,18 +849,25 @@ func _compute_local_view_rect() -> bool:
 	return true
 
 
-func _populate_visibility() -> void:
+func _populate_visibility() -> bool:
 	var has_view := _compute_local_view_rect()
+	var prev_count := _visible_count
+	var changed := not _has_visibility_pass
 	var vis_n := 0
 	for i in prop_count:
 		var mid := Vector2(_ax[i], _ay[i] + _len[i] * 0.5)
 		if not has_view or _cur_view_rect.has_point(mid):
+			if vis_n >= prev_count or _visible_ids[vis_n] != i:
+				changed = true
 			_visible_ids[vis_n] = i
 			vis_n += 1
+	if vis_n != prev_count:
+		changed = true
 	_visible_count = vis_n
 	if vis_n == 0:
 		last_drawn_count = 0
 	_has_visibility_pass = true
+	return changed
 
 
 func _cache_player_caps(player: Node) -> void:
@@ -814,6 +875,14 @@ func _cache_player_caps(player: Node) -> void:
 	if _cached_player_id == pid:
 		return
 	_cached_player_id = pid
+	_has_prev_player = false
+	_prev_attack_timer = 0.0
+	_prev_attack_sample_index = -1
+	_prev_attack_name = &""
+	_prev_attack_vfx_started = false
+	_prev_skill_active = false
+	_prev_skill_identity = ""
+	_prev_skill_cast_serial = -1
 	_p_has_hp = &"hp" in player
 	_p_has_ui_lock = &"ui_input_locked" in player
 	_p_has_velocity = &"velocity" in player
@@ -822,7 +891,11 @@ func _cache_player_caps(player: Node) -> void:
 	_p_has_swift = &"swift_stepping" in player
 	_p_has_attack = &"attack_timer" in player
 	_p_has_attack_dir = &"current_attack_direction" in player
+	_p_has_attack_name = &"current_attack" in player
+	_p_has_attack_sample_index = &"attack_sample_index" in player
+	_p_has_attack_vfx_started = &"attack_vfx_started" in player
 	_p_has_active_skill = &"active_skill" in player
+	_p_has_skill_cast_serial = &"last_skill_cast_serial" in player
 	_p_has_facing = &"facing" in player
 	_p_has_on_floor = player.has_method("is_on_floor")
 	_p_has_jumped = &"jumped_this_frame" in player

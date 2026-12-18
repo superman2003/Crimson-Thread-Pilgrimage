@@ -126,6 +126,7 @@ var critter_count: int = 0
 var startle_event_count: int = 0
 var return_event_count: int = 0
 var last_drawn_count: int = 0
+var redraw_request_count: int = 0
 
 var _motion := DECORATIVE_MOTION.new()
 var _motion_bounds: Array[Rect2] = []
@@ -267,6 +268,8 @@ func configure(raw_theme: String, config: Dictionary) -> void:
 	startle_event_count = 0
 	return_event_count = 0
 	last_drawn_count = 0
+	redraw_request_count = 0
+	_visible_count = 0
 	_has_explicit_view = false
 	_has_visibility_pass = false
 	_motion_settled_zero = false
@@ -642,6 +645,11 @@ func visible_critter_count() -> int:
 	return _visible_count
 
 
+func _request_redraw() -> void:
+	redraw_request_count += 1
+	queue_redraw()
+
+
 func refresh_view(explicit_local_bounds: Rect2 = Rect2()) -> void:
 	if explicit_local_bounds.has_area():
 		_has_explicit_view = true
@@ -649,7 +657,7 @@ func refresh_view(explicit_local_bounds: Rect2 = Rect2()) -> void:
 	else:
 		_has_explicit_view = false
 	_populate_visibility()
-	queue_redraw()
+	_request_redraw()
 
 
 func should_step(host: Node, delta: float) -> bool:
@@ -715,8 +723,8 @@ func _process(delta: float) -> void:
 	if not DECORATIVE_MOTION.enabled:
 		if not _motion_settled_zero:
 			_settle_zero_pose()
-		else:
-			_populate_visibility()
+		elif _populate_visibility():
+			_request_redraw()
 		return
 	if _host_paused(host):
 		return
@@ -729,15 +737,16 @@ func _process(delta: float) -> void:
 	if not can_advance:
 		# Still finish any already-fleeing offscreen critter decay without advancing decorative elapsed clock.
 		_step_offscreen_flights_only(dt)
-		_populate_visibility()
+		if _populate_visibility():
+			_request_redraw()
 		return
 
 	var stepped_30hz := _motion.step(self, dt, _motion_bounds)
 	elapsed = _motion.elapsed
 	var any_flying := _step_critters(dt)
-	_populate_visibility()
-	if (stepped_30hz or any_flying) and _visible_count > 0:
-		queue_redraw()
+	var vis_changed := _populate_visibility()
+	if vis_changed or ((stepped_30hz or any_flying) and _visible_count > 0):
+		_request_redraw()
 
 
 func _settle_zero_pose() -> void:
@@ -755,7 +764,7 @@ func _settle_zero_pose() -> void:
 			_flight_age[i] = 0.0
 			_alpha[i] = 1.0
 	_populate_visibility()
-	queue_redraw()
+	_request_redraw()
 
 
 func _step_offscreen_flights_only(dt: float) -> void:
@@ -985,20 +994,27 @@ func _compute_local_view_rect() -> bool:
 	return true
 
 
-func _populate_visibility() -> void:
+func _populate_visibility() -> bool:
 	var has_view := _compute_local_view_rect()
+	var prev_count := _visible_count
+	var changed := not _has_visibility_pass
 	var vis_n := 0
 	for i in critter_count:
 		if _state[i] == STATE_AWAY or _alpha[i] <= 0.015:
 			continue
 		var pt := Vector2(_cur_x[i] + _idle_ox[i], _cur_y[i] + _idle_oy[i])
 		if not has_view or _cur_view_rect.has_point(pt):
+			if vis_n >= prev_count or _visible_ids[vis_n] != i:
+				changed = true
 			_visible_ids[vis_n] = i
 			vis_n += 1
+	if vis_n != prev_count:
+		changed = true
 	_visible_count = vis_n
 	if vis_n == 0:
 		last_drawn_count = 0
 	_has_visibility_pass = true
+	return changed
 
 
 func _cache_player_caps(player: Node) -> void:
