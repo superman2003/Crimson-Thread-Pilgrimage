@@ -352,3 +352,7 @@ art_requests/creature_redraw_v1/guides/support/*.png -filter -diff -merge -text
 art_requests/creature_redraw_v1/receipts/final37/*.jpg -filter -diff -merge -text
 
 godot/data/credits/*.txt -text
+
+# Keep the new #1035 atlases in LFS, including the two legacy direct-blob folders.
+godot/assets/sprites/original_items/missing_items_and_ui_icons_patch.png filter=lfs diff=lfs merge=lfs -text
+godot/assets/vfx/player_basic_attack/crest_slash_smears_v2.png filter=lfs diff=lfs merge=lfs -text
