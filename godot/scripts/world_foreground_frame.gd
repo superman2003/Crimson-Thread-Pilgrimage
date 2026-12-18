@@ -1,6 +1,6 @@
 extends Node2D
-## Silksong-style pure-black parallax foreground silhouette frame (z=18)
-## and analytical velvet stage vignette (z=24).
+## Pure-black ink parallax foreground silhouette frame (z=18)
+## and analytical velvet stage vignette (z=24) for 《绯线巡礼》.
 ## Mounted as a plain Node2D child of region_root (never CanvasLayer, never Parallax2D)
 ## so staged hidden builds and parallax_layout contracts stay 100% intact.
 
@@ -27,6 +27,51 @@ const BOTTOM_CELL_STEP := 132.0
 
 const CORE_INK := Color(0.0196, 0.0275, 0.0392, 1.0) # #05070a
 const FEATHER_INK := Color(0.0314, 0.0471, 0.0706, 1.0) # #080c12
+
+const FOREGROUND_CRAFT_PROFILES := {
+	"moss_cavern": {
+		"top": "bell_beam_handbell_and_fern",
+		"bottom": "layered_fern_fronds_and_moss_stone",
+		"pendant": "bronze_handbell_and_fern_fronds",
+		"rim": Color(0.56, 0.72, 0.44, 1.0),
+		"accent": Color(0.76, 0.62, 0.36, 1.0),
+	},
+	"rain_foundry": {
+		"top": "riveted_gusset_chain_hook_and_valve",
+		"bottom": "flanged_pipe_valve_and_balustrade",
+		"pendant": "riveted_chain_hook_and_pipe_valve",
+		"rim": Color(0.44, 0.72, 0.78, 1.0),
+		"accent": Color(0.80, 0.56, 0.32, 1.0),
+	},
+	"salt_archive": {
+		"top": "gothic_tracery_cusp_and_scroll_ribbon",
+		"bottom": "folio_stack_and_lancet_stele",
+		"pendant": "wax_seal_scroll_ribbon_and_tracery",
+		"rim": Color(0.84, 0.74, 0.54, 1.0),
+		"accent": Color(0.72, 0.26, 0.34, 1.0),
+	},
+	"string_greenhouse": {
+		"top": "conservatory_rib_and_thorn_pod_vines",
+		"bottom": "thorn_leaf_rosette_and_root_blades",
+		"pendant": "thorn_pod_tendril",
+		"rim": Color(0.58, 0.80, 0.46, 1.0),
+		"accent": Color(0.86, 0.54, 0.60, 1.0),
+	},
+	"obsidian_pilgrim": {
+		"top": "basalt_icicles_and_iron_brazier",
+		"bottom": "cleaved_basalt_fangs_and_pilgrim_stake",
+		"pendant": "basalt_icicle_and_iron_brazier",
+		"rim": Color(0.64, 0.50, 0.62, 1.0),
+		"accent": Color(0.92, 0.46, 0.22, 1.0),
+	},
+	"silent_crown": {
+		"top": "cathedral_lancet_and_bone_silver_finial",
+		"bottom": "bone_silver_lancet_balustrade",
+		"pendant": "bone_silver_lancet_finial",
+		"rim": Color(0.78, 0.84, 0.96, 1.0),
+		"accent": Color(0.76, 0.24, 0.34, 1.0),
+	},
+}
 
 const VIGNETTE_THEMES := {
 	"moss_cavern": {"tint": Color(0.0157, 0.0392, 0.0392, 1.0), "opacity": 0.39}, # #040a0a
@@ -68,6 +113,9 @@ var _pendant_airflow_vel := 0.0
 var _pendant_airflow_focus_x := 0.0
 var _last_player_world_pos := Vector2.INF
 var _visible_pendant_count := 0
+var _visible_pendant_craft_count := 0
+var _visible_top_motif_count := 0
+var _visible_bottom_motif_count := 0
 var _max_pendant_sway_rad := 0.0
 var _pendant_static_settled := true
 
@@ -284,7 +332,10 @@ func _draw() -> void:
 
 
 func _draw_top_band_and_silhouettes(world_rect: Rect2, rect: Rect2, core_alpha: float) -> void:
+	_visible_top_motif_count = 0
 	if core_alpha <= 0.01:
+		_visible_pendant_count = 0
+		_visible_pendant_craft_count = 0
 		return
 	var left := rect.position.x - 16.0
 	var right := rect.end.x + 16.0
@@ -327,6 +378,7 @@ func _draw_top_band_and_silhouettes(world_rect: Rect2, rect: Rect2, core_alpha: 
 		var edge_bias := clampf(absf(lx - local_center_x) / half_w, 0.0, 1.0)
 		var arch_scale := lerpf(0.76, 1.38, edge_bias * edge_bias)
 		_draw_top_theme_motif(lx, rect.position.y, arch_scale, h0, h1, h2, core_alpha)
+		_visible_top_motif_count += 1
 	_draw_parallax_hanging_pendants(world_rect, rect, core_alpha)
 
 
@@ -384,6 +436,7 @@ func _pendant_sway_for_cell(_cell: int, lx: float, h0: float, h1: float) -> floa
 
 func _draw_parallax_hanging_pendants(world_rect: Rect2, rect: Rect2, core_alpha: float) -> void:
 	_visible_pendant_count = 0
+	_visible_pendant_craft_count = 0
 	var peak_sway := 0.0
 	var world_left: float = world_rect.position.x
 	var cam_x: float = world_left + rect.size.x * 0.5
@@ -409,10 +462,201 @@ func _draw_parallax_hanging_pendants(world_rect: Rect2, rect: Rect2, core_alpha:
 		var edge_bias := clampf(absf(lx - local_center_x) / half_w, 0.0, 1.0)
 		var length := (58.0 + h1 * 46.0) * lerpf(0.66, 1.18, edge_bias * edge_bias)
 		var sway := _pendant_sway_for_cell(cell, lx, h0, h1)
-		INK_ART.draw_foreground_pendant(self, theme_id, Vector2(lx, rect.position.y + 3.0), length, sway, h0, h1, core_alpha)
+		var anchor := Vector2(lx, rect.position.y + 3.0)
+		INK_ART.draw_foreground_pendant(self, theme_id, anchor, length, sway, h0, h1, core_alpha)
+		_draw_pendant_craft_finial(anchor, length, sway, h0, h1, core_alpha)
 		_visible_pendant_count += 1
+		_visible_pendant_craft_count += 1
 		peak_sway = maxf(peak_sway, absf(sway))
 	_max_pendant_sway_rad = 0.0 if not DECORATIVE_MOTION.enabled else peak_sway
+
+
+func _draw_pendant_craft_finial(anchor: Vector2, length: float, sway: float, h0: float, h1: float, core_alpha: float) -> void:
+	if length <= 18.0 or core_alpha <= 0.02:
+		return
+	var prof: Dictionary = silhouette_craft_profile()
+	var c_ink := Color(CORE_INK.r, CORE_INK.g, CORE_INK.b, core_alpha * 0.96)
+	var c_feather := Color(FEATHER_INK.r, FEATHER_INK.g, FEATHER_INK.b, core_alpha * 0.42)
+	var rim_base: Color = prof.rim
+	var acc_base: Color = prof.accent
+	var c_rim := Color(rim_base.r, rim_base.g, rim_base.b, core_alpha * 0.34)
+	var c_acc := Color(acc_base.r, acc_base.g, acc_base.b, core_alpha * 0.42)
+	var clamped := clampf(sway, -0.34, 0.34)
+	var dir_mid := Vector2(sin(clamped * 0.58), cos(clamped * 0.58))
+	var dir_tip := Vector2(sin(clamped), cos(clamped))
+	var perp_mid := Vector2(-dir_mid.y, dir_mid.x)
+	var perp_tip := Vector2(-dir_tip.y, dir_tip.x)
+	var mid_pt := anchor + dir_mid * (length * 0.48)
+	var end_pt := mid_pt + dir_tip * (length * 0.52)
+
+	match theme_id:
+		"moss_cavern":
+			# Hanging bronze handbell silhouette at tip + paired arched fern fronds along stem.
+			var bell_top := end_pt + dir_tip * 2.0
+			var bell_h := 13.0 + h1 * 4.0
+			var bell_w := 6.8 + h0 * 2.4
+			var bell_poly := PackedVector2Array([
+				bell_top - perp_tip * 2.8,
+				bell_top + perp_tip * 2.8,
+				bell_top + dir_tip * (bell_h * 0.55) + perp_tip * (bell_w * 0.72),
+				bell_top + dir_tip * bell_h + perp_tip * bell_w,
+				bell_top + dir_tip * bell_h - perp_tip * bell_w,
+				bell_top + dir_tip * (bell_h * 0.55) - perp_tip * (bell_w * 0.72),
+			])
+			_draw_safe_polygon(bell_poly, PackedColorArray([c_ink, c_ink, c_ink, c_ink, c_ink, c_ink]))
+			draw_line(bell_poly[4], bell_poly[3], c_acc, 1.35)
+			draw_circle(bell_top + dir_tip * (bell_h + 2.2), 2.1, c_ink)
+			draw_circle(bell_top + dir_tip * (bell_h + 2.2), 1.0, c_acc)
+			# Paired fern-frond silhouette leaflets branching off mid-cord.
+			for side: float in [-1.0, 1.0]:
+				var f_base := mid_pt - dir_mid * (4.0 if side < 0.0 else 0.0)
+				var f_tip := f_base + perp_mid * (side * (12.0 + h0 * 6.0)) + dir_mid * 9.0
+				_draw_feathered_taper(f_base, f_tip, 3.0, 0.7, 3.2, core_alpha * 0.88)
+				draw_line(f_base, f_tip, c_rim, 0.95)
+		"rain_foundry":
+			# Riveted ceiling flange + spoked pipe-valve wheel + forged iron chain-hook at tip.
+			var valve_c := anchor + dir_mid * minf(22.0, length * 0.28)
+			var valve_r := 7.6 + h0 * 2.4
+			draw_circle(valve_c, valve_r + 1.6, c_feather)
+			draw_arc(valve_c, valve_r, 0.0, TAU, 14, c_ink, 3.0)
+			draw_arc(valve_c, valve_r - 0.8, -PI * 0.85, PI * 0.15, 10, c_rim, 1.15)
+			for spk in 4:
+				var sa := clamped + float(spk) * (PI * 0.5)
+				var sd := Vector2(cos(sa), sin(sa))
+				draw_line(valve_c - sd * (valve_r - 1.2), valve_c + sd * (valve_r - 1.2), c_ink, 1.8)
+			draw_circle(valve_c, 2.4, c_ink)
+			draw_circle(valve_c, 1.1, c_acc)
+			# Forged J-hook silhouette suspended at end_pt.
+			var hook_c := end_pt + dir_tip * 6.5
+			var hook_r := 6.6 + h1 * 2.0
+			draw_arc(hook_c, hook_r, -0.25, PI * 1.18, 12, c_ink, 3.6)
+			draw_arc(hook_c, hook_r, 0.0, PI * 0.95, 10, c_rim, 1.15)
+			var barb_base := hook_c + Vector2(cos(PI * 1.18), sin(PI * 1.18)) * hook_r
+			draw_line(barb_base, barb_base + perp_tip * 3.8 - dir_tip * 3.2, c_ink, 2.4)
+		"salt_archive":
+			# Pointed Gothic tracery cusp at top bracket + crimson wax seal + twin swallowtail scroll ribbons.
+			var cusp := PackedVector2Array([
+				anchor - Vector2(10.0, 0.0),
+				anchor + Vector2(10.0, 0.0),
+				anchor + dir_mid * 13.0 + perp_mid * 3.2,
+				anchor + dir_mid * 17.5,
+				anchor + dir_mid * 13.0 - perp_mid * 3.2,
+			])
+			_draw_safe_polygon(cusp, PackedColorArray([c_ink, c_ink, c_ink, c_ink, c_ink]))
+			draw_line(cusp[2], cusp[3], c_rim, 1.0)
+			draw_line(cusp[4], cusp[3], c_rim, 1.0)
+			# Circular wax-seal medallion on mid-scroll.
+			draw_circle(mid_pt, 5.4, c_ink)
+			draw_circle(mid_pt, 3.4, c_acc)
+			draw_arc(mid_pt, 4.4, 0.0, TAU, 10, c_rim, 1.0)
+			# Twin tapered swallowtail ribbon tails trailing from end_pt.
+			var r_len := 14.0 + h1 * 7.0
+			var tail_a := PackedVector2Array([
+				end_pt - perp_tip * 4.0,
+				end_pt + perp_tip * 0.6,
+				end_pt + dir_tip * r_len + perp_tip * 2.4,
+				end_pt + dir_tip * (r_len - 4.2) - perp_tip * 1.2,
+				end_pt + dir_tip * r_len - perp_tip * 4.8,
+			])
+			_draw_safe_polygon(tail_a, PackedColorArray([c_ink, c_ink, c_ink, c_ink, c_ink]))
+			draw_line(tail_a[0], tail_a[4], c_rim, 1.0)
+			var tail_b_tip := end_pt + dir_tip * (r_len * 0.82) + perp_tip * (6.2 + h0 * 3.0)
+			_draw_feathered_taper(end_pt + perp_tip * 1.2, tail_b_tip, 2.6, 0.8, 2.8, core_alpha * 0.88)
+		"string_greenhouse":
+			# Thorn-pod tendril: alternating curved thorn barbs + swollen seed-pod silhouette + curled hook.
+			for k in 3:
+				var frac := 0.28 + float(k) * 0.24
+				var t_base := anchor.lerp(end_pt, frac)
+				var sgn := -1.0 if (k % 2 == 0) else 1.0
+				var thorn_tip := t_base + perp_mid * (sgn * (6.5 + h0 * 3.0)) - dir_mid * 2.5
+				var thorn := PackedVector2Array([
+					t_base - dir_mid * 2.6,
+					thorn_tip,
+					t_base + dir_mid * 3.0,
+				])
+				_draw_safe_polygon(thorn, PackedColorArray([c_ink, c_ink, c_ink]))
+				draw_line(t_base - dir_mid * 1.4, thorn_tip, c_rim, 0.95)
+			# Swollen ribbed thorn-pod hanging at tip.
+			var pod_c := end_pt + dir_tip * 7.5
+			var pod_r := 6.2 + h1 * 2.2
+			var pod := PackedVector2Array([
+				end_pt - perp_tip * 2.2,
+				end_pt + perp_tip * 2.2,
+				pod_c + perp_tip * pod_r,
+				pod_c + dir_tip * (pod_r * 1.45),
+				pod_c - perp_tip * pod_r,
+			])
+			_draw_safe_polygon(pod, PackedColorArray([c_ink, c_ink, c_ink, c_ink, c_ink]))
+			draw_line(end_pt, pod_c + dir_tip * (pod_r * 1.2), c_acc, 1.15)
+			draw_arc(pod_c + dir_tip * (pod_r * 1.55) + perp_tip * 3.2, 3.6, PI * 0.4, PI * 1.7, 8, c_ink, 1.8)
+		"obsidian_pilgrim":
+			# Cleaved basalt icicles flanking anchor + hanging hexagonal iron brazier cage at tip.
+			for side: float in [-1.0, 1.0]:
+				var ib := anchor + Vector2(side * (9.0 + h0 * 4.0), -1.0)
+				var it := ib + dir_mid * (18.0 + h1 * 12.0) + perp_mid * (side * 2.2)
+				var shard := PackedVector2Array([
+					ib - Vector2(3.6, 0.0),
+					ib + Vector2(3.6, 0.0),
+					it,
+				])
+				_draw_safe_polygon(shard, PackedColorArray([c_ink, c_ink, c_ink]))
+				draw_line(ib + Vector2(side * 1.5, 1.0), it, c_rim, 0.95)
+			# Suspended iron brazier cage at end_pt.
+			var bz_top := end_pt + dir_tip * 2.0
+			var bz_h := 13.0 + h0 * 3.5
+			var bz_w := 7.4 + h1 * 2.0
+			var brazier := PackedVector2Array([
+				bz_top - perp_tip * bz_w,
+				bz_top + perp_tip * bz_w,
+				bz_top + dir_tip * (bz_h * 0.65) + perp_tip * (bz_w * 0.72),
+				bz_top + dir_tip * bz_h,
+				bz_top + dir_tip * (bz_h * 0.65) - perp_tip * (bz_w * 0.72),
+			])
+			_draw_safe_polygon(brazier, PackedColorArray([c_ink, c_ink, c_ink, c_ink, c_ink]))
+			draw_line(brazier[0], brazier[1], c_rim, 1.3)
+			draw_line(bz_top + dir_tip * (bz_h * 0.34) - perp_tip * (bz_w * 0.56), bz_top + dir_tip * (bz_h * 0.34) + perp_tip * (bz_w * 0.56), c_acc, 1.6)
+			draw_circle(bz_top + dir_tip * (bz_h * 0.48), 1.6, c_acc)
+		"silent_crown":
+			# Bone-silver quatrefoil collar at mid_pt + elongated pointed lancet finial at end_pt.
+			var col_w := 5.6 + h0 * 1.6
+			var collar := PackedVector2Array([
+				mid_pt - dir_mid * 4.5,
+				mid_pt + perp_mid * col_w,
+				mid_pt + dir_mid * 4.5,
+				mid_pt - perp_mid * col_w,
+			])
+			_draw_safe_polygon(collar, PackedColorArray([c_ink, c_ink, c_ink, c_ink]))
+			draw_circle(mid_pt, 1.5, c_acc)
+			# Pointed bone-silver lancet spear finial.
+			var fin_len := 18.0 + h1 * 6.0
+			var fin_w := 5.4 + h0 * 1.6
+			var finial := PackedVector2Array([
+				end_pt - perp_tip * 2.4,
+				end_pt + perp_tip * 2.4,
+				end_pt + dir_tip * (fin_len * 0.34) + perp_tip * fin_w,
+				end_pt + dir_tip * fin_len,
+				end_pt + dir_tip * (fin_len * 0.34) - perp_tip * fin_w,
+			])
+			_draw_safe_polygon(finial, PackedColorArray([c_ink, c_ink, c_ink, c_ink, c_ink]))
+			draw_line(end_pt, end_pt + dir_tip * (fin_len - 1.5), c_rim, 1.25)
+			draw_line(finial[4], finial[2], c_rim, 1.0)
+
+
+func silhouette_craft_profile(theme: String = "") -> Dictionary:
+	var resolved := theme_id if theme.is_empty() else theme
+	return (FOREGROUND_CRAFT_PROFILES.get(resolved, FOREGROUND_CRAFT_PROFILES["moss_cavern"]) as Dictionary).duplicate()
+
+
+func visible_top_motif_count() -> int:
+	return _visible_top_motif_count
+
+
+func visible_bottom_motif_count() -> int:
+	return _visible_bottom_motif_count
+
+
+func visible_pendant_craft_count() -> int:
+	return _visible_pendant_craft_count
 
 
 func pendant_motif_kind() -> String:
@@ -457,6 +701,7 @@ func apply_pendant_airflow(local_x: float, velocity_x: float, strength: float = 
 
 
 func _draw_bottom_band_and_silhouettes(world_rect: Rect2, rect: Rect2, core_alpha: float) -> void:
+	_visible_bottom_motif_count = 0
 	if core_alpha <= 0.01:
 		return
 	var left := rect.position.x - 16.0
@@ -497,6 +742,7 @@ func _draw_bottom_band_and_silhouettes(world_rect: Rect2, rect: Rect2, core_alph
 		var edge_bias := clampf(absf(lx - local_center_x) / half_w, 0.0, 1.0)
 		var depth_scale := lerpf(0.74, 1.36, edge_bias * edge_bias)
 		_draw_bottom_theme_motif(lx, rect.end.y, depth_scale, h0, h1, h2, core_alpha)
+		_visible_bottom_motif_count += 1
 
 
 func _draw_corner_spandrel(rect: Rect2, is_left: bool, is_top: bool, core_alpha: float) -> void:
@@ -533,6 +779,13 @@ func _draw_corner_spandrel(rect: Rect2, is_left: bool, is_top: bool, core_alpha:
 			PackedVector2Array([arc_in[i], arc_in[i + 1], arc_out[i + 1], arc_out[i]]),
 			PackedColorArray([c_edge, c_edge, c_zero, c_zero])
 		)
+	# Subtle recessed architectural cusp/flange rim along the inner corner curve.
+	var prof: Dictionary = silhouette_craft_profile()
+	var rim_base: Color = prof.rim
+	var c_rim := Color(rim_base.r, rim_base.g, rim_base.b, core_alpha * 0.24)
+	draw_line(arc_in[0], arc_in[1], c_rim, 1.2)
+	draw_line(arc_in[1], arc_in[2], c_rim, 1.2)
+	draw_line(arc_in[2], arc_in[3], c_rim, 1.2)
 
 
 func _draw_feathered_taper(base_pos: Vector2, tip_pos: Vector2, half_base: float, half_tip: float, feather_px: float, core_alpha: float) -> void:
@@ -574,80 +827,220 @@ func _draw_feathered_taper(base_pos: Vector2, tip_pos: Vector2, half_base: float
 func _draw_top_theme_motif(wx: float, top_y: float, scale_k: float, h0: float, h1: float, h2: float, core_alpha: float) -> void:
 	var root_y := top_y + 2.0
 	var lean := (h1 - 0.5) * 28.0
+	var prof: Dictionary = silhouette_craft_profile()
+	var c_ink := Color(CORE_INK.r, CORE_INK.g, CORE_INK.b, core_alpha * 0.96)
+	var rim_base: Color = prof.rim
+	var acc_base: Color = prof.accent
+	var c_rim := Color(rim_base.r, rim_base.g, rim_base.b, core_alpha * 0.28)
+	var c_acc := Color(acc_base.r, acc_base.g, acc_base.b, core_alpha * 0.36)
 	if theme_id == "rain_foundry":
-		# Riveted I-beam gusset + hanging iron chain silhouette
+		# Riveted I-beam gusset + pipe valve wheel + hanging forged chain-hook silhouette
 		var girder_d := (34.0 + h0 * 32.0) * scale_k
 		_draw_feathered_arch_hump(wx, root_y, 1.0, 52.0 + h2 * 24.0, girder_d * 0.72, 8.5, core_alpha)
-		var chain_len := (52.0 + h1 * 56.0) * scale_k
-		_draw_feathered_taper(Vector2(wx, root_y + 6.0), Vector2(wx + lean * 0.25, root_y + chain_len), 6.2, 2.4, 7.0, core_alpha)
-		if h2 > 0.35:
-			_draw_feathered_arch_hump(wx + lean * 0.25, root_y + chain_len - 4.0, 1.0, 10.0, 13.0, 6.0, core_alpha * 0.92)
+		# Bolted gusset notch & subtle rivet studs along flange.
+		for rx_off: float in [-20.0, 0.0, 20.0]:
+			draw_circle(Vector2(wx + rx_off, root_y + 10.0), 1.6, c_rim)
+		var chain_len := (50.0 + h1 * 52.0) * scale_k
+		var tip := Vector2(wx + lean * 0.25, root_y + chain_len)
+		_draw_feathered_taper(Vector2(wx, root_y + 6.0), tip, 6.0, 2.2, 6.8, core_alpha)
+		if h2 > 0.32:
+			# Forged chain-hook arc & pipe-valve wheel silhouette.
+			draw_arc(tip + Vector2(0.0, 5.0), 6.2, -0.2, PI * 1.15, 10, c_ink, 3.2)
+			draw_arc(tip + Vector2(0.0, 5.0), 6.2, 0.1, PI * 0.92, 8, c_rim, 1.05)
+		else:
+			var vc := Vector2(wx + 24.0, root_y + girder_d * 0.45)
+			draw_arc(vc, 8.2, 0.0, TAU, 12, c_ink, 2.8)
+			draw_line(vc - Vector2(7.0, 0.0), vc + Vector2(7.0, 0.0), c_ink, 1.6)
+			draw_line(vc - Vector2(0.0, 7.0), vc + Vector2(0.0, 7.0), c_ink, 1.6)
+			draw_arc(vc, 7.5, -PI * 0.8, 0.0, 8, c_rim, 1.0)
 	elif theme_id == "salt_archive":
-		# Pointed Gothic cusp arch + draped archive tapestry curtain
+		# Pointed Gothic tracery cusp arch + wax-seal scroll ribbon silhouette
 		var drape_h := (46.0 + h0 * 50.0) * scale_k
-		_draw_feathered_arch_hump(wx - 24.0, root_y, 1.0, 44.0, drape_h * 0.70, 8.5, core_alpha)
-		_draw_feathered_taper(Vector2(wx + 12.0, root_y + 4.0), Vector2(wx + 12.0 + lean * 0.22, root_y + drape_h * 1.10), 16.0, 2.0, 8.5, core_alpha)
+		_draw_feathered_arch_hump(wx - 22.0, root_y, 1.0, 44.0, drape_h * 0.68, 8.5, core_alpha)
+		# Pointed Gothic trefoil cusp silhouette.
+		var cusp_tip := Vector2(wx - 22.0, root_y + drape_h * 0.84)
+		_draw_safe_polygon(
+			PackedVector2Array([Vector2(wx - 36.0, root_y + 6.0), Vector2(wx - 8.0, root_y + 6.0), cusp_tip]),
+			PackedColorArray([c_ink, c_ink, c_ink])
+		)
+		draw_line(Vector2(wx - 31.0, root_y + 12.0), cusp_tip, c_rim, 1.05)
+		var rib_tip := Vector2(wx + 14.0 + lean * 0.22, root_y + drape_h * 1.04)
+		_draw_feathered_taper(Vector2(wx + 14.0, root_y + 4.0), rib_tip, 14.0, 2.2, 8.0, core_alpha)
+		# Crimson wax-seal medallion & forked ribbon notch.
+		var seal_c := Vector2(wx + 14.0 + lean * 0.10, root_y + drape_h * 0.48)
+		draw_circle(seal_c, 4.8, c_ink)
+		draw_circle(seal_c, 2.8, c_acc)
 	elif theme_id == "string_greenhouse":
-		# Sweeping glasshouse arch rib + lush drooping vine boughs & closed thorn-bud
+		# Sweeping glasshouse arch rib + thorn-pod tendril vines
 		var bough_h := (48.0 + h0 * 54.0) * scale_k
 		_draw_feathered_arch_hump(wx, root_y, 1.0, 60.0 + h1 * 20.0, bough_h * 0.56, 9.0, core_alpha)
-		_draw_feathered_taper(Vector2(wx - 14.0, root_y + 4.0), Vector2(wx - 14.0 + lean, root_y + bough_h), 10.5, 1.4, 8.0, core_alpha)
-		_draw_feathered_taper(Vector2(wx + 18.0, root_y + 4.0), Vector2(wx + 18.0 + lean * 0.6, root_y + bough_h * 0.78), 8.0, 1.2, 7.5, core_alpha)
+		var vine_a := Vector2(wx - 14.0 + lean, root_y + bough_h)
+		var vine_b := Vector2(wx + 18.0 + lean * 0.6, root_y + bough_h * 0.78)
+		_draw_feathered_taper(Vector2(wx - 14.0, root_y + 4.0), vine_a, 10.0, 1.5, 8.0, core_alpha)
+		_draw_feathered_taper(Vector2(wx + 18.0, root_y + 4.0), vine_b, 7.6, 1.2, 7.2, core_alpha)
+		# Thorn barbs & teardrop thorn-pod at vine_a tip.
+		var mid_v := Vector2(wx - 14.0, root_y + 4.0).lerp(vine_a, 0.55)
+		_draw_safe_polygon(
+			PackedVector2Array([mid_v - Vector2(0.0, 3.0), mid_v + Vector2(8.5, -1.0), mid_v + Vector2(0.0, 3.5)]),
+			PackedColorArray([c_ink, c_ink, c_ink])
+		)
+		var pod_poly := PackedVector2Array([
+			vine_a + Vector2(-4.5, -2.0),
+			vine_a + Vector2(4.5, -2.0),
+			vine_a + Vector2(0.0, 9.5),
+		])
+		_draw_safe_polygon(pod_poly, PackedColorArray([c_ink, c_ink, c_ink]))
+		draw_line(vine_a + Vector2(0.0, -1.0), vine_a + Vector2(0.0, 8.0), c_acc, 1.1)
 	elif theme_id == "obsidian_pilgrim":
-		# Jagged columnar basalt spine + wind-torn pilgrim war banner
-		var spike_h := (48.0 + h0 * 54.0) * scale_k
-		_draw_feathered_taper(Vector2(wx, root_y + 2.0), Vector2(wx - 10.0 + lean * 0.4, root_y + spike_h), 20.0, 1.6, 8.0, core_alpha)
-		if h1 > 0.30:
-			_draw_feathered_taper(Vector2(wx + 26.0, root_y + 2.0), Vector2(wx + 8.0 - absf(lean) * 0.8, root_y + spike_h * 0.88), 12.5, 1.6, 8.0, core_alpha * 0.92)
+		# Jagged hexagonal basalt icicles + suspended iron brazier silhouette
+		var spike_h := (48.0 + h0 * 52.0) * scale_k
+		var s_tip := Vector2(wx - 10.0 + lean * 0.35, root_y + spike_h)
+		_draw_feathered_taper(Vector2(wx, root_y + 2.0), s_tip, 19.0, 1.6, 8.0, core_alpha)
+		draw_line(Vector2(wx + 4.0, root_y + 6.0), s_tip, c_rim, 1.0)
+		if h1 > 0.28:
+			var b_x := wx + 26.0
+			var b_y := root_y + spike_h * 0.64
+			_draw_feathered_taper(Vector2(b_x, root_y + 2.0), Vector2(b_x, b_y), 3.6, 1.8, 5.0, core_alpha * 0.94)
+			var basket := PackedVector2Array([
+				Vector2(b_x - 8.5, b_y),
+				Vector2(b_x + 8.5, b_y),
+				Vector2(b_x + 5.6, b_y + 10.5),
+				Vector2(b_x, b_y + 14.0),
+				Vector2(b_x - 5.6, b_y + 10.5),
+			])
+			_draw_safe_polygon(basket, PackedColorArray([c_ink, c_ink, c_ink, c_ink, c_ink]))
+			draw_line(Vector2(b_x - 4.8, b_y + 4.5), Vector2(b_x + 4.8, b_y + 4.5), c_acc, 1.5)
 	elif theme_id == "silent_crown":
-		# Cathedral rib-bone pointed arch + crimson-black ceremonial valance & spire
+		# Cathedral pointed lancet arch + bone-silver lancet finial spire
 		var rib_h := (46.0 + h0 * 50.0) * scale_k
-		_draw_feathered_arch_hump(wx, root_y, 1.0, 54.0, rib_h * 0.66, 8.5, core_alpha)
-		_draw_feathered_taper(Vector2(wx, root_y + 4.0), Vector2(wx + lean * 0.18, root_y + rib_h * 1.08), 12.0, 1.4, 8.0, core_alpha)
+		_draw_feathered_arch_hump(wx, root_y, 1.0, 54.0, rib_h * 0.64, 8.5, core_alpha)
+		var f_tip := Vector2(wx + lean * 0.16, root_y + rib_h * 1.06)
+		_draw_feathered_taper(Vector2(wx, root_y + 4.0), f_tip, 11.0, 1.4, 7.8, core_alpha)
+		# Carved lancet collar & silver center spine.
+		var collar_y := root_y + rib_h * 0.56
+		_draw_safe_polygon(
+			PackedVector2Array([
+				Vector2(wx - 7.5, collar_y),
+				Vector2(wx, collar_y - 4.5),
+				Vector2(wx + 7.5, collar_y),
+				Vector2(wx, collar_y + 4.5),
+			]),
+			PackedColorArray([c_ink, c_ink, c_ink, c_ink])
+		)
+		draw_line(Vector2(wx, root_y + 12.0), f_tip, c_rim, 1.15)
+		draw_circle(Vector2(wx, collar_y), 1.4, c_acc)
 	else:
-		# moss_cavern: Ancient bell-beam arch + drooping moss-draped aerial roots
-		var vine_h := (46.0 + h0 * 54.0) * scale_k
-		_draw_feathered_arch_hump(wx, root_y, 1.0, 56.0 + h2 * 20.0, vine_h * 0.56, 9.0, core_alpha)
-		_draw_feathered_taper(Vector2(wx - 10.0, root_y + 4.0), Vector2(wx - 10.0 + lean, root_y + vine_h), 11.5, 1.4, 8.5, core_alpha)
-		if h1 > 0.30:
-			_draw_feathered_taper(Vector2(wx + 22.0, root_y + 4.0), Vector2(wx + 22.0 + lean * 0.65, root_y + vine_h * 0.76), 7.5, 1.2, 7.5, core_alpha * 0.94)
+		# moss_cavern: Ancient bell-beam arch + hanging bronze handbell & drooping fern fronds
+		var vine_h := (46.0 + h0 * 52.0) * scale_k
+		_draw_feathered_arch_hump(wx, root_y, 1.0, 56.0 + h2 * 20.0, vine_h * 0.54, 9.0, core_alpha)
+		var v_tip := Vector2(wx - 10.0 + lean, root_y + vine_h)
+		_draw_feathered_taper(Vector2(wx - 10.0, root_y + 4.0), v_tip, 10.5, 1.4, 8.0, core_alpha)
+		# Paired fern leaflets along drooping aerial frond.
+		var f_mid := Vector2(wx - 10.0, root_y + 4.0).lerp(v_tip, 0.52)
+		_draw_feathered_taper(f_mid, f_mid + Vector2(-11.0, 7.0), 2.8, 0.7, 3.0, core_alpha * 0.88)
+		_draw_feathered_taper(f_mid, f_mid + Vector2(11.0, 8.0), 2.8, 0.7, 3.0, core_alpha * 0.88)
+		if h1 > 0.28:
+			# Miniature hanging bronze handbell silhouette suspended from beam arch.
+			var bx := wx + 22.0
+			var by := root_y + vine_h * 0.56
+			_draw_feathered_taper(Vector2(bx, root_y + 4.0), Vector2(bx, by), 2.6, 1.4, 4.2, core_alpha * 0.94)
+			var hbell := PackedVector2Array([
+				Vector2(bx - 3.2, by),
+				Vector2(bx + 3.2, by),
+				Vector2(bx + 7.4, by + 12.0),
+				Vector2(bx - 7.4, by + 12.0),
+			])
+			_draw_safe_polygon(hbell, PackedColorArray([c_ink, c_ink, c_ink, c_ink]))
+			draw_line(hbell[3], hbell[2], c_acc, 1.25)
+			draw_circle(Vector2(bx, by + 13.8), 1.8, c_ink)
 
 
 func _draw_bottom_theme_motif(wx: float, bot_y: float, scale_k: float, h0: float, h1: float, h2: float, core_alpha: float) -> void:
 	var root_y := bot_y - 2.0
 	var lean := (h1 - 0.5) * 30.0
+	var prof: Dictionary = silhouette_craft_profile()
+	var c_ink := Color(CORE_INK.r, CORE_INK.g, CORE_INK.b, core_alpha * 0.96)
+	var rim_base: Color = prof.rim
+	var acc_base: Color = prof.accent
+	var c_rim := Color(rim_base.r, rim_base.g, rim_base.b, core_alpha * 0.26)
+	var c_acc := Color(acc_base.r, acc_base.g, acc_base.b, core_alpha * 0.34)
 	if theme_id == "rain_foundry":
-		# Wrought-iron balustrade post + dark flanged canal pipe
+		# Wrought-iron balustrade post + flanged canal pipe & spoked valve wheel
 		var post_h := (34.0 + h0 * 38.0) * scale_k
 		_draw_feathered_arch_hump(wx + 20.0, root_y, -1.0, 42.0, post_h * 0.54, 7.5, core_alpha)
-		_draw_feathered_taper(Vector2(wx - 8.0, root_y - 2.0), Vector2(wx - 8.0, root_y - post_h), 7.5, 3.6, 7.0, core_alpha)
+		var p_top := Vector2(wx - 8.0, root_y - post_h)
+		_draw_feathered_taper(Vector2(wx - 8.0, root_y - 2.0), p_top, 7.5, 3.4, 7.0, core_alpha)
+		# Pipe valve wheel atop balustrade stanchion.
+		draw_arc(p_top, 6.8, 0.0, TAU, 12, c_ink, 2.6)
+		draw_line(p_top - Vector2(6.0, 0.0), p_top + Vector2(6.0, 0.0), c_ink, 1.5)
+		draw_arc(p_top, 6.2, -PI * 0.85, -PI * 0.1, 8, c_rim, 1.0)
 	elif theme_id == "salt_archive":
-		# Stacked folio silhouettes + weathered broken stele tablet
+		# Stacked folio silhouettes + Gothic lancet stele finial & ribbon tag
 		var stele_h := (34.0 + h0 * 40.0) * scale_k
 		_draw_feathered_arch_hump(wx - 14.0, root_y, -1.0, 40.0 + h2 * 16.0, stele_h * 0.58, 8.0, core_alpha)
-		_draw_feathered_taper(Vector2(wx + 16.0, root_y - 2.0), Vector2(wx + 16.0 + lean * 0.25, root_y - stele_h), 13.5, 5.0, 8.0, core_alpha)
+		var s_top := Vector2(wx + 16.0 + lean * 0.22, root_y - stele_h)
+		_draw_feathered_taper(Vector2(wx + 16.0, root_y - 2.0), s_top, 13.0, 4.2, 7.8, core_alpha)
+		# Gothic pointed pediment crown & wax-seal pip.
+		_draw_safe_polygon(
+			PackedVector2Array([s_top + Vector2(-6.5, 4.0), s_top + Vector2(6.5, 4.0), s_top + Vector2(0.0, -7.5)]),
+			PackedColorArray([c_ink, c_ink, c_ink])
+		)
+		draw_line(s_top + Vector2(-5.5, 3.5), s_top + Vector2(0.0, -6.5), c_rim, 1.0)
+		draw_circle(s_top + Vector2(0.0, 4.0), 2.1, c_acc)
 	elif theme_id == "string_greenhouse":
-		# Broad tropical leaf cluster + curled surface root blades
+		# Broad thorn-leaf cluster + curled root blades & upright bud pod
 		var leaf_h := (38.0 + h0 * 44.0) * scale_k
 		_draw_feathered_arch_hump(wx, root_y, -1.0, 50.0, leaf_h * 0.56, 8.5, core_alpha)
-		_draw_feathered_taper(Vector2(wx - 12.0, root_y - 2.0), Vector2(wx - 28.0 + lean, root_y - leaf_h), 12.5, 1.6, 8.0, core_alpha)
-		_draw_feathered_taper(Vector2(wx + 10.0, root_y - 2.0), Vector2(wx + 28.0 + lean * 0.5, root_y - leaf_h * 0.84), 10.5, 1.5, 7.5, core_alpha)
+		var l_tip := Vector2(wx - 28.0 + lean, root_y - leaf_h)
+		var r_tip := Vector2(wx + 28.0 + lean * 0.5, root_y - leaf_h * 0.84)
+		_draw_feathered_taper(Vector2(wx - 12.0, root_y - 2.0), l_tip, 12.0, 1.6, 8.0, core_alpha)
+		_draw_feathered_taper(Vector2(wx + 10.0, root_y - 2.0), r_tip, 10.0, 1.5, 7.5, core_alpha)
+		var bud_c := Vector2(wx, root_y - leaf_h * 0.62)
+		_draw_safe_polygon(
+			PackedVector2Array([bud_c + Vector2(-4.2, 4.0), bud_c + Vector2(4.2, 4.0), bud_c + Vector2(0.0, -7.0)]),
+			PackedColorArray([c_ink, c_ink, c_ink])
+		)
+		draw_circle(bud_c + Vector2(0.0, -2.0), 1.6, c_acc)
 	elif theme_id == "obsidian_pilgrim":
-		# Angular obsidian scree shards + spiked pilgrim road-stakes
+		# Cleaved basalt prism fangs + iron pilgrim brazier stake
 		var stake_h := (36.0 + h0 * 44.0) * scale_k
-		_draw_feathered_taper(Vector2(wx, root_y - 2.0), Vector2(wx + lean * 0.45, root_y - stake_h), 16.5, 1.4, 7.5, core_alpha)
+		var st_tip := Vector2(wx + lean * 0.40, root_y - stake_h)
+		_draw_feathered_taper(Vector2(wx, root_y - 2.0), st_tip, 16.0, 1.6, 7.5, core_alpha)
+		draw_line(Vector2(wx + 3.0, root_y - 8.0), st_tip, c_rim, 1.0)
 		_draw_feathered_arch_hump(wx + 26.0, root_y, -1.0, 36.0, stake_h * 0.52, 7.5, core_alpha)
+		if h2 > 0.35:
+			var cage_c := Vector2(wx + 26.0, root_y - stake_h * 0.58)
+			draw_line(cage_c - Vector2(4.5, 0.0), cage_c + Vector2(4.5, 0.0), c_acc, 1.5)
 	elif theme_id == "silent_crown":
-		# Carved bone balustrade spire + ossuary rib cluster
+		# Bone-silver lancet balustrade spire + carved ossuary finial ribs
 		var bone_h := (34.0 + h0 * 40.0) * scale_k
 		_draw_feathered_arch_hump(wx, root_y, -1.0, 44.0, bone_h * 0.54, 8.0, core_alpha)
-		_draw_feathered_taper(Vector2(wx, root_y - 2.0), Vector2(wx + lean * 0.18, root_y - bone_h * 1.06), 9.5, 1.8, 7.5, core_alpha)
+		var b_tip := Vector2(wx + lean * 0.16, root_y - bone_h * 1.06)
+		_draw_feathered_taper(Vector2(wx, root_y - 2.0), b_tip, 9.2, 1.6, 7.5, core_alpha)
+		var cross_y := root_y - bone_h * 0.66
+		_draw_safe_polygon(
+			PackedVector2Array([
+				Vector2(wx - 7.0, cross_y),
+				Vector2(wx, cross_y - 4.0),
+				Vector2(wx + 7.0, cross_y),
+				Vector2(wx, cross_y + 4.0),
+			]),
+			PackedColorArray([c_ink, c_ink, c_ink, c_ink])
+		)
+		draw_line(Vector2(wx, root_y - 10.0), b_tip, c_rim, 1.15)
+		draw_circle(Vector2(wx, cross_y), 1.35, c_acc)
 	else:
-		# moss_cavern: Layered black fern fronds + mossy foreground stone
+		# moss_cavern: Layered black fern fronds + mossy bell-stone foreground silhouette
 		var fern_h := (36.0 + h0 * 42.0) * scale_k
 		_draw_feathered_arch_hump(wx, root_y, -1.0, 48.0 + h2 * 16.0, fern_h * 0.56, 8.5, core_alpha)
-		_draw_feathered_taper(Vector2(wx - 8.0, root_y - 2.0), Vector2(wx - 24.0 + lean, root_y - fern_h), 10.0, 1.4, 7.5, core_alpha)
-		_draw_feathered_taper(Vector2(wx + 10.0, root_y - 2.0), Vector2(wx + 26.0 + lean * 0.6, root_y - fern_h * 0.84), 8.5, 1.4, 7.2, core_alpha)
+		var lf_tip := Vector2(wx - 24.0 + lean, root_y - fern_h)
+		var rf_tip := Vector2(wx + 26.0 + lean * 0.6, root_y - fern_h * 0.84)
+		_draw_feathered_taper(Vector2(wx - 8.0, root_y - 2.0), lf_tip, 9.8, 1.4, 7.5, core_alpha)
+		_draw_feathered_taper(Vector2(wx + 10.0, root_y - 2.0), rf_tip, 8.4, 1.4, 7.2, core_alpha)
+		# Fine serrated fern pinnae notches & soft moss rim.
+		var lf_mid := Vector2(wx - 8.0, root_y - 2.0).lerp(lf_tip, 0.55)
+		_draw_feathered_taper(lf_mid, lf_mid + Vector2(-9.0, -5.0), 2.4, 0.6, 2.8, core_alpha * 0.86)
+		draw_line(Vector2(wx - 8.0, root_y - 6.0), lf_tip, c_rim, 0.95)
 
 
 func _draw_feathered_arch_hump(cx: float, base_y: float, sign_y: float, half_w: float, height: float, feather_px: float, core_alpha: float) -> void:
