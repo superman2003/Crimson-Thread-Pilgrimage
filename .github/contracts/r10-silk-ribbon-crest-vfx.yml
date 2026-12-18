@@ -3,11 +3,13 @@ name: R10-2 protagonist Verlet silk ribbon and crest finisher / skill / tool VFX
 on:
   pull_request:
     paths:
+      - 'godot/scripts/player_controller.gd'
       - 'godot/scripts/player_silk_ribbon.gd'
       - 'godot/scripts/player_blade_arc.gd'
       - 'godot/scripts/player_effects.gd'
       - 'godot/scripts/player_skill_art.gd'
       - 'godot/scripts/player_tool_art.gd'
+      - 'godot/scripts/player_tool_effect.gd'
       - 'godot/scripts/r10_silk_ribbon_crest_vfx_validation.gd'
       - '.github/contracts/r10-silk-ribbon-crest-vfx.yml'
 

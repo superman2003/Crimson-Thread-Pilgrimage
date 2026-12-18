@@ -534,6 +534,16 @@ func _ready() -> void:
     GROUND_MOTION.configure_floor(self)
     hp_changed.emit(hp)
     energy_changed.emit(energy, max_energy)
+    call_deferred("_ensure_silk_ribbon_attached")
+
+
+func _ensure_silk_ribbon_attached() -> void:
+    if not is_inside_tree() or is_queued_for_deletion():
+        return
+    if ResourceLoader.exists("res://scripts/player_silk_ribbon.gd"):
+        var ribbon_script: Variant = load("res://scripts/player_silk_ribbon.gd")
+        if ribbon_script != null and ribbon_script.has_method("ensure_attached"):
+            ribbon_script.ensure_attached(self)
 
 
 func _physics_process(delta: float) -> void:

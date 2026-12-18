@@ -205,9 +205,13 @@ func _physics_process(delta: float) -> void:
 func _draw() -> void:
     if _custom_tool_art == "tri_pin":
         _draw_tri_pin()
+        if TOOL_ART.should_draw_craft_overlay(self):
+            TOOL_ART.draw_craft_overlay(self, "tri_pin", direction)
         return
     if _custom_tool_art == "spike_sphere":
         _draw_spike_sphere()
+        if TOOL_ART.should_draw_craft_overlay(self):
+            TOOL_ART.draw_craft_overlay(self, "spike_sphere", direction)
         return
     if not tool_art_family.is_empty():
         TOOL_ART.draw_frame(self, tool_art_family, TOOL_ART.active_frame(tool_art_family, elapsed, landed, warning_timer), direction)

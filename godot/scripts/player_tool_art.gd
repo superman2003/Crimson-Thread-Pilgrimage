@@ -16,6 +16,10 @@ const SALT_SHEEN := Color(0.82, 0.92, 1.0, 1.0)
 
 static var _quad := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 static var _hex := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+static var _overlay_draw_counts: Dictionary = {}
+
+static func overlay_draw_count(tool_id: String) -> int:
+    return int(_overlay_draw_counts.get(tool_id, 0))
 
 static func family_for(payload: Dictionary) -> String:
     if bool(payload.get("skill_effect", false)):
@@ -99,6 +103,7 @@ static func _draw_glint_diamond(host: Node2D, center: Vector2, angle: float, hal
     host.draw_colored_polygon(_quad, col)
 
 static func draw_craft_overlay(host: Node2D, tool_id: String, direction: int, alpha: float = 1.0) -> void:
+    _overlay_draw_counts[tool_id] = int(_overlay_draw_counts.get(tool_id, 0)) + 1
     var reduced := is_reduced_flash_for(host)
     var raw_elapsed: Variant = host.get("elapsed")
     var t := float(raw_elapsed) if (raw_elapsed is float or raw_elapsed is int) else 0.0
@@ -110,7 +115,7 @@ static func draw_craft_overlay(host: Node2D, tool_id: String, direction: int, al
         if not is_landed:
             var bvel: Variant = host.get("ballistic_velocity")
             var wake := (-((bvel as Vector2).normalized()) * 18.0) if (bvel is Vector2 and not (bvel as Vector2).is_zero_approx()) else Vector2(-dir_sign * 16.0, 6.0)
-            host.draw_line(wake, Vector2(-dir_sign * 2.0, -2.0), _craft_col(SILK_CRIMSON, base_a * 0.84, reduced), 1.5, true)
+            host.draw_line(wake, Vector2(-dir_sign * 2.0, -2.0), _craft_col(SILK_CRIMSON, base_a * 0.84, reduced), 1.5, false)
             if not reduced:
                 _draw_glint_diamond(host, Vector2(dir_sign * 4.0, -5.0), 0.35, 4.8, 1.25, _craft_col(SPECULAR_IVORY, base_a * 0.90, false))
                 _draw_glint_diamond(host, Vector2(dir_sign * 4.0, -5.0), 0.35 + PI * 0.5, 3.2, 0.95, _craft_col(METALLIC_BRONZE, base_a * 0.82, false))
@@ -119,15 +124,15 @@ static func draw_craft_overlay(host: Node2D, tool_id: String, direction: int, al
             var warn_u := clampf(1.0 - (float(raw_warn) if (raw_warn is float or raw_warn is int) else 0.2) / 0.35, 0.0, 1.0)
             var settle_r := lerpf(18.0, 10.5, warn_u)
             # Grounded settle collar & tightening fuse silk ring
-            host.draw_arc(Vector2(0.0, -4.0), settle_r, 0.0, TAU, 18, _craft_col(METALLIC_BRONZE, base_a * 0.85, reduced), 1.5, true)
-            host.draw_line(Vector2(-11.0, 0.0), Vector2(11.0, 0.0), _craft_col(SILK_CRIMSON, base_a * 0.72, reduced), 1.4, true)
+            host.draw_arc(Vector2(0.0, -4.0), settle_r, 0.0, TAU, 18, _craft_col(METALLIC_BRONZE, base_a * 0.85, reduced), 1.5, false)
+            host.draw_line(Vector2(-11.0, 0.0), Vector2(11.0, 0.0), _craft_col(SILK_CRIMSON, base_a * 0.72, reduced), 1.4, false)
         return
 
     if tool_id == "mine":
         # Grounded settle anchor pitons + taut horizontal tripwire silk guidelines + metallic spike specular glint
-        host.draw_line(Vector2(-24.0, -3.0), Vector2(24.0, -3.0), _craft_col(SILK_CRIMSON, base_a * 0.82, reduced), 1.3, true)
-        host.draw_line(Vector2(-15.0, 3.0), Vector2(-15.0, -3.0), _craft_col(METALLIC_BRONZE, base_a * 0.78, reduced), 1.5, true)
-        host.draw_line(Vector2(15.0, 3.0), Vector2(15.0, -3.0), _craft_col(METALLIC_BRONZE, base_a * 0.78, reduced), 1.5, true)
+        host.draw_line(Vector2(-24.0, -3.0), Vector2(24.0, -3.0), _craft_col(SILK_CRIMSON, base_a * 0.82, reduced), 1.3, false)
+        host.draw_line(Vector2(-15.0, 3.0), Vector2(-15.0, -3.0), _craft_col(METALLIC_BRONZE, base_a * 0.78, reduced), 1.5, false)
+        host.draw_line(Vector2(15.0, 3.0), Vector2(15.0, -3.0), _craft_col(METALLIC_BRONZE, base_a * 0.78, reduced), 1.5, false)
         if not reduced:
             var glint_pulse := 0.75 + 0.25 * sin(t * 10.0)
             _draw_glint_diamond(host, Vector2(0.0, -15.0), PI * 0.5, 5.2, 1.3, _craft_col(SPECULAR_IVORY, base_a * glint_pulse, false))
@@ -137,7 +142,7 @@ static func draw_craft_overlay(host: Node2D, tool_id: String, direction: int, al
     if tool_id == "fog":
         # Subtle translucent hexagonal salt-mist refraction facets + grounded flask settle base (strictly low alpha)
         var fog_a := minf(0.16 if reduced else 0.24, base_a * 0.55)
-        host.draw_arc(Vector2(0.0, 12.0), 22.0, 0.15, PI - 0.15, 14, _craft_col(SALT_SHEEN, fog_a, reduced), 1.3, true)
+        host.draw_arc(Vector2(0.0, 12.0), 22.0, 0.15, PI - 0.15, 14, _craft_col(SALT_SHEEN, fog_a, reduced), 1.3, false)
         var offsets := [Vector2(-34.0, -16.0), Vector2(28.0, -24.0), Vector2(6.0, 4.0)]
         for idx in range(3):
             var drift := Vector2.ZERO if reduced else Vector2(sin(t * 2.4 + float(idx) * 2.1) * 4.0, cos(t * 1.9 + float(idx)) * 3.0)
@@ -147,14 +152,14 @@ static func draw_craft_overlay(host: Node2D, tool_id: String, direction: int, al
                 var ang := float(k) * (TAU / 6.0) + (0.0 if reduced else t * 0.5)
                 _hex[k] = c + Vector2(cos(ang), sin(ang)) * r
             _hex[6] = _hex[0]
-            host.draw_polyline(_hex, _craft_col(SALT_SHEEN, fog_a, reduced), 1.05, true)
+            host.draw_polyline(_hex, _craft_col(SALT_SHEEN, fog_a, reduced), 1.05, false)
         return
 
     if tool_id == "lure":
         # Taut silk suspension thread + bronze clapper metallic specular glint + grounded acoustic ring
-        host.draw_line(Vector2(0.0, -28.0), Vector2(0.0, -10.0), _craft_col(SILK_CRIMSON, base_a * 0.86, reduced), 1.4, true)
-        host.draw_arc(Vector2(0.0, -4.0), 14.0, -0.75, 0.75, 10, _craft_col(METALLIC_BRONZE, base_a * 0.78, reduced), 1.3, true)
-        host.draw_arc(Vector2(0.0, -4.0), 14.0, PI - 0.75, PI + 0.75, 10, _craft_col(METALLIC_BRONZE, base_a * 0.78, reduced), 1.3, true)
+        host.draw_line(Vector2(0.0, -28.0), Vector2(0.0, -10.0), _craft_col(SILK_CRIMSON, base_a * 0.86, reduced), 1.4, false)
+        host.draw_arc(Vector2(0.0, -4.0), 14.0, -0.75, 0.75, 10, _craft_col(METALLIC_BRONZE, base_a * 0.78, reduced), 1.3, false)
+        host.draw_arc(Vector2(0.0, -4.0), 14.0, PI - 0.75, PI + 0.75, 10, _craft_col(METALLIC_BRONZE, base_a * 0.78, reduced), 1.3, false)
         if not reduced:
             _draw_glint_diamond(host, Vector2(3.0, -8.0), 0.0, 4.6, 1.2, _craft_col(SPECULAR_IVORY, base_a * 0.92, false))
         return
@@ -163,8 +168,10 @@ static func draw_craft_overlay(host: Node2D, tool_id: String, direction: int, al
         var flight_dir := Vector2(dir_sign, 0.0)
         if host.has_method("_tri_pin_flight_dir"):
             flight_dir = host.call("_tri_pin_flight_dir")
+        if flight_dir.is_zero_approx():
+            flight_dir = Vector2(dir_sign, 0.0)
         var ang := flight_dir.angle()
-        host.draw_line(-flight_dir * 26.0, -flight_dir * 6.0, _craft_col(SILK_CRIMSON, base_a * 0.85, reduced), 1.5, true)
+        host.draw_line(-flight_dir * 26.0, -flight_dir * 6.0, _craft_col(SILK_CRIMSON, base_a * 0.85, reduced), 1.5, false)
         if not reduced:
             _draw_glint_diamond(host, flight_dir * 14.0, ang, 6.2, 1.3, _craft_col(SPECULAR_IVORY, base_a * 0.95, false))
         return
@@ -172,7 +179,7 @@ static func draw_craft_overlay(host: Node2D, tool_id: String, direction: int, al
     if tool_id == "spike_sphere":
         var settled: bool = bool(host.get("_deploy_settled"))
         var radius := 16.5 if settled else 14.0
-        host.draw_arc(Vector2.ZERO, radius, 0.0, TAU, 18, _craft_col(SILK_CRIMSON, base_a * 0.72, reduced), 1.25, true)
+        host.draw_arc(Vector2.ZERO, radius, 0.0, TAU, 18, _craft_col(SILK_CRIMSON, base_a * 0.72, reduced), 1.25, false)
         if not reduced:
             _draw_glint_diamond(host, Vector2(0.0, -5.0), 0.0, 4.8, 1.2, _craft_col(SPECULAR_IVORY, base_a * 0.90, false))
 

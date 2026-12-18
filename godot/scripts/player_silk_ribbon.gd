@@ -65,6 +65,7 @@ var vault_burst_world: Vector2 = Vector2.ZERO
 var bind_snap_timer: float = 0.0
 var sim_clock: float = 0.0
 var sim_step_count: int = 0
+var redraw_request_count: int = 0
 
 var _initialized_rope: bool = false
 var _last_combat_gen: int = -1
@@ -185,6 +186,11 @@ func _player() -> Node2D:
 	return null
 
 
+func _request_redraw() -> void:
+	redraw_request_count += 1
+	queue_redraw()
+
+
 func _on_player_respawned() -> void:
 	tether_active = false
 	tether_is_harpoon = false
@@ -195,7 +201,7 @@ func _on_player_respawned() -> void:
 	var p := _player()
 	if p != null:
 		_reset_rope_to_player(p)
-		queue_redraw()
+		_request_redraw()
 
 
 func _apply_palette_for(raw_crest: String) -> void:
@@ -315,7 +321,7 @@ func step_simulation(delta: float) -> void:
 		_was_tether_active = false
 		if visible:
 			visible = false
-			queue_redraw()
+			_request_redraw()
 		return
 
 	var vis_alpha := _compute_visibility_alpha(player)
@@ -323,34 +329,52 @@ func step_simulation(delta: float) -> void:
 		current_alpha = 0.0
 		if visible:
 			visible = false
-			queue_redraw()
+			_request_redraw()
 		return
 
+	var dirty := false
+	var prev_crest := crest_id
+	var prev_reduced := reduced_flash
+	var prev_alpha := current_alpha
+
 	_apply_palette_for(CREST_MOVESETS.crest_id(player))
+	if crest_id != prev_crest:
+		dirty = true
 	reduced_flash = is_reduced_flash(player)
+	if reduced_flash != prev_reduced:
+		dirty = true
 	var max_alpha := REDUCED_MAX_ALPHA if reduced_flash else 0.92
 	current_alpha = minf(max_alpha, max_alpha * vis_alpha)
+	if not is_equal_approx(current_alpha, prev_alpha):
+		dirty = true
 
 	if not _initialized_rope:
 		_reset_rope_to_player(player)
+		dirty = true
 
 	var raw_gen: Variant = player.get("combat_effect_generation")
 	var cur_gen := int(raw_gen) if (raw_gen is int or raw_gen is float) else 0
 	var knot_now := _knot_world_for(player)
 	if cur_gen != _last_combat_gen and knot_now.distance_squared_to(_primary_world[0]) > TELEPORT_SNAP_DIST_SQ:
 		_reset_rope_to_player(player)
+		dirty = true
 	elif knot_now.distance_squared_to(_primary_world[0]) > TELEPORT_SNAP_DIST_SQ:
 		_reset_rope_to_player(player)
+		dirty = true
 	_last_combat_gen = cur_gen
 
 	if not visible:
 		visible = true
-		queue_redraw()
+		dirty = true
 
 	# Freeze decorative Verlet integration cleanly when UI-locked, decorative motion disabled, or time_scale == 0.
 	if player.get("ui_input_locked") == true or not DECORATIVE_MOTION.enabled:
+		if dirty:
+			_request_redraw()
 		return
 	if Engine.time_scale <= 0.0001 or not is_finite(delta) or delta <= 0.0:
+		if dirty:
+			_request_redraw()
 		return
 
 	var dt := clampf(delta, 0.0005, 0.05)
@@ -397,7 +421,7 @@ func step_simulation(delta: float) -> void:
 		flare_intensity = 0.85
 		_was_bind_healing = true
 		_step_bind_coil(knot_now, cloth_now, face, dt)
-		queue_redraw()
+		_request_redraw()
 		return
 	elif _was_bind_healing:
 		_was_bind_healing = false
@@ -496,7 +520,7 @@ func step_simulation(delta: float) -> void:
 
 	_integrate_verlet_chain(_primary_world, _primary_prev, PRIMARY_COUNT, knot_now, seg_primary, damping, accel, dt)
 	_integrate_verlet_chain(_secondary_world, _secondary_prev, SECONDARY_COUNT, cloth_now, seg_secondary, damping, accel * 0.88 + Vector2(0.0, 45.0), dt)
-	queue_redraw()
+	_request_redraw()
 
 
 func _step_bind_coil(knot_world: Vector2, cloth_world: Vector2, face: float, dt: float) -> void:

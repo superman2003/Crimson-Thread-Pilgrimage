@@ -17,6 +17,7 @@ const CONTACT_ART := preload("res://scripts/player_contact_art.gd")
 const SKILL_ART := preload("res://scripts/player_skill_art.gd")
 const TOOL_ART := preload("res://scripts/player_tool_art.gd")
 const TOOL_EFFECT := preload("res://scripts/player_tool_effect.gd")
+const BUILD_SYSTEM := preload("res://scripts/build_system.gd")
 const CREST_MOVESETS := preload("res://scripts/player_crest_movesets.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 const POLICY := preload("res://scripts/combat_visual_policy.gd")
@@ -61,6 +62,14 @@ func _draw_gl_frame() -> void:
 	if RenderingServer.render_loop_enabled:
 		await RenderingServer.frame_post_draw
 	else:
+		RenderingServer.force_draw(false)
+
+
+func _flush_draw() -> void:
+	if DisplayServer.get_name() != "headless":
+		await _draw_gl_frame()
+	else:
+		await _frames(2)
 		RenderingServer.force_draw(false)
 
 
@@ -160,10 +169,12 @@ func _run() -> void:
 
 func _verify_silk_ribbon_lifecycle_and_verlet() -> void:
 	# 0. Bare-stage pixel-fixture guard: without a live gameplay host or explicit opt-in,
-	#    SILK_RIBBON.ensure_attached skips attaching so bare Sprite2D parity fixtures stay untouched.
-	_check(SILK_RIBBON.ensure_attached(player) == null and player.get_node_or_null("PlayerSilkRibbon") == null,
+	#    neither player_controller._ready() nor SILK_RIBBON.ensure_attached mounts PlayerSilkRibbon,
+	#    so bare Sprite2D parity fixtures (e.g. player_idle_motion_validation.gd) stay untouched.
+	_check(player.get_node_or_null("PlayerSilkRibbon") == null and SILK_RIBBON.ensure_attached(player) == null,
 		"Bare Node2D stage without live level host or probe opt-in skips PlayerSilkRibbon attachment")
-	# Real gameplay host (exposing world_node()) attaches automatically without probe opt-in:
+	# Real gameplay host (exposing world_node()) proactively attaches PlayerSilkRibbon in _ready()
+	# BEFORE any attack, dash, double-jump, heal, or hurt occurs:
 	var live_host := LiveLevelHostStub.new()
 	root.add_child(live_host)
 	var host_player := PLAYER_SCENE.instantiate() as CharacterBody2D
@@ -172,10 +183,32 @@ func _verify_silk_ribbon_lifecycle_and_verlet() -> void:
 	live_host.add_child(host_player)
 	host_player.set_physics_process(false)
 	host_player.feel = null
-	var live_ribbon := SILK_RIBBON.ensure_attached(host_player)
-	_check(live_ribbon != null and live_ribbon.get_parent() == host_player,
-		"Live gameplay host attaches PlayerSilkRibbon automatically without probe meta")
+	await _frames(2)
+	var live_ribbon := host_player.get_node_or_null("PlayerSilkRibbon") as Node2D
+	_check(live_ribbon != null and live_ribbon.get_script() == SILK_RIBBON and live_ribbon.get_parent() == host_player and live_ribbon.visible and live_ribbon.current_alpha > 0.5 and host_player.sprite.get_child_count() == 0,
+		"Freshly spawned gameplay Player proactively mounts visible PlayerSilkRibbon before any combat/dash action")
+	# Also verify proactive mount initializes & draws cleanly once when DECORATIVE_MOTION.enabled == false:
+	DECORATIVE_MOTION.enabled = false
+	var frozen_player := PLAYER_SCENE.instantiate() as CharacterBody2D
+	frozen_player.set_script(QuietPlayer)
+	frozen_player.get_node("Camera2D").enabled = false
+	live_host.add_child(frozen_player)
+	frozen_player.set_physics_process(false)
+	frozen_player.feel = null
+	await _frames(2)
+	var frozen_ribbon := frozen_player.get_node_or_null("PlayerSilkRibbon") as Node2D
+	_check(frozen_ribbon != null and frozen_ribbon.visible and frozen_ribbon.current_alpha > 0.5 and frozen_ribbon.redraw_request_count >= 1,
+		"Freshly spawned gameplay Player under DECORATIVE_MOTION.enabled = false mounts visible ribbon with initial redraw")
+	if frozen_ribbon != null:
+		frozen_ribbon.set_process(false)
+		var steady_rc: int = frozen_ribbon.redraw_request_count
+		for _s in range(3):
+			frozen_ribbon.step_simulation(0.05)
+		_check(frozen_ribbon.redraw_request_count == steady_rc,
+			"Freshly spawned frozen ribbon emits 0 steady-state redraws on subsequent unchanged frames")
+	DECORATIVE_MOTION.enabled = true
 	AUDIO_RETIREMENT.retire_tree(live_host)
+	frozen_player.free()
 	host_player.free()
 	live_host.free()
 
@@ -347,12 +380,59 @@ func _verify_silk_ribbon_lifecycle_and_verlet() -> void:
 	player.ui_input_locked = false
 
 	# Freeze under DECORATIVE_MOTION.enabled = false:
+	# Must freeze Verlet motion AND redraw exactly once on crest/reduced_flash/teleport state change,
+	# then emit 0 steady-state redraws on subsequent unchanged frames.
+	player.apply_build_stats({"crest_id": "crimson", "mechanism_unlocked": true, "crimson_repaired": true})
+	player.set_meta("accessibility", {"flash_enabled": true})
+	ribbon.step_simulation(1.0 / 60.0)
 	var clock_before_dm: float = ribbon.sim_clock
 	var tip_before_dm: Vector2 = ribbon.primary_nodes_world()[6]
 	DECORATIVE_MOTION.enabled = false
+	var r_steady: int = ribbon.redraw_request_count
+	for _k in range(4):
+		ribbon.step_simulation(0.05)
+	_check(is_equal_approx(ribbon.sim_clock, clock_before_dm) and ribbon.primary_nodes_world()[6].is_equal_approx(tip_before_dm) and ribbon.redraw_request_count == r_steady,
+		"PlayerSilkRibbon freezes simulation and emits 0 steady-state redraws under DECORATIVE_MOTION.enabled = false")
+	# State change 1: crest palette switch under DECORATIVE_MOTION.enabled = false
+	player.apply_build_stats({"crest_id": "bell", "mechanism_unlocked": true, "crimson_repaired": true})
 	ribbon.step_simulation(0.05)
-	_check(is_equal_approx(ribbon.sim_clock, clock_before_dm) and ribbon.primary_nodes_world()[6].is_equal_approx(tip_before_dm),
-		"PlayerSilkRibbon freezes simulation under DECORATIVE_MOTION.enabled = false")
+	_check(ribbon.crest_id == "bell" and ribbon.redraw_request_count == r_steady + 1,
+		"DECORATIVE_MOTION.enabled = false redraws once on crest palette switch")
+	for _k in range(4):
+		ribbon.step_simulation(0.05)
+	_check(ribbon.redraw_request_count == r_steady + 1,
+		"DECORATIVE_MOTION.enabled = false returns to 0 steady-state redraws after crest switch")
+	# State change 2: reduced_flash toggle under DECORATIVE_MOTION.enabled = false
+	var r_flash: int = ribbon.redraw_request_count
+	player.set_meta("accessibility", {"flash_enabled": false})
+	ribbon.step_simulation(0.05)
+	_check(ribbon.reduced_flash and ribbon.current_alpha <= 0.4001 and ribbon.redraw_request_count == r_flash + 1,
+		"DECORATIVE_MOTION.enabled = false redraws once when reduced_flash turns on")
+	for _k in range(4):
+		ribbon.step_simulation(0.05)
+	_check(ribbon.redraw_request_count == r_flash + 1,
+		"DECORATIVE_MOTION.enabled = false emits 0 steady-state redraws while reduced_flash stays on")
+	player.set_meta("accessibility", {"flash_enabled": true})
+	ribbon.step_simulation(0.05)
+	_check(not ribbon.reduced_flash and ribbon.redraw_request_count == r_flash + 2,
+		"DECORATIVE_MOTION.enabled = false redraws once when reduced_flash turns off")
+	for _k in range(4):
+		ribbon.step_simulation(0.05)
+	_check(ribbon.redraw_request_count == r_flash + 2,
+		"DECORATIVE_MOTION.enabled = false emits 0 steady-state redraws after reduced_flash turns off")
+	# State change 3: teleport snap (_reset_rope_to_player) under DECORATIVE_MOTION.enabled = false
+	var r_tp: int = ribbon.redraw_request_count
+	var pos_before_tp := player.global_position
+	player.global_position = pos_before_tp + Vector2(420.0, 0.0)
+	ribbon.step_simulation(0.05)
+	_check(ribbon.primary_nodes_world()[0].distance_to(ribbon._knot_world_for(player)) < 0.01 and ribbon.redraw_request_count == r_tp + 1,
+		"DECORATIVE_MOTION.enabled = false redraws once when teleport resets Verlet rope")
+	for _k in range(4):
+		ribbon.step_simulation(0.05)
+	_check(ribbon.redraw_request_count == r_tp + 1,
+		"DECORATIVE_MOTION.enabled = false emits 0 steady-state redraws after teleport reset")
+	player.global_position = pos_before_tp
+	player.apply_build_stats({"crest_id": "crimson", "mechanism_unlocked": true, "crimson_repaired": true})
 	DECORATIVE_MOTION.enabled = true
 	player.velocity = Vector2.ZERO
 
@@ -472,25 +552,155 @@ func _verify_skill_filigree_and_tool_craft() -> void:
 			player.set_meta("accessibility", {"flash_enabled": true})
 			fx.queue_free()
 
+	# Regression 2: resolve_branch() respects authoritative empty string "" for untrained skills
+	# even when passive charms (spur + tide_reel -> needle range 567 >= 520) or bell_pressure >= 2
+	# (shockwave stagger 0.6 >= 0.35) push numeric payload stats above heuristic thresholds.
+	var bs_needle := BUILD_SYSTEM.new()
+	bs_needle.unlock_event("repair_crimson")
+	bs_needle.sync_progress({}, "", {"skill_needle_learned": true, "charm_spur_found": true})
+	bs_needle._unlock("unlocked_passives", "tide_reel")
+	var eq_res: Dictionary = bs_needle.equip_passives(["spur", "tide_reel"])
+	var sel_res: Dictionary = bs_needle.select_skill("needle", 0)
+	_check(bool(eq_res.get("ok", false)) and bool(sel_res.get("ok", false)) and bs_needle.skill_branch("needle") == "",
+		"BuildSystem fixture equips untrained needle with spur + tide_reel")
+	await _reset_player("crimson", bs_needle.profile())
+	player.build_system = bs_needle
+	player.energy = player.max_energy
+	player.skill_cooldown = 0.0
+	_check(player.cast_selected_skill(), "Untrained needle with spur + tide_reel casts via real player action")
+	player._update_attack(player.attack_windup + 0.01)
+	var needle_fx: Node2D = null
+	for child in arena.get_children():
+		if child.get_script() == TOOL_EFFECT and not child.is_queued_for_deletion():
+			needle_fx = child as Node2D
+			needle_fx.set_physics_process(false)
+	_check(needle_fx != null and not needle_fx.payload.has("branch") and float(needle_fx.payload.get("range", 0.0)) >= 560.0,
+		"Real untrained needle cast produces range >= 560 without payload.branch (got %.1f)" % (float(needle_fx.payload.get("range", 0.0)) if needle_fx != null else -1.0))
+	if needle_fx != null:
+		_check(SKILL_ART.resolve_branch(needle_fx, "needle") == "",
+			"Untrained needle with spur + tide_reel resolves to '' via active_skill (not heuristic 'a')")
+		player.active_skill.clear()
+		_check(SKILL_ART.resolve_branch(needle_fx, "needle") == "",
+			"Untrained needle with spur + tide_reel still resolves to '' via build_system.skill_branch after active_skill clears")
+		player.build_system = null
+		player.selected_skill = {"id": "needle", "branch": ""}
+		_check(SKILL_ART.resolve_branch(needle_fx, "needle") == "",
+			"Untrained needle with spur + tide_reel resolves to '' via authoritative selected_skill.branch")
+		player.build_system = bs_needle
+		bs_needle.state.skill_levels["needle"] = 1
+		_check(SKILL_ART.resolve_branch(needle_fx, "needle") == "a",
+			"Trained needle branch A resolves to 'a' via build_system.skill_branch")
+		bs_needle.state.skill_levels["needle"] = 2
+		_check(SKILL_ART.resolve_branch(needle_fx, "needle") == "b",
+			"Trained needle branch B resolves to 'b' via build_system.skill_branch")
+		needle_fx.queue_free()
+	player.build_system = null
+	player.selected_skill.clear()
+	await _frames(1)
+
+	var bs_bell := BUILD_SYSTEM.new()
+	bs_bell.unlock_event("repair_bell")
+	bs_bell.sync_progress({}, "", {"skill_shockwave_learned": true, "seal_bell_repaired": true})
+	var sw_crest: Dictionary = bs_bell.switch_crest("bell")
+	var sw_sel: Dictionary = bs_bell.select_skill("shockwave", 0)
+	_check(bool(sw_crest.get("ok", false)) and bool(sw_sel.get("ok", false)) and bs_bell.skill_branch("shockwave") == "",
+		"BuildSystem fixture equips untrained shockwave on bell crest")
+	await _reset_player("bell", bs_bell.profile())
+	player.build_system = bs_bell
+	player.bell_pressure = 2
+	player.energy = player.max_energy
+	player.skill_cooldown = 0.0
+	_check(player.cast_selected_skill(), "Untrained shockwave with bell_pressure = 2 casts via real player action")
+	player._update_attack(player.attack_windup + 0.01)
+	var wave_fx: Node2D = null
+	for child in arena.get_children():
+		if child.get_script() == TOOL_EFFECT and not child.is_queued_for_deletion():
+			wave_fx = child as Node2D
+			wave_fx.set_physics_process(false)
+	_check(wave_fx != null and not wave_fx.payload.has("branch") and float(wave_fx.payload.get("stagger", 0.0)) >= 0.59,
+		"Real untrained shockwave with bell_pressure = 2 produces stagger >= 0.6 without payload.branch (got %.2f)" % (float(wave_fx.payload.get("stagger", 0.0)) if wave_fx != null else -1.0))
+	if wave_fx != null:
+		_check(SKILL_ART.resolve_branch(wave_fx, "shockwave") == "",
+			"Untrained shockwave with bell_pressure >= 2 resolves to '' via active_skill (not heuristic 'b')")
+		player.active_skill.clear()
+		_check(SKILL_ART.resolve_branch(wave_fx, "shockwave") == "",
+			"Untrained shockwave with bell_pressure >= 2 resolves to '' via build_system.skill_branch after active_skill clears")
+		player.build_system = null
+		player.selected_skill = {"id": "shockwave", "branch": ""}
+		_check(SKILL_ART.resolve_branch(wave_fx, "shockwave") == "",
+			"Untrained shockwave with bell_pressure >= 2 resolves to '' via authoritative selected_skill.branch")
+		player.build_system = bs_bell
+		bs_bell.state.skill_levels["shockwave"] = 2
+		_check(SKILL_ART.resolve_branch(wave_fx, "shockwave") == "b",
+			"Trained shockwave branch B resolves to 'b' via build_system.skill_branch")
+		wave_fx.queue_free()
+	player.build_system = null
+	player.selected_skill.clear()
+	await _frames(1)
+
+	# Standalone probe without owner_player / build_system still falls back to numeric heuristic
+	var probe_fx := TOOL_EFFECT.new()
+	probe_fx.payload = {"kind": "projectile", "skill_effect": true, "range": 620.0}
+	probe_fx.owner_player = null
+	_check(SKILL_ART.resolve_branch(probe_fx, "needle") == "a",
+		"Standalone probe without authoritative owner/build_system keeps numeric heuristic fallback")
+	probe_fx.payload["branch"] = ""
+	_check(SKILL_ART.resolve_branch(probe_fx, "needle") == "",
+		"Explicit payload.branch == '' overrides numeric heuristic authoritatively")
+	probe_fx.free()
+	await _reset_player("crimson")
+
 	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/build_catalog.json"))
+	var plain_owner := CharacterBody2D.new()
+	arena.add_child(plain_owner)
 	for tool_id in ["shard", "mine", "fog", "lure", "tri_pin", "spike_sphere"]:
 		var row: Dictionary = catalog.tools[tool_id].duplicate(true)
 		row["id"] = tool_id
+		if tool_id == "tri_pin":
+			row["fan_subprojectile"] = true
 		var tfx := TOOL_EFFECT.new()
 		tfx.payload = row
 		tfx.owner_player = player
 		tfx.direction = 1
+		var overlay_before := TOOL_ART.overlay_draw_count(tool_id)
+		var draw_hits := [0]
+		tfx.draw.connect(func() -> void: draw_hits[0] += 1)
 		arena.add_child(tfx)
 		tfx.set_physics_process(false)
 		var cprof := TOOL_ART.craft_profile(tfx, tool_id)
 		_check(bool(cprof.get("enabled", false)) and tfx.get_child_count() == 0 and _count_particles(tfx) == 0,
 			"Tool '%s' enables zero-child zero-particle metallic/silk craft overlay" % tool_id)
+		tfx.queue_redraw()
+		await _flush_draw()
+		_check(draw_hits[0] >= 1 and TOOL_ART.overlay_draw_count(tool_id) > overlay_before,
+			"Tool '%s' draw-flushed player_tool_effect._draw() invokes TOOL_ART.draw_craft_overlay()" % tool_id)
 		player.set_meta("accessibility", {"flash_enabled": false})
 		var low_cprof := TOOL_ART.craft_profile(tfx, tool_id)
 		_check(bool(low_cprof.get("reduced_flash", false)) and float(low_cprof.get("max_alpha", 1.0)) <= 0.4001,
 			"Tool '%s' craft overlay clamps reduced_flash max_alpha <= 0.40" % tool_id)
+		var reduced_before := TOOL_ART.overlay_draw_count(tool_id)
+		tfx.queue_redraw()
+		await _flush_draw()
+		_check(TOOL_ART.overlay_draw_count(tool_id) > reduced_before,
+			"Tool '%s' draws reduced-flash craft overlay cleanly without errors" % tool_id)
 		player.set_meta("accessibility", {"flash_enabled": true})
 		tfx.queue_free()
+		if tool_id in ["tri_pin", "spike_sphere"]:
+			var plain_fx := TOOL_EFFECT.new()
+			plain_fx.payload = row.duplicate(true)
+			plain_fx.owner_player = plain_owner
+			plain_fx.direction = 1
+			var plain_overlay_before := TOOL_ART.overlay_draw_count(tool_id)
+			var plain_draws := [0]
+			plain_fx.draw.connect(func() -> void: plain_draws[0] += 1)
+			arena.add_child(plain_fx)
+			plain_fx.set_physics_process(false)
+			plain_fx.queue_redraw()
+			await _flush_draw()
+			_check(plain_draws[0] >= 1 and TOOL_ART.overlay_draw_count(tool_id) == plain_overlay_before,
+				"Tool '%s' skips craft overlay when owner lacks _crest() / craft_overlay opt-in" % tool_id)
+			plain_fx.queue_free()
+	plain_owner.queue_free()
 
 	await _frames(2)
 	_check(get_nodes_in_group(POLICY.SECONDARY_GROUP).size() == sec_before,
@@ -598,6 +808,69 @@ func _verify_real_gl_pixels() -> void:
 		await process_frame
 	_check(branch_hashes[""] != branch_hashes["a"] and branch_hashes["a"] != branch_hashes["b"] and branch_hashes[""] != branch_hashes["b"],
 		"OpenGL3 renders 3 distinct C04 calibration silk filigree silhouettes for base, branch 'a', and branch 'b'")
+
+	# 4. Verify tri_pin and spike_sphere custom tool_effect._draw() visually composite craft overlay in OpenGL3
+	var tool_catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/build_catalog.json"))
+	var gl_plain_owner := CharacterBody2D.new()
+	stage.add_child(gl_plain_owner)
+	for custom_tool in ["tri_pin", "spike_sphere"]:
+		var row: Dictionary = tool_catalog.tools[custom_tool].duplicate(true)
+		row["id"] = custom_tool
+		if custom_tool == "tri_pin":
+			row["fan_subprojectile"] = true
+		var hashes: Dictionary = {}
+		for mode in ["plain", "craft", "reduced"]:
+			var cfx := TOOL_EFFECT.new()
+			cfx.payload = row.duplicate(true)
+			cfx.owner_player = gl_plain_owner if mode == "plain" else sub_player
+			cfx.direction = 1
+			cfx.position = Vector2(210.0, 130.0)
+			if mode == "reduced":
+				sub_player.set_meta("accessibility", {"flash_enabled": false})
+			else:
+				sub_player.set_meta("accessibility", {"flash_enabled": true})
+			stage.add_child(cfx)
+			cfx.set_physics_process(false)
+			cfx.elapsed = 0.08
+			cfx.queue_redraw()
+			await _draw_gl_frame()
+			var t_img := vp.get_texture().get_image().get_region(Rect2i(160, 80, 100, 100))
+			_check(t_img.get_used_rect().has_area(), "OpenGL3 renders visible pixels for '%s' (%s)" % [custom_tool, mode])
+			hashes[mode] = t_img.get_data().hex_encode().sha256_text()
+			cfx.free()
+			await process_frame
+		sub_player.set_meta("accessibility", {"flash_enabled": true})
+		_check(hashes["plain"] != hashes["craft"] and hashes["craft"] != hashes["reduced"],
+			"OpenGL3 '%s' craft overlay visibly alters rendered pixels vs plain base and respects reduced_flash" % custom_tool)
+	gl_plain_owner.free()
+
+	# 5. Verify DECORATIVE_MOTION.enabled = false visibly redraws OpenGL3 pixels on crest change, then 0 steady-state redraws
+	sub_player.sprite.visible = true
+	sub_player.apply_build_stats({"crest_id": "crimson", "mechanism_unlocked": true, "crimson_repaired": true})
+	sub_ribbon.visible = true
+	DECORATIVE_MOTION.enabled = true
+	sub_ribbon.step_simulation(1.0 / 60.0)
+	await _draw_gl_frame()
+	var gl_draw_count := [0]
+	var gl_draw_cb := func() -> void: gl_draw_count[0] += 1
+	sub_ribbon.draw.connect(gl_draw_cb)
+	DECORATIVE_MOTION.enabled = false
+	sub_ribbon.step_simulation(0.05)
+	await _draw_gl_frame()
+	var gl_crimson_hash := vp.get_texture().get_image().get_region(Rect2i(110, 90, 80, 90)).get_data().hex_encode().sha256_text()
+	var draws_before_change: int = gl_draw_count[0]
+	sub_player.apply_build_stats({"crest_id": "bell", "mechanism_unlocked": true, "crimson_repaired": true})
+	sub_ribbon.step_simulation(0.05)
+	await _draw_gl_frame()
+	var gl_bell_hash := vp.get_texture().get_image().get_region(Rect2i(110, 90, 80, 90)).get_data().hex_encode().sha256_text()
+	var draws_after_change: int = gl_draw_count[0]
+	sub_ribbon.step_simulation(0.05)
+	await _draw_gl_frame()
+	var draws_after_steady: int = gl_draw_count[0]
+	sub_ribbon.draw.disconnect(gl_draw_cb)
+	DECORATIVE_MOTION.enabled = true
+	_check(gl_crimson_hash != gl_bell_hash and draws_after_change == draws_before_change + 1 and draws_after_steady == draws_after_change,
+		"OpenGL3 updates PlayerSilkRibbon pixels once on crest switch under DECORATIVE_MOTION.enabled = false, then 0 steady-state redraws")
 
 	AUDIO_RETIREMENT.retire_tree(vp)
 	sub_player.free()

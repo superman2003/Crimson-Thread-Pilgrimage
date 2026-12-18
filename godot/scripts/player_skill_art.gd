@@ -99,17 +99,21 @@ static func resolve_branch(host:Node2D,family:String)->String:
     if owner is Node and is_instance_valid(owner):
         var p:=owner as Node
         var active_sk:Variant=p.get("active_skill")
-        if active_sk is Dictionary and String((active_sk as Dictionary).get("id",""))==family:
-            var ab:=String((active_sk as Dictionary).get("branch",""))
-            if ab in ["a","b"]:return ab
+        if active_sk is Dictionary:
+            var ad:=active_sk as Dictionary
+            if String(ad.get("id",""))==family and ad.has("branch"):
+                var ab:=String(ad.get("branch",""))
+                return ab if ab in ["a","b"] else ""
         var bs:Variant=p.get("build_system")
         if bs is Object and is_instance_valid(bs) and bs.has_method("skill_branch"):
             var bb:=String(bs.call("skill_branch",family))
-            if bb in ["a","b"]:return bb
+            return bb if bb in ["a","b"] else ""
         var sel_sk:Variant=p.get("selected_skill")
-        if sel_sk is Dictionary and String((sel_sk as Dictionary).get("id",""))==family:
-            var sb:=String((sel_sk as Dictionary).get("branch",""))
-            if sb in ["a","b"]:return sb
+        if sel_sk is Dictionary:
+            var sd:=sel_sk as Dictionary
+            if String(sd.get("id",""))==family and sd.has("branch"):
+                var sb:=String(sd.get("branch",""))
+                return sb if sb in ["a","b"] else ""
     if payload is Dictionary:
         var pd:=payload as Dictionary
         var rng:=float(pd.get("range",-1.0))
