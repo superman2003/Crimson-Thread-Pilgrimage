@@ -5,11 +5,14 @@
   "format": "RGBA8 PNG",
   "units": "px",
   "order": "row-major",
-  "regions": "[x, y, width, height]",
+  "regions": "[x, y, width, height] in the sheet. If omitted, use grid columns and rows with the given cell size.",
+  "content": "[x, y, width, height] in the sheet, excluding transparent packing margins for each element",
+  "tiles": "Optional repeat samples. cell is zero-based, region uses sheet coordinates, axis is x/y/xy, mirror alternates reflected copies.",
   "pivots": "[x, y] relative to each region, measured from its top left",
   "items": [
     {
       "id": "A-001",
+      "key": "A-001",
       "priority": "P0",
       "name": "洞穴升降轿厢主体（六章材质变体套组：苔钟庭～无声王冠竖井）",
       "path": "res://assets/sprites/world/mechanisms/cave_lift_cab_biomes.png",
@@ -17,11 +20,20 @@
       "grid": [6, 1],
       "cell": [256, 256],
       "pivot": [128, 235],
+      "content": [
+        [46, 22, 165, 213],
+        [302, 22, 165, 213],
+        [559, 22, 163, 213],
+        [813, 21, 166, 214],
+        [1070, 21, 165, 214],
+        [1326, 21, 165, 214]
+      ],
       "labels": ["moss_cavern", "rain_foundry", "salt_archive", "string_greenhouse", "obsidian_pilgrim", "silent_crown"],
       "sha256": "b9388a0405294e6c3242fb594750f9ab615277788748e1f1f18090c40734f025"
     },
     {
       "id": "A-002",
+      "key": "A-002",
       "priority": "P0",
       "name": "升降机井顶滑轮组与铸铁配重块（全六章升降竖井顶部与侧轨）",
       "path": "res://assets/sprites/world/mechanisms/cave_lift_pulley_counterweight.png",
@@ -29,11 +41,16 @@
       "grid": [2, 1],
       "cell": [256, 256],
       "pivot": [128, 128],
+      "content": [
+        [40, 21, 176, 214],
+        [325, 21, 119, 214]
+      ],
       "labels": ["sheave", "counterweight"],
       "sha256": "71e7e75bd5579454d558fb8acaf41504518667d1ec31a0d455f092722fc2ba04"
     },
     {
       "id": "A-003",
+      "key": "A-003",
       "priority": "P0",
       "name": "升降轿厢悬灯（亮/灭两态，挂于轿厢顶拱中央）",
       "path": "res://assets/sprites/world/mechanisms/cave_lift_lantern.png",
@@ -41,11 +58,16 @@
       "grid": [2, 1],
       "cell": [128, 128],
       "pivot": [64, 11],
+      "content": [
+        [40, 11, 49, 106],
+        [168, 11, 49, 106]
+      ],
       "labels": ["unlit", "lit"],
       "sha256": "8d1902fd0399d94ee248e722afa588abb21f806901227aed55307702cd724e97"
     },
     {
       "id": "A-004",
+      "key": "A-004",
       "priority": "P0",
       "name": "下劈悬铃·第 1 章苔钟庭（垂吊青铜钟舌 bell_clapper）",
       "path": "res://assets/sprites/world/pogo/pogo_ch01_bell_clapper.png",
@@ -53,11 +75,17 @@
       "grid": [3, 1],
       "cell": [128, 192],
       "pivot": [64, 16],
+      "content": [
+        [33, 16, 62, 121],
+        [166, 16, 79, 118],
+        [291, 16, 70, 120]
+      ],
       "labels": ["idle", "strike", "settle"],
       "sha256": "e242dce686ca45bea5768f096ad1327961076c5384e3d1cc9f0acbe324d93ca6"
     },
     {
       "id": "A-005",
+      "key": "A-005",
       "priority": "P0",
       "name": "下劈悬铃·第 2 章铸雨渠（蒸汽阀铜灯 valve_lantern）",
       "path": "res://assets/sprites/world/pogo/pogo_ch02_valve_lantern.png",
@@ -65,11 +93,17 @@
       "grid": [3, 1],
       "cell": [128, 192],
       "pivot": [64, 16],
+      "content": [
+        [28, 16, 73, 160],
+        [156, 16, 88, 160],
+        [284, 16, 73, 160]
+      ],
       "labels": ["idle", "strike", "settle"],
       "sha256": "a23f33b6af1a9650fb02cae2d7aceedc5dc7b90ebf450c989c6ab3428b0e3fbe"
     },
     {
       "id": "A-006",
+      "key": "A-006",
       "priority": "P0",
       "name": "下劈悬铃·第 3 章盐白书库（青铜悬炉 archive_censer）",
       "path": "res://assets/sprites/world/pogo/pogo_ch03_archive_censer.png",
@@ -77,11 +111,17 @@
       "grid": [3, 1],
       "cell": [128, 192],
       "pivot": [64, 16],
+      "content": [
+        [27, 16, 68, 154],
+        [139, 16, 106, 146],
+        [278, 16, 74, 154]
+      ],
       "labels": ["idle", "strike", "settle"],
       "sha256": "c73214fda7222cb80c28b014c11f81413c0b0d13d2ee4bdb6f0a3ca72543933a"
     },
     {
       "id": "A-007",
+      "key": "A-007",
       "priority": "P0",
       "name": "下劈悬铃·第 4 章断弦温室（韧刺花苞 thorn_bud）",
       "path": "res://assets/sprites/world/pogo/pogo_ch04_thorn_bud.png",
@@ -89,11 +129,17 @@
       "grid": [3, 1],
       "cell": [128, 192],
       "pivot": [64, 16],
+      "content": [
+        [36, 16, 56, 141],
+        [139, 16, 106, 144],
+        [292, 16, 56, 141]
+      ],
       "labels": ["idle", "strike", "settle"],
       "sha256": "3c49520442bab83b47320fed8a5372f82fbbfa3c0edcd2a8a1a8b33f5b0dc3a5"
     },
     {
       "id": "A-008",
+      "key": "A-008",
       "priority": "P0",
       "name": "下劈悬铃·第 5 章黑曜巡礼路（余烬悬炉 ember_brazier）",
       "path": "res://assets/sprites/world/pogo/pogo_ch05_ember_brazier.png",
@@ -101,11 +147,17 @@
       "grid": [3, 1],
       "cell": [128, 192],
       "pivot": [64, 16],
+      "content": [
+        [22, 16, 84, 160],
+        [149, 16, 86, 160],
+        [278, 16, 85, 160]
+      ],
       "labels": ["idle", "strike", "settle"],
       "sha256": "99989659c3f7522bad25c29b67f28005f40d1cd69a8cad1c097d37f48103c764"
     },
     {
       "id": "A-009",
+      "key": "A-009",
       "priority": "P0",
       "name": "下劈悬铃·第 6 章无声王冠（王冠共鸣悬铃 crown_chime）",
       "path": "res://assets/sprites/world/pogo/pogo_ch06_crown_chime.png",
@@ -113,11 +165,17 @@
       "grid": [3, 1],
       "cell": [128, 192],
       "pivot": [64, 16],
+      "content": [
+        [38, 16, 53, 137],
+        [139, 16, 100, 133],
+        [293, 16, 54, 136]
+      ],
       "labels": ["idle", "strike", "settle"],
       "sha256": "c4e547d2da8ce6e938e2a164cc5305aad751ead267776d69957f32d34a3eee3f"
     },
     {
       "id": "A-010",
+      "key": "A-010",
       "priority": "P0",
       "name": "物理捷径铁栅闸门（portcullis，六章单向捷径封门）",
       "path": "res://assets/sprites/world/mechanisms/shortcut_portcullis.png",
@@ -125,11 +183,16 @@
       "grid": [2, 1],
       "cell": [128, 384],
       "pivot": [64, 353],
+      "content": [
+        [19, 31, 90, 322],
+        [147, 31, 91, 322]
+      ],
       "labels": ["closed", "raised"],
       "sha256": "3ce800f4f356b646710b8e532b6b702e8596661c5b3e24e927e560ae00071353"
     },
     {
       "id": "A-011",
+      "key": "A-011",
       "priority": "P0",
       "name": "物理捷径放桥踏板与链铰（drop_bridge，跨越深沟的机关吊桥）",
       "path": "res://assets/sprites/world/mechanisms/shortcut_drop_bridge.png",
@@ -137,11 +200,16 @@
       "grid": [2, 1],
       "cell": [256, 256],
       "pivot": [91, 202],
+      "content": [
+        [21, 33, 135, 202],
+        [277, 33, 214, 202]
+      ],
       "labels": ["raised", "lowered"],
       "sha256": "cb256f926ba198bd2667f89588cdb4c53208a1c97c4ffb15ce7035cb4c073a16"
     },
     {
       "id": "A-012",
+      "key": "A-012",
       "priority": "P0",
       "name": "拉杆棘轮配重门拱（GateMechanismArt，旧拉杆旁挂齿轮配重架）",
       "path": "res://assets/sprites/world/mechanisms/shortcut_ratchet_arch.png",
@@ -149,11 +217,16 @@
       "grid": [2, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [11, 75, 106, 160],
+        [139, 75, 106, 160]
+      ],
       "labels": ["locked", "released"],
       "sha256": "71529b7e610708aae9b3ca19dd227952d942e18a4c79a2cecaa23a86853fb060"
     },
     {
       "id": "A-013",
+      "key": "A-013",
       "priority": "P0",
       "name": "共鸣母钟与定时声闸（ResonanceBellGate，第 1/2/6 章限时声门）",
       "path": "res://assets/sprites/world/gimmicks/resonance_bell_gate.png",
@@ -161,11 +234,16 @@
       "grid": [2, 1],
       "cell": [256, 256],
       "pivot": [128, 235],
+      "content": [
+        [48, 21, 160, 214],
+        [300, 21, 169, 214]
+      ],
       "labels": ["mother_bell", "sound_gate"],
       "sha256": "76f03498af57f2d622f2c8b2bf0ad6da6c234c70a67944320169004f880d4704"
     },
     {
       "id": "A-014",
+      "key": "A-014",
       "priority": "P0",
       "name": "荡摆锤钟平台与悬锁链（SwingingBellPlatform，受劈斩晃动的钟摆踏台）",
       "path": "res://assets/sprites/world/gimmicks/swinging_bell_platform.png",
@@ -173,10 +251,21 @@
       "grid": [1, 1],
       "cell": [256, 384],
       "pivot": [128, 31],
+      "content": [
+        [27, 31, 202, 322]
+      ],
+      "tiles": [
+        {
+          "cell": 0,
+          "axis": "y",
+          "region": [109, 191, 38, 30]
+        }
+      ],
       "sha256": "46fceb1118bd24b910ad05cb801fc8b2b175838525dbffc0209afd578b09a7c2"
     },
     {
       "id": "A-015",
+      "key": "A-015",
       "priority": "P0",
       "name": "铸雨渠蒸汽上升阀口、活塞与气柱喷口（SteamUpdraft，第 2 章上升气流井）",
       "path": "res://assets/sprites/world/gimmicks/foundry_steam_vent.png",
@@ -184,11 +273,16 @@
       "grid": [2, 1],
       "cell": [256, 256],
       "pivot": [128, 235],
+      "content": [
+        [21, 30, 214, 205],
+        [328, 21, 112, 214]
+      ],
       "labels": ["vent", "steam"],
       "sha256": "fd20aba3cb48c08fbb890717c1f2f7fa7e9755949ff14095221c920d4db11fba"
     },
     {
       "id": "A-016",
+      "key": "A-016",
       "priority": "P0",
       "name": "水车浮舟桥与配重浮筒（WaterwheelFloatBridge，第 2 章渡槽浮桥）",
       "path": "res://assets/sprites/world/gimmicks/foundry_float_pontoon.png",
@@ -196,10 +290,14 @@
       "grid": [1, 1],
       "cell": [384, 192],
       "pivot": [192, 176],
+      "content": [
+        [31, 74, 322, 102]
+      ],
       "sha256": "8d887c1d08fc415b4637444d67676882096c0237e9068c62f211b2b76bd7668b"
     },
     {
       "id": "A-017",
+      "key": "A-017",
       "priority": "P0",
       "name": "翻转踩踏铜铁翻板（FlipPlate，第 1–5 章受踩后翻转复位踏板）",
       "path": "res://assets/sprites/world/gimmicks/flip_plate.png",
@@ -207,11 +305,17 @@
       "grid": [3, 1],
       "cell": [128, 128],
       "pivot": [64, 64],
+      "content": [
+        [11, 36, 106, 57],
+        [140, 33, 105, 62],
+        [283, 17, 74, 95]
+      ],
       "labels": ["ready", "warning", "flipped"],
       "sha256": "e9a8b37c129c2ef8b6921231bb24b0604993e6bee5de00b869fc717fb1d289de"
     },
     {
       "id": "A-018",
+      "key": "A-018",
       "priority": "P0",
       "name": "盐白书库轨道滑移书架（SlidingBookcase，第 3 章可推滑可登踏的高书柜）",
       "path": "res://assets/sprites/world/gimmicks/archive_sliding_bookcase.png",
@@ -219,10 +323,14 @@
       "grid": [1, 1],
       "cell": [256, 384],
       "pivot": [128, 353],
+      "content": [
+        [51, 31, 154, 322]
+      ],
       "sha256": "3128625324e495c72169da305e65761d8c86a5abc3ca9fe0c9dcfabd30b5d324"
     },
     {
       "id": "A-019",
+      "key": "A-019",
       "priority": "P0",
       "name": "锁链双盘天平配重台（CounterweightScale，第 3 章站立沉降双联踏台）",
       "path": "res://assets/sprites/world/gimmicks/archive_counterweight_scale.png",
@@ -230,11 +338,16 @@
       "grid": [2, 1],
       "cell": [256, 256],
       "pivot": [128, 128],
+      "content": [
+        [21, 35, 214, 187],
+        [279, 21, 210, 214]
+      ],
       "labels": ["pulley", "platform"],
       "sha256": "36c664d385cd87f3a831001938eef294817884b5af61a735c75025ce4f8027ca"
     },
     {
       "id": "A-020",
+      "key": "A-020",
       "priority": "P0",
       "name": "断弦温室受击绽放花台（BloomBudPlatform，第 4 章受击后绽放为宽踏台）",
       "path": "res://assets/sprites/world/gimmicks/greenhouse_bloom_platform.png",
@@ -242,11 +355,18 @@
       "grid": [4, 1],
       "cell": [128, 192],
       "pivot": [64, 176],
+      "content": [
+        [46, 78, 37, 98],
+        [159, 80, 66, 96],
+        [267, 97, 106, 79],
+        [417, 86, 62, 90]
+      ],
       "labels": ["bud", "opening", "bloom", "folding"],
       "sha256": "8c01dcd0e17c9c4fd8ad31283fe2641115b87d16943cbf2db8947e3a57d77e69"
     },
     {
       "id": "A-021",
+      "key": "A-021",
       "priority": "P0",
       "name": "绯弦弹射丝弓踏台（SilkCatapult，第 4 章将角色弹射高空的弹性弦台）",
       "path": "res://assets/sprites/world/gimmicks/greenhouse_silk_catapult.png",
@@ -254,11 +374,17 @@
       "grid": [3, 1],
       "cell": [128, 192],
       "pivot": [64, 176],
+      "content": [
+        [11, 104, 106, 72],
+        [139, 104, 106, 72],
+        [267, 104, 106, 72]
+      ],
       "labels": ["ready", "tension", "rebound"],
       "sha256": "87374adbb79ece5ac9ff66bfb3d3fa8e52c388b283c7961918a3c5a95c29a939"
     },
     {
       "id": "A-022",
+      "key": "A-022",
       "priority": "P0",
       "name": "黑曜脊斜轨齿轮缆车厢与齿轨（FunicularCarriage，第 5 章斜坡矿道缆车）",
       "path": "res://assets/sprites/world/gimmicks/obsidian_funicular_carriage.png",
@@ -266,11 +392,23 @@
       "grid": [2, 1],
       "cell": [256, 256],
       "pivot": [128, 128],
+      "content": [
+        [21, 24, 214, 208],
+        [277, 102, 214, 53]
+      ],
       "labels": ["carriage", "rack_rail"],
+      "tiles": [
+        {
+          "cell": 1,
+          "axis": "x",
+          "region": [311, 102, 146, 53]
+        }
+      ],
       "sha256": "b3602894edf85d6807c3722cf125ccfa466d51548bad6265cd501774b480fd95"
     },
     {
       "id": "A-023",
+      "key": "A-023",
       "priority": "P0",
       "name": "无声王冠发条齿轮传送带与齿轮钟摆栖脚（ClockworkConveyor + GearPendulumPerch，第 6 章）",
       "path": "res://assets/sprites/world/gimmicks/crown_clockwork_conveyor_pendulum.png",
@@ -278,11 +416,16 @@
       "grid": [2, 1],
       "cell": [256, 256],
       "pivot": [128, 128],
+      "content": [
+        [21, 53, 214, 151],
+        [312, 21, 144, 214]
+      ],
       "labels": ["conveyor", "pendulum"],
       "sha256": "c40790f6c1774b7715a45ca274edcefa6320b6810f7c44eaadf32c17c68edea6"
     },
     {
       "id": "A-024",
+      "key": "A-024",
       "priority": "P0",
       "name": "王冠共鸣相位虚实桥与黑曜风道口（ResonancePhaseBridge + GaleGustZone，第 5/6 章）",
       "path": "res://assets/sprites/world/gimmicks/crown_phase_bridge_gale_vent.png",
@@ -297,11 +440,17 @@
         [128, 64],
         [128, 128]
       ],
+      "content": [
+        [21, 26, 214, 77],
+        [21, 148, 214, 89],
+        [277, 26, 214, 204]
+      ],
       "labels": ["phase_ghost", "phase_solid", "wind_vent"],
       "sha256": "0b5ccea93819480e3d1e08820f23caeb573ad721c1173eccf9b6270ebc8eb6ff"
     },
     {
       "id": "A-025",
+      "key": "A-025",
       "priority": "P0",
       "name": "钟路跨区站点门拱、古铜站钟与铁轨夹具（BellwayStationRig，全六章 6 条跨区主干站台）",
       "path": "res://assets/sprites/world/mechanisms/bellway_station_rig.png",
@@ -309,10 +458,14 @@
       "grid": [1, 1],
       "cell": [512, 384],
       "pivot": [256, 353],
+      "content": [
+        [51, 31, 411, 322]
+      ],
       "sha256": "fe1f4e35fb8d199181946ec387c86b519ebe5c1f133282bd7191fab1cd4cae03"
     },
     {
       "id": "A-026",
+      "key": "A-026",
       "priority": "P0",
       "name": "可破坏暗墙·第 1 章苔钟庭（苔蚀砌石墙 4 损态 + 碎石块）",
       "path": "res://assets/sprites/world/secrets/breakable_wall_ch01_moss.png",
@@ -320,11 +473,18 @@
       "grid": [4, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [23, 21, 83, 214],
+        [149, 21, 87, 214],
+        [276, 21, 88, 214],
+        [404, 21, 88, 214]
+      ],
       "labels": ["intact", "cracked", "broken", "cleared"],
       "sha256": "c266bf08d8feee8379e6101986a7e59851dea2a0bff1990f782dc46398c391cc"
     },
     {
       "id": "A-027",
+      "key": "A-027",
       "priority": "P0",
       "name": "可破坏暗墙·第 2 章铸雨渠（锈蚀铆铁隔板 rusted_iron 4 损态）",
       "path": "res://assets/sprites/world/secrets/breakable_wall_ch02_foundry.png",
@@ -332,11 +492,18 @@
       "grid": [4, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [11, 58, 106, 177],
+        [139, 58, 106, 177],
+        [267, 58, 106, 177],
+        [395, 57, 106, 178]
+      ],
       "labels": ["intact", "cracked", "broken", "cleared"],
       "sha256": "d8e648b7b13cd7498500f12f1bb75575ebc4a834c46e071211672847d1a9a96c"
     },
     {
       "id": "A-028",
+      "key": "A-028",
       "priority": "P0",
       "name": "可破坏暗墙·第 3 章盐白书库（暗藏书架拼缝 bookshelf_seam 4 损态）",
       "path": "res://assets/sprites/world/secrets/breakable_wall_ch03_archive.png",
@@ -344,11 +511,18 @@
       "grid": [4, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [12, 40, 105, 195],
+        [140, 40, 105, 195],
+        [268, 40, 105, 195],
+        [395, 40, 106, 195]
+      ],
       "labels": ["intact", "cracked", "broken", "cleared"],
       "sha256": "5f0618d72008e5123e9be55c490a939317c0e779fdf2dfacd96d83740c8fd0fe"
     },
     {
       "id": "A-029",
+      "key": "A-029",
       "priority": "P0",
       "name": "可破坏暗墙·第 4 章断弦温室（盘结老树皮墙 gnarled_bark 4 损态）",
       "path": "res://assets/sprites/world/secrets/breakable_wall_ch04_greenhouse.png",
@@ -356,11 +530,18 @@
       "grid": [4, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [11, 50, 106, 185],
+        [139, 50, 106, 185],
+        [267, 50, 106, 185],
+        [395, 51, 106, 184]
+      ],
       "labels": ["intact", "cracked", "broken", "cleared"],
       "sha256": "cd69179070317cc096b44f0f6245f6e9dd97855152635cc15ea411cdc163e7d8"
     },
     {
       "id": "A-030",
+      "key": "A-030",
       "priority": "P0",
       "name": "可破坏暗墙·第 5 章黑曜巡礼路（焦黑玄武岩砖墙 obsidian_brick 4 损态）",
       "path": "res://assets/sprites/world/secrets/breakable_wall_ch05_obsidian.png",
@@ -368,11 +549,18 @@
       "grid": [4, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [18, 21, 93, 214],
+        [146, 21, 92, 214],
+        [274, 21, 92, 214],
+        [402, 21, 93, 214]
+      ],
       "labels": ["intact", "cracked", "broken", "cleared"],
       "sha256": "ff5c6dcf75ea45d15260ebb2ffbd29cad10f91fe862a06f5e8053a2da5668f9a"
     },
     {
       "id": "A-031",
+      "key": "A-031",
       "priority": "P0",
       "name": "可破坏暗墙·第 6 章无声王冠（王冠金丝隔栅 crown_filigree 4 损态）",
       "path": "res://assets/sprites/world/secrets/breakable_wall_ch06_crown.png",
@@ -380,11 +568,18 @@
       "grid": [4, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [11, 32, 106, 203],
+        [139, 32, 106, 203],
+        [267, 32, 106, 203],
+        [395, 32, 106, 203]
+      ],
       "labels": ["intact", "cracked", "broken", "cleared"],
       "sha256": "0734091ab516c6909cae9033593bf9da53fdff59d1c473a4c2492211a71c619f"
     },
     {
       "id": "A-032",
+      "key": "A-032",
       "priority": "P0",
       "name": "隐藏路线微线索贴片·第 1 章苔钟庭（苔藓渗缝微屑 moss）",
       "path": "res://assets/sprites/world/secrets/clue_seam_ch01_moss.png",
@@ -392,10 +587,14 @@
       "grid": [1, 1],
       "cell": [128, 256],
       "pivot": [64, 128],
+      "content": [
+        [38, 21, 52, 214]
+      ],
       "sha256": "6f364b8ac020c82821cb884d3647f5e56413e1555da8f9b453d7a9c3ae06aba0"
     },
     {
       "id": "A-033",
+      "key": "A-033",
       "priority": "P0",
       "name": "隐藏路线微线索贴片·第 2 章铸雨渠（蒸汽水渍铁缝 steam）",
       "path": "res://assets/sprites/world/secrets/clue_seam_ch02_foundry.png",
@@ -403,10 +602,14 @@
       "grid": [1, 1],
       "cell": [128, 256],
       "pivot": [64, 128],
+      "content": [
+        [48, 21, 32, 214]
+      ],
       "sha256": "e75d1c8ab098448e54eb76ee1f455ad33f9066dea77680d993c891ee1749ee9f"
     },
     {
       "id": "A-034",
+      "key": "A-034",
       "priority": "P0",
       "name": "隐藏路线微线索贴片·第 3 章盐白书库（盐粉书页缝 paper）",
       "path": "res://assets/sprites/world/secrets/clue_seam_ch03_archive.png",
@@ -414,10 +617,14 @@
       "grid": [1, 1],
       "cell": [128, 256],
       "pivot": [64, 128],
+      "content": [
+        [25, 21, 79, 214]
+      ],
       "sha256": "51d5d24e912d620448d434a6ec53c77d930bf205b5d38d696a387bac96b7027b"
     },
     {
       "id": "A-035",
+      "key": "A-035",
       "priority": "P0",
       "name": "隐藏路线微线索贴片·第 4 章断弦温室（缠根微隙 root）",
       "path": "res://assets/sprites/world/secrets/clue_seam_ch04_greenhouse.png",
@@ -425,10 +632,14 @@
       "grid": [1, 1],
       "cell": [128, 256],
       "pivot": [64, 128],
+      "content": [
+        [34, 21, 60, 214]
+      ],
       "sha256": "cfce889bde253f8163ad1a2e2a8f30734a91f7d3a4ada6e81e0f96d1ab2340f1"
     },
     {
       "id": "A-036",
+      "key": "A-036",
       "priority": "P0",
       "name": "隐藏路线微线索贴片·第 5 章黑曜巡礼路（灰烬微流缝 ash）",
       "path": "res://assets/sprites/world/secrets/clue_seam_ch05_obsidian.png",
@@ -436,10 +647,14 @@
       "grid": [1, 1],
       "cell": [128, 256],
       "pivot": [64, 128],
+      "content": [
+        [38, 21, 52, 214]
+      ],
       "sha256": "fbb969127677debb223bdc9b4ff3ee7c393f5a1ce42a573aef4892fa2a76604f"
     },
     {
       "id": "A-037",
+      "key": "A-037",
       "priority": "P0",
       "name": "隐藏路线微线索贴片·第 6 章无声王冠（苍白金丝裂隙 crown）",
       "path": "res://assets/sprites/world/secrets/clue_seam_ch06_crown.png",
@@ -447,10 +662,14 @@
       "grid": [1, 1],
       "cell": [128, 256],
       "pivot": [64, 128],
+      "content": [
+        [29, 21, 71, 214]
+      ],
       "sha256": "04ef24da421235bd111880f83a1716d4a6764669207640436eb69b8f079cac53"
     },
     {
       "id": "A-038",
+      "key": "A-038",
       "priority": "P0",
       "name": "能力封印石碑·绯线突进（thread_dash，全六章横向突进能力门）",
       "path": "res://assets/sprites/world/ability_seals/seal_gate_thread_dash.png",
@@ -458,11 +677,16 @@
       "grid": [2, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [11, 73, 106, 162],
+        [139, 73, 106, 162]
+      ],
       "labels": ["sealed", "unlocked"],
       "sha256": "647c35cce5d819daa20a3a97f67d49d79c478ccaf409087547f3e05ef2db3b37"
     },
     {
       "id": "A-039",
+      "key": "A-039",
       "priority": "P0",
       "name": "能力封印石碑·贴墙与蹬墙（silk_wall_grip，竖井攀墙能力门）",
       "path": "res://assets/sprites/world/ability_seals/seal_gate_silk_wall_grip.png",
@@ -470,11 +694,16 @@
       "grid": [2, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [11, 23, 106, 212],
+        [139, 23, 106, 212]
+      ],
       "labels": ["sealed", "unlocked"],
       "sha256": "12e2af371f8346710038edfccb395aa61482bcbc37b0a2d9d6ee674013ce2b8e"
     },
     {
       "id": "A-040",
+      "key": "A-040",
       "priority": "P0",
       "name": "能力封印石碑·回声钩索（echo_hook，跨井钩环能力门）",
       "path": "res://assets/sprites/world/ability_seals/seal_gate_echo_hook.png",
@@ -482,11 +711,16 @@
       "grid": [2, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [11, 55, 106, 180],
+        [139, 55, 106, 180]
+      ],
       "labels": ["sealed", "unlocked"],
       "sha256": "978f40c69cb0bd838d7210a08be8fa78f0b4dbab7b9476b9fb4a0f001aa4fcfb"
     },
     {
       "id": "A-041",
+      "key": "A-041",
       "priority": "P0",
       "name": "能力封印石碑·空中第二跳（double_thread_jump，高台双跳能力门）",
       "path": "res://assets/sprites/world/ability_seals/seal_gate_double_jump.png",
@@ -494,11 +728,16 @@
       "grid": [2, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [13, 21, 103, 214],
+        [141, 21, 103, 214]
+      ],
       "labels": ["sealed", "unlocked"],
       "sha256": "26d16efd6e9502047f648b74d19a250581a512548904b3de4520c4ba01db7998"
     },
     {
       "id": "A-042",
+      "key": "A-042",
       "priority": "P0",
       "name": "能力封印石碑·钟壳格挡（bell_guard，正面迎击能力门）",
       "path": "res://assets/sprites/world/ability_seals/seal_gate_bell_guard.png",
@@ -506,11 +745,16 @@
       "grid": [2, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [11, 73, 106, 162],
+        [139, 73, 106, 162]
+      ],
       "labels": ["sealed", "unlocked"],
       "sha256": "c596c9ce7efa30a968d44a8c10626b581e3088ac057254fa74b09ca87bf658ba"
     },
     {
       "id": "A-043",
+      "key": "A-043",
       "priority": "P0",
       "name": "能力封印石碑·棘线下劈（thorn_downstrike，脆弱地形下劈能力门）",
       "path": "res://assets/sprites/world/ability_seals/seal_gate_thorn_downstrike.png",
@@ -518,11 +762,16 @@
       "grid": [2, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [11, 77, 106, 158],
+        [139, 77, 106, 158]
+      ],
       "labels": ["sealed", "unlocked"],
       "sha256": "61ffbd0014e96a74e64a947f2676a8a20fa6cf4c1fc8ad1e58f07ef00193077a"
     },
     {
       "id": "A-044",
+      "key": "A-044",
       "priority": "P0",
       "name": "能力封印石碑·灯影相位（lantern_phase，机械相位门锁扣碑）",
       "path": "res://assets/sprites/world/ability_seals/seal_gate_lantern_phase.png",
@@ -530,11 +779,16 @@
       "grid": [2, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [11, 88, 106, 147],
+        [139, 88, 106, 147]
+      ],
       "labels": ["sealed", "unlocked"],
       "sha256": "9c5f047d5628cc02b6b1639614055b2cb6a636e709983096c33a9b2aaf44cc91"
     },
     {
       "id": "A-045",
+      "key": "A-045",
       "priority": "P0",
       "name": "能力封印石碑·王冠共鸣（crown_resonance，共鸣仪式门锁扣碑）",
       "path": "res://assets/sprites/world/ability_seals/seal_gate_crown_resonance.png",
@@ -542,11 +796,16 @@
       "grid": [2, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [11, 50, 106, 185],
+        [139, 50, 106, 185]
+      ],
       "labels": ["sealed", "unlocked"],
       "sha256": "caa9c656dc6f5ddb20d2298fa331520eb9c8c91cdda832e68fe4c794be702655"
     },
     {
       "id": "A-046",
+      "key": "A-046",
       "priority": "P0",
       "name": "终局命运门·重鸣（封钟镇潮冠门，第 6 章无声王冠终局圣殿）",
       "path": "res://assets/sprites/world/endings/ending_gate_resound_bells.png",
@@ -554,11 +813,16 @@
       "grid": [2, 1],
       "cell": [256, 384],
       "pivot": [128, 353],
+      "content": [
+        [21, 101, 214, 252],
+        [277, 101, 214, 252]
+      ],
       "labels": ["inactive", "ready"],
       "sha256": "b67e23bbcba3ddc106fdb51b615ae65fa1e8b01155de9b9d369aef9d32bb1e2e"
     },
     {
       "id": "A-047",
+      "key": "A-047",
       "priority": "P0",
       "name": "终局命运门·断冠（裂冠归声拱门，第 6 章无声王冠终局圣殿）",
       "path": "res://assets/sprites/world/endings/ending_gate_sever_crown.png",
@@ -566,11 +830,16 @@
       "grid": [2, 1],
       "cell": [256, 384],
       "pivot": [128, 353],
+      "content": [
+        [21, 117, 214, 236],
+        [277, 117, 214, 236]
+      ],
       "labels": ["inactive", "ready"],
       "sha256": "5d517a63335eab854786b62b4858ae19d8186d102a7bab7141a1cbe97e5cf6c7"
     },
     {
       "id": "A-048",
+      "key": "A-048",
       "priority": "P0",
       "name": "终局命运门·改写（六证织机冠门，第 6 章无声王冠终局圣殿）",
       "path": "res://assets/sprites/world/endings/ending_gate_rewrite_loom.png",
@@ -578,11 +847,16 @@
       "grid": [2, 1],
       "cell": [256, 384],
       "pivot": [128, 353],
+      "content": [
+        [21, 101, 214, 252],
+        [277, 101, 214, 252]
+      ],
       "labels": ["inactive", "ready"],
       "sha256": "0a04d9e7f4d7498114c1c2b61c31c3f80aee2d895b31330b371dd149c7354a7e"
     },
     {
       "id": "A-049",
+      "key": "A-049",
       "priority": "P2",
       "name": "终局纪念碑·重鸣悬钟架（bells，重鸣结局后六章休息钟龛旁）",
       "path": "res://assets/sprites/world/endings/aftermath_memorial_bells.png",
@@ -590,10 +864,17 @@
       "grid": [4, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [24, 80, 80, 155],
+        [152, 80, 85, 155],
+        [274, 80, 99, 155],
+        [407, 80, 81, 155]
+      ],
       "sha256": "da45ae3c043c9ba6fa164ce9ce25c3f456abd0fa60431d577230ec6bf80ce681"
     },
     {
       "id": "A-050",
+      "key": "A-050",
       "priority": "P2",
       "name": "终局纪念碑·断冠裂钟与防潮石堤（barrier，断冠结局后钟龛旁）",
       "path": "res://assets/sprites/world/endings/aftermath_memorial_barrier.png",
@@ -601,10 +882,14 @@
       "grid": [1, 1],
       "cell": [256, 256],
       "pivot": [128, 235],
+      "content": [
+        [21, 125, 214, 110]
+      ],
       "sha256": "9c6f441f585ee13281532fc065b0953580f451e885fe662167edc46bfe65b8d0"
     },
     {
       "id": "A-051",
+      "key": "A-051",
       "priority": "P2",
       "name": "终局纪念碑·改写守望轮值名牌（names，改写结局后钟龛旁）",
       "path": "res://assets/sprites/world/endings/aftermath_memorial_names.png",
@@ -612,10 +897,16 @@
       "grid": [3, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [11, 45, 106, 190],
+        [139, 45, 106, 190],
+        [267, 45, 106, 190]
+      ],
       "sha256": "2a0e8385970061a5ddfb8b5341d047cc5d7daef5b7e6b00787738a02c43448a3"
     },
     {
       "id": "A-052",
+      "key": "A-052",
       "priority": "P0",
       "name": "死亡找回绯金丝茧「归途结」与解丝爆发光环（DeathRecoveryKnot，死亡原地悬空）",
       "path": "res://assets/sprites/world/relics/death_silk_cocoon.png",
@@ -623,11 +914,18 @@
       "grid": [4, 1],
       "cell": [128, 256],
       "pivot": [64, 128],
+      "content": [
+        [33, 59, 63, 139],
+        [158, 59, 69, 139],
+        [276, 59, 88, 139],
+        [395, 59, 106, 139]
+      ],
       "labels": ["idle_1", "idle_2", "idle_3", "unravel"],
       "sha256": "436743d26335f1326dcc78068343a1f7dce7fabee719a49567df2de72f1f4ef1"
     },
     {
       "id": "A-053",
+      "key": "A-053",
       "priority": "P0",
       "name": "一阶收集圣台·八能力织机神龛底座（TIER_ABILITY，能力获得点背景织架）",
       "path": "res://assets/sprites/world/relics/pedestal_tier1_ability_loom.png",
@@ -635,10 +933,14 @@
       "grid": [1, 1],
       "cell": [256, 256],
       "pivot": [128, 235],
+      "content": [
+        [33, 21, 190, 214]
+      ],
       "sha256": "5f693cfd4c67f00b0452169e4f93adc55bd33892bad4c9626f29231d74fa49d5"
     },
     {
       "id": "A-054",
+      "key": "A-054",
       "priority": "P0",
       "name": "二阶收集圣台·容量提升黄铜圣匣笼（TIER_CAPACITY，血量/绯线上限提升点底座）",
       "path": "res://assets/sprites/world/relics/pedestal_tier2_capacity_cage.png",
@@ -646,11 +948,16 @@
       "grid": [2, 1],
       "cell": [128, 256],
       "pivot": [64, 235],
+      "content": [
+        [29, 49, 70, 186],
+        [139, 49, 106, 186]
+      ],
       "labels": ["closed", "open"],
       "sha256": "0aebba4af9e9beb92ef85f0241330959a0d4cacbfb50855fb90c54444c045df7"
     },
     {
       "id": "A-055",
+      "key": "A-055",
       "priority": "P0",
       "name": "三阶收集圣台·契约遗物与碎片展台石柱（TIER_RELIC，护符/证词/碎片放置台）",
       "path": "res://assets/sprites/world/relics/pedestal_tier3_relic_plinth.png",
@@ -658,10 +965,14 @@
       "grid": [1, 1],
       "cell": [128, 192],
       "pivot": [64, 176],
+      "content": [
+        [11, 44, 106, 132]
+      ],
       "sha256": "dacb81fc357efecaf536749adc03fefeb68753c0b85da308aedb06e78410be7c"
     },
     {
       "id": "A-056",
+      "key": "A-056",
       "priority": "P0",
       "name": "Boss 封印钟门青铜拱门、绯线封结与双守兽杵（六章 Boss 战室封锁门）",
       "path": "res://assets/sprites/world/mechanisms/boss_seal_bell_gate.png",
@@ -669,11 +980,16 @@
       "grid": [2, 1],
       "cell": [256, 384],
       "pivot": [128, 353],
+      "content": [
+        [21, 137, 214, 216],
+        [277, 137, 214, 216]
+      ],
       "labels": ["sealed", "open"],
       "sha256": "1557653d3624f8df8698d53cc6067bb0d6fc1376d989a4b6c06794df82fbcebc"
     },
     {
       "id": "A-057",
+      "key": "A-057",
       "priority": "P0",
       "name": "可选试炼与狩猎追踪实体套件（回声试炼钟、猎踪余烬足迹、信使琉璃瓶、绯线狩猎迹）",
       "path": "res://assets/sprites/world/mechanisms/optional_challenge_props.png",
@@ -681,11 +997,18 @@
       "grid": [4, 1],
       "cell": [128, 128],
       "pivot": [64, 117],
+      "content": [
+        [27, 11, 75, 106],
+        [139, 25, 106, 92],
+        [286, 11, 68, 106],
+        [399, 11, 98, 106]
+      ],
       "labels": ["echo", "hunt", "courier", "trail"],
       "sha256": "01f5fb5b6e7cf0a4ac4902d794f76331ec8684e3f10eddc6f3853bd01b5aedd3"
     },
     {
       "id": "A-058",
+      "key": "A-058",
       "priority": "P2",
       "name": "叙事遗物 01 · 开合试音模（bell_mold，第 1 章·苔钟庭·初鸣钟龛 daily）",
       "path": "res://assets/sprites/world/history/relic_01_bell_mold.png",
@@ -693,10 +1016,14 @@
       "grid": [1, 1],
       "cell": [192, 160],
       "pivot": [96, 147],
+      "content": [
+        [19, 13, 155, 134]
+      ],
       "sha256": "f9a43cfcf6582b17b9ecc226916dc37e1dc02e45c5e5b607d33ae6cf47483ded"
     },
     {
       "id": "A-059",
+      "key": "A-059",
       "priority": "P2",
       "name": "叙事遗物 02 · 井喉誓痕碑（pledge_scar，第 1 章·苔钟庭·井喉 witness）",
       "path": "res://assets/sprites/world/history/relic_02_pledge_scar.png",
@@ -704,10 +1031,14 @@
       "grid": [1, 1],
       "cell": [192, 160],
       "pivot": [96, 147],
+      "content": [
+        [36, 13, 120, 134]
+      ],
       "sha256": "dbf704092df74221a16215173b02189eeb94f7e069c696d82fc54165dbaf9842"
     },
     {
       "id": "A-060",
+      "key": "A-060",
       "priority": "P2",
       "name": "叙事遗物 03 · 泵渠分流箱（pump_manifold，第 2 章·铸雨渠·渡槽钟龛 daily）",
       "path": "res://assets/sprites/world/history/relic_03_pump_manifold.png",
@@ -715,10 +1046,15 @@
       "grid": [2, 1],
       "cell": [192, 160],
       "pivot": [96, 147],
+      "content": [
+        [26, 13, 141, 134],
+        [217, 13, 142, 134]
+      ],
       "sha256": "2fa0fe179ada4d74f312990539c4746cb4a2f04f5f33ebbe4559683090ffad47"
     },
     {
       "id": "A-061",
+      "key": "A-061",
       "priority": "P2",
       "name": "叙事遗物 04 · 翻面工牌架（reversed_badges，第 2 章·铸雨渠·沉没档案舱 witness）",
       "path": "res://assets/sprites/world/history/relic_04_reversed_badges.png",
@@ -726,10 +1062,14 @@
       "grid": [1, 1],
       "cell": [192, 160],
       "pivot": [96, 147],
+      "content": [
+        [18, 13, 157, 134]
+      ],
       "sha256": "bead3ba8b11aa08139c10a0dadc45548405d5e35afae81a763b74915383feeb7"
     },
     {
       "id": "A-062",
+      "key": "A-062",
       "priority": "P2",
       "name": "叙事遗物 05 · 运书压页台（book_press，第 3 章·盐白书库·天顶盐桥 daily）",
       "path": "res://assets/sprites/world/history/relic_05_book_press.png",
@@ -737,10 +1077,14 @@
       "grid": [1, 1],
       "cell": [192, 160],
       "pivot": [96, 147],
+      "content": [
+        [23, 13, 147, 134]
+      ],
       "sha256": "c9b795270c8478e94d782e7431c3912d8bf9a5db44dc3f9988308c5b60b3dcf0"
     },
     {
       "id": "A-063",
+      "key": "A-063",
       "priority": "P2",
       "name": "叙事遗物 06 · 刮字羊皮页（scraped_page，第 3 章·盐白书库·封存书堆 witness）",
       "path": "res://assets/sprites/world/history/relic_06_scraped_page.png",
@@ -748,10 +1092,14 @@
       "grid": [1, 1],
       "cell": [192, 160],
       "pivot": [96, 147],
+      "content": [
+        [23, 13, 147, 134]
+      ],
       "sha256": "8002b381c8ea4125288650ac27625af5b24f139f90ccb118a28f8bb50ae1fac4"
     },
     {
       "id": "A-064",
+      "key": "A-064",
       "priority": "P2",
       "name": "叙事遗物 07 · 接弦养根槽（graft_bench，第 4 章·断弦温室·大树之心 daily）",
       "path": "res://assets/sprites/world/history/relic_07_graft_bench.png",
@@ -759,10 +1107,14 @@
       "grid": [1, 1],
       "cell": [192, 160],
       "pivot": [96, 147],
+      "content": [
+        [16, 20, 160, 127]
+      ],
       "sha256": "316060448c956731161b009bcbe5b07bfe9c89ebf876db11d4f5ff65b7a63685"
     },
     {
       "id": "A-065",
+      "key": "A-065",
       "priority": "P2",
       "name": "叙事遗物 08 · 铜箍接枝颈（grafted_collar，第 4 章·断弦温室·大树之心 witness）",
       "path": "res://assets/sprites/world/history/relic_08_grafted_collar.png",
@@ -770,10 +1122,14 @@
       "grid": [1, 1],
       "cell": [192, 160],
       "pivot": [96, 147],
+      "content": [
+        [20, 13, 152, 134]
+      ],
       "sha256": "93e2226655040c5926190ce712b2ad65f73601cd662bf257e770e29c32aa1ab0"
     },
     {
       "id": "A-066",
+      "key": "A-066",
       "priority": "P2",
       "name": "叙事遗物 09 · 营床点名轮（name_spool，第 5 章·黑曜巡礼路·巡礼营地 daily）",
       "path": "res://assets/sprites/world/history/relic_09_name_spool.png",
@@ -781,10 +1137,14 @@
       "grid": [1, 1],
       "cell": [192, 160],
       "pivot": [96, 147],
+      "content": [
+        [31, 13, 131, 134]
+      ],
       "sha256": "3e6ab7d79313ae07f40caf130afec3938ca2e30242d6eb71cad396272aa931be"
     },
     {
       "id": "A-067",
+      "key": "A-067",
       "priority": "P2",
       "name": "叙事遗物 10 · 改写征召册（rewritten_muster，第 5 章·黑曜巡礼路·巡礼军墓 witness）",
       "path": "res://assets/sprites/world/history/relic_10_rewritten_muster.png",
@@ -792,10 +1152,14 @@
       "grid": [1, 1],
       "cell": [192, 160],
       "pivot": [96, 147],
+      "content": [
+        [39, 13, 115, 134]
+      ],
       "sha256": "e9aeed57510f278753c77681be3f3340cccdc3d7a73d111702a00dd5f5edb053"
     },
     {
       "id": "A-068",
+      "key": "A-068",
       "priority": "P2",
       "name": "叙事遗物 11 · 钟舌分钥架（lock_comb，第 6 章·无声王冠·钟舌库 daily）",
       "path": "res://assets/sprites/world/history/relic_11_lock_comb.png",
@@ -803,10 +1167,14 @@
       "grid": [1, 1],
       "cell": [192, 160],
       "pivot": [96, 147],
+      "content": [
+        [35, 13, 123, 134]
+      ],
       "sha256": "1cbed701af35c64fb3f38f4e15e430e035e53b8c00b73f30689f01bb1c577793"
     },
     {
       "id": "A-069",
+      "key": "A-069",
       "priority": "P2",
       "name": "叙事遗物 12 · 被吞总钥环（swallowed_key，第 6 章·无声王冠·冠肋 witness）",
       "path": "res://assets/sprites/world/history/relic_12_swallowed_key.png",
@@ -814,10 +1182,14 @@
       "grid": [1, 1],
       "cell": [192, 160],
       "pivot": [96, 147],
+      "content": [
+        [41, 13, 110, 134]
+      ],
       "sha256": "01c4e11e9e8c72a1819c47284cd44bd0e82908cd3cf2876ede08ef6f2d0f907b"
     },
     {
       "id": "A-070",
+      "key": "A-070",
       "priority": "P0",
       "name": "路标三种锻铁支架套件（石碑基座 stone / 铸铁壁托 wall / 悬灯吊臂 lantern / 立柱 post）",
       "path": "res://assets/sprites/world/wayfinding/wayfinding_mounts.png",
@@ -830,11 +1202,18 @@
         [64, 11],
         [64, 117]
       ],
+      "content": [
+        [34, 11, 60, 106],
+        [139, 11, 100, 106],
+        [293, 11, 55, 106],
+        [423, 11, 51, 106]
+      ],
       "labels": ["plinth", "wall", "hanger", "post"],
       "sha256": "e3c8f325225a7cc4b4f37c6947d99dfbe881de2088d91c08e0c62345915b2bb3"
     },
     {
       "id": "A-071",
+      "key": "A-071",
       "priority": "P0",
       "name": "路标 7 枚区域方向徽记与交互微图标集（苔钟/铸炉/书卷/叶弦/黑曜晶/王冠/通道 + 锁闩/能力/营火/商铺/交谈/箭头）",
       "path": "res://assets/sprites/world/wayfinding/wayfinding_emblems_sheet.png",
@@ -842,11 +1221,46 @@
       "grid": [8, 4],
       "cell": [64, 64],
       "pivot": [32, 32],
+      "content": [
+        [7, 6, 51, 52],
+        [71, 6, 50, 52],
+        [136, 6, 49, 52],
+        [200, 6, 48, 52],
+        [264, 6, 49, 52],
+        [327, 6, 50, 52],
+        [394, 6, 44, 52],
+        [454, 6, 52, 52],
+        [6, 71, 52, 51],
+        [72, 70, 49, 52],
+        [134, 71, 52, 51],
+        [199, 70, 50, 52],
+        [263, 70, 51, 52],
+        [326, 70, 52, 52],
+        [390, 70, 52, 52],
+        [454, 71, 52, 50],
+        [6, 136, 52, 49],
+        [71, 134, 50, 52],
+        [135, 134, 51, 52],
+        [199, 134, 51, 52],
+        [262, 134, 52, 52],
+        [326, 134, 52, 52],
+        [391, 134, 51, 52],
+        [454, 134, 52, 52],
+        [6, 198, 52, 52],
+        [71, 198, 51, 52],
+        [135, 198, 51, 52],
+        [199, 198, 50, 52],
+        [263, 198, 51, 52],
+        [326, 199, 52, 51],
+        [390, 200, 52, 49],
+        [455, 198, 50, 52]
+      ],
       "labels": ["bell", "anvil", "folio", "leaf", "crystal", "crown", "arch", "padlock", "arrow_left", "arrow_up", "arrow_right", "arrow_down", "ability_seal", "bonfire", "map", "satchel", "speech_bell", "lever", "key", "shrine", "lantern", "loom", "spool", "wax_seal", "compass", "boot", "needle", "chain", "gear", "target", "flag", "knot"],
       "sha256": "42ba6a8133b74161d89b037858482a1038dd0f2ee6a45e56db1a68266fafbd9a"
     },
     {
       "id": "A-072",
+      "key": "A-072",
       "priority": "P0",
       "name": "线术共鸣练针桩与青铜摆锤架（全六章 6 间能力工坊门外练针区）",
       "path": "res://assets/sprites/world/training/seal_training_plinth.png",
@@ -854,11 +1268,18 @@
       "grid": [4, 1],
       "cell": [128, 192],
       "pivot": [64, 176],
+      "content": [
+        [27, 18, 73, 158],
+        [139, 19, 97, 157],
+        [292, 18, 63, 158],
+        [411, 18, 72, 158]
+      ],
       "labels": ["rest", "recoil", "snared", "reweave"],
       "sha256": "8ad8a6a30be8e8dc7961e7eafe019bbc525b34374221f1c22dea60ea0d8aa908"
     },
     {
       "id": "A-073",
+      "key": "A-073",
       "priority": "P0",
       "name": "战具发条提线木偶靶（工坊门外测试诱铃/盐雾/绊线钉的机械靶偶）",
       "path": "res://assets/sprites/world/training/tool_training_marionette.png",
@@ -866,11 +1287,18 @@
       "grid": [4, 1],
       "cell": [128, 192],
       "pivot": [64, 176],
+      "content": [
+        [30, 28, 62, 148],
+        [152, 31, 71, 145],
+        [270, 31, 103, 145],
+        [414, 28, 62, 148]
+      ],
       "labels": ["rest", "lured", "tripped", "rebound"],
       "sha256": "79b6683959aaf1e0471526a361353e66410178c125bec97cd7a6d95cb707a3d1"
     },
     {
       "id": "A-074",
+      "key": "A-074",
       "priority": "P0",
       "name": "战场实体掉落拾取物套装（琥珀松脂珠、甲壳碎晶、青铜音珠）",
       "path": "res://assets/sprites/world/pickups/physical_drop_pickups.png",
@@ -878,11 +1306,17 @@
       "grid": [3, 1],
       "cell": [128, 128],
       "pivot": [64, 64],
+      "content": [
+        [35, 11, 58, 106],
+        [154, 11, 77, 106],
+        [267, 13, 106, 102]
+      ],
       "labels": ["resin", "shell", "chime"],
       "sha256": "4c2d2a19a11f561039f3b55e484174d00a5dbe87de7bf94733b2c541454c1b07"
     },
     {
       "id": "A-075",
+      "key": "A-075",
       "priority": "P2",
       "name": "六章穹顶悬挂动力学摆件套装（钟绳铜穗、起吊铁链、书库卷轴灯、温室藤荚、黑曜风火盆、王冠金丝摆）",
       "path": "res://assets/sprites/world/props/kinetic_hanging_props_6biomes.png",
@@ -890,11 +1324,20 @@
       "grid": [6, 1],
       "cell": [128, 256],
       "pivot": [64, 21],
+      "content": [
+        [30, 21, 68, 214],
+        [154, 21, 77, 214],
+        [285, 21, 70, 214],
+        [412, 21, 73, 214],
+        [537, 21, 78, 214],
+        [667, 21, 77, 214]
+      ],
       "labels": ["moss_cavern", "rain_foundry", "salt_archive", "string_greenhouse", "obsidian_pilgrim", "silent_crown"],
       "sha256": "d6cd86a3a87c94ee3d9fc0d5bac5eb77769572ed1939ec420814f7b2e3c3cf8a"
     },
     {
       "id": "A-076",
+      "key": "A-076",
       "priority": "P2",
       "name": "生态小生物·第 1 章苔钟庭（苔翼颤蛾 SPECIES_MOSS_FLUTTER_MOTH）",
       "path": "res://assets/sprites/world/critters/critter_ch01_moss_moth.png",
@@ -907,11 +1350,18 @@
         [32, 32],
         [32, 32]
       ],
+      "content": [
+        [9, 22, 47, 36],
+        [74, 20, 45, 38],
+        [138, 6, 44, 52],
+        [198, 11, 52, 42]
+      ],
       "labels": ["perch_1", "perch_2", "flight_1", "flight_2"],
       "sha256": "05f4a96014314fbf54ea56c367959a93ef1815fcba15a8f4e6177d83439e4b76"
     },
     {
       "id": "A-077",
+      "key": "A-077",
       "priority": "P2",
       "name": "生态小生物·第 2 章铸雨渠（铜星甲虫 SPECIES_COPPER_SPARK_BEETLE）",
       "path": "res://assets/sprites/world/critters/critter_ch02_copper_beetle.png",
@@ -924,11 +1374,18 @@
         [32, 32],
         [32, 32]
       ],
+      "content": [
+        [11, 33, 43, 25],
+        [74, 32, 44, 26],
+        [137, 18, 47, 29],
+        [198, 15, 52, 34]
+      ],
       "labels": ["perch_1", "perch_2", "flight_1", "flight_2"],
       "sha256": "41d1a2a4297500540b99f835f24f69631899adaa9283b14050131145cb3eacee"
     },
     {
       "id": "A-078",
+      "key": "A-078",
       "priority": "P2",
       "name": "生态小生物·第 3 章盐白书库（羊皮纸蛾 SPECIES_PARCHMENT_PAPER_MOTH）",
       "path": "res://assets/sprites/world/critters/critter_ch03_paper_moth.png",
@@ -941,11 +1398,18 @@
         [32, 32],
         [32, 32]
       ],
+      "content": [
+        [8, 34, 49, 24],
+        [70, 33, 52, 25],
+        [138, 15, 44, 35],
+        [201, 13, 46, 39]
+      ],
       "labels": ["perch_1", "perch_2", "flight_1", "flight_2"],
       "sha256": "23abff6481159dde51f6888aadcc51d5829c33e237d8850b139949f4594d8883"
     },
     {
       "id": "A-079",
+      "key": "A-079",
       "priority": "P2",
       "name": "生态小生物·第 4 章断弦温室（微光花粉灵 SPECIES_LUMINOUS_POLLEN_SPRITE）",
       "path": "res://assets/sprites/world/critters/critter_ch04_pollen_sprite.png",
@@ -958,11 +1422,18 @@
         [32, 32],
         [32, 32]
       ],
+      "content": [
+        [12, 37, 41, 21],
+        [76, 30, 40, 28],
+        [140, 14, 41, 36],
+        [201, 6, 46, 52]
+      ],
       "labels": ["perch_1", "perch_2", "flight_1", "flight_2"],
       "sha256": "9feed2b98c110a10d153725e50022be35c07a1082ca03c60dabd9ebc9214efe4"
     },
     {
       "id": "A-080",
+      "key": "A-080",
       "priority": "P2",
       "name": "生态小生物·第 5 章黑曜巡礼路（灰崖雨燕 SPECIES_ASH_CLIFF_SWIFT）",
       "path": "res://assets/sprites/world/critters/critter_ch05_ash_swift.png",
@@ -975,11 +1446,18 @@
         [32, 32],
         [32, 32]
       ],
+      "content": [
+        [12, 28, 40, 30],
+        [73, 32, 47, 26],
+        [139, 9, 43, 47],
+        [203, 6, 43, 52]
+      ],
       "labels": ["perch_1", "perch_2", "flight_1", "flight_2"],
       "sha256": "23db6ebfa82bc5329bd43a39e91b7908d967fac185fe949994f193da156eb414"
     },
     {
       "id": "A-081",
+      "key": "A-081",
       "priority": "P2",
       "name": "生态小生物·第 6 章无声王冠（发条金丝蝇 SPECIES_CLOCKWORK_FILIGREE_FLY）",
       "path": "res://assets/sprites/world/critters/critter_ch06_filigree_fly.png",
@@ -992,11 +1470,18 @@
         [32, 32],
         [32, 32]
       ],
+      "content": [
+        [7, 25, 51, 33],
+        [70, 19, 52, 39],
+        [136, 10, 49, 45],
+        [201, 7, 46, 51]
+      ],
       "labels": ["perch_1", "perch_2", "flight_1", "flight_2"],
       "sha256": "5b01217feaca9bcb6bbbab7bc7abc021e21614e36ce5fdc685046905a887607d"
     },
     {
       "id": "B-001",
+      "key": "B-001",
       "priority": "P2",
       "name": "休息钟龛朝圣织毯（覆盖全六章 20 座休息钟龛底部铺设）",
       "path": "res://assets/sprites/world/sanctuary/shrine_pilgrim_rug_biomes.png",
@@ -1004,11 +1489,20 @@
       "grid": [2, 3],
       "cell": [256, 64],
       "pivot": [128, 58],
+      "content": [
+        [21, 8, 214, 50],
+        [277, 9, 214, 49],
+        [21, 73, 214, 49],
+        [277, 75, 214, 47],
+        [21, 138, 214, 48],
+        [277, 138, 214, 48]
+      ],
       "labels": ["moss_cavern", "rain_foundry", "salt_archive", "string_greenhouse", "obsidian_pilgrim", "silent_crown"],
       "sha256": "c1a125ff1128a2b36d1c1d8a63a948d276d2fda1ab9b0499ed5610efe8011b2c"
     },
     {
       "id": "B-002",
+      "key": "B-002",
       "priority": "P2",
       "name": "钟龛兽脂蜡烛簇与熔蜡底座（休息钟龛与 25 位 NPC 旁暖光蜡烛组）",
       "path": "res://assets/sprites/world/sanctuary/shrine_tallow_candles.png",
@@ -1016,10 +1510,16 @@
       "grid": [3, 1],
       "cell": [128, 128],
       "pivot": [64, 117],
+      "content": [
+        [18, 13, 92, 104],
+        [146, 11, 92, 106],
+        [274, 13, 92, 104]
+      ],
       "sha256": "bf8643b169c43d21d2056580781e8791e665521e3a196336ba43be29f0901d0a"
     },
     {
       "id": "B-003",
+      "key": "B-003",
       "priority": "P2",
       "name": "青铜悬吊香炉与铁艺挂壁钟托（钟龛两侧与 NPC 摊位上方挂饰）",
       "path": "res://assets/sprites/world/sanctuary/shrine_censer_and_bracket.png",
@@ -1030,11 +1530,16 @@
         [128, 21],
         [21, 128]
       ],
+      "content": [
+        [86, 21, 85, 214],
+        [277, 21, 180, 214]
+      ],
       "labels": ["censer", "bracket"],
       "sha256": "4329c3ce8a68760ba9a2f5c7c39913def499a9f16fcc2434a493f017f2712c35"
     },
     {
       "id": "B-004",
+      "key": "B-004",
       "priority": "P2",
       "name": "休息钟龛暖光灯柱、石座与柔和灯晕贴图（替代纯渐变圆晕）",
       "path": "res://assets/sprites/world/sanctuary/shrine_beacon_lamp_and_glow.png",
@@ -1049,11 +1554,17 @@
         [64, 235],
         [128, 128]
       ],
+      "content": [
+        [38, 21, 52, 214],
+        [166, 21, 52, 214],
+        [282, 21, 205, 214]
+      ],
       "labels": ["unlit", "lit", "glow"],
       "sha256": "a4f158aea49308ee8e83f905a845833778f407cfcb7736c8d8948a58b391d139"
     },
     {
       "id": "B-005",
+      "key": "B-005",
       "priority": "P2",
       "name": "平台台沿与拱心石·第 1 章苔钟庭（苔石刻槽/蕈伞/端头托石/拼接拱心石）",
       "path": "res://assets/sprites/world/platforms/trim_ch01_moss_cavern.png",
@@ -1074,11 +1585,27 @@
         [128, 11],
         [64, 11]
       ],
+      "content": [
+        [11, 11, 106, 88],
+        [149, 11, 214, 82],
+        [395, 11, 106, 88],
+        [13, 139, 103, 106],
+        [194, 139, 125, 106],
+        [416, 139, 64, 106]
+      ],
       "labels": ["left", "middle", "right", "keystone", "bracket", "pendant"],
+      "tiles": [
+        {
+          "cell": 1,
+          "axis": "x",
+          "region": [177, 11, 62, 82]
+        }
+      ],
       "sha256": "28ab2a1e780003f4f2797eb144650ab82de9e81ed053e4db96ce44acb233dfac"
     },
     {
       "id": "B-006",
+      "key": "B-006",
       "priority": "P2",
       "name": "平台台沿与拱心石·第 2 章铸雨渠（铆铁护板/六角螺栓/铁夹拱心石）",
       "path": "res://assets/sprites/world/platforms/trim_ch02_rain_foundry.png",
@@ -1099,11 +1626,27 @@
         [128, 11],
         [64, 11]
       ],
+      "content": [
+        [11, 11, 106, 77],
+        [149, 11, 214, 67],
+        [395, 11, 106, 77],
+        [11, 139, 106, 73],
+        [209, 139, 95, 106],
+        [395, 139, 106, 105]
+      ],
       "labels": ["left", "middle", "right", "keystone", "bracket", "pendant"],
+      "tiles": [
+        {
+          "cell": 1,
+          "axis": "x",
+          "region": [195, 11, 125, 67]
+        }
+      ],
       "sha256": "13ff00b60cea9b9fa994156e2c2a547bf610ca92c2cc98ca304a4b165a56b87d"
     },
     {
       "id": "B-007",
+      "key": "B-007",
       "priority": "P2",
       "name": "平台台沿与拱心石·第 3 章盐白书库（压花书扣石沿/盐晶镶边/黄铜拱心石）",
       "path": "res://assets/sprites/world/platforms/trim_ch03_salt_archive.png",
@@ -1124,11 +1667,27 @@
         [128, 11],
         [64, 11]
       ],
+      "content": [
+        [11, 11, 106, 50],
+        [149, 11, 214, 66],
+        [395, 11, 106, 50],
+        [20, 139, 88, 106],
+        [199, 139, 115, 106],
+        [395, 139, 106, 105]
+      ],
       "labels": ["left", "middle", "right", "keystone", "bracket", "pendant"],
+      "tiles": [
+        {
+          "cell": 1,
+          "axis": "x",
+          "region": [179, 11, 151, 66]
+        }
+      ],
       "sha256": "f5ddc79b52dfcdf2603f0628e39ed0cc5ef062456afa499323e031835af9da04"
     },
     {
       "id": "B-008",
+      "key": "B-008",
       "priority": "P2",
       "name": "平台台沿与拱心石·第 4 章断弦温室（缠根琥珀芽边/铜箍木沿/花托拱心石）",
       "path": "res://assets/sprites/world/platforms/trim_ch04_greenhouse.png",
@@ -1149,11 +1708,27 @@
         [128, 11],
         [64, 11]
       ],
+      "content": [
+        [11, 11, 106, 80],
+        [149, 11, 214, 84],
+        [395, 11, 106, 84],
+        [11, 139, 106, 106],
+        [200, 139, 112, 106],
+        [399, 139, 98, 106]
+      ],
       "labels": ["left", "middle", "right", "keystone", "bracket", "pendant"],
+      "tiles": [
+        {
+          "cell": 1,
+          "axis": "x",
+          "region": [163, 11, 78, 84]
+        }
+      ],
       "sha256": "24f391034e38c551e6e514712e91baeed61fb174fea576b9ca0da9efc9b96153"
     },
     {
       "id": "B-009",
+      "key": "B-009",
       "priority": "P2",
       "name": "平台台沿与拱心石·第 5 章黑曜巡礼路（玄武岩棱齿/焦铁夹/余烬锁石）",
       "path": "res://assets/sprites/world/platforms/trim_ch05_obsidian.png",
@@ -1174,11 +1749,313 @@
         [128, 11],
         [64, 11]
       ],
+      "content": [
+        [11, 11, 106, 55],
+        [149, 11, 214, 68],
+        [395, 11, 106, 61],
+        [11, 139, 106, 96],
+        [205, 139, 103, 106],
+        [395, 139, 106, 95]
+      ],
       "labels": ["left", "middle", "right", "keystone", "bracket", "pendant"],
+      "tiles": [
+        {
+          "cell": 1,
+          "axis": "x",
+          "region": [199, 11, 123, 68]
+        }
+      ],
       "sha256": "a3e299709cbca66803a81b68accca245da27b0aa93c7f0369bf28d5a1077cc5d"
     },
     {
+      "id": "B-010",
+      "key": "B-010",
+      "priority": "P2",
+      "name": "平台台沿与拱心石·第 6 章无声王冠（白骨鎏金尖拱边/冠棱拱心石/金丝垂坠）",
+      "path": "res://assets/sprites/world/platforms/trim_ch06_silent_crown.png",
+      "size": [512, 256],
+      "regions": [
+        [0, 0, 128, 128],
+        [128, 0, 256, 128],
+        [384, 0, 128, 128],
+        [0, 128, 128, 128],
+        [128, 128, 256, 128],
+        [384, 128, 128, 128]
+      ],
+      "pivots": [
+        [64, 11],
+        [128, 11],
+        [64, 11],
+        [64, 11],
+        [128, 11],
+        [64, 11]
+      ],
+      "content": [
+        [11, 11, 106, 82],
+        [149, 11, 214, 66],
+        [395, 11, 106, 81],
+        [19, 139, 90, 106],
+        [200, 139, 112, 106],
+        [430, 139, 36, 106]
+      ],
+      "labels": ["left", "middle", "right", "keystone", "bracket", "pendant"],
+      "tiles": [
+        {
+          "cell": 1,
+          "axis": "x",
+          "region": [258, 11, 59, 66]
+        }
+      ],
+      "sha256": "c4c7cd788227b80350dc89c42d9a3cbf27480a83f1cb3628f0f8d64c086fa92a"
+    },
+    {
+      "id": "B-011",
+      "key": "B-011",
+      "priority": "P2",
+      "name": "平台承重拱托柱廊·第 1 章苔钟庭（贴壁石拱托、落地石墩、穹顶悬链吊架）",
+      "path": "res://assets/sprites/world/supports/supports_ch01_moss_cavern.png",
+      "size": [512, 384],
+      "regions": [
+        [0, 0, 192, 384],
+        [192, 0, 192, 384],
+        [384, 0, 128, 384]
+      ],
+      "pivots": [
+        [96, 31],
+        [96, 31],
+        [64, 31]
+      ],
+      "content": [
+        [28, 31, 137, 322],
+        [245, 31, 87, 322],
+        [396, 31, 104, 322]
+      ],
+      "labels": ["bracket", "column", "suspension"],
+      "tiles": [
+        {
+          "cell": 1,
+          "axis": "y",
+          "region": [245, 110, 87, 147]
+        }
+      ],
+      "sha256": "4ec764059ceedb9be007c8408683b2ceac11d9da8df81064a1c776860739b7f3"
+    },
+    {
+      "id": "B-012",
+      "key": "B-012",
+      "priority": "P2",
+      "name": "平台承重拱托柱廊·第 2 章铸雨渠（锻铁桁架壁托、工字铸铁柱、蒸汽管悬吊架）",
+      "path": "res://assets/sprites/world/supports/supports_ch02_rain_foundry.png",
+      "size": [512, 384],
+      "regions": [
+        [0, 0, 192, 384],
+        [192, 0, 192, 384],
+        [384, 0, 128, 384]
+      ],
+      "pivots": [
+        [96, 31],
+        [96, 31],
+        [64, 31]
+      ],
+      "content": [
+        [16, 31, 160, 317],
+        [241, 31, 94, 322],
+        [405, 31, 86, 322]
+      ],
+      "labels": ["bracket", "column", "suspension"],
+      "tiles": [
+        {
+          "cell": 1,
+          "axis": "y",
+          "region": [241, 117, 94, 133]
+        }
+      ],
+      "sha256": "fd9daf36e59b8f90bde8ee6414d5c8a031d5097679ebcb3fc0fa8e4c5ded8628"
+    },
+    {
+      "id": "B-013",
+      "key": "B-013",
+      "priority": "P2",
+      "name": "平台承重拱托柱廊·第 3 章盐白书库（尖拱石肋壁托、细槽盐白柱、黄铜吊杆）",
+      "path": "res://assets/sprites/world/supports/supports_ch03_salt_archive.png",
+      "size": [512, 384],
+      "regions": [
+        [0, 0, 192, 384],
+        [192, 0, 192, 384],
+        [384, 0, 128, 384]
+      ],
+      "pivots": [
+        [96, 31],
+        [96, 31],
+        [64, 31]
+      ],
+      "content": [
+        [16, 31, 160, 271],
+        [258, 31, 60, 322],
+        [417, 31, 62, 322]
+      ],
+      "labels": ["bracket", "column", "suspension"],
+      "tiles": [
+        {
+          "cell": 1,
+          "axis": "y",
+          "region": [258, 109, 60, 123]
+        }
+      ],
+      "sha256": "340f6a0aad94c6dcf14a1ca35dba3830d5032f4897b798edd81db3500b6b0273"
+    },
+    {
+      "id": "B-014",
+      "key": "B-014",
+      "priority": "P2",
+      "name": "平台承重拱托柱廊·第 4 章断弦温室（铁艺花窗拱托、盘根木铁柱、悬藤铜索架）",
+      "path": "res://assets/sprites/world/supports/supports_ch04_greenhouse.png",
+      "size": [512, 384],
+      "regions": [
+        [0, 0, 192, 384],
+        [192, 0, 192, 384],
+        [384, 0, 128, 384]
+      ],
+      "pivots": [
+        [96, 31],
+        [96, 31],
+        [64, 31]
+      ],
+      "content": [
+        [23, 31, 146, 322],
+        [254, 31, 68, 322],
+        [413, 31, 71, 322]
+      ],
+      "labels": ["bracket", "column", "suspension"],
+      "tiles": [
+        {
+          "cell": 1,
+          "axis": "y",
+          "region": [254, 98, 68, 158]
+        }
+      ],
+      "sha256": "d934f0e84a3056bd5ecada2f1f39c629eedbb6fc6cc86fff6c03675c0555fa02"
+    },
+    {
+      "id": "B-015",
+      "key": "B-015",
+      "priority": "P2",
+      "name": "平台承重拱托柱廊·第 5 章黑曜巡礼路（玄武岩飞扶壁、焦铁铆柱、战旗铁索吊架）",
+      "path": "res://assets/sprites/world/supports/supports_ch05_obsidian.png",
+      "size": [512, 384],
+      "regions": [
+        [0, 0, 192, 384],
+        [192, 0, 192, 384],
+        [384, 0, 128, 384]
+      ],
+      "pivots": [
+        [96, 31],
+        [96, 31],
+        [64, 31]
+      ],
+      "content": [
+        [31, 31, 130, 322],
+        [256, 31, 64, 322],
+        [395, 31, 106, 311]
+      ],
+      "labels": ["bracket", "column", "suspension"],
+      "tiles": [
+        {
+          "cell": 1,
+          "axis": "y",
+          "region": [256, 185, 64, 112]
+        }
+      ],
+      "sha256": "dba34117a342c01d447a4d38a9b8f6c971b8bcc13c72d04235402f97398528dc"
+    },
+    {
+      "id": "B-016",
+      "key": "B-016",
+      "priority": "P2",
+      "name": "平台承重拱托柱廊·第 6 章无声王冠（圣殿白骨尖肋拱、银金双联柱、金丝钟摆吊杆）",
+      "path": "res://assets/sprites/world/supports/supports_ch06_silent_crown.png",
+      "size": [512, 384],
+      "regions": [
+        [0, 0, 192, 384],
+        [192, 0, 192, 384],
+        [384, 0, 128, 384]
+      ],
+      "pivots": [
+        [96, 31],
+        [96, 31],
+        [64, 31]
+      ],
+      "content": [
+        [29, 31, 135, 322],
+        [263, 31, 50, 322],
+        [428, 31, 41, 322]
+      ],
+      "labels": ["bracket", "column", "suspension"],
+      "tiles": [
+        {
+          "cell": 1,
+          "axis": "y",
+          "region": [263, 148, 50, 81]
+        }
+      ],
+      "sha256": "c6df3e2a870e85cabb08628fe99e89f6a94fa483ab43531d693ff677f5873eb8"
+    },
+    {
+      "id": "B-017",
+      "key": "B-017",
+      "priority": "P2",
+      "name": "六章竖直岩壁切面建筑镶边图集（遮盖洞穴 90° 硬直立面的 6 章立柱/隅石/铁板镶边）",
+      "path": "res://assets/sprites/world/walls/cave_vertical_wall_dressings_6biomes.png",
+      "size": [768, 512],
+      "grid": [6, 1],
+      "cell": [128, 512],
+      "pivot": [117, 256],
+      "content": [
+        [38, 41, 79, 430],
+        [165, 41, 80, 430],
+        [299, 41, 74, 430],
+        [413, 41, 88, 430],
+        [555, 41, 74, 430],
+        [674, 41, 83, 430]
+      ],
+      "labels": ["moss_cavern", "rain_foundry", "salt_archive", "string_greenhouse", "obsidian_pilgrim", "silent_crown"],
+      "tiles": [
+        {
+          "cell": 0,
+          "axis": "y",
+          "region": [38, 188, 79, 188]
+        },
+        {
+          "cell": 1,
+          "axis": "y",
+          "region": [165, 130, 80, 98]
+        },
+        {
+          "cell": 2,
+          "axis": "y",
+          "region": [299, 228, 74, 207]
+        },
+        {
+          "cell": 3,
+          "axis": "y",
+          "region": [413, 131, 88, 215]
+        },
+        {
+          "cell": 4,
+          "axis": "y",
+          "region": [555, 320, 74, 110]
+        },
+        {
+          "cell": 5,
+          "axis": "y",
+          "region": [674, 237, 83, 125]
+        }
+      ],
+      "sha256": "6697903c90787f024529cace6a23fc6697e4208ac1735d9dda5c676dd24e524d"
+    },
+    {
       "id": "B-018",
+      "key": "B-018",
       "priority": "P2",
       "name": "第 1 章·苔钟庭地表植被与残件图集（全 5 种：KIND_MOSS_FERN 苔蕨、KIND_MOSS_CLOVER 三叶苔草、KIND_MOSS_PEBBLE 潮石卵、KIND_MOSS_BELL_SHARD 破铜钟片、KIND_MOSS_MYCENA 发光微蕈）",
       "path": "res://assets/sprites/world/foliage/surface_foliage_ch01_moss.png",
@@ -1186,11 +2063,19 @@
       "grid": [5, 1],
       "cell": [128, 128],
       "pivot": [64, 117],
+      "content": [
+        [11, 24, 106, 93],
+        [139, 70, 106, 47],
+        [267, 69, 106, 48],
+        [395, 60, 106, 57],
+        [530, 11, 93, 106]
+      ],
       "labels": ["KIND_MOSS_FERN", "KIND_MOSS_CLOVER", "KIND_MOSS_PEBBLE", "KIND_MOSS_BELL_SHARD", "KIND_MOSS_MYCENA"],
       "sha256": "1477f06e9b559175a248eab6de9be65a72aefb728677339fd517dc4bd68afc60"
     },
     {
       "id": "B-019",
+      "key": "B-019",
       "priority": "P2",
       "name": "第 2 章·铸雨渠地表工业构件图集（全 5 种：KIND_FOUNDRY_RIVET_PLATE 铆铁补丁板、KIND_FOUNDRY_HEX_BOLT 六角铸螺栓、KIND_FOUNDRY_GRATE_TEETH 排水格栅齿、KIND_FOUNDRY_PIPE_STUB 残断铜管头、KIND_FOUNDRY_PUDDLE 积雨铜洼）",
       "path": "res://assets/sprites/world/foliage/surface_foliage_ch02_foundry.png",
@@ -1198,11 +2083,19 @@
       "grid": [5, 1],
       "cell": [128, 128],
       "pivot": [64, 117],
+      "content": [
+        [11, 84, 106, 33],
+        [139, 57, 106, 60],
+        [267, 85, 106, 32],
+        [395, 34, 106, 83],
+        [523, 94, 106, 23]
+      ],
       "labels": ["KIND_FOUNDRY_RIVET_PLATE", "KIND_FOUNDRY_HEX_BOLT", "KIND_FOUNDRY_GRATE_TEETH", "KIND_FOUNDRY_PIPE_STUB", "KIND_FOUNDRY_PUDDLE"],
       "sha256": "3c47465a7534e5e43b3ee6bc79c947532ded0597d43bde594b12d37680ee0376"
     },
     {
       "id": "B-020",
+      "key": "B-020",
       "priority": "P2",
       "name": "第 3 章·盐白书库地表书盐构件图集（全 4 种：KIND_ARCHIVE_VELLUM_PAGE 散落羊皮纸页、KIND_ARCHIVE_CANDLE_STUB 燃尽烛头、KIND_ARCHIVE_SALT_CLUSTER 盐白晶簇、KIND_ARCHIVE_MOLDING 阶沿线脚）",
       "path": "res://assets/sprites/world/foliage/surface_foliage_ch03_archive.png",
@@ -1210,11 +2103,18 @@
       "grid": [4, 1],
       "cell": [128, 128],
       "pivot": [64, 117],
+      "content": [
+        [11, 55, 106, 62],
+        [139, 39, 106, 78],
+        [270, 11, 101, 106],
+        [395, 48, 106, 69]
+      ],
       "labels": ["KIND_ARCHIVE_VELLUM_PAGE", "KIND_ARCHIVE_CANDLE_STUB", "KIND_ARCHIVE_SALT_CLUSTER", "KIND_ARCHIVE_MOLDING"],
       "sha256": "3d0dbb58c4d2a48e068e7517caae718350a453a4b35efc68c2833041ed104500"
     },
     {
       "id": "B-021",
+      "key": "B-021",
       "priority": "P2",
       "name": "第 4 章·断弦温室地表植根图集（全 4 种：KIND_GREENHOUSE_TENDRIL 卷须藤蔓、KIND_GREENHOUSE_BELLFLOWER 垂钟花、KIND_GREENHOUSE_PETAL_DRIFT 落瓣丛、KIND_GREENHOUSE_ROOT_KNOT 瘤结老根）",
       "path": "res://assets/sprites/world/foliage/surface_foliage_ch04_greenhouse.png",
@@ -1222,11 +2122,18 @@
       "grid": [4, 1],
       "cell": [128, 128],
       "pivot": [64, 117],
+      "content": [
+        [11, 30, 106, 87],
+        [140, 11, 104, 106],
+        [267, 95, 106, 22],
+        [395, 68, 106, 49]
+      ],
       "labels": ["KIND_GREENHOUSE_TENDRIL", "KIND_GREENHOUSE_BELLFLOWER", "KIND_GREENHOUSE_PETAL_DRIFT", "KIND_GREENHOUSE_ROOT_KNOT"],
       "sha256": "b1edf8670afc56b37ed175e1570017e176892e11782a37f39bd07e91f7431ad6"
     },
     {
       "id": "B-022",
+      "key": "B-022",
       "priority": "P2",
       "name": "第 5 章·黑曜巡礼路地表焦石残兵图集（全 4 种：KIND_OBSIDIAN_BASALT_TEETH 玄武岩锯齿、KIND_OBSIDIAN_BROKEN_HALBERD 断戟残枪、KIND_OBSIDIAN_EMBER_ASH 余烬灰堆、KIND_OBSIDIAN_CHARRED_POST 焦黑木桩）",
       "path": "res://assets/sprites/world/foliage/surface_foliage_ch05_obsidian.png",
@@ -1234,11 +2141,18 @@
       "grid": [4, 1],
       "cell": [128, 128],
       "pivot": [64, 117],
+      "content": [
+        [11, 44, 106, 73],
+        [139, 16, 106, 101],
+        [267, 80, 106, 37],
+        [398, 11, 101, 106]
+      ],
       "labels": ["KIND_OBSIDIAN_BASALT_TEETH", "KIND_OBSIDIAN_BROKEN_HALBERD", "KIND_OBSIDIAN_EMBER_ASH", "KIND_OBSIDIAN_CHARRED_POST"],
       "sha256": "8a512e15a4efc48b3b92ee168dd81ab947aab13fed8793bfe255f68ff8073279"
     },
     {
       "id": "B-023",
+      "key": "B-023",
       "priority": "P2",
       "name": "第 6 章·无声王冠地表骨针绯缕图集（全 3 种：KIND_CROWN_BONE_THORNS 白骨棘刺、KIND_CROWN_SILVER_NEEDLES 银针插列、KIND_CROWN_CRIMSON_SILK 残垂绯丝）",
       "path": "res://assets/sprites/world/foliage/surface_foliage_ch06_crown.png",
@@ -1246,11 +2160,17 @@
       "grid": [3, 1],
       "cell": [128, 128],
       "pivot": [64, 117],
+      "content": [
+        [11, 17, 106, 100],
+        [139, 16, 106, 101],
+        [267, 53, 106, 64]
+      ],
       "labels": ["KIND_CROWN_BONE_THORNS", "KIND_CROWN_SILVER_NEEDLES", "KIND_CROWN_CRIMSON_SILK"],
       "sha256": "68d1f8bc631de039217aa92caa328b6df1652bc0b50566a667798c182579db08"
     },
     {
       "id": "B-024",
+      "key": "B-024",
       "priority": "P2",
       "name": "弹性交互植丛·第 1 章苔钟庭（垂丝苔草丛 + 惊散苔藓孢子片）",
       "path": "res://assets/sprites/world/reactive_flora/reactive_ch01_moss_tuft.png",
@@ -1262,11 +2182,17 @@
         [64, 117],
         [64, 64]
       ],
+      "content": [
+        [11, 16, 106, 101],
+        [139, 13, 106, 104],
+        [271, 11, 98, 106]
+      ],
       "labels": ["variant_1", "variant_2", "debris"],
       "sha256": "66e7d1c3cfe164c407c19206abc21f5da11d22f0474988a60bdb6249a87fd0b1"
     },
     {
       "id": "B-025",
+      "key": "B-025",
       "priority": "P2",
       "name": "弹性交互植丛·第 2 章铸雨渠（湿水藻帘与铜丝垂缕 + 飞溅水珠）",
       "path": "res://assets/sprites/world/reactive_flora/reactive_ch02_foundry_kelp.png",
@@ -1278,11 +2204,17 @@
         [64, 117],
         [64, 64]
       ],
+      "content": [
+        [15, 11, 99, 106],
+        [139, 11, 106, 106],
+        [270, 11, 100, 106]
+      ],
       "labels": ["variant_1", "variant_2", "debris"],
       "sha256": "6799e88a0040187990cdaef581c63fd03f1945f495732c094f3fdf9f85bbf89e"
     },
     {
       "id": "B-026",
+      "key": "B-026",
       "priority": "P2",
       "name": "弹性交互植丛·第 3 章盐白书库（散页垂笺与丝绸书签束 + 飘飞碎纸片）",
       "path": "res://assets/sprites/world/reactive_flora/reactive_ch03_archive_ribbons.png",
@@ -1294,11 +2226,17 @@
         [64, 11],
         [64, 64]
       ],
+      "content": [
+        [31, 11, 67, 106],
+        [153, 11, 79, 106],
+        [278, 11, 85, 106]
+      ],
       "labels": ["variant_1", "variant_2", "debris"],
       "sha256": "40d63983d406fcda95b801dcde98b9cf47496e2cf4378f8a4a3537af6fc5c03e"
     },
     {
       "id": "B-027",
+      "key": "B-027",
       "priority": "P2",
       "name": "弹性交互植丛·第 4 章断弦温室（琴弦花茎与柔瓣垂铃 + 惊散花粉花瓣）",
       "path": "res://assets/sprites/world/reactive_flora/reactive_ch04_greenhouse_stems.png",
@@ -1310,11 +2248,61 @@
         [64, 117],
         [64, 64]
       ],
+      "content": [
+        [21, 11, 87, 106],
+        [153, 11, 79, 106],
+        [267, 12, 106, 105]
+      ],
       "labels": ["variant_1", "variant_2", "debris"],
       "sha256": "5503f716995c5dacfa79f41e298a4f622d5aae614cd10af794547fea035d44e9"
     },
     {
+      "id": "B-028",
+      "key": "B-028",
+      "priority": "P2",
+      "name": "弹性交互植丛·第 5 章黑曜巡礼路（风吹残焦旗幡与灰草 + 飞散火星炭片）",
+      "path": "res://assets/sprites/world/reactive_flora/reactive_ch05_obsidian_pennants.png",
+      "size": [384, 128],
+      "grid": [3, 1],
+      "cell": [128, 128],
+      "pivots": [
+        [64, 117],
+        [64, 117],
+        [64, 64]
+      ],
+      "content": [
+        [16, 11, 97, 106],
+        [139, 29, 106, 88],
+        [267, 24, 106, 81]
+      ],
+      "labels": ["variant_1", "variant_2", "debris"],
+      "sha256": "90330da2847ed9ecd58186be3a7fab0f9dd8d5e10246393d5405607a8b5afca1"
+    },
+    {
+      "id": "B-029",
+      "key": "B-029",
+      "priority": "P2",
+      "name": "弹性交互植丛·第 6 章无声王冠（王冠绯丝悬缕与银丝流苏 + 飘散金银丝尘）",
+      "path": "res://assets/sprites/world/reactive_flora/reactive_ch06_crown_silks.png",
+      "size": [384, 128],
+      "grid": [3, 1],
+      "cell": [128, 128],
+      "pivots": [
+        [64, 11],
+        [64, 11],
+        [64, 64]
+      ],
+      "content": [
+        [23, 11, 83, 106],
+        [154, 11, 77, 106],
+        [273, 11, 94, 106]
+      ],
+      "labels": ["variant_1", "variant_2", "debris"],
+      "sha256": "da5112d16943cc45863ef1c92611758047a302c191006aece95902e7738c2997"
+    },
+    {
       "id": "B-030",
+      "key": "B-030",
       "priority": "P3",
       "name": "视差前景剪影套组·第 1 章苔钟庭（纯墨苔藤角隅、近景石钟剪影与悬垂苔蔓）",
       "path": "res://assets/sprites/world/foreground/fg_silhouette_ch01_moss.png",
@@ -1327,11 +2315,18 @@
         [41, 235],
         [471, 235]
       ],
+      "content": [
+        [41, 21, 340, 214],
+        [667, 21, 316, 214],
+        [41, 304, 430, 187],
+        [553, 289, 430, 202]
+      ],
       "labels": ["top_left", "top_right", "bottom_left", "bottom_right"],
       "sha256": "8d491ca6b07e19c4646a2f377054c2a9e9b93c73ded5136d74ebdbc47c03150d"
     },
     {
       "id": "B-031",
+      "key": "B-031",
       "priority": "P3",
       "name": "视差前景剪影套组·第 2 章铸雨渠（近景铆铁暗梁、垂链、巨型水轮齿角影）",
       "path": "res://assets/sprites/world/foreground/fg_silhouette_ch02_foundry.png",
@@ -1344,11 +2339,18 @@
         [41, 235],
         [471, 235]
       ],
+      "content": [
+        [41, 21, 384, 214],
+        [600, 21, 383, 214],
+        [41, 277, 336, 214],
+        [640, 277, 343, 214]
+      ],
       "labels": ["top_left", "top_right", "bottom_left", "bottom_right"],
       "sha256": "b1660cf40fbe006ed62c456ccf40ce07ec9081cb8f7ba6a5be9930d72edba94d"
     },
     {
       "id": "B-032",
+      "key": "B-032",
       "priority": "P3",
       "name": "视差前景剪影套组·第 3 章盐白书库（近景高大书架拱门、吊灯链与尖顶书堆剪影）",
       "path": "res://assets/sprites/world/foreground/fg_silhouette_ch03_archive.png",
@@ -1361,11 +2363,18 @@
         [41, 235],
         [471, 235]
       ],
+      "content": [
+        [41, 21, 332, 214],
+        [651, 21, 332, 214],
+        [41, 277, 300, 214],
+        [650, 277, 333, 214]
+      ],
       "labels": ["top_left", "top_right", "bottom_left", "bottom_right"],
       "sha256": "127295394418377f5019d5f6bf012b9493f36cccddf1ce1a6e87c5d7c0835ec3"
     },
     {
       "id": "B-033",
+      "key": "B-033",
       "priority": "P3",
       "name": "视差前景剪影套组·第 4 章断弦温室（近景玻璃花房铁肋角隅、盘根树冠与垂花剪影）",
       "path": "res://assets/sprites/world/foreground/fg_silhouette_ch04_greenhouse.png",
@@ -1378,11 +2387,18 @@
         [41, 235],
         [471, 235]
       ],
+      "content": [
+        [41, 21, 351, 214],
+        [629, 21, 354, 214],
+        [41, 277, 368, 214],
+        [610, 277, 373, 214]
+      ],
       "labels": ["top_left", "top_right", "bottom_left", "bottom_right"],
       "sha256": "09748efd2193e76c48b4e6e891f481cc701b4a61b939e3c85768691e5ce3131a"
     },
     {
       "id": "B-034",
+      "key": "B-034",
       "priority": "P3",
       "name": "视差前景剪影套组·第 5 章黑曜巡礼路（近景凌厉玄武岩崖角、残旗枪戟与铁笼剪影）",
       "path": "res://assets/sprites/world/foreground/fg_silhouette_ch05_obsidian.png",
@@ -1395,11 +2411,238 @@
         [41, 235],
         [471, 235]
       ],
+      "content": [
+        [41, 21, 363, 214],
+        [648, 21, 335, 214],
+        [41, 277, 335, 214],
+        [619, 277, 364, 214]
+      ],
       "labels": ["top_left", "top_right", "bottom_left", "bottom_right"],
       "sha256": "9bd1795dc4b1b828ff9a3306d2d93695cefe82ad414bf0767f6ab6e2757ea0b4"
     },
     {
+      "id": "B-035",
+      "key": "B-035",
+      "priority": "P3",
+      "name": "视差前景剪影套组·第 6 章无声王冠（近景哥特巨型尖肋穹窿、悬垂银针冠链与骨刺角影）",
+      "path": "res://assets/sprites/world/foreground/fg_silhouette_ch06_crown.png",
+      "size": [1024, 512],
+      "grid": [2, 2],
+      "cell": [512, 256],
+      "pivots": [
+        [41, 21],
+        [471, 21],
+        [41, 235],
+        [471, 235]
+      ],
+      "content": [
+        [41, 21, 281, 214],
+        [702, 21, 281, 214],
+        [41, 277, 380, 214],
+        [602, 277, 381, 214]
+      ],
+      "labels": ["top_left", "top_right", "bottom_left", "bottom_right"],
+      "sha256": "21ec1aaed4134a01787fad05f7317982d35f2a4ed43817c39a2b11e9ff1673e6"
+    },
+    {
+      "id": "B-036",
+      "key": "B-036",
+      "priority": "P3",
+      "name": "六章天象微粒图集（孢子、斜雨丝、盐尘纸屑、暖金花粉、横风火星灰烬、王冠上浮金银微尘）",
+      "path": "res://assets/sprites/world/atmosphere/weather_motes_6biomes.png",
+      "size": [384, 128],
+      "grid": [6, 2],
+      "cell": [64, 64],
+      "pivot": [32, 32],
+      "content": [
+        [10, 6, 44, 52],
+        [74, 6, 44, 52],
+        [139, 6, 43, 52],
+        [200, 6, 48, 52],
+        [265, 6, 47, 52],
+        [333, 6, 38, 52],
+        [11, 70, 43, 52],
+        [75, 70, 42, 52],
+        [135, 70, 50, 52],
+        [198, 72, 52, 48],
+        [266, 70, 44, 52],
+        [326, 71, 52, 51]
+      ],
+      "labels": ["moss_spore", "rain", "salt_dust", "pollen", "sparks", "gold_drift", "moss_wisp", "droplets", "page", "petal", "ash", "silver_drift"],
+      "sha256": "fb2a209dc3bb5dd535790988037484f7cb667797204fd96e0b2c3223eab80c3d"
+    },
+    {
+      "id": "B-037",
+      "key": "B-037",
+      "priority": "P3",
+      "name": "体积斜射丁达尔光束、双层散景光斑、接触软影与受击瞬态星晕贴图包",
+      "path": "res://assets/sprites/world/atmosphere/lighting_godrays_bokeh_shadow.png",
+      "size": [512, 512],
+      "grid": [2, 2],
+      "cell": [256, 256],
+      "pivot": [128, 128],
+      "content": [
+        [21, 34, 214, 188],
+        [277, 23, 214, 210],
+        [21, 290, 214, 189],
+        [277, 353, 214, 63]
+      ],
+      "labels": ["godray", "bokeh", "glint", "shadow"],
+      "sha256": "b0524d9567c388a13bf4c04bb04975ab4614bfcf9ecb16fe54b18f7a0e8708ea"
+    },
+    {
+      "id": "B-038",
+      "key": "B-038",
+      "priority": "P2",
+      "name": "第 1 章·初庭引路灯柱与门槛地标套件（苔钟庭开篇房间地标）",
+      "path": "res://assets/sprites/world/landmarks/ch01_first_court_pathlamps.png",
+      "size": [384, 256],
+      "grid": [3, 1],
+      "cell": [128, 256],
+      "pivot": [64, 235],
+      "content": [
+        [12, 21, 105, 214],
+        [140, 21, 105, 214],
+        [267, 63, 106, 172]
+      ],
+      "labels": ["unlit", "lit", "threshold"],
+      "sha256": "589d6264653cfe5ed38e5ce75f0545a3df6973da0623ace961cb5144fa04f22f"
+    },
+    {
+      "id": "B-039",
+      "key": "B-039",
+      "priority": "P2",
+      "name": "第 2 章·铸雨渠上层水泵表盘、暗渠拱梁与水轮轴架（wheel_shaft / spillway_ladder 纵深景件）",
+      "path": "res://assets/sprites/world/landmarks/ch02_foundry_service_rig.png",
+      "size": [512, 384],
+      "regions": [
+        [0, 0, 171, 384],
+        [171, 0, 170, 384],
+        [341, 0, 171, 384]
+      ],
+      "pivots": [
+        [85.5, 192],
+        [85, 192],
+        [85.5, 192]
+      ],
+      "content": [
+        [14, 102, 143, 180],
+        [185, 122, 142, 141],
+        [355, 156, 143, 73]
+      ],
+      "labels": ["gauge", "axle", "arch"],
+      "sha256": "79e2658c26eed034c52824023d2cd9bf84eed01350b7f73d89f90f74f1dcdb64"
+    },
+    {
+      "id": "B-040",
+      "key": "B-040",
+      "priority": "P2",
+      "name": "第 3 章·盐白书库柱廊拱湾、阅览斜台与盐镜反射锚件（secret_nook / sealed_stacks 景件）",
+      "path": "res://assets/sprites/world/landmarks/ch03_archive_atrium_craft.png",
+      "size": [512, 384],
+      "regions": [
+        [0, 0, 171, 384],
+        [171, 0, 170, 384],
+        [341, 0, 171, 384]
+      ],
+      "pivots": [
+        [85.5, 353],
+        [85, 353],
+        [85.5, 353]
+      ],
+      "content": [
+        [14, 177, 143, 176],
+        [185, 189, 142, 164],
+        [355, 156, 143, 197]
+      ],
+      "labels": ["arcade", "lectern", "mirror"],
+      "sha256": "7d84586510b027ef9d1c7ecc3ee5e155fc6e9e6494864ebb6983fa8e74a63b2a"
+    },
+    {
+      "id": "B-041",
+      "key": "B-041",
+      "priority": "P2",
+      "name": "第 4 章·断弦温室树冠玻璃穹顶铁肋、根床与弹性树枝踏台（tree_crown 专景）",
+      "path": "res://assets/sprites/world/landmarks/ch04_greenhouse_canopy_ribs.png",
+      "size": [512, 384],
+      "regions": [
+        [0, 0, 171, 384],
+        [171, 0, 170, 384],
+        [341, 0, 171, 384]
+      ],
+      "pivots": [
+        [85.5, 31],
+        [85, 31],
+        [85.5, 353]
+      ],
+      "content": [
+        [14, 31, 143, 160],
+        [185, 31, 142, 88],
+        [355, 256, 143, 97]
+      ],
+      "labels": ["canopy", "roots", "branch"],
+      "sha256": "c101107a68c9a6ab8d18d12bd414b179e6c64881bc50d3272788a06c77f06366"
+    },
+    {
+      "id": "B-042",
+      "key": "B-042",
+      "priority": "P2",
+      "name": "第 5 章·黑曜之字坡风蚀扶壁与战地暖光火盆（upper_switchback / watch_tower / mirror_approach）",
+      "path": "res://assets/sprites/world/landmarks/ch05_obsidian_brazier_buttress.png",
+      "size": [512, 256],
+      "regions": [
+        [0, 0, 256, 256],
+        [256, 0, 128, 256],
+        [384, 0, 128, 256]
+      ],
+      "pivots": [
+        [128, 235],
+        [64, 235],
+        [64, 235]
+      ],
+      "content": [
+        [63, 21, 130, 214],
+        [272, 84, 97, 151],
+        [395, 67, 106, 168]
+      ],
+      "labels": ["buttress", "fire_1", "fire_2"],
+      "sha256": "91602110ecbcc81f158c7d025a033b59c114d7ab2e0a50de02f424ab11933fbe"
+    },
+    {
+      "id": "B-043",
+      "key": "B-043",
+      "priority": "P2",
+      "name": "第 6 章·无声王冠核心竖井与冠肋垂直尖拱远景（core_shaft / crown_ribs / SkySpireBackdrop）",
+      "path": "res://assets/sprites/world/landmarks/ch06_crown_spire_ribs.png",
+      "size": [512, 512],
+      "regions": [
+        [0, 0, 171, 512],
+        [171, 0, 170, 512],
+        [341, 0, 171, 512]
+      ],
+      "pivots": [
+        [85.5, 256],
+        [85, 256],
+        [85.5, 256]
+      ],
+      "content": [
+        [18, 41, 136, 430],
+        [185, 139, 142, 235],
+        [355, 161, 143, 190]
+      ],
+      "labels": ["rib", "banner_arch", "spire"],
+      "tiles": [
+        {
+          "cell": 0,
+          "axis": "y",
+          "region": [18, 212, 136, 188]
+        }
+      ],
+      "sha256": "bb6f1c25cc0a7b8fe07cc4217bb456058b0837543d8a5d830b4d9267c60ef0bf"
+    },
+    {
       "id": "C-001",
+      "key": "C-001",
       "priority": "P1",
       "name": "标题界面圣所背景前景分层画幕（启动游戏覆盖于实时世界之上的远/中/近景幕框）",
       "path": "res://assets/ui/title/title_theater_frame_layers.png",
@@ -1407,10 +2650,14 @@
       "grid": [1, 1],
       "cell": [1280, 720],
       "pivot": [640, 360],
+      "content": [
+        [115, 58, 1051, 604]
+      ],
       "sha256": "9fd803a85d9f9beab92ffec5cfae05af298caf8aa1942c2952e70042cdb7e0ff"
     },
     {
       "id": "C-002",
+      "key": "C-002",
       "priority": "P1",
       "name": "标题主纹章徽标、雕花分隔线与骨针选定光标（主菜单标题上方纹章与按钮光标）",
       "path": "res://assets/ui/title/title_crest_divider_cursor.png",
@@ -1425,11 +2672,17 @@
         [64, 48],
         [256, 24]
       ],
+      "content": [
+        [67, 13, 122, 134],
+        [341, 40, 86, 80],
+        [41, 212, 430, 40]
+      ],
       "labels": ["crest", "cursor", "divider"],
       "sha256": "42696065e6672d7af2e34aa765425cb35db8e26c9ac9f64a4f9ece16e79b1024"
     },
     {
       "id": "C-003",
+      "key": "C-003",
       "priority": "P1",
       "name": "战斗 HUD 锻铜底板与通用界面九宫格圣匣面板框（所有菜单弹窗与 HUD 底衬）",
       "path": "res://assets/ui/hud/hud_plate_and_panel_9patch.png",
@@ -1437,11 +2690,16 @@
       "grid": [2, 1],
       "cell": [256, 256],
       "pivot": [128, 128],
+      "content": [
+        [23, 21, 211, 214],
+        [277, 73, 214, 111]
+      ],
       "labels": ["panel", "hud_plate"],
       "sha256": "e2890ae78d31d4606ab858e709700edf8fe374c9f897c2f48bacbcb689ac616e"
     },
     {
       "id": "C-004",
+      "key": "C-004",
       "priority": "P1",
       "name": "生命面具/器皿刻印三态图标（满血/已耗空壳/低血裂纹态；同时替换 sprites/ui/kenney/hud_heart_full.png）",
       "path": "res://assets/ui/hud/hud_health_vessel_states.png",
@@ -1449,11 +2707,18 @@
       "grid": [4, 1],
       "cell": [64, 64],
       "pivot": [32, 32],
+      "content": [
+        [12, 8, 40, 49],
+        [76, 8, 40, 49],
+        [140, 6, 40, 52],
+        [204, 7, 40, 50]
+      ],
       "labels": ["full", "empty", "critical", "armor"],
       "sha256": "88f7ec4aa102de9f7d542979953fed80fdfd01ba02eeff31bf342f0fdcaa3676"
     },
     {
       "id": "C-005",
+      "key": "C-005",
       "priority": "P1",
       "name": "绯线丝轴线锭、缠丝能量槽与疗伤预约刻度标（HUD 能量槽左端线锭与刻度轨）",
       "path": "res://assets/ui/hud/hud_silk_spool_gauge.png",
@@ -1472,11 +2737,19 @@
         [32, 32],
         [32, 32]
       ],
+      "content": [
+        [33, 11, 63, 106],
+        [149, 47, 214, 34],
+        [149, 105, 198, 15],
+        [406, 38, 21, 52],
+        [470, 38, 21, 52]
+      ],
       "labels": ["spool", "gauge", "fill", "threshold_lit", "threshold_dim"],
       "sha256": "cea868c38fbbb94eed9e503afe4b3adb9826ee9d2bde64c5bef211a98669fe82"
     },
     {
       "id": "C-006",
+      "key": "C-006",
       "priority": "P1",
       "name": "三契印徽章基座与四槽战具/线术锻铜边框（HUD 左上契印座与底部四槽战斗卡框）",
       "path": "res://assets/ui/hud/hud_crest_and_tactical_slots.png",
@@ -1484,11 +2757,18 @@
       "grid": [4, 1],
       "cell": [128, 128],
       "pivot": [64, 64],
+      "content": [
+        [20, 11, 89, 106],
+        [151, 11, 82, 106],
+        [269, 11, 102, 106],
+        [398, 11, 100, 106]
+      ],
       "labels": ["crest", "skill", "tool", "active"],
       "sha256": "88efac4061766a8f747191e7fceef4710ef3109114ee816f938868dc8d4f38df"
     },
     {
       "id": "C-007",
+      "key": "C-007",
       "priority": "P1",
       "name": "区域标题雕花横幅、Boss 血条青铜长框与阶段吊坠锁扣（进区横幅、Boss 血条与战后胜匾）",
       "path": "res://assets/ui/hud/banners_and_boss_bar_frame.png",
@@ -1503,11 +2783,17 @@
         [512, 48],
         [512, 40]
       ],
+      "content": [
+        [208, 7, 609, 66],
+        [232, 88, 560, 80],
+        [175, 183, 674, 66]
+      ],
       "labels": ["area", "boss", "victory"],
       "sha256": "7e08c04c4333e5c306a9ddbbe93baed29ed2cc8f142faa32af28a205773998eb"
     },
     {
       "id": "C-008",
+      "key": "C-008",
       "priority": "P1",
       "name": "通用锻铜按钮九宫格底框与悬停雕饰（常态/悬停/按下/禁用四态，全界面按钮统一）",
       "path": "res://assets/ui/common/pilgrimage_button_9patch.png",
@@ -1515,11 +2801,18 @@
       "grid": [2, 2],
       "cell": [256, 128],
       "pivot": [128, 64],
+      "content": [
+        [22, 17, 213, 95],
+        [278, 17, 213, 95],
+        [21, 144, 214, 96],
+        [277, 144, 214, 96]
+      ],
       "labels": ["normal", "focus", "pressed", "disabled"],
       "sha256": "c139795dd64e1c0a8b10d3409e1fb8e9bf2f97e0bfb8dab9ad800cb1b5925dd0"
     },
     {
       "id": "C-009",
+      "key": "C-009",
       "priority": "P1",
       "name": "暂停圣匣锻造青铜主框、四角尖顶饰与骨针光标（Esc 暂停弹窗整框）",
       "path": "res://assets/ui/menus/pause_reliquary_frame.png",
@@ -1532,11 +2825,16 @@
         [192, 192],
         [64, 64]
       ],
+      "content": [
+        [67, 95, 250, 322],
+        [395, 219, 106, 74]
+      ],
       "labels": ["frame", "cursor"],
       "sha256": "877bf5ed6cdf75d3d4a4e8026605ee2c282e23379f05d448407c0cb0b9657fa3"
     },
     {
       "id": "C-010",
+      "key": "C-010",
       "priority": "P1",
       "name": "烛光 NPC 对话肖像画框与锻铜名牌条（25 位 NPC 对话立绘外框与姓名底条）",
       "path": "res://assets/ui/menus/dialogue_portrait_and_nameplate.png",
@@ -1551,11 +2849,17 @@
         [128, 64],
         [128, 32]
       ],
+      "content": [
+        [34, 21, 189, 214],
+        [277, 64, 214, 65],
+        [277, 179, 214, 26]
+      ],
       "labels": ["portrait", "speaker", "divider"],
       "sha256": "7c5f8c26cc7b82768fbec80de211f6a15d6d70ffaaf250e40891b2904b57943f"
     },
     {
       "id": "C-011",
+      "key": "C-011",
       "priority": "P1",
       "name": "成就弹窗鎏金封蜡铭牌与成就总览统计徽章（解锁提示横幅与成就界面抬头）",
       "path": "res://assets/ui/menus/achievement_plaque_and_seal.png",
@@ -1570,11 +2874,17 @@
         [64, 64],
         [64, 64]
       ],
+      "content": [
+        [51, 11, 411, 106],
+        [80, 146, 97, 93],
+        [335, 139, 98, 106]
+      ],
       "labels": ["banner", "locked", "earned"],
       "sha256": "f3a893aff625203b0e5189b43acb3acb623862c22b4732ddf27514425c3cadd0"
     },
     {
       "id": "C-012",
+      "key": "C-012",
       "priority": "P1",
       "name": "危险预警与受击提示雕花横幅外框（低血/Boss 不可格挡/环境警示弹窗框）",
       "path": "res://assets/ui/hud/danger_warning_banner.png",
@@ -1582,10 +2892,14 @@
       "grid": [1, 1],
       "cell": [512, 128],
       "pivot": [256, 64],
+      "content": [
+        [67, 11, 378, 106]
+      ],
       "sha256": "ff2006bc2d457d33241fa2762c062bcc3bcb6cd9cfa07cbb8a9887c919a69e20"
     },
     {
       "id": "C-013",
+      "key": "C-013",
       "priority": "P1",
       "name": "羊皮纸堪舆地图卷轴外框与八向黄铜罗盘玫瑰（全区探索地图底框与角隅罗盘）",
       "path": "res://assets/ui/map/cartography_frame_and_compass_rose.png",
@@ -1593,11 +2907,114 @@
       "grid": [2, 1],
       "cell": [512, 512],
       "pivot": [256, 256],
+      "content": [
+        [41, 57, 430, 398],
+        [563, 41, 410, 430]
+      ],
       "labels": ["frame", "compass"],
       "sha256": "1364871149160f3de9a5713c57cbba642ed9b3790f34caa9e34f3d83f8099d51"
     },
     {
+      "id": "C-014",
+      "key": "C-014",
+      "priority": "P1",
+      "name": "房间手绘羊皮纸拼块底纹与墨线边角套组（六章地图房间手绘水彩质感覆盖）",
+      "path": "res://assets/ui/map/map_room_parchment_tiles.png",
+      "size": [512, 256],
+      "grid": [4, 2],
+      "cell": [128, 128],
+      "pivot": [64, 64],
+      "content": [
+        [11, 14, 106, 100],
+        [139, 12, 106, 105],
+        [267, 12, 106, 104],
+        [395, 12, 106, 105],
+        [11, 139, 106, 106],
+        [139, 139, 106, 106],
+        [267, 139, 106, 106],
+        [395, 139, 106, 106]
+      ],
+      "labels": ["parchment", "explored", "dashed", "hatched", "current_nw", "current_ne", "current_sw", "current_se"],
+      "tiles": [
+        {
+          "cell": 0,
+          "axis": "xy",
+          "region": [29, 32, 70, 64],
+          "mirror": true
+        }
+      ],
+      "sha256": "34eb7c533c49e4e96b151b5bd1881cfba34bc8179a9f7afbd41c8e05847ed239"
+    },
+    {
+      "id": "C-015",
+      "key": "C-015",
+      "priority": "P1",
+      "name": "钟骨罗盘玩家定位徽章与归途结信标（地图上玩家实时朝向指针与死亡丝茧信标）",
+      "path": "res://assets/ui/map/map_compass_and_cocoon_beacon.png",
+      "size": [256, 128],
+      "grid": [2, 1],
+      "cell": [128, 128],
+      "pivot": [64, 64],
+      "content": [
+        [17, 11, 94, 106],
+        [159, 11, 66, 106]
+      ],
+      "labels": ["compass", "cocoon"],
+      "sha256": "fe655bd4a8621fbf65e44e3798aa0243c66598f57b3fd4046dd294efef0244d6"
+    },
+    {
+      "id": "C-016",
+      "key": "C-016",
+      "priority": "P1",
+      "name": "地图地点微徽章与玩家三类自定义图钉套组（钟龛/工匠/测路者/Boss门/捷径/机关 + 玩家「目标★ / 留意! / 回访↩」图钉）",
+      "path": "res://assets/ui/map/map_markers_and_pins_sheet.png",
+      "size": [512, 128],
+      "grid": [8, 2],
+      "cell": [64, 64],
+      "pivot": [32, 32],
+      "content": [
+        [10, 6, 45, 52],
+        [73, 6, 47, 52],
+        [137, 6, 46, 52],
+        [200, 6, 48, 52],
+        [264, 6, 49, 52],
+        [326, 6, 52, 52],
+        [393, 6, 47, 52],
+        [455, 6, 51, 52],
+        [13, 70, 39, 52],
+        [77, 70, 39, 52],
+        [141, 70, 39, 52],
+        [200, 70, 49, 52],
+        [265, 70, 47, 52],
+        [329, 70, 47, 52],
+        [393, 70, 47, 52],
+        [456, 70, 49, 52]
+      ],
+      "labels": ["shrine", "artisan", "cartographer", "shop", "boss", "shortcut", "seal", "secret", "star_pin", "danger_pin", "return_pin", "empty_pin", "star_active", "danger_active", "return_active", "empty_active"],
+      "sha256": "0d3eafea8e37c26f2886c0b88ba5c4283c5ca9ff09d42375d2c471481d8ed8a9"
+    },
+    {
+      "id": "C-017",
+      "key": "C-017",
+      "priority": "P1",
+      "name": "地图路线黄铜指南箭头与双杠封印菱印（跨区出口导向箭与未开封门标记）",
+      "path": "res://assets/ui/map/map_route_arrow_and_gate_seal.png",
+      "size": [256, 64],
+      "grid": [4, 1],
+      "cell": [64, 64],
+      "pivot": [32, 32],
+      "content": [
+        [6, 8, 52, 48],
+        [70, 25, 52, 14],
+        [137, 6, 46, 52],
+        [198, 6, 52, 52]
+      ],
+      "labels": ["arrow", "node", "locked", "ability"],
+      "sha256": "c08d5b65585532933de9980f8a46b1ddbcef0edfa98c472fe7d5df45f5475eeb"
+    },
+    {
       "id": "C-018",
+      "key": "C-018",
       "priority": "P1",
       "name": "三大契印织机曼陀罗转盘（构筑面板中央：缝名 crimson / 司铸 bell / 校录 salt 三座织机盘）",
       "path": "res://assets/ui/build/crest_loom_mandalas_3.png",
@@ -1605,11 +3022,17 @@
       "grid": [3, 1],
       "cell": [512, 512],
       "pivot": [256, 256],
+      "content": [
+        [41, 44, 430, 425],
+        [553, 42, 430, 428],
+        [1065, 44, 430, 424]
+      ],
       "labels": ["crimson", "bronze", "salt"],
       "sha256": "4e9a501e7200cb3bca495055628ba7896a28ac8bbf33b2a57896712b619da0cf"
     },
     {
       "id": "C-019",
+      "key": "C-019",
       "priority": "P1",
       "name": "四大流派锻造镶槽边框与寒铁锁链挂锁（线术尖拱/战具菱形/战斗铭饰八角/旅途铭饰罗盘槽 + 锁链挂锁）",
       "path": "res://assets/ui/build/crest_socket_bezels_and_locks.png",
@@ -1617,11 +3040,31 @@
       "grid": [5, 2],
       "cell": [128, 128],
       "pivot": [64, 64],
+      "content": [
+        [14, 11, 101, 106],
+        [139, 11, 106, 106],
+        [267, 11, 106, 106],
+        [395, 12, 106, 105],
+        [523, 19, 106, 90],
+        [13, 139, 102, 106],
+        [140, 139, 105, 106],
+        [267, 139, 106, 106],
+        [395, 140, 106, 105],
+        [523, 184, 106, 17]
+      ],
       "labels": ["arch", "diamond", "octagon", "circle", "padlock", "arch_lit", "diamond_lit", "octagon_lit", "circle_lit", "chain"],
+      "tiles": [
+        {
+          "cell": 9,
+          "axis": "x",
+          "region": [573, 184, 27, 17]
+        }
+      ],
       "sha256": "2ccd051bd2e5747edc07f89326f35adbde9f4677756a1221dad30d97f678848b"
     },
     {
       "id": "C-020",
+      "key": "C-020",
       "priority": "P1",
       "name": "巡礼行囊丝绒标本展台与类别骨针印签（行囊右侧物品展示座、货币绯绳框与分类签）",
       "path": "res://assets/ui/menus/bag_specimen_stage_and_signets.png",
@@ -1644,11 +3087,21 @@
         [50, 64],
         [50, 64]
       ],
+      "content": [
+        [32, 21, 193, 214],
+        [277, 89, 214, 78],
+        [15, 311, 82, 83],
+        [115, 310, 83, 84],
+        [215, 310, 83, 84],
+        [315, 311, 82, 83],
+        [414, 310, 84, 84]
+      ],
       "labels": ["stage", "counter", "all", "relic", "material", "tool", "quest"],
       "sha256": "cfdc3af92cdb264d837164952e589a38cef448de56095663aeb27ff9f139d7b8"
     },
     {
       "id": "C-021",
+      "key": "C-021",
       "priority": "P1",
       "name": "旅记手札花饰边栏、红蜡完结印与丝绸书签带（剧情/图鉴/支线手抄本界面装饰）",
       "path": "res://assets/ui/menus/journal_folio_decorations.png",
@@ -1675,11 +3128,23 @@
         [64, 64],
         [64, 192]
       ],
+      "content": [
+        [11, 21, 106, 86],
+        [142, 21, 101, 86],
+        [271, 31, 99, 66],
+        [400, 32, 97, 65],
+        [31, 149, 322, 87],
+        [14, 270, 101, 101],
+        [143, 270, 99, 101],
+        [267, 269, 106, 102],
+        [413, 159, 71, 322]
+      ],
       "labels": ["top_left", "top_right", "bottom_left", "bottom_right", "quill", "testimony", "quest", "guardian", "bookmark"],
       "sha256": "0063b5945d03e32cfc38c548f2181ebc178f8f12a7e55acfba5bbe90602b8064"
     },
     {
       "id": "C-022",
+      "key": "C-022",
       "priority": "P1",
       "name": "旧敌演武厅六座 Boss 微缩雕像神龛底座（苔钟守母、绯线执剪者、灰冠螳将、铜根主教、镜池新娘、百钥守门人）",
       "path": "res://assets/ui/pantheon/boss_statue_altars_6.png",
@@ -1687,11 +3152,20 @@
       "grid": [6, 1],
       "cell": [256, 256],
       "pivot": [128, 235],
+      "content": [
+        [44, 31, 168, 204],
+        [303, 35, 163, 200],
+        [557, 28, 166, 207],
+        [808, 24, 176, 211],
+        [1067, 21, 171, 214],
+        [1316, 22, 184, 213]
+      ],
       "labels": ["matriarch", "smith", "judge", "bishop", "bride", "gatekeeper"],
       "sha256": "77579690623fb2f8acce35ef40e21ff2406f1762eebaa282a6db90fdab049695"
     },
     {
       "id": "C-023",
+      "key": "C-023",
       "priority": "P1",
       "name": "演武三阶试炼勋章与四重誓约枷锁铭牌（标准/进阶/无瑕三阶勋章 + 针锋/甲壳/绯线/器物四重束缚枷锁）",
       "path": "res://assets/ui/pantheon/trial_medals_and_oath_bindings.png",
@@ -1699,11 +3173,22 @@
       "grid": [4, 2],
       "cell": [128, 128],
       "pivot": [64, 64],
+      "content": [
+        [17, 11, 94, 106],
+        [145, 11, 94, 106],
+        [273, 11, 95, 106],
+        [398, 11, 101, 106],
+        [14, 139, 101, 106],
+        [142, 139, 101, 106],
+        [270, 139, 101, 106],
+        [397, 139, 103, 106]
+      ],
       "labels": ["socket", "bronze", "silver", "gold", "needle", "shell", "silk", "tool"],
       "sha256": "4664679a2faa78a01b0860df0a140e6c04338bffdaa83a958b75017daea5ff92"
     },
     {
       "id": "C-024",
+      "key": "C-024",
       "priority": "P1",
       "name": "联战中途钟龛圣所背板与演武场台柱纹饰（Boss 连战间隙休整厅与演武擂台背板）",
       "path": "res://assets/ui/pantheon/midrush_sanctuary_and_arena_arch.png",
@@ -1716,11 +3201,16 @@
         [320, 353],
         [192, 353]
       ],
+      "content": [
+        [141, 31, 359, 322],
+        [702, 31, 261, 322]
+      ],
       "labels": ["sanctuary", "arena"],
       "sha256": "91c5a9da340965e598d0646bcb43adbf8c9fbf9c12f53041d0434614a8a341e1"
     },
     {
       "id": "C-025",
+      "key": "C-025",
       "priority": "P1",
       "name": "愿板悬钉羊皮通告卡片与六区火漆印记（任务愿板挂纸框与 6 章地区封蜡印）",
       "path": "res://assets/ui/menus/wishboard_parchment_and_6seals.png",
@@ -1743,11 +3233,21 @@
         [64, 96],
         [64, 96]
       ],
+      "content": [
+        [56, 31, 272, 322],
+        [398, 41, 101, 110],
+        [524, 42, 105, 108],
+        [654, 41, 101, 110],
+        [398, 233, 101, 111],
+        [523, 233, 106, 111],
+        [653, 234, 102, 109]
+      ],
       "labels": ["notice", "moss", "foundry", "archive", "greenhouse", "obsidian", "crown"],
       "sha256": "44dc456dd0ac84c7ea75209e258b5cdca9d539fe4274a6ada671b5b124dfb1a0"
     },
     {
       "id": "C-026",
+      "key": "C-026",
       "priority": "P1",
       "name": "炼金药师黄铜天平与松脂丝线托盘（材料兑换与松脂串线工作台装饰）",
       "path": "res://assets/ui/menus/alchemy_brass_balance_tray.png",
@@ -1755,11 +3255,16 @@
       "grid": [2, 1],
       "cell": [256, 256],
       "pivot": [128, 128],
+      "content": [
+        [32, 21, 193, 214],
+        [277, 37, 214, 183]
+      ],
       "labels": ["balance", "tray"],
       "sha256": "de8a45c84c74f3c8014dea8569ef962fbf0083e4aa830cd7da028cc9ca1bdb6c"
     },
     {
       "id": "C-027",
+      "key": "C-027",
       "priority": "P1",
       "name": "结局剧场三枚彩绘玻璃王冠玫瑰窗、手抄本花边与终局火漆印（终局尾声与制作人员剧场界面）",
       "path": "res://assets/ui/menus/ending_theater_rosettes_and_folio.png",
@@ -1776,11 +3281,18 @@
         [128, 128],
         [512, 64]
       ],
+      "content": [
+        [151, 21, 211, 214],
+        [407, 23, 210, 210],
+        [663, 21, 211, 214],
+        [82, 274, 860, 92]
+      ],
       "labels": ["resound", "sever", "rewrite", "divider"],
       "sha256": "250b59e53a1bb2c891b9133bd54e7d1bf10e4356220b551c9c425bb58e6fd9fb"
     },
     {
       "id": "C-028",
+      "key": "C-028",
       "priority": "P1",
       "name": "三槽存档圣匣锁扣与钟路归返六区罗盘拱门（存档位选择器与钟龛传送选择界面标头）",
       "path": "res://assets/ui/menus/save_lockets_and_bellroad_arch.png",
@@ -1797,8 +3309,724 @@
         [84, 128],
         [256, 128]
       ],
+      "content": [
+        [23, 22, 130, 213],
+        [192, 21, 128, 214],
+        [360, 21, 128, 214],
+        [553, 33, 430, 191]
+      ],
       "labels": ["empty", "active", "selected", "arch"],
       "sha256": "722b32ddad0f88ec4e14af31c05aab13dc575122ee1a91676bae2636b07041d7"
+    },
+    {
+      "id": "C-029",
+      "key": "C-029",
+      "priority": "P1",
+      "name": "设置双井校准器锻铜框、声学音叉徽记与摇杆游标死区仪（声音/画面/无障碍与手柄校准界面）",
+      "path": "res://assets/ui/menus/settings_calibrator_and_stick_gauge.png",
+      "size": [768, 384],
+      "regions": [
+        [0, 0, 512, 384],
+        [512, 0, 256, 192],
+        [512, 192, 256, 192]
+      ],
+      "pivots": [
+        [256, 192],
+        [128, 96],
+        [128, 96]
+      ],
+      "content": [
+        [48, 31, 416, 322],
+        [560, 16, 161, 160],
+        [560, 208, 161, 160]
+      ],
+      "labels": ["rail", "tuning_fork", "stick"],
+      "sha256": "356543b91b0b4d86b10a85b8099286c356df879635e9052ee251b3ec50018411"
+    },
+    {
+      "id": "C-030",
+      "key": "C-030",
+      "priority": "P1",
+      "name": "六站巡礼行程链标头与黄铜目标星盘（行程规划窗 expedition_desk.gd & 目标追踪窗 goal_desk.gd）",
+      "path": "res://assets/ui/menus/expedition_itinerary_and_astrolabe.png",
+      "size": [1024, 256],
+      "regions": [
+        [0, 0, 1024, 112],
+        [0, 128, 1024, 128]
+      ],
+      "pivots": [
+        [512, 56],
+        [512, 64]
+      ],
+      "content": [
+        [237, 9, 551, 94],
+        [214, 139, 596, 106]
+      ],
+      "labels": ["itinerary", "astrolabe"],
+      "sha256": "a1ca15ac63e3d3f0055c5c09340d630772e797bba74c60231c174f112df898a7"
+    },
+    {
+      "id": "C-031",
+      "key": "C-031",
+      "priority": "P1",
+      "name": "已补绘目录八类制图刻纹索引栏图标组（map_directory_dialog.gd 8 类筛选微纹：全部/房间/门禁/捷径/危险/图钉/线索/出口）",
+      "path": "res://assets/ui/menus/atlas_directory_8_glyphs.png",
+      "size": [512, 128],
+      "grid": [8, 2],
+      "cell": [64, 64],
+      "pivot": [32, 32],
+      "content": [
+        [7, 7, 50, 51],
+        [76, 7, 41, 51],
+        [139, 7, 42, 51],
+        [200, 7, 48, 50],
+        [266, 7, 44, 51],
+        [332, 7, 41, 51],
+        [394, 8, 45, 49],
+        [460, 7, 41, 50],
+        [7, 71, 51, 51],
+        [76, 70, 41, 52],
+        [139, 71, 42, 51],
+        [200, 71, 49, 51],
+        [266, 71, 45, 51],
+        [331, 71, 42, 51],
+        [394, 71, 45, 51],
+        [460, 70, 41, 52]
+      ],
+      "labels": ["all", "room", "gate", "shortcut", "hazard", "pin", "clue", "exit", "all_lit", "room_lit", "gate_lit", "shortcut_lit", "hazard_lit", "pin_lit", "clue_lit", "exit_lit"],
+      "sha256": "e29092ef70426276718dc292284b6c6c161ad25a8e52b93bf8e932b8f8bb4342"
+    },
+    {
+      "id": "C-032",
+      "key": "C-032",
+      "priority": "P1",
+      "name": "十二门练针课程黄铜怀表勋章架（practice_desk.gd 12 门课程进度标头与怀表槽）",
+      "path": "res://assets/ui/menus/practice_12course_medallion_rack.png",
+      "size": [1024, 192],
+      "regions": [
+        [0, 0, 1024, 128],
+        [416, 128, 64, 64],
+        [480, 128, 64, 64],
+        [544, 128, 64, 64]
+      ],
+      "pivots": [
+        [512, 64],
+        [32, 32],
+        [32, 32],
+        [32, 32]
+      ],
+      "content": [
+        [268, 11, 489, 106],
+        [422, 136, 52, 49],
+        [486, 136, 52, 49],
+        [550, 136, 52, 49]
+      ],
+      "labels": ["rack", "locked", "learned", "mastery"],
+      "sha256": "df34d7241ffd49dac5e171501046e4d7ee03230bb0fc0bd6d2e21da5deccc752"
+    },
+    {
+      "id": "C-033",
+      "key": "C-033",
+      "priority": "P1",
+      "name": "难度誓约火漆印与显示/色彩辅助棱镜色卡栏（difficulty_dialog.gd & display_dialog.gd 标头）",
+      "path": "res://assets/ui/menus/difficulty_oath_and_display_prism.png",
+      "size": [1024, 256],
+      "grid": [1, 2],
+      "cell": [1024, 128],
+      "pivot": [512, 64],
+      "content": [
+        [330, 11, 364, 106],
+        [309, 139, 407, 106]
+      ],
+      "labels": ["oath", "prism"],
+      "sha256": "571354f9b03ed329bb0ab6541317fc6f04bd0508f9dea4dfb9417a8363e0ac08"
+    },
+    {
+      "id": "C-034",
+      "key": "C-034",
+      "priority": "P1",
+      "name": "骨针线卷查证页眉与交易收据台账花边抬头（narrative_inquiry_desk.gd & transaction_receipt_dialog.gd 标头）",
+      "path": "res://assets/ui/menus/inquiry_folio_and_receipt_header.png",
+      "size": [1024, 256],
+      "grid": [1, 2],
+      "cell": [1024, 128],
+      "pivot": [512, 64],
+      "content": [
+        [216, 11, 592, 106],
+        [194, 139, 636, 106]
+      ],
+      "labels": ["inquiry", "receipt"],
+      "sha256": "4b2c930cae69d16d5a9a4e06f99af8a58752aa29dfe7a5c59ec6948cd5078fb7"
+    },
+    {
+      "id": "C-035",
+      "key": "C-035",
+      "priority": "P1",
+      "name": "缺失独立图标的 7 件叙事物品、2 件战具图标与 6 枚旧第三方图标全替换（消除 hand_drawn_assets.gd 通用卷轴回退、战具 SVG 复用与 sprites/ui/kenney/ 遗留）",
+      "path": "res://assets/sprites/original_items/missing_items_and_ui_icons_patch.png",
+      "size": [640, 384],
+      "grid": [5, 3],
+      "cell": [128, 128],
+      "pivot": [64, 64],
+      "content": [
+        [11, 12, 106, 104],
+        [139, 21, 106, 86],
+        [270, 11, 100, 106],
+        [407, 11, 83, 106],
+        [523, 17, 106, 94],
+        [11, 141, 106, 102],
+        [139, 141, 106, 102],
+        [267, 141, 106, 103],
+        [395, 143, 106, 98],
+        [527, 139, 98, 106],
+        [11, 274, 106, 92],
+        [149, 267, 87, 106],
+        [286, 267, 69, 106],
+        [398, 267, 101, 106],
+        [523, 277, 106, 87]
+      ],
+      "labels": ["silent_mark_moss", "pollen_filter", "burned_banner_ash", "final_charm_crimson_loop", "salt_page_1_3", "greenhouse_song_page", "seventh_name_parts", "tri_pin", "spike_sphere", "guide_flag", "resin_coin", "bone_heart", "bronze_key", "exit_arch", "arrow_right"],
+      "sha256": "63eab69f9c07a848908fbf27332c10121be7ba87bc020c1b3275e2e6470ff045"
+    },
+    {
+      "id": "D-001",
+      "key": "D-001",
+      "priority": "P3",
+      "name": "主角胸结绯线飘带与契约布尾可平铺织纹条带（缝名红/司铸铜/校录盐三契印配色，供 Verlet 物理节点纹理映射）",
+      "path": "res://assets/vfx/player_ribbon/silk_ribbon_woven_strips.png",
+      "size": [512, 192],
+      "grid": [1, 3],
+      "cell": [512, 64],
+      "pivot": [41, 32],
+      "content": [
+        [41, 10, 430, 44],
+        [41, 76, 430, 40],
+        [41, 141, 430, 38]
+      ],
+      "labels": ["crimson", "bronze", "silver"],
+      "tiles": [
+        {
+          "cell": 0,
+          "axis": "x",
+          "region": [142, 10, 236, 44]
+        },
+        {
+          "cell": 1,
+          "axis": "x",
+          "region": [152, 76, 136, 40]
+        },
+        {
+          "cell": 2,
+          "axis": "x",
+          "region": [196, 141, 205, 38]
+        }
+      ],
+      "sha256": "7bce45a3c20b3482660242f89f1e1465e354e4ff6f448efeb036c91d9b4302fd"
+    },
+    {
+      "id": "D-002",
+      "key": "D-002",
+      "priority": "P3",
+      "name": "三契印专属普攻/重击新月挥砍拖影帧（缝名突刺弧、司铸钟波重弧、校录盐芒刺弧与重劈扇弧）",
+      "path": "res://assets/vfx/player_basic_attack/crest_slash_smears_v2.png",
+      "size": [1024, 1024],
+      "grid": [4, 4],
+      "cell": [256, 256],
+      "pivot": [128, 128],
+      "content": [
+        [51, 100, 155, 56],
+        [294, 76, 181, 105],
+        [533, 51, 214, 155],
+        [794, 61, 205, 135],
+        [72, 339, 113, 90],
+        [290, 316, 189, 136],
+        [533, 295, 214, 179],
+        [812, 307, 169, 155],
+        [65, 611, 126, 58],
+        [290, 595, 189, 91],
+        [533, 580, 214, 120],
+        [807, 605, 178, 71],
+        [67, 855, 122, 82],
+        [294, 821, 181, 151],
+        [533, 810, 214, 173],
+        [807, 832, 178, 129]
+      ],
+      "labels": ["crimson_start", "crimson_peak", "crimson_trail", "crimson_fade", "bronze_start", "bronze_peak", "bronze_trail", "bronze_fade", "silver_start", "silver_peak", "silver_trail", "silver_fade", "heavy_start", "heavy_peak", "heavy_trail", "heavy_fade"],
+      "sha256": "c365ad6ebe2a394c8c62fe61e7e6a2bd9b20287baad6a683263d5a8d232cafd1"
+    },
+    {
+      "id": "D-003",
+      "key": "D-003_cleave",
+      "priority": "P3",
+      "name": "绯线穿刺 · 远刺 / 连刺",
+      "path": "res://assets/vfx/player_skills/skill_branches_12_vfx_cleave.png",
+      "size": [1024, 512],
+      "grid": [4, 2],
+      "cell": [256, 256],
+      "pivot": [21, 128],
+      "content": [
+        [21, 74, 87, 108],
+        [277, 75, 159, 106],
+        [533, 70, 214, 117],
+        [789, 84, 206, 88],
+        [21, 322, 105, 125],
+        [277, 329, 188, 111],
+        [533, 324, 214, 120],
+        [789, 338, 209, 92]
+      ],
+      "labels": ["a1", "a2", "a3", "a4", "b1", "b2", "b3", "b4"],
+      "sha256": "0e0ac9796b6a9701935d2ca357f514ead6e9dcc8d6bf4c715c4a1844eadcc9f0"
+    },
+    {
+      "id": "D-003",
+      "key": "D-003_crosscut",
+      "priority": "P3",
+      "name": "断弦回斩 · 宽斩 / 快斩",
+      "path": "res://assets/vfx/player_skills/skill_branches_12_vfx_crosscut.png",
+      "size": [1024, 512],
+      "grid": [4, 2],
+      "cell": [256, 256],
+      "pivot": [128, 128],
+      "content": [
+        [37, 61, 182, 134],
+        [278, 43, 212, 170],
+        [533, 24, 214, 208],
+        [793, 39, 207, 178],
+        [59, 330, 139, 109],
+        [290, 311, 188, 147],
+        [533, 290, 214, 188],
+        [801, 311, 191, 146]
+      ],
+      "labels": ["a1", "a2", "a3", "a4", "b1", "b2", "b3", "b4"],
+      "sha256": "43fd41f7183057747a0cf6840fccf1af45194cb43ae607b801255fc6c1c5451d"
+    },
+    {
+      "id": "D-003",
+      "key": "D-003_needle",
+      "priority": "P3",
+      "name": "回声针 · 远针 / 重针",
+      "path": "res://assets/vfx/player_skills/skill_branches_12_vfx_needle.png",
+      "size": [1024, 512],
+      "grid": [4, 2],
+      "cell": [256, 256],
+      "pivot": [21, 128],
+      "content": [
+        [21, 88, 145, 81],
+        [277, 83, 189, 91],
+        [533, 58, 214, 140],
+        [789, 95, 186, 66],
+        [21, 323, 178, 123],
+        [277, 322, 201, 124],
+        [533, 285, 214, 198],
+        [789, 329, 185, 111]
+      ],
+      "labels": ["a1", "a2", "a3", "a4", "b1", "b2", "b3", "b4"],
+      "sha256": "bac6a3f9ba34ee6bc1664c42401c08434a2367ac97f5c8f9d05be0520033e871"
+    },
+    {
+      "id": "D-003",
+      "key": "D-003_shockwave",
+      "priority": "P3",
+      "name": "钟鸣冲击 · 远波 / 震晕",
+      "path": "res://assets/vfx/player_skills/skill_branches_12_vfx_shockwave.png",
+      "size": [1024, 512],
+      "grid": [4, 2],
+      "cell": [256, 256],
+      "pivot": [128, 128],
+      "content": [
+        [76, 103, 105, 50],
+        [305, 100, 159, 56],
+        [533, 91, 214, 75],
+        [807, 102, 178, 53],
+        [68, 338, 121, 93],
+        [300, 303, 169, 163],
+        [536, 277, 209, 214],
+        [814, 289, 165, 191]
+      ],
+      "labels": ["a1", "a2", "a3", "a4", "b1", "b2", "b3", "b4"],
+      "sha256": "d34940c502cb7a661e72a64582f1aa9d2cee182efcca23c42f016cc54a02a8ae"
+    },
+    {
+      "id": "D-003",
+      "key": "D-003_snare",
+      "priority": "P3",
+      "name": "盐印缚线 · 久缚 / 缚刺",
+      "path": "res://assets/vfx/player_skills/skill_branches_12_vfx_snare.png",
+      "size": [1024, 512],
+      "grid": [4, 2],
+      "cell": [256, 256],
+      "pivot": [128, 128],
+      "content": [
+        [31, 85, 194, 86],
+        [281, 66, 206, 124],
+        [533, 35, 214, 186],
+        [791, 68, 210, 120],
+        [36, 340, 185, 89],
+        [287, 319, 194, 131],
+        [533, 295, 214, 178],
+        [800, 325, 192, 118]
+      ],
+      "labels": ["a1", "a2", "a3", "a4", "b1", "b2", "b3", "b4"],
+      "sha256": "af60f71030a141e19510d488c06651c7f340d3a3dbea4b5bdedac2876ea8ad85"
+    },
+    {
+      "id": "D-003",
+      "key": "D-003_ward",
+      "priority": "P3",
+      "name": "守钟架势 · 长架 / 快架",
+      "path": "res://assets/vfx/player_skills/skill_branches_12_vfx_ward.png",
+      "size": [1024, 512],
+      "grid": [4, 2],
+      "cell": [256, 256],
+      "pivot": [128, 128],
+      "content": [
+        [35, 37, 187, 182],
+        [280, 32, 208, 193],
+        [533, 25, 214, 206],
+        [797, 29, 198, 199],
+        [70, 335, 117, 98],
+        [301, 314, 167, 141],
+        [533, 285, 214, 199],
+        [813, 322, 167, 124]
+      ],
+      "labels": ["a1", "a2", "a3", "a4", "b1", "b2", "b3", "b4"],
+      "sha256": "5efedc985a16f6d40d02c292ab83f35b52eca0f61d6ade05d5ec362f0436bf9a"
+    },
+    {
+      "id": "D-004",
+      "key": "D-004",
+      "priority": "P3",
+      "name": "六大战具投射/部署与爆发特效序列（重点补齐纯代码绘制的 tri_pin 三连飞针与 spike_sphere 棘刺悬球本体+刺芒，及 4 件旧战具的铜雕光效层）",
+      "path": "res://assets/vfx/player_tools/tools_6_and_new_entities_vfx.png",
+      "size": [1024, 512],
+      "grid": [4, 2],
+      "cell": [256, 256],
+      "pivot": [128, 128],
+      "content": [
+        [24, 68, 208, 121],
+        [283, 62, 202, 133],
+        [561, 50, 159, 156],
+        [789, 31, 214, 195],
+        [31, 287, 195, 194],
+        [277, 308, 214, 152],
+        [541, 299, 199, 171],
+        [799, 298, 195, 172]
+      ],
+      "labels": ["tri_pin_flight", "tri_pin_impact", "spike_sphere_deploy", "spike_sphere_burst", "shard", "mine", "fog", "lure"],
+      "sha256": "e2cc3fe2ddbcb3ecacda1fe934878eb3a6ec07c8eab920455e2e330540af258b"
+    },
+    {
+      "id": "D-005",
+      "key": "D-005",
+      "priority": "P3",
+      "name": "主角身法动效增强序列（落地尘烟、二段跳绯丝翼爆、壁滑摩擦火星、下劈铜钟声波环）",
+      "path": "res://assets/vfx/player_movement/movement_craft_overlays.png",
+      "size": [1024, 1024],
+      "grid": [4, 4],
+      "cell": [256, 256],
+      "pivots": [
+        [128, 235],
+        [128, 235],
+        [128, 235],
+        [128, 235],
+        [128, 128],
+        [128, 128],
+        [128, 128],
+        [128, 128],
+        [128, 128],
+        [128, 128],
+        [128, 128],
+        [128, 128],
+        [128, 235],
+        [128, 235],
+        [128, 235],
+        [128, 235]
+      ],
+      "content": [
+        [59, 188, 139, 47],
+        [295, 137, 178, 98],
+        [533, 103, 214, 132],
+        [797, 153, 199, 82],
+        [82, 350, 93, 69],
+        [304, 325, 160, 118],
+        [533, 291, 214, 186],
+        [794, 312, 204, 144],
+        [102, 550, 53, 180],
+        [343, 544, 82, 192],
+        [573, 538, 135, 205],
+        [831, 533, 130, 214],
+        [93, 930, 71, 73],
+        [311, 895, 146, 108],
+        [533, 870, 214, 133],
+        [812, 913, 169, 90]
+      ],
+      "labels": ["land_1", "land_2", "land_3", "land_4", "jump_1", "jump_2", "jump_3", "jump_4", "slide_1", "slide_2", "slide_3", "slide_4", "pogo_1", "pogo_2", "pogo_3", "pogo_4"],
+      "sha256": "148b460ae2382c12b612e2779ba48c60bb89e54808bc3968c3996a63cea3be55"
+    },
+    {
+      "id": "D-006",
+      "key": "D-006",
+      "priority": "P3",
+      "name": "突进残影尾流与回声钩索编织丝绳、锚钩尖与扣环爆发（突进与钩索动作全套光栅化）",
+      "path": "res://assets/vfx/player_dash/dash_wake_and_hook_tether.png",
+      "size": [1024, 512],
+      "grid": [4, 2],
+      "cell": [256, 256],
+      "pivots": [
+        [21, 128],
+        [21, 128],
+        [21, 128],
+        [21, 128],
+        [21, 128],
+        [128, 128],
+        [128, 128],
+        [128, 128]
+      ],
+      "content": [
+        [21, 94, 151, 69],
+        [277, 91, 191, 74],
+        [533, 78, 214, 100],
+        [789, 85, 205, 87],
+        [21, 358, 214, 52],
+        [283, 335, 202, 98],
+        [555, 302, 170, 165],
+        [798, 287, 197, 195]
+      ],
+      "labels": ["dash_1", "dash_2", "dash_3", "dash_4", "tether", "hook", "contact_1", "contact_2"],
+      "tiles": [
+        {
+          "cell": 4,
+          "axis": "x",
+          "region": [142, 358, 75, 52]
+        }
+      ],
+      "sha256": "64decd035a89868f73e138eda8ef5c1f17bf56b2242dcbb1f9e47805948e3090"
+    },
+    {
+      "id": "D-007",
+      "key": "D-007",
+      "priority": "P3",
+      "name": "命中十字星芒、拼刀青铜钟鸣闪环与 4 材质敌体受击碎屑（甲壳 chitin / 铸铜重甲 armor / 盐白晶岩 crystal / 幽暗体液 flesh）",
+      "path": "res://assets/vfx/player_contact/clash_flare_and_4material_chips.png",
+      "size": [1024, 512],
+      "grid": [4, 2],
+      "cell": [256, 256],
+      "pivot": [128, 128],
+      "content": [
+        [27, 21, 203, 214],
+        [284, 21, 201, 214],
+        [533, 34, 214, 189],
+        [790, 21, 212, 214],
+        [21, 279, 214, 210],
+        [277, 278, 214, 212],
+        [537, 277, 207, 214],
+        [789, 280, 214, 208]
+      ],
+      "labels": ["hit_1", "hit_2", "clash_1", "clash_2", "carapace", "bronze", "salt", "ink"],
+      "sha256": "1d24c5401bd7bf0d70a032afad9b5c520af27c098c7b6e1f818b9ec3c322fc78"
+    },
+    {
+      "id": "D-008",
+      "key": "D-008",
+      "priority": "P3",
+      "name": "主角契印常驻环光、疗伤缝针螺旋、格挡铜盾符印与受击断丝重织层（状态与仪式感叠加层）",
+      "path": "res://assets/vfx/player_aura/seal_heal_guard_hurt_overlays.png",
+      "size": [1024, 1024],
+      "grid": [4, 4],
+      "cell": [256, 256],
+      "pivot": [128, 128],
+      "content": [
+        [21, 28, 214, 200],
+        [277, 22, 214, 213],
+        [533, 46, 214, 165],
+        [789, 43, 214, 170],
+        [69, 297, 119, 174],
+        [305, 293, 159, 183],
+        [556, 291, 169, 186],
+        [789, 281, 214, 207],
+        [48, 555, 161, 171],
+        [295, 552, 179, 177],
+        [543, 551, 194, 179],
+        [789, 549, 214, 183],
+        [28, 816, 200, 160],
+        [277, 797, 214, 198],
+        [546, 814, 188, 164],
+        [808, 794, 176, 204]
+      ],
+      "labels": ["stitch", "forge", "wind", "shield", "heal_1", "heal_2", "heal_3", "heal_4", "guard_1", "guard_2", "guard_3", "guard_4", "hurt_1", "hurt_2", "death", "revive"],
+      "sha256": "2c3b25abd584faac337740c0625856874693657c1f6c6e93dba8a99f143742a2"
+    },
+    {
+      "id": "D-009",
+      "key": "D-009",
+      "priority": "P3",
+      "name": "Boss 失衡破防青铜碎印冲击环与跪伏喘息光环（boss_climax_theater.gd Beat A 通用破韧高潮）",
+      "path": "res://assets/vfx/boss_theater/boss_stagger_rupture_and_kneel.png",
+      "size": [1024, 512],
+      "grid": [4, 2],
+      "cell": [256, 256],
+      "pivot": [128, 128],
+      "content": [
+        [34, 33, 188, 191],
+        [296, 36, 176, 184],
+        [546, 26, 189, 205],
+        [790, 21, 212, 214],
+        [21, 295, 214, 178],
+        [287, 306, 194, 157],
+        [557, 318, 166, 133],
+        [796, 277, 200, 214]
+      ],
+      "labels": ["break_1", "break_2", "break_3", "break_4", "fragment_1", "fragment_2", "kneel_1", "kneel_2"],
+      "sha256": "273ad1f8593d9e5c1942a63bfb8af62900a564e5f8ee9028087b6c81438004cb"
+    },
+    {
+      "id": "D-010",
+      "key": "D-010",
+      "priority": "P3",
+      "name": "六大 Boss 转阶段觉醒爆发覆盖层与专属战斗辅线（苔钟守母、绯线执剪者、灰冠螳将、铜根主教、镜池新娘、百钥守门人）",
+      "path": "res://assets/vfx/boss_theater/boss_6_phase_surges.png",
+      "size": [1536, 512],
+      "grid": [6, 2],
+      "cell": [256, 256],
+      "pivot": [128, 128],
+      "content": [
+        [32, 23, 193, 211],
+        [285, 23, 198, 211],
+        [545, 23, 190, 211],
+        [804, 22, 185, 212],
+        [1058, 23, 188, 211],
+        [1303, 21, 211, 214],
+        [21, 285, 214, 198],
+        [278, 284, 212, 200],
+        [538, 283, 204, 203],
+        [790, 289, 212, 191],
+        [1047, 284, 210, 200],
+        [1302, 282, 213, 205]
+      ],
+      "labels": ["mother_charge", "smith_charge", "judge_charge", "bishop_charge", "bride_charge", "keeper_charge", "mother_burst", "smith_burst", "judge_burst", "bishop_burst", "bride_burst", "keeper_burst"],
+      "sha256": "438fbcbe4de32a0785c43bde31812572cae5830a451b603d60889158c7ec65d6"
+    },
+    {
+      "id": "D-011",
+      "key": "D-011",
+      "priority": "P3",
+      "name": "十类精英敌怪绯焰威压光环循环与阵亡余烬消散粒子（覆盖全部 10 种精英：齿轮哨卫、钟壳重卫、水轮骑士、页刃斗士、删页执行官、根笼猎手、黑曜枪兵、巡礼战车、回声水轮骑士、回声巡礼副统）",
+      "path": "res://assets/vfx/enemies/elite_threat_aura_and_dissolve.png",
+      "size": [1024, 512],
+      "grid": [4, 2],
+      "cell": [256, 256],
+      "pivots": [
+        [128, 235],
+        [128, 235],
+        [128, 235],
+        [128, 235],
+        [128, 128],
+        [128, 128],
+        [128, 128],
+        [128, 128]
+      ],
+      "content": [
+        [39, 59, 178, 176],
+        [288, 56, 193, 179],
+        [533, 45, 214, 190],
+        [799, 56, 195, 179],
+        [26, 290, 205, 189],
+        [277, 287, 214, 194],
+        [536, 290, 209, 189],
+        [804, 293, 185, 183]
+      ],
+      "labels": ["aura_1", "aura_2", "aura_3", "aura_4", "ash_1", "ash_2", "ash_3", "ash_4"],
+      "sha256": "6ef3a89ad30739154a4a5c941f9ce9d38851fc6e17d67f9f516f97b3122de179"
+    },
+    {
+      "id": "D-012",
+      "key": "D-012",
+      "priority": "P3",
+      "name": "敌方投射物尾迹丝带、不可格挡绯金警界环与光束灼心端盖（高威胁攻击视觉可读性贴图）",
+      "path": "res://assets/vfx/projectiles/enemy_telegraph_wake_and_beam_caps.png",
+      "size": [1024, 512],
+      "grid": [4, 2],
+      "cell": [256, 256],
+      "pivot": [128, 128],
+      "content": [
+        [21, 87, 214, 83],
+        [278, 21, 213, 214],
+        [533, 41, 214, 175],
+        [808, 21, 177, 214],
+        [21, 331, 214, 106],
+        [277, 319, 214, 130],
+        [534, 277, 212, 214],
+        [793, 277, 206, 214]
+      ],
+      "labels": ["wake", "unblockable", "muzzle", "impact", "countdown", "trigger", "glint_1", "glint_2"],
+      "sha256": "5f4ccab518db1c1f1de95903808ceaf67882aeb1595221a53d2530dac6b04c0c"
+    },
+    {
+      "id": "D-013",
+      "key": "D-013",
+      "priority": "P3",
+      "name": "敌体六大控制/减益状态符印与环绕微粒（全 6 种：snare 盐印缚线、trip 绊线钉绊足、lure 回响诱铃引诱、interference 盐雾致盲干扰、salt_mark 盐记/长盐记印、poise 失衡碎印）",
+      "path": "res://assets/vfx/enemies/enemy_status_sigils_6.png",
+      "size": [768, 256],
+      "grid": [6, 2],
+      "cell": [128, 128],
+      "pivot": [64, 64],
+      "content": [
+        [15, 11, 98, 106],
+        [143, 11, 98, 106],
+        [272, 11, 97, 106],
+        [396, 11, 105, 106],
+        [525, 11, 103, 106],
+        [651, 13, 106, 103],
+        [11, 141, 106, 103],
+        [139, 140, 106, 105],
+        [267, 144, 106, 96],
+        [396, 139, 104, 106],
+        [523, 142, 106, 101],
+        [651, 141, 106, 102]
+      ],
+      "labels": ["snare", "trip", "lure", "interference", "salt_mark", "poise", "snare_fx", "trip_fx", "lure_fx", "interference_fx", "salt_mark_fx", "poise_fx"],
+      "sha256": "59bde35f20e912f13cd9f5b9b91641e834283a1f769b1da103de8d714ab2167b"
+    },
+    {
+      "id": "D-014",
+      "key": "D-014",
+      "priority": "P3",
+      "name": "水面入水/出水飞溅水花柱与扩散涟漪序列（铸雨渠/镜池等反光水面涉水交互）",
+      "path": "res://assets/vfx/water/water_splash_plume_and_ripples.png",
+      "size": [1024, 256],
+      "regions": [
+        [0, 0, 128, 256],
+        [128, 0, 128, 256],
+        [256, 0, 128, 256],
+        [384, 0, 128, 256],
+        [512, 64, 128, 128],
+        [640, 64, 128, 128],
+        [768, 64, 128, 128],
+        [896, 64, 128, 128]
+      ],
+      "pivots": [
+        [64, 235],
+        [64, 235],
+        [64, 235],
+        [64, 235],
+        [64, 64],
+        [64, 64],
+        [64, 64],
+        [64, 64]
+      ],
+      "content": [
+        [35, 184, 58, 51],
+        [155, 150, 75, 85],
+        [267, 112, 106, 123],
+        [398, 113, 100, 122],
+        [556, 122, 41, 13],
+        [672, 119, 65, 19],
+        [785, 114, 94, 29],
+        [907, 108, 106, 40]
+      ],
+      "labels": ["splash_1", "splash_2", "splash_3", "splash_4", "ripple_1", "ripple_2", "ripple_3", "ripple_4"],
+      "sha256": "580f096920f23eea16607541e0a1d2269544ab97d4b8c9b118d5c15d5bc236f0"
     }
   ]
 }
