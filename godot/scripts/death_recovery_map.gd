@@ -131,15 +131,25 @@ static func restore_focus(host: WeakRef, parent: WeakRef) -> void:
     var button:=parent.get_ref().get_node_or_null(BUTTON) as Button
     if is_instance_valid(button):button.grab_focus()
 
+static func _sync_view_craft(level: Node) -> void:
+    if not is_instance_valid(level):return
+    var view: Variant=level.get("survey_map_view")
+    if is_instance_valid(view) and view.has_method("sync_marker_craft"):
+        view.sync_marker_craft(level)
+
 static func render(level: Node) -> void:
     var root: Control=level.map_draw_root
     if not is_instance_valid(root):return
     var old:=root.get_node_or_null("DeathRecoveryMarker")
     if old!=null:old.free()
     var data:=snapshot(level)
-    if not data.locatable or (not level.world_map_view and String(data.region)!=String(level.config.id)):return
+    if not data.locatable or (not level.world_map_view and String(data.region)!=String(level.config.id)):
+        _sync_view_craft(level)
+        return
     var point:=PINS.project(level,String(data.region),data.point)
-    if not point.is_finite():return
+    if not point.is_finite():
+        _sync_view_craft(level)
+        return
     var marker:=Label.new()
     marker.name="DeathRecoveryMarker"
     marker.text="◎ 归途结"
@@ -149,4 +159,10 @@ static func render(level: Node) -> void:
     marker.add_theme_color_override("font_color",preload("res://scripts/survey_map_surface.gd").REMNANT)
     marker.add_theme_color_override("font_outline_color",Color("18252c"))
     marker.add_theme_constant_override("outline_size",4)
+    marker.set_meta("death_cache_anchor",point)
+    marker.set_meta("death_cache_region",String(data.region))
+    var raw_cache: Variant=level.world_state.data.get("death_cache",{}) if level.world_state!=null else {}
+    if raw_cache is Dictionary:
+        marker.set_meta("death_cache_currency",int(raw_cache.get("currency",0)))
     root.add_child(marker)
+    _sync_view_craft(level)

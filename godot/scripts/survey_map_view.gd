@@ -1,7 +1,9 @@
 extends Control
 ## Camera only transforms the presentation; the cartography frame never moves.
+const MARKER_CRAFT := preload("res://scripts/map_marker_craft.gd")
 signal secondary_pressed(content_position: Vector2)
 var content: Control
+var marker_overlay: Control
 var zoom := 1.0
 var dragging := false
 var view := -1
@@ -17,10 +19,53 @@ func _ready() -> void:
     clip_contents = true
     mouse_filter = Control.MOUSE_FILTER_STOP
     tooltip_text = "WASD / 左摇杆 平移 · PgUp/PgDn / RB/LB 缩放 · Home / Y 复位"
-    visibility_changed.connect(_cancel_navigation)
+    visibility_changed.connect(_on_visibility_changed)
     Input.joy_connection_changed.connect(_controller_changed)
     resized.connect(_resize_view)
+    child_entered_tree.connect(_on_view_child_entered)
     previous_size=size
+    marker_overlay = MARKER_CRAFT.ensure_overlay(self)
+    if is_instance_valid(content) and is_instance_valid(marker_overlay):
+        marker_overlay.bind_content(content)
+
+func _on_visibility_changed() -> void:
+    _cancel_navigation()
+    if not is_instance_valid(marker_overlay):
+        return
+    if not is_visible_in_tree():
+        marker_overlay.freeze_motion()
+    else:
+        sync_marker_craft()
+
+func _on_view_child_entered(child: Node) -> void:
+    if child != marker_overlay:
+        call_deferred("_raise_marker_overlay")
+
+func _raise_marker_overlay() -> void:
+    if not is_instance_valid(marker_overlay) or marker_overlay.get_parent() != self:
+        return
+    if marker_overlay.size != size:
+        marker_overlay.size = size
+    if is_instance_valid(content):
+        marker_overlay.bind_content(content)
+    var last_idx := get_child_count() - 1
+    if last_idx >= 0 and marker_overlay.get_index() != last_idx:
+        move_child(marker_overlay, last_idx)
+
+func sync_marker_craft(level_hint: Node = null) -> void:
+    if not is_instance_valid(marker_overlay):
+        marker_overlay = MARKER_CRAFT.ensure_overlay(self)
+    if not is_instance_valid(marker_overlay):
+        return
+    _raise_marker_overlay()
+    marker_overlay.sync_from_view(level_hint, true)
+
+func _redraw_marker_overlay() -> void:
+    if not is_instance_valid(marker_overlay):
+        return
+    if marker_overlay.size != size:
+        marker_overlay.size = size
+    marker_overlay.queue_redraw()
 func reset() -> void:
     _cancel_navigation()
     zoom = 1.0
@@ -28,12 +73,14 @@ func reset() -> void:
     if not is_instance_valid(content):return
     content.scale = Vector2.ONE
     content.position = Vector2.ZERO
+    _redraw_marker_overlay()
 func set_view(next: int) -> void:
     if next != view:
         remember_view()
         view = next
         _cancel_navigation()
         restore_view()
+        sync_marker_craft()
 
 func remember_view() -> void:
     if view<0 or not is_instance_valid(content) or content.size.x<=0.0 or content.size.y<=0.0:return
@@ -51,13 +98,17 @@ func restore_view() -> void:
     var center: Vector2=saved.get("center",Vector2(0.5,0.5))
     content.position=size*0.5-center*content.size*zoom
     clamp_pan()
+    _redraw_marker_overlay()
 
 func _resize_view() -> void:
+    if is_instance_valid(marker_overlay):
+        marker_overlay.size = size
     if not is_instance_valid(content):previous_size=size;return
     var center: Vector2=(previous_size*0.5-content.position)/zoom
     content.position=size*0.5-center*zoom
     previous_size=size
     clamp_pan()
+    _redraw_marker_overlay()
 
 func navigation_available() -> bool:
     if not is_visible_in_tree() or not is_instance_valid(content):return false
@@ -75,12 +126,16 @@ func magnify(factor: float, anchor: Vector2 = Vector2.INF) -> void:
     zoom = next
     content.scale = Vector2.ONE * zoom
     clamp_pan()
+    _redraw_marker_overlay()
 func clamp_pan() -> void:
     if not is_instance_valid(content):return
+    var before := content.position
     var extent:=content.size*zoom
     var low:=(size-extent).min(Vector2.ZERO)
     var high:=(size-extent).max(Vector2.ZERO)*0.5
     content.position=content.position.clamp(low,high)
+    if content.position != before:
+        _redraw_marker_overlay()
 
 func center_on(point: Vector2, minimum_zoom: float=2.0) -> bool:
     if content==null or not point.is_finite() or not is_finite(minimum_zoom) or minimum_zoom<1.0 or minimum_zoom>4.0:return false
@@ -90,6 +145,7 @@ func center_on(point: Vector2, minimum_zoom: float=2.0) -> bool:
     content.scale=Vector2.ONE*zoom
     content.position=size*0.5-point*zoom
     clamp_pan()
+    _redraw_marker_overlay()
     return true
 ## Fit a public group into the same fixed paper coordinates used by markers.
 ## Invalid input must leave camera/navigation state unchanged.
@@ -113,6 +169,7 @@ func frame_bounds(bounds: Rect2, padding: float = 36.0) -> bool:
     content.scale=Vector2.ONE*zoom
     content.position=size*0.5-bounds.get_center()*zoom
     clamp_pan()
+    _redraw_marker_overlay()
     return true
 
 func _gui_input(event: InputEvent) -> void:
@@ -121,7 +178,12 @@ func _gui_input(event: InputEvent) -> void:
         magnify(event.factor,event.position)
         accept_event()
     elif event is InputEventPanGesture:
-        if event.delta.is_finite():content.position-=event.delta*24.0;clamp_pan()
+        if event.delta.is_finite():
+            var before := content.position
+            content.position-=event.delta*24.0
+            clamp_pan()
+            if content.position != before:
+                _redraw_marker_overlay()
         accept_event()
     elif event is InputEventMouseButton:
         if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
@@ -138,8 +200,11 @@ func _gui_input(event: InputEvent) -> void:
             dragging = event.pressed
             accept_event()
     elif event is InputEventMouseMotion and dragging and zoom > 1.0:
+        var before := content.position
         content.position += event.relative
         clamp_pan()
+        if content.position != before:
+            _redraw_marker_overlay()
         accept_event()
 func _cancel_navigation() -> void:
     dragging = false
@@ -158,11 +223,25 @@ func _notification(what: int) -> void:
         _cancel_navigation()
 
 func _process(delta: float) -> void:
-    if not navigation_available():_cancel_navigation();return
+    if not navigation_available():
+        _cancel_navigation()
+        if is_instance_valid(marker_overlay):
+            marker_overlay.freeze_motion()
+        return
+    if is_instance_valid(marker_overlay):
+        if marker_overlay.size != size:
+            marker_overlay.size = size
+        var last_idx := get_child_count() - 1
+        if last_idx >= 0 and marker_overlay.get_index() != last_idx:
+            move_child(marker_overlay, last_idx)
+        marker_overlay.step_motion(delta)
     if zoom <= 1.0 or not is_finite(delta) or delta<=0.0:return
     var direction := (keyboard_pan + stick_pan).limit_length()
+    var before := content.position
     content.position -= direction * PAN_SPEED * delta
     clamp_pan()
+    if content.position != before:
+        _redraw_marker_overlay()
 
 static func _action_matches_key(action: String, event: InputEventKey, code: int) -> bool:
     if not InputMap.has_action(action):
