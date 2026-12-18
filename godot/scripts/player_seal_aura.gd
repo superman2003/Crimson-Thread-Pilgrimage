@@ -12,11 +12,14 @@ const CRIMSON_GOLD := Color(0.98, 0.82, 0.44, 0.95)
 const CRIMSON_GLOW := Color(0.95, 0.36, 0.38, 0.32)
 const CRIMSON_RING := Color(0.96, 0.56, 0.40, 0.58)
 const CRIMSON_RING_INNER := Color(1.0, 0.90, 0.62, 0.72)
+const CRIMSON_EYE := Color(0.32, 0.06, 0.11, 0.90)
 const BRONZE_ARC := Color(0.86, 0.64, 0.32, 0.78)
+const BRONZE_BEVEL := Color(0.46, 0.31, 0.14, 0.68)
 const BRONZE_FULL := Color(1.0, 0.86, 0.48, 0.92)
 const BRONZE_GLOW := Color(0.96, 0.76, 0.38, 0.34)
 const SPEED_WIND := Color(1.0, 0.93, 0.82, 0.68)
 const STABILITY_ARC := Color(0.90, 0.68, 0.34, 0.80)
+const WARD_IRON := Color(0.28, 0.25, 0.24, 0.88)
 
 var owner_ref: WeakRef = null
 var crest_id := "crimson"
@@ -224,6 +227,22 @@ func _draw_crimson_aura(alpha_scale: float) -> void:
 	var center := Vector2(0.0, -44.0)
 	var full := line_stacks >= 3
 	var base_angle := 0.0 if reduced_flash else clock * (2.6 if full else 1.85)
+	# Delicate figure-eight silk-thread arcs interwoven across the torso.
+	var weave_phase := 0.0 if reduced_flash else clock * 1.35
+	var weave_steps := 16 if full else (12 if line_stacks == 2 else 8)
+	var weave_span := TAU if full else (PI * 1.45 if line_stacks == 2 else PI * 0.95)
+	var silk_pts := PackedVector2Array()
+	for s in range(weave_steps + 1):
+		var u := weave_phase + float(s) / float(weave_steps) * weave_span
+		silk_pts.append(center + Vector2(cos(u) * 24.5, sin(u * 2.0) * 8.2))
+	var silk_alpha := (0.62 if full else 0.44) * alpha_scale
+	draw_polyline(silk_pts, Color(CRIMSON_BEAD.r, CRIMSON_BEAD.g, CRIMSON_BEAD.b, silk_alpha), 1.4)
+	if line_stacks >= 2:
+		var gold_pts := PackedVector2Array()
+		for s in range(weave_steps + 1):
+			var u := -weave_phase * 0.8 + PI * 0.5 + float(s) / float(weave_steps) * weave_span
+			gold_pts.append(center + Vector2(cos(u) * 21.5, sin(u * 2.0) * 6.4))
+		draw_polyline(gold_pts, Color(CRIMSON_GOLD.r, CRIMSON_GOLD.g, CRIMSON_GOLD.b, (0.58 if full else 0.36) * alpha_scale), 1.1)
 	if full:
 		var pulse_grow := full_pulse * 4.0 if not reduced_flash else 0.0
 		var ring_alpha := clampf((CRIMSON_RING.a + full_pulse * 0.24) * alpha_scale, 0.0, 0.92 * alpha_scale)
@@ -232,16 +251,66 @@ func _draw_crimson_aura(alpha_scale: float) -> void:
 		draw_arc(Vector2.ZERO, 24.5 + pulse_grow, 0.0, TAU, 28, Color(CRIMSON_RING.r, CRIMSON_RING.g, CRIMSON_RING.b, ring_alpha), 2.2)
 		draw_arc(Vector2.ZERO, 22.0 + pulse_grow * 0.6, 0.0, TAU, 24, Color(CRIMSON_RING_INNER.r, CRIMSON_RING_INNER.g, CRIMSON_RING_INNER.b, inner_alpha), 1.1)
 		draw_set_transform(Vector2.ZERO)
+		# Auric crown-stitch halo perched above the shoulders at max stacks.
+		var crown_center := Vector2(0.0, -64.0)
+		var crown_r := 14.0 + pulse_grow * 0.4
+		draw_arc(crown_center, crown_r, PI + 0.55, TAU - 0.55, 16, Color(CRIMSON_GOLD.r, CRIMSON_GOLD.g, CRIMSON_GOLD.b, inner_alpha), 1.7)
+		var pip_col := Color(CRIMSON_RING_INNER.r, CRIMSON_RING_INNER.g, CRIMSON_RING_INNER.b, inner_alpha)
+		for offset_ang in [-0.55, 0.0, 0.55]:
+			var ca := -PI * 0.5 + float(offset_ang)
+			var cp := crown_center + Vector2(cos(ca) * (crown_r + 1.4), sin(ca) * (crown_r + 1.4))
+			var ph := 3.2 if is_zero_approx(float(offset_ang)) else 2.4
+			var pw := 1.9 if is_zero_approx(float(offset_ang)) else 1.5
+			draw_colored_polygon(
+				PackedVector2Array([
+					cp + Vector2(0.0, -ph),
+					cp + Vector2(pw, 0.0),
+					cp + Vector2(0.0, ph),
+					cp + Vector2(-pw, 0.0),
+				]),
+				pip_col
+			)
+	# Sculpted needle-eye diamond beads orbiting the silhouette.
 	var rx := 24.0
 	var ry := 12.5
-	var glow_radius := 4.8 if full else 3.6
-	var core_radius := 2.4 if full else 2.0
+	var glow_rx := 4.8 if full else 3.8
+	var glow_ry := 7.0 if full else 5.6
+	var core_rx := 3.0 if full else 2.4
+	var core_ry := 5.2 if full else 4.2
 	var core_color := CRIMSON_GOLD if full else CRIMSON_BEAD
+	var glow_col := Color(CRIMSON_GLOW.r, CRIMSON_GLOW.g, CRIMSON_GLOW.b, CRIMSON_GLOW.a * alpha_scale)
+	var bead_col := Color(core_color.r, core_color.g, core_color.b, core_color.a * alpha_scale)
+	var eye_col := Color(CRIMSON_EYE.r, CRIMSON_EYE.g, CRIMSON_EYE.b, CRIMSON_EYE.a * alpha_scale)
 	for i in range(line_stacks):
 		var angle := base_angle + float(i) * (TAU / 3.0)
 		var pos := center + Vector2(cos(angle) * rx, sin(angle) * ry)
-		draw_circle(pos, glow_radius, Color(CRIMSON_GLOW.r, CRIMSON_GLOW.g, CRIMSON_GLOW.b, CRIMSON_GLOW.a * alpha_scale))
-		draw_circle(pos, core_radius, Color(core_color.r, core_color.g, core_color.b, core_color.a * alpha_scale))
+		draw_colored_polygon(
+			PackedVector2Array([
+				pos + Vector2(0.0, -glow_ry),
+				pos + Vector2(glow_rx, 0.0),
+				pos + Vector2(0.0, glow_ry),
+				pos + Vector2(-glow_rx, 0.0),
+			]),
+			glow_col
+		)
+		draw_colored_polygon(
+			PackedVector2Array([
+				pos + Vector2(0.0, -core_ry),
+				pos + Vector2(core_rx, 0.0),
+				pos + Vector2(0.0, core_ry),
+				pos + Vector2(-core_rx, 0.0),
+			]),
+			bead_col
+		)
+		draw_colored_polygon(
+			PackedVector2Array([
+				pos + Vector2(0.0, -2.0),
+				pos + Vector2(0.85, 0.0),
+				pos + Vector2(0.0, 2.0),
+				pos + Vector2(-0.85, 0.0),
+			]),
+			eye_col
+		)
 
 
 func _draw_bell_aura(alpha_scale: float) -> void:
@@ -251,14 +320,30 @@ func _draw_bell_aura(alpha_scale: float) -> void:
 	var pulse_grow := full_pulse * 3.5 if not reduced_flash else 0.0
 	var primary_color := BRONZE_FULL if full else BRONZE_ARC
 	var primary_a := primary_color.a * alpha_scale
+	var bevel_col := Color(BRONZE_BEVEL.r, BRONZE_BEVEL.g, BRONZE_BEVEL.b, BRONZE_BEVEL.a * alpha_scale)
+	var yoke_col := Color(primary_color.r, primary_color.g, primary_color.b, primary_a)
 	var r1 := 21.5 + breath
-	draw_arc(center, r1, -0.58, 0.58, 12, Color(primary_color.r, primary_color.g, primary_color.b, primary_a), 2.2 if full else 1.8)
-	draw_arc(center, r1, PI - 0.58, PI + 0.58, 12, Color(primary_color.r, primary_color.g, primary_color.b, primary_a), 2.2 if full else 1.8)
+	# Double-beveled bronze bell-yoke resonance arcs.
+	draw_arc(center, r1 - 1.6, -0.56, 0.56, 12, bevel_col, 1.3)
+	draw_arc(center, r1 - 1.6, PI - 0.56, PI + 0.56, 12, bevel_col, 1.3)
+	draw_arc(center, r1, -0.58, 0.58, 12, yoke_col, 2.3 if full else 1.8)
+	draw_arc(center, r1, PI - 0.58, PI + 0.58, 12, yoke_col, 2.3 if full else 1.8)
 	if full:
 		var r2 := 26.5 + breath + pulse_grow
 		var glow_a := clampf((BRONZE_GLOW.a + full_pulse * 0.25) * alpha_scale, 0.0, 0.85 * alpha_scale)
-		draw_arc(center, r2, -0.70, 0.70, 14, Color(BRONZE_FULL.r, BRONZE_FULL.g, BRONZE_FULL.b, glow_a), 1.6)
-		draw_arc(center, r2, PI - 0.70, PI + 0.70, 14, Color(BRONZE_FULL.r, BRONZE_FULL.g, BRONZE_FULL.b, glow_a), 1.6)
+		var outer_col := Color(BRONZE_FULL.r, BRONZE_FULL.g, BRONZE_FULL.b, glow_a)
+		draw_arc(center, r2, -0.70, 0.70, 14, outer_col, 1.7)
+		draw_arc(center, r2, PI - 0.70, PI + 0.70, 14, outer_col, 1.7)
+		draw_arc(center, r1 + 2.2, -PI * 0.68, -PI * 0.32, 10, Color(BRONZE_FULL.r, BRONZE_FULL.g, BRONZE_FULL.b, 0.68 * alpha_scale), 1.4)
+	# Acoustic tick pips aligned along the yoke resonance perimeter.
+	var tick_angles := PackedFloat32Array([-0.42, 0.0, 0.42]) if full else PackedFloat32Array([-0.30, 0.30])
+	var tick_r := (25.5 + breath + pulse_grow * 0.5) if full else (r1 + 1.2)
+	var tick_col := Color(BRONZE_FULL.r, BRONZE_FULL.g, BRONZE_FULL.b, (0.90 if full else 0.72) * alpha_scale)
+	for base_a in tick_angles:
+		var dir_r := Vector2(cos(base_a), sin(base_a))
+		draw_line(center + dir_r * (tick_r - 2.0), center + dir_r * (tick_r + 2.8), tick_col, 1.5)
+		var dir_l := Vector2(cos(PI + base_a), sin(PI + base_a))
+		draw_line(center + dir_l * (tick_r - 2.0), center + dir_l * (tick_r + 2.8), tick_col, 1.5)
 
 
 func _draw_speed_wind(alpha_scale: float) -> void:
@@ -267,14 +352,87 @@ func _draw_speed_wind(alpha_scale: float) -> void:
 	var shift := phase * 5.0 * back
 	var fade := clampf(minf(heal_speed_timer * 2.0, 1.0), 0.25, 1.0) * alpha_scale
 	var c1 := Color(SPEED_WIND.r, SPEED_WIND.g, SPEED_WIND.b, SPEED_WIND.a * fade)
-	var c2 := Color(CRIMSON_BEAD.r, CRIMSON_BEAD.g, CRIMSON_BEAD.b, 0.45 * fade)
-	draw_line(Vector2(back * 8.0 + shift, -9.0), Vector2(back * 22.0 + shift, -9.0), c1, 1.8)
-	draw_line(Vector2(back * 11.0 + shift * 0.7, -4.5), Vector2(back * 26.0 + shift * 0.7, -4.5), c2, 1.4)
+	var c2 := Color(CRIMSON_BEAD.r, CRIMSON_BEAD.g, CRIMSON_BEAD.b, 0.52 * fade)
+	# Swept gossamer wind-feathers streaming behind the pilgrim's stride.
+	draw_colored_polygon(
+		PackedVector2Array([
+			Vector2(back * 7.0 + shift, -10.0),
+			Vector2(back * 16.5 + shift, -12.6),
+			Vector2(back * 25.0 + shift, -10.8),
+			Vector2(back * 15.0 + shift, -8.8),
+		]),
+		c1
+	)
+	draw_polyline(
+		PackedVector2Array([
+			Vector2(back * 6.0 + shift, -9.8),
+			Vector2(back * 15.0 + shift, -11.0),
+			Vector2(back * 24.0 + shift, -10.6),
+			Vector2(back * 29.0 + shift, -12.2),
+		]),
+		Color(CRIMSON_RING_INNER.r, CRIMSON_RING_INNER.g, CRIMSON_RING_INNER.b, 0.72 * fade),
+		1.2
+	)
+	var shift2 := shift * 0.7
+	draw_colored_polygon(
+		PackedVector2Array([
+			Vector2(back * 10.0 + shift2, -5.0),
+			Vector2(back * 19.5 + shift2, -6.8),
+			Vector2(back * 28.0 + shift2, -5.2),
+			Vector2(back * 18.0 + shift2, -3.6),
+		]),
+		c2
+	)
+	draw_polyline(
+		PackedVector2Array([
+			Vector2(back * 9.0 + shift2, -4.6),
+			Vector2(back * 18.0 + shift2, -5.4),
+			Vector2(back * 27.0 + shift2, -5.0),
+			Vector2(back * 32.0 + shift2, -6.4),
+		]),
+		c1,
+		1.1
+	)
 
 
 func _draw_stability_arc(alpha_scale: float) -> void:
 	var fade := clampf(minf(heal_stability_timer * 1.5, 1.0), 0.30, 1.0) * alpha_scale
 	draw_set_transform(Vector2(0.0, -3.0), 0.0, Vector2(1.0, 0.36))
 	draw_arc(Vector2.ZERO, 22.0, 0.12, PI - 0.12, 18, Color(STABILITY_ARC.r, STABILITY_ARC.g, STABILITY_ARC.b, STABILITY_ARC.a * fade), 2.4)
-	draw_arc(Vector2.ZERO, 17.5, 0.25, PI - 0.25, 14, Color(BRONZE_FULL.r, BRONZE_FULL.g, BRONZE_FULL.b, 0.42 * fade), 1.2)
+	draw_arc(Vector2.ZERO, 17.5, 0.25, PI - 0.25, 14, Color(BRONZE_FULL.r, BRONZE_FULL.g, BRONZE_FULL.b, 0.48 * fade), 1.2)
 	draw_set_transform(Vector2.ZERO)
+	# Forged iron-gold ward corner shields bracing both lower flanks.
+	var iron_col := Color(WARD_IRON.r, WARD_IRON.g, WARD_IRON.b, WARD_IRON.a * fade)
+	var gold_col := Color(BRONZE_FULL.r, BRONZE_FULL.g, BRONZE_FULL.b, 0.86 * fade)
+	var rim_col := Color(STABILITY_ARC.r, STABILITY_ARC.g, STABILITY_ARC.b, 0.90 * fade)
+	for side in [-1.0, 1.0]:
+		var sx := float(side)
+		var base := Vector2(sx * 21.0, -9.0)
+		draw_colored_polygon(
+			PackedVector2Array([
+				base + Vector2(sx * -4.0, -5.5),
+				base + Vector2(sx * 3.5, -3.0),
+				base + Vector2(sx * 4.5, 3.5),
+				base + Vector2(sx * 0.0, 7.0),
+				base + Vector2(sx * -4.5, 2.5),
+			]),
+			iron_col
+		)
+		draw_colored_polygon(
+			PackedVector2Array([
+				base + Vector2(sx * -1.8, -3.0),
+				base + Vector2(sx * 2.0, -1.2),
+				base + Vector2(sx * 0.6, 3.8),
+				base + Vector2(sx * -2.2, 1.4),
+			]),
+			gold_col
+		)
+		draw_polyline(
+			PackedVector2Array([
+				base + Vector2(sx * -4.0, -5.5),
+				base + Vector2(sx * 3.5, -3.0),
+				base + Vector2(sx * 4.5, 3.5),
+			]),
+			rim_col,
+			1.3
+		)
