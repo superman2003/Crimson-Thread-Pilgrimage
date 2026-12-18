@@ -9,8 +9,11 @@ const SCROLL := preload("res://scripts/reading_scroll.gd")
 const ENEMY_JOURNAL := preload("res://scripts/enemy_journal.gd")
 const LANGUAGE := preload("res://scripts/ui_language.gd")
 const RETIRE := preload("res://scripts/audio_retirement.gd")
+const MARK_STORE := preload("res://scripts/journal_mark_store.gd")
 
 const SAVE_PATH := "user://r12_bag_journal_craft_validation.json"
+const SLOT_A_SAVE_PATH := "user://r12_bag_journal_craft_slot_a.json"
+const SLOT_B_SAVE_PATH := "user://r12_bag_journal_craft_slot_b.json"
 const PREFS_PATH := "user://r12_bag_journal_craft_prefs.json"
 
 var checks := 0
@@ -392,6 +395,98 @@ func run() -> void:
 		await frames(2)
 		check(not folio.bookmark_ribbon_active, "unstarring journal entry hides Bookmark Ribbon cleanly")
 
+	# 7. Persisted reading-mark silk ribbon cold-start load, slot-switch isolation & live JournalMarkDesk mutation sync.
+	MOTION.enabled = true
+	var desk: Node = ui.get_node_or_null("JournalMarkDesk")
+	check(desk != null and not longest.is_empty(), "JournalMarkDesk is mounted for persisted bookmark ribbon checks")
+	if desk != null and not longest.is_empty():
+		ui.journal_filter_buttons["all"].pressed.emit()
+		await frames(2)
+		ui._show_journal_record(longest.entry)
+		await frames(4)
+		var target_doc: Dictionary = ui.journal_current_document.duplicate(true)
+		var target_key := String(target_doc.get("key", ""))
+		check(not target_key.is_empty() and not ui.journal_catalog.is_starred(target_key) and not folio.bookmark_ribbon_active,
+			"target journal document starts unstarred with bookmark ribbon hidden")
+
+		# (i) Pre-persist a reading mark for Slot A on disk, simulate fresh restart (unconfigured desk.model),
+		#     reopen journal directly without opening JournalMarkDesk, and confirm silk ribbon displays immediately.
+		var slot_a_seed := MARK_STORE.new()
+		slot_a_seed.configure(SLOT_A_SAVE_PATH)
+		var seed_res: Dictionary = slot_a_seed.capture(target_doc, 24.0, 200.0, 330.0, 16.0)
+		check(bool(seed_res.get("ok", false)) and FileAccess.file_exists(slot_a_seed.path),
+			"pre-persisted Slot A reading mark writes cleanly to disk")
+		world._close_overlays()
+		await frames(2)
+		desk.model = MARK_STORE.new()
+		world.world_save_path = SLOT_A_SAVE_PATH
+		world._toggle_backpack()
+		await frames(2)
+		ui.bag_tabs[5].pressed.emit()
+		await frames(3)
+		ui._show_journal_record(longest.entry)
+		await frames(4)
+		check(desk.window == null or not desk.window.visible,
+			"cold-start bookmark ribbon check runs without ever opening JournalMarkDesk")
+		check(desk.model.scope == SLOT_A_SAVE_PATH and desk.model.records.has(target_key) and folio.bookmark_ribbon_active,
+			"pre-persisted disk reading mark displays silk bookmark ribbon immediately upon opening journal")
+
+		# (ii) Switch world_save_path to clean Slot B and empty scope: no cross-slot leakage.
+		world.world_save_path = SLOT_B_SAVE_PATH
+		ui.refresh_inventory()
+		await frames(2)
+		ui._show_journal_record(longest.entry)
+		await frames(4)
+		check(desk.model.scope == SLOT_B_SAVE_PATH and not desk.model.records.has(target_key) and not folio.bookmark_ribbon_active,
+			"switching world_save_path to another slot clears stale slot bookmarks without leakage")
+		world.world_save_path = SLOT_A_SAVE_PATH
+		ui.refresh_inventory()
+		await frames(2)
+		ui._show_journal_record(longest.entry)
+		await frames(4)
+		check(folio.bookmark_ribbon_active, "switching back to Slot A restores its persisted bookmark ribbon immediately")
+		world.world_save_path = ""
+		ui._show_journal_record(longest.entry)
+		await frames(2)
+		check(not folio.bookmark_ribbon_active and desk.model.scope == SLOT_A_SAVE_PATH,
+			"empty world_save_path hides persisted bookmark ribbon without clobbering active scope")
+
+		# (iii) Live mutation sync inside JournalMarkDesk: save_position, remove_mark, and reload_marks update ribbon immediately.
+		world.world_save_path = SLOT_B_SAVE_PATH
+		ui.refresh_inventory()
+		await frames(2)
+		ui._show_journal_record(longest.entry)
+		await frames(4)
+		check(not folio.bookmark_ribbon_active and not desk.launcher.disabled,
+			"Slot B journal entry starts unmarked with JournalMarkDesk launcher enabled")
+		desk.launcher.pressed.emit()
+		await frames(2)
+		check(is_instance_valid(desk.window) and desk.window.visible, "JournalMarkDesk opens cleanly for live ribbon sync")
+		desk.save_button.pressed.emit()
+		await frames(2)
+		check(desk.model.records.has(target_key) and folio.bookmark_ribbon_active,
+			"saving a reading mark via JournalMarkDesk immediately activates the silk bookmark ribbon")
+		desk.remove_button.pressed.emit()
+		await frames(2)
+		check(not desk.model.records.has(target_key) and not folio.bookmark_ribbon_active,
+			"removing a reading mark via JournalMarkDesk immediately hides the silk bookmark ribbon")
+		var external_seed := MARK_STORE.new()
+		external_seed.configure(SLOT_B_SAVE_PATH)
+		var ext_res: Dictionary = external_seed.capture(target_doc, 16.0, 200.0, 330.0, 16.0)
+		check(bool(ext_res.get("ok", false)), "external mark file update writes cleanly for reload_marks check")
+		desk.reload_marks()
+		await frames(2)
+		check(desk.model.records.has(target_key) and folio.bookmark_ribbon_active,
+			"reload_marks via JournalMarkDesk immediately refreshes the silk bookmark ribbon")
+		desk.remove_button.pressed.emit()
+		await frames(2)
+		check(not folio.bookmark_ribbon_active, "removing reloaded mark clears the silk bookmark ribbon cleanly")
+		desk.window.hide()
+		await frames(2)
+		world.world_save_path = SAVE_PATH
+		ui.refresh_inventory()
+		await frames(2)
+
 	# Re-enable motion, close overlay, and confirm zero idle redraws while hidden.
 	MOTION.enabled = true
 	world._close_overlays()
@@ -435,7 +530,10 @@ func _finish(world: Node, saved_motion: bool, saved_locale: String, saved_catalo
 
 
 func _cleanup_user_files() -> void:
-	for base in [SAVE_PATH, PREFS_PATH]:
+	var targets: Array[String] = [SAVE_PATH, SLOT_A_SAVE_PATH, SLOT_B_SAVE_PATH, PREFS_PATH]
+	for scope_path in [SAVE_PATH, SLOT_A_SAVE_PATH, SLOT_B_SAVE_PATH]:
+		targets.append("user://journal_marks_" + scope_path.sha256_text() + ".cfg")
+	for base in targets:
 		for suffix in ["", ".tmp", ".bak", ".pending.tmp"]:
 			var full := ProjectSettings.globalize_path(base + suffix)
 			if FileAccess.file_exists(full):

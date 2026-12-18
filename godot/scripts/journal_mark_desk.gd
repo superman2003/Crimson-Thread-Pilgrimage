@@ -89,10 +89,17 @@ func _describe(message: String) -> void:
     remove_button.disabled=not model.writable or model.has_pending or not model.records.has(active_document.get("key"))
     retry_button.disabled=not model.has_pending or not model.writable
 
+func _sync_journal_chrome() -> void:
+    var ui:=_host()
+    if ui==null or not ResourceLoader.exists("res://scripts/bag_journal_chrome.gd"):return
+    var chrome: Variant=load("res://scripts/bag_journal_chrome.gd")
+    if chrome!=null and chrome.has_method("sync_journal_marks"):chrome.call("sync_journal_marks",ui)
+
 func save_position() -> void:
     if not is_instance_valid(window) or not window.visible or not _owned():return
     var value:=_layout()
     _describe(String(model.capture(active_document,value.offset,value.maximum,value.width,value.font).reason))
+    _sync_journal_chrome()
 
 func restore_position() -> void:
     if not is_instance_valid(window) or not window.visible or not _owned():return
@@ -103,11 +110,16 @@ func restore_position() -> void:
     ui._restore_journal_scroll(String(active_document.key),String(ui.bag_description.text),float(result.offset),active_generation)
 
 func remove_mark() -> void:
-    if is_instance_valid(window) and window.visible and _owned():_describe(String(model.remove(active_document).reason))
+    if not is_instance_valid(window) or not window.visible or not _owned():return
+    _describe(String(model.remove(active_document).reason))
+    _sync_journal_chrome()
 
 func retry() -> void:
-    if is_instance_valid(window) and window.visible and _owned():_describe(String(model.retry().reason))
+    if not is_instance_valid(window) or not window.visible or not _owned():return
+    _describe(String(model.retry().reason))
+    _sync_journal_chrome()
 
 func reload_marks() -> void:
     if not is_instance_valid(window) or not window.visible or not _owned():return
     model.configure(active_scope,true);_describe("已重读标记文件；待保存操作已放弃。")
+    _sync_journal_chrome()

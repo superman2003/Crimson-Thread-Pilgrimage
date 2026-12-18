@@ -810,6 +810,12 @@ class JournalFolioChrome extends Control:
 			set_process(has_active_motion())
 			queue_redraw()
 
+	static func _active_mark_scope(ui: Node) -> String:
+		if ui == null or not ("level" in ui) or ui.level == null or not is_instance_valid(ui.level):
+			return ""
+		var raw_scope: Variant = ui.level.get("world_save_path")
+		return String(raw_scope) if raw_scope is String else ""
+
 	func _resolve_marks(ui: Node, document: Dictionary) -> void:
 		var doc_key := String(document.get("key", ""))
 		current_doc_key = doc_key
@@ -821,8 +827,12 @@ class JournalFolioChrome extends Control:
 		var has_desk_mark := false
 		if not doc_key.is_empty() and ui.has_node("JournalMarkDesk"):
 			var desk := ui.get_node("JournalMarkDesk")
-			if desk != null and "model" in desk and desk.model != null and desk.model.records is Dictionary:
-				has_desk_mark = desk.model.records.has(doc_key)
+			var active_scope := _active_mark_scope(ui)
+			if not active_scope.is_empty() and desk != null and "model" in desk and desk.model != null:
+				if desk.model.has_method("configure"):
+					desk.model.configure(active_scope)
+				if desk.model.records is Dictionary:
+					has_desk_mark = desk.model.records.has(doc_key)
 		bookmark_ribbon_active = starred or has_desk_mark
 		entry_is_read = read_flag
 
