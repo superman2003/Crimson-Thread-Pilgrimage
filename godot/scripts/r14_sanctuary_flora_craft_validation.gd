@@ -212,7 +212,17 @@ func _verify_shrine_presentation() -> void:
 	var unlit_a := fb_node.modulate.a
 	var unlit_scale := fb_node.scale
 	var unlit_halo_a := halo.default_color.a
+	var unlit_span := fb_node.texture.get_size() * fb_node.scale
+	_check(unlit_scale == SHRINE_PRES.UNLIT_SCALE and is_equal_approx(unlit_span.x, 245.76) and is_equal_approx(unlit_span.y, 186.88),
+		"unlit FirstBell warmth maintains intended 245.8x186.9px world-space span with 256x256 texture (got %.1fx%.1f)" % [unlit_span.x, unlit_span.y])
+	_check(unlit_span.x >= 210.0 and unlit_span.x <= 300.0,
+		"unlit FirstBell warmth world-space width stays within 210..300px envelope")
 	SHRINE_PRES.set_shrine_lit(first_bell, true)
+	var lit_span := fb_node.texture.get_size() * fb_node.scale
+	_check(fb_node.scale == SHRINE_PRES.LIT_SCALE and is_equal_approx(lit_span.x, 289.28) and is_equal_approx(lit_span.y, 220.16),
+		"lit FirstBell warmth maintains intended 289.3x220.2px world-space span with 256x256 texture (got %.1fx%.1f)" % [lit_span.x, lit_span.y])
+	_check(lit_span.x >= 210.0 and lit_span.x <= 300.0,
+		"lit FirstBell warmth world-space width stays within 210..300px envelope")
 	_check(fb_node.modulate.a > unlit_a + 0.25 and fb_node.scale.x > unlit_scale.x and fb_node.scale.y > unlit_scale.y,
 		"lit FirstBell expands and brightens two-stage warmth spill")
 	_check(halo.default_color.a > unlit_halo_a + 0.15 and halo.default_color.r > halo.default_color.g and halo.scale == Vector2.ONE,
@@ -239,10 +249,15 @@ func _verify_shrine_presentation() -> void:
 			theme_id + " warmth tint matches SHRINE_PALETTES")
 		_check(light.modulate.a > ua + 0.25 and ring.default_color.a > uha + 0.15,
 			theme_id + " lit warmth and halo brighten cleanly above unlit hush")
-		# Hidden shrine contract check.
+		# Hidden shrine contract check (unlit & lit world-space pixel span).
 		SHRINE_PRES.configure_shrine(shrine, theme_id, "demo_other", true)
-		_check(shrine.get_child_count() == 2 and light.scale.x < SHRINE_PRES.LIT_SCALE.x,
-			theme_id + " hidden shrine keeps single warmth child and compact spill")
+		var hidden_unlit_span := light.texture.get_size() * light.scale
+		_check(shrine.get_child_count() == 2 and light.scale == SHRINE_PRES.HIDDEN_UNLIT_SCALE and is_equal_approx(hidden_unlit_span.x, 217.6) and is_equal_approx(hidden_unlit_span.y, 166.4) and hidden_unlit_span.x >= 210.0 and hidden_unlit_span.x <= 300.0,
+			theme_id + " hidden unlit shrine keeps single warmth child and 217.6x166.4px compact spill")
+		SHRINE_PRES.set_shrine_lit(shrine, true)
+		var hidden_lit_span := light.texture.get_size() * light.scale
+		_check(light.scale == SHRINE_PRES.HIDDEN_LIT_SCALE and is_equal_approx(hidden_lit_span.x, 250.88) and is_equal_approx(hidden_lit_span.y, 192.0) and hidden_lit_span.x >= 210.0 and hidden_lit_span.x <= 300.0,
+			theme_id + " hidden lit shrine keeps 250.9x192.0px compact spill within 210..300px envelope")
 
 	stage.queue_free()
 	await process_frame
@@ -335,31 +350,65 @@ func _verify_sanctuary_diorama() -> void:
 		_check(is_equal_approx(diorama.elapsed, frozen_t), theme_id + " player death freezes diorama clock")
 		host.player.hp = 4
 
-		# Viewport culling check (pan camera far offscreen).
+		# Viewport culling & automatic camera-driven redraw check (zero manual queue_redraw()).
 		if theme_id == "moss_cavern":
 			var saved_xform := root.canvas_transform
-			root.canvas_transform = Transform2D(0.0, Vector2(-14000.0, 0.0))
 			var backstage_layer := diorama.get_node_or_null("SanctuaryBackstage")
 			var furnish_layer := diorama.get_node_or_null("SanctuaryFurnishings")
 			var glow_layer := diorama.get_node_or_null("SanctuaryWarmGlow")
-			backstage_layer.queue_redraw()
-			furnish_layer.queue_redraw()
-			carpets_layer.queue_redraw()
-			glow_layer.queue_redraw()
-			await _flush_draw()
+
+			# Mode A: DECORATIVE_MOTION.enabled == true.
+			DECORATIVE_MOTION.enabled = true
+			root.canvas_transform = Transform2D(0.0, Vector2(-14000.0, 0.0))
 			var offscreen_t: float = diorama.elapsed
 			diorama._process(0.05)
+			await _flush_draw()
 			_check(is_equal_approx(diorama.elapsed, offscreen_t), "offscreen sanctuary diorama skips clock updates")
 			_check(backstage_layer.last_drawn_count == 0 and furnish_layer.last_drawn_count == 0 and carpets_layer.last_drawn_count == 0 and glow_layer.last_drawn_count == 0,
-				"viewport culling skips all offscreen diorama layers")
+				"viewport culling automatically skips all 4 offscreen diorama layers via _process()")
 			root.canvas_transform = saved_xform
-			backstage_layer.queue_redraw()
-			furnish_layer.queue_redraw()
-			carpets_layer.queue_redraw()
-			glow_layer.queue_redraw()
+			diorama._process(0.05)
 			await _flush_draw()
-			_check(carpets_layer.last_drawn_count > 0 and furnish_layer.last_drawn_count > 0,
-				"returning to viewport resumes drawing culled diorama layers")
+			_check(backstage_layer.last_drawn_count > 0 and furnish_layer.last_drawn_count > 0 and carpets_layer.last_drawn_count > 0 and glow_layer.last_drawn_count > 0,
+				"returning to viewport automatically resumes drawing all 4 diorama layers (DECORATIVE_MOTION=true)")
+
+			# Mode B: DECORATIVE_MOTION.enabled == false (reduced-motion static mode).
+			DECORATIVE_MOTION.enabled = false
+			var static_t: float = diorama.elapsed
+			root.canvas_transform = Transform2D(0.0, Vector2(-14000.0, 0.0))
+			diorama._process(0.05)
+			await _flush_draw()
+			_check(is_equal_approx(diorama.elapsed, static_t), "reduced-motion offscreen pan keeps diorama clock frozen")
+			_check(backstage_layer.last_drawn_count == 0 and furnish_layer.last_drawn_count == 0 and carpets_layer.last_drawn_count == 0 and glow_layer.last_drawn_count == 0,
+				"reduced-motion viewport culling skips all 4 offscreen diorama layers via _process()")
+			root.canvas_transform = saved_xform
+			diorama._process(0.05)
+			await _flush_draw()
+			_check(is_equal_approx(diorama.elapsed, static_t), "reduced-motion return-to-viewport keeps diorama clock frozen")
+			_check(backstage_layer.last_drawn_count > 0 and furnish_layer.last_drawn_count > 0 and carpets_layer.last_drawn_count > 0 and glow_layer.last_drawn_count > 0,
+				"returning to viewport automatically resumes drawing all 4 diorama layers (DECORATIVE_MOTION=false)")
+
+			# Mode C: Diorama spawned outside initial spawn camera, then camera travels to shrine.
+			root.canvas_transform = Transform2D(0.0, Vector2(-14000.0, 0.0))
+			var far_diorama := DIORAMA.attach(flat, theme_id, chapter, manifest)
+			far_diorama.set_process(false)
+			await _flush_draw()
+			var far_back := far_diorama.get_node_or_null("SanctuaryBackstage")
+			var far_furn := far_diorama.get_node_or_null("SanctuaryFurnishings")
+			var far_carp := far_diorama.get_node_or_null("SanctuaryCarpets")
+			var far_glow := far_diorama.get_node_or_null("SanctuaryWarmGlow")
+			_check(far_back.last_drawn_count == 0 and far_furn.last_drawn_count == 0 and far_carp.last_drawn_count == 0 and far_glow.last_drawn_count == 0,
+				"shrine diorama spawned outside initial viewport starts culled across all 4 layers")
+			far_diorama._process(0.05)
+			await _flush_draw()
+			root.canvas_transform = saved_xform
+			far_diorama._process(0.05)
+			await _flush_draw()
+			_check(far_back.last_drawn_count > 0 and far_furn.last_drawn_count > 0 and far_carp.last_drawn_count > 0 and far_glow.last_drawn_count > 0,
+				"camera arrival reveals shrine diorama spawned offscreen across all 4 layers even in reduced-motion mode")
+			flat.remove_child(far_diorama)
+			far_diorama.free()
+			DECORATIVE_MOTION.enabled = true
 
 		# Reset shrine unlit before next theme.
 		SHRINE_PRES.set_shrine_lit(sibling_shrine, false)

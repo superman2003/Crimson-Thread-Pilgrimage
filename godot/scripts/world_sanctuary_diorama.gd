@@ -10,6 +10,7 @@ const INTERACTABLES_ATLAS_PATH := "res://assets/sprites/original_interactables/a
 
 const FRAME_SECONDS := 1.0 / 30.0
 const VIEWPORT_CULL_MARGIN := 280.0
+const VIEWPORT_REDRAW_HYSTERESIS := 32.0
 
 const INTERACTABLE_REGIONS := {
     "rest_bell": Rect2(23, 13, 361, 467),
@@ -117,6 +118,9 @@ var _backstage: PropBatchLayer
 var _furnishings: PropBatchLayer
 var _carpets: CarpetCandleLayer
 var _glows: WarmGlowLayer
+var _has_cull_rect := false
+var _last_cull_has_view := false
+var _last_cull_rect := Rect2()
 
 var _cached_host_id := 0
 var _host_has_loading := false
@@ -689,6 +693,33 @@ func compute_view_rect(item: CanvasItem) -> Rect2:
     return Rect2(tl, Vector2.ZERO).expand(tr).expand(bl).expand(br).grow(VIEWPORT_CULL_MARGIN)
 
 
+func _queue_redraw_all_layers() -> void:
+    if is_instance_valid(_backstage):
+        _backstage.queue_redraw()
+    if is_instance_valid(_furnishings):
+        _furnishings.queue_redraw()
+    if is_instance_valid(_carpets):
+        _carpets.queue_redraw()
+    if is_instance_valid(_glows):
+        _glows.queue_redraw()
+
+
+func _refresh_viewport_cull() -> void:
+    var vrect := compute_view_rect(self)
+    var has_view := vrect.has_area()
+    var thresh_sq := VIEWPORT_REDRAW_HYSTERESIS * VIEWPORT_REDRAW_HYSTERESIS
+    if _has_cull_rect and has_view == _last_cull_has_view:
+        if not has_view:
+            return
+        if vrect.position.distance_squared_to(_last_cull_rect.position) < thresh_sq \
+                and vrect.end.distance_squared_to(_last_cull_rect.end) < thresh_sq:
+            return
+    _has_cull_rect = true
+    _last_cull_has_view = has_view
+    _last_cull_rect = vrect
+    _queue_redraw_all_layers()
+
+
 func _process(delta: float) -> void:
     if not is_finite(delta) or delta <= 0.0:
         return
@@ -699,6 +730,7 @@ func _process(delta: float) -> void:
         return
     if not _shrine_sync_done:
         _sync_live_shrine_states()
+    _refresh_viewport_cull()
     if not DECORATIVE_MOTION.enabled:
         _accum = 0.0
         return
@@ -801,6 +833,9 @@ func configure(art: Node2D, theme: String, chapter: Dictionary, manifest: Dictio
     elapsed = 0.0
     _accum = 0.0
     _site_count = 0
+    _has_cull_rect = false
+    _last_cull_has_view = false
+    _last_cull_rect = Rect2()
     for child in get_children():
         remove_child(child)
         child.free()

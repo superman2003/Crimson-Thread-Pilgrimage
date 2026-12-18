@@ -24,10 +24,10 @@ const WARM_LIGHT_COLORS := [
     Color(0.46, 0.24, 0.10, 0.00), # Zero-hard-edge outer extinction
 ]
 
-const UNLIT_SCALE := Vector2(1.92, 1.46)
-const LIT_SCALE := Vector2(2.26, 1.72)
-const HIDDEN_UNLIT_SCALE := Vector2(1.70, 1.30)
-const HIDDEN_LIT_SCALE := Vector2(1.96, 1.50)
+const UNLIT_SCALE := Vector2(0.96, 0.73)
+const LIT_SCALE := Vector2(1.13, 0.86)
+const HIDDEN_UNLIT_SCALE := Vector2(0.85, 0.65)
+const HIDDEN_LIT_SCALE := Vector2(0.98, 0.75)
 
 const SHRINE_PALETTES := {
     "moss_cavern": {
