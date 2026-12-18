@@ -5,6 +5,7 @@ on:
     paths:
       - 'godot/scripts/player_movement_art.gd'
       - 'godot/scripts/player_contact_art.gd'
+      - 'godot/scripts/enemy_actor.gd'
       - 'godot/scripts/pogo_bell.gd'
       - 'godot/scripts/physical_drop_pickup.gd'
       - 'godot/scripts/r12_traversal_contact_bells_validation.gd'

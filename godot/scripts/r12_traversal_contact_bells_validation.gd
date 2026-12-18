@@ -30,6 +30,11 @@ class QuietPlayer extends "res://scripts/player_controller.gd":
 		return false
 
 
+class QuietEnemy extends "res://scripts/enemy_actor.gd":
+	func _should_play_sfx() -> bool:
+		return false
+
+
 class StubReceiver extends Node2D:
 	var is_boss := false
 	var hp := 20
@@ -379,8 +384,8 @@ func _verify_contact_art(real_gl: bool) -> void:
 
 	# 4. Verify GuardDeflectSpark (spawn_guard_deflect) under Engine.time_scale = 0.05 hitstop.
 	var deflect := CONTACT_ART.spawn_guard_deflect(stage, Vector2(180, 120), Vector2.RIGHT)
-	_check(deflect != null and deflect.name == "GuardDeflectClang" and deflect.is_in_group(POLICY.CONTACT_GROUP) and deflect.get_child_count() == 0 and deflect.z_index == POLICY.CONTACT_Z,
-		"spawn_guard_deflect attaches 1-slot GuardDeflectClang in CONTACT_GROUP at CONTACT_Z")
+	_check(deflect != null and deflect.name == "GuardDeflectSpark" and deflect.is_in_group(POLICY.CONTACT_GROUP) and deflect.get_child_count() == 0 and deflect.z_index == POLICY.CONTACT_Z and deflect.has_meta("guard_deflect_spark") and not deflect.has_meta("delivered_contact_art"),
+		"spawn_guard_deflect attaches 1-slot GuardDeflectSpark in CONTACT_GROUP at CONTACT_Z without delivered_contact_art meta")
 	deflect.set_process(false)
 	deflect.wall_clock_override_usec = 9_000_000
 	deflect._process(0.0)
@@ -388,8 +393,77 @@ func _verify_contact_art(real_gl: bool) -> void:
 		deflect.wall_clock_override_usec = 9_000_000 + (step + 1) * 30_000
 		deflect._process(0.0)
 	_check(deflect.is_queued_for_deletion(),
-		"GuardDeflectClang advances and retires via wall-clock during Engine.time_scale=0.05 hitstop")
+		"GuardDeflectSpark advances and retires via wall-clock during Engine.time_scale=0.05 hitstop")
 	Engine.time_scale = 1.0
+
+	# 4b. End-to-end shielded EnemyActor take_hit() and live Player frontal attack deflection flow.
+	CONTACT_ART.clear_receiver(mob)
+	CONTACT_ART.clear_receiver(paused_mob)
+	await _frames(1)
+	var guard_foe := QuietEnemy.new()
+	guard_foe.configure({"id": "r12_guard_probe", "hp": 20, "kind": "moss_larva"}, "", false, {"front_guard": true})
+	guard_foe.position = Vector2(292.0, 260.0)
+	stage.add_child(guard_foe)
+	guard_foe.set_physics_process(false)
+	guard_foe.contact_timer = 1000.0
+	guard_foe.ai_profile["front_guard"] = true
+	guard_foe.active_attack = {"type": "guard"}
+	guard_foe.state = "windup"
+	guard_foe.state_timer = 0.40
+	guard_foe.direction = -1
+	guard_foe.take_hit(1, 1)
+	var direct_spark := guard_foe.get_node_or_null("GuardDeflectSpark")
+	var direct_legacy_lines := 0
+	for child in guard_foe.get_children():
+		if child is Line2D:
+			direct_legacy_lines += 1
+	_check(guard_foe.hp == 20 and guard_foe.state_timer <= 0.085,
+		"shielded enemy frontal take_hit rejects damage and shortens guard riposte windup")
+	_check(direct_spark != null and direct_spark is CONTACT_ART.GuardDeflectSpark and not (direct_spark is Line2D) and direct_spark.has_meta("guard_deflect_spark") and not direct_spark.has_meta("delivered_contact_art") and direct_spark.is_in_group(POLICY.CONTACT_GROUP) and direct_spark.z_index == POLICY.CONTACT_Z and direct_spark.strike_direction.is_equal_approx(Vector2.RIGHT) and direct_legacy_lines == 0,
+		"shielded enemy take_hit spawns CONTACT_ART GuardDeflectSpark with zero legacy Line2D")
+	guard_foe.reset_for_respawn()
+	var after_respawn_spark := guard_foe.get_node_or_null("GuardDeflectSpark")
+	_check(after_respawn_spark == null or after_respawn_spark.is_queued_for_deletion(),
+		"enemy respawn cleans up GuardDeflectSpark cleanly")
+	await _frames(1)
+
+	var guard_player: CharacterBody2D = load("res://scenes/Player.tscn").instantiate()
+	guard_player.set_script(QuietPlayer)
+	guard_player.position = Vector2(240.0, 300.0)
+	guard_player.feel = null
+	guard_player.get_node("Camera2D").enabled = false
+	stage.add_child(guard_player)
+	await _frames(2)
+	guard_player.set_physics_process(false)
+	guard_player.facing = 1
+	guard_player.velocity = Vector2.ZERO
+	guard_foe.position = Vector2(292.0, 260.0)
+	guard_foe.hp = 20
+	guard_foe.ai_profile["front_guard"] = true
+	guard_foe.active_attack = {"type": "guard"}
+	guard_foe.state = "active"
+	guard_foe.direction = -1
+	guard_player._start_attack(&"attack_1", true, Vector2.RIGHT)
+	guard_player.velocity = Vector2.ZERO
+	guard_player._update_attack(guard_player.attack_windup + 0.002)
+	var live_spark := guard_foe.get_node_or_null("GuardDeflectSpark")
+	var live_legacy_lines := 0
+	for child in guard_foe.get_children():
+		if child is Line2D:
+			live_legacy_lines += 1
+	var delivered_imprints := get_nodes_in_group(POLICY.CONTACT_GROUP).filter(func(n: Node) -> bool:
+		return n.has_meta("delivered_contact_art") and not n.is_queued_for_deletion())
+	_check(guard_foe.hp == 20 and is_equal_approx(guard_player.velocity.x, -185.0),
+		"live player frontal slash into shielded enemy rejects damage and applies -185 px/s recoil")
+	_check(live_spark != null and not live_spark.is_queued_for_deletion() and live_spark is CONTACT_ART.GuardDeflectSpark and not (live_spark is Line2D) and live_spark.has_meta("guard_deflect_spark") and not live_spark.has_meta("delivered_contact_art") and delivered_imprints.is_empty() and live_legacy_lines == 0,
+		"live player frontal shield block spawns GuardDeflectSpark with 0 legacy Line2D and 0 delivered_contact_art imprints")
+	POLICY.clear_secondary(guard_player)
+	CONTACT_ART.clear_player(guard_player)
+	RETIRE.retire_tree(guard_player)
+	RETIRE.retire_tree(guard_foe)
+	guard_player.queue_free()
+	guard_foe.queue_free()
+	await _frames(2)
 
 	# 5. Real GL pixel distinction: confirmed crimson/gold hit vs cold-iron shield deflect + reduced-flash material check.
 	if real_gl:
@@ -634,20 +708,26 @@ func _verify_physical_drops(real_gl: bool) -> void:
 			all_slots_childless = false
 	_check(all_slots_childless, "every DropSlot renders procedurally with zero extra child nodes")
 
-	# 2. Verify ground shadow metrics during bounce -> floor rest, then magnet_locked silk trail with pilgrim_braid.
+	# 2. Verify aerial drop has no floating shadow before floor contact, ground shadow during bounce -> floor rest, then magnet_locked silk trail.
 	PHYSICAL_DROPS.clear_all(level)
 	var resin_drop := PHYSICAL_DROPS.spawn_drop(level, Vector2(340, 220), "resin", 1, Vector2(20.0, -120.0))
 	var shard_drop := PHYSICAL_DROPS.spawn_drop(level, Vector2(360, 220), "shard", 1, Vector2(-15.0, -130.0))
 	_check(resin_drop != null and shard_drop != null, "resin bead and shard splinter activate cleanly")
-	var shadow_air: Dictionary = resin_drop.ground_shadow_metrics()
-	_check(bool(shadow_air.visible) and float(shadow_air.rx) > 0.0, "bouncing resin drop projects ground contact micro-shadow")
+	var shadow_pre_hit: Dictionary = resin_drop.ground_shadow_metrics()
+	_check(not resin_drop.has_floor_hint and not bool(shadow_pre_hit.visible),
+		"freshly spawned aerial drop defaults has_floor_hint=false and hides floating mid-air shadow before floor contact")
+	var shadow_bounce: Dictionary = {}
 	for _step in range(70):
 		if resin_drop.active_drop:
 			resin_drop._physics_process(1.0 / 60.0)
+			if shadow_bounce.is_empty() and resin_drop.bounce_count >= 1 and not resin_drop.resting_on_floor:
+				shadow_bounce = resin_drop.ground_shadow_metrics()
 		if shard_drop.active_drop:
 			shard_drop._physics_process(1.0 / 60.0)
+	_check(not shadow_bounce.is_empty() and bool(shadow_bounce.visible) and float(shadow_bounce.rx) > 0.0,
+		"bouncing resin drop projects ground contact micro-shadow once floor contact is established")
 	var shadow_rest: Dictionary = resin_drop.ground_shadow_metrics()
-	_check(resin_drop.resting_on_floor and bool(shadow_rest.visible) and float(shadow_rest.alpha) >= float(shadow_air.alpha) - 0.01,
+	_check(resin_drop.resting_on_floor and resin_drop.has_floor_hint and bool(shadow_rest.visible) and float(shadow_rest.alpha) >= float(shadow_bounce.get("alpha", 0.0)) - 0.01,
 		"resting resin bead anchors full-opacity ground contact micro-shadow directly beneath bead")
 
 	# Equip pilgrim_braid and step magnetic homing to verify magnet_locked ribbon trail and clean reset.
@@ -690,6 +770,7 @@ func _verify_physical_drops(real_gl: bool) -> void:
 		drop_view.set_physics_process(false)
 		drop_view.resting_on_floor = true
 		drop_view.floor_hint_y = 65.0
+		drop_view.has_floor_hint = true
 		drop_view.queue_redraw()
 		await process_frame
 		RenderingServer.force_draw(false)

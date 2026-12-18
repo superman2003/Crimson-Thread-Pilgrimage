@@ -207,8 +207,8 @@ func _activate(level: Node, origin: Vector2, kind: String, amount: int, initial_
     magnet_speed = 520.0
     bounce_count = 0
     spin_phase = fmod(absf(origin.x * 0.13 + origin.y * 0.07), TAU)
-    floor_hint_y = origin.y + 20.0
-    has_floor_hint = true
+    floor_hint_y = origin.y
+    has_floor_hint = false
     magnet_heading = Vector2.ZERO
     magnet_trail.clear()
     global_position = origin
@@ -331,6 +331,7 @@ func _physics_process(delta: float) -> void:
                 floor_check.collide_with_areas = false
                 if get_world_2d().direct_space_state.intersect_ray(floor_check).is_empty():
                     resting_on_floor = false
+                    has_floor_hint = false
     queue_redraw()
 
 

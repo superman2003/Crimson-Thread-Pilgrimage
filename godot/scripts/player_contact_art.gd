@@ -248,8 +248,11 @@ static func paint_contact(host:Node2D,age:float,lifetime:float,direction:Vector2
 
 static func spawn_guard_deflect(host:Node2D,world_point:Vector2,direction:Vector2) -> Node2D:
 	if not is_instance_valid(host) or not host.is_inside_tree() or host.is_queued_for_deletion():return null
+	var retired:=host.get_node_or_null("GuardDeflectSpark")
+	if retired!=null and retired.is_queued_for_deletion():
+		retired.name="GuardDeflectSparkRetired"
 	var node:=GuardDeflectSpark.new()
-	node.name="GuardDeflectClang"
+	node.name="GuardDeflectSpark"
 	node.owner_ref=weakref(host)
 	node.paint=paint_guard_deflect
 	node.read_reduced=reduced_for

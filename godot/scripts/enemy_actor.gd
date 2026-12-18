@@ -963,7 +963,7 @@ func take_hit(amount: int, hit_direction: int) -> void:
         attack_desire+=.6
         _play_sfx("hit_armor", -4.0, 1.32, 0)
         _play_attack_sfx("windup")
-        _spawn_guard_deflect_spark()
+        _spawn_guard_deflect_spark(hit_direction)
         _trigger_feel_feedback(32.0, 0.10)
         if state == "windup":
             state_timer = minf(state_timer, 0.08)
@@ -1651,30 +1651,13 @@ func _spawn_windup_vfx(command: Dictionary) -> void:
     ENEMY_EFFECTS.spawn_windup_vfx(self, command)
 
 
-func _spawn_guard_deflect_spark() -> void:
-    var reduced := false
-    if is_inside_tree():
-        var player_node := get_tree().get_first_node_in_group("player")
-        if player_node != null:
-            reduced = not bool(player_node.get_meta("accessibility", {}).get("flash_enabled", true))
-    var spark := Line2D.new()
-    spark.name = "GuardDeflectSpark"
-    var x := float(direction) * 44.0
-    spark.points = PackedVector2Array([
-        Vector2(x - float(direction) * 8.0, -56.0),
-        Vector2(x + float(direction) * 10.0, -34.0),
-        Vector2(x - float(direction) * 6.0, -12.0),
-    ])
-    spark.width = 2.5 if reduced else 3.5
-    spark.default_color = Color(0.95, 0.92, 0.78, 0.72 if reduced else 0.95)
-    VISUAL_POLICY.place_danger(spark, true)
-    add_child(spark)
-    var tween := _combat_tween()
-    tween.tween_property(spark, "scale", Vector2(1.18, 1.18), 0.14)
-    tween.parallel().tween_property(spark, "modulate:a", 0.0, 0.14)
-    tween.tween_callback(func() -> void:
-        if is_instance_valid(spark) and not spark.is_queued_for_deletion():
-            spark.queue_free())
+func _spawn_guard_deflect_spark(hit_direction: int = 0) -> void:
+    if not is_inside_tree():
+        return
+    var face_dir := -1.0 if direction < 0 else 1.0
+    var strike_dir := Vector2(float(-1 if hit_direction < 0 else 1), 0.0) if hit_direction != 0 else Vector2(-face_dir, 0.0)
+    var world_point := to_global(Vector2(face_dir * 44.0, -34.0))
+    CONTACT_ART.spawn_guard_deflect(self, world_point, strike_dir)
 
 
 func _spawn_attack_burst_vfx(command: Dictionary) -> void:
