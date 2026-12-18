@@ -4,6 +4,11 @@ const NETWORK:=preload("res://scripts/shrine_return_network.gd")
 const BUTTON:="ShrineReturnButton"
 const WINDOW:="ShrineReturnWindow"
 const QUOTE:="shrine_quote"
+const BANNER:="BellRoadNetworkBanner"
+const CHROME_PATH:="res://scripts/journey_reliquary_chrome.gd"
+
+static func _chrome() -> GDScript:
+    return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
 
 static func setup(level: Node) -> void:
     if not level.world_mode or not is_instance_valid(level.map_panel) or level.map_panel.has_node(BUTTON):return
@@ -47,15 +52,22 @@ static func open(host: WeakRef, owner: WeakRef) -> void:
         hint.text="各区仅列出最近安坐且与原址一致的钟龛。未知站点不会列出。"
         hint.add_theme_font_size_override("font_size",16)
         column.add_child(hint)
+        var chrome:=_chrome()
+        var banner: Control=null
+        if chrome!=null:
+            banner=chrome.BellRoadNetworkBanner.new()
+            banner.name=BANNER
+            banner.custom_minimum_size=Vector2(740,50)
+            column.add_child(banner)
         var list:=ItemList.new()
         list.name="Stations"
-        list.custom_minimum_size=Vector2(740,190)
+        list.custom_minimum_size=Vector2(740,152 if banner!=null else 190)
         column.add_child(list)
         var text:=RichTextLabel.new()
         text.name="Route"
         text.bbcode_enabled=false
         text.scroll_active=true
-        text.custom_minimum_size=Vector2(740,160)
+        text.custom_minimum_size=Vector2(740,134 if banner!=null else 160)
         text.add_theme_font_size_override("normal_font_size",17)
         text.add_theme_color_override("default_color",level.ui_shell.IVORY)
         column.add_child(text)
@@ -77,6 +89,7 @@ static func open(host: WeakRef, owner: WeakRef) -> void:
     if rows.is_empty():
         window.find_child("Route",true,false).text="尚无可靠的钟龛安坐记录。正常探索并安坐后，再来查看。"
         window.get_ok_button().disabled=true
+        _sync_banner(window,level,rows,"",{})
     else:
         list.select(0)
         select(host,owner,weakref(window),0)
@@ -98,6 +111,24 @@ static func select(host: WeakRef, owner: WeakRef, dialog: WeakRef, index: int) -
         for region in quote.path:names.append(String(NETWORK.NAMES[region]))
         text.text+="\n\n经过："+" → ".join(names)+"\n出发前必须成功写入归途记录；取消或写入失败留在原处。"
     window.get_ok_button().disabled=not quote.ok
+    _sync_banner(window,host.get_ref(),rows,String(rows[index].region),quote)
+
+static func _sync_banner(window: ConfirmationDialog, level: Node, rows: Array, target_region: String, quote: Dictionary) -> void:
+    var banner:=window.find_child(BANNER,true,false) as Control
+    if not is_instance_valid(banner) or not banner.has_method("sync_network"):return
+    var source_region:=""
+    var source_info: Variant=quote.get("source",{})
+    if source_info is Dictionary and not String(source_info.get("region","")).is_empty():
+        source_region=String(source_info.region)
+    elif is_instance_valid(level) and level.get("config") is Dictionary:
+        source_region=String(level.config.get("id",""))
+    var station_regions: Array[String]=[]
+    for row in rows:
+        if row is Dictionary and not String(row.get("region","")).is_empty():
+            station_regions.append(String(row.region))
+    var known:=NETWORK.known_regions(level) if is_instance_valid(level) else []
+    var path: Array=quote.get("path",[]) if quote.get("path") is Array else []
+    banner.sync_network(source_region,target_region,station_regions,known,path,bool(quote.get("ok",false)))
 
 static func confirm(host: WeakRef, owner: WeakRef, dialog: WeakRef) -> void:
     if not valid(host,owner):return
@@ -111,6 +142,7 @@ static func confirm(host: WeakRef, owner: WeakRef, dialog: WeakRef) -> void:
         window.find_child("Route",true,false).text=String(result.reason)
         window.get_ok_button().disabled=true
         window.set_meta(QUOTE,{})
+        _sync_banner(window,level,window.get_meta("stations",[]),String(quote.get("target",{}).get("region","")),{})
         return
     window.hide()
 
