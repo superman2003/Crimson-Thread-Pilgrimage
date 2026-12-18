@@ -3,9 +3,11 @@ const TYPE := preload("res://scripts/ui_type_scale.gd")
 const DIRECTORY := preload("res://scripts/map_directory_runtime.gd")
 const PLAN := preload("res://scripts/expedition_plan.gd")
 const JOURNAL := preload("res://scripts/pilgrimage_cartography.gd")
+const CHROME_PATH := "res://scripts/expedition_goal_chrome.gd"
 var ui: Control
 var plan:=PLAN.new()
 var window: AcceptDialog
+var itinerary_banner: Control
 var search: LineEdit
 var catalog: ItemList
 var itinerary: ItemList
@@ -22,6 +24,9 @@ var defer_button: Button
 var hud: Label
 var elapsed:=0.0
 var route_review: AcceptDialog
+
+static func _chrome() -> GDScript:
+    return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
 
 static func install(shell: Control) -> void:
     var world: Variant=shell.level.get("world_mode")
@@ -41,10 +46,15 @@ func _build() -> void:
     window=preload("res://scripts/journey_desk_window.gd").new();window.name="ExpeditionDeskWindow"
     ui.level.map_panel.add_child(window);window.title="多站行程规划";window.bind_overlay(ui,ui.level.map_panel)
     window.text(window.column,"从已补绘地点安排最多六站，调整顺序、勾选与暂停。规划不会传送或补绘，也不代替现场能力门。",42)
+    var chrome:=_chrome()
+    if chrome!=null:
+        itinerary_banner=chrome.ItineraryChainBanner.new();itinerary_banner.name="ItineraryChainBanner"
+        itinerary_banner.custom_minimum_size=Vector2(460,44);window.column.add_child(itinerary_banner)
     search=window.search(window.column,"搜索已知地点、区域与公开说明",func(_value: String):refresh())
     var columns: HBoxContainer=window.row(window.column)
-    catalog=ItemList.new();catalog.custom_minimum_size=Vector2(435,220);columns.add_child(catalog)
-    itinerary=ItemList.new();itinerary.custom_minimum_size=Vector2(435,220);columns.add_child(itinerary)
+    var list_height:=176 if is_instance_valid(itinerary_banner) else 220
+    catalog=ItemList.new();catalog.custom_minimum_size=Vector2(435,list_height);columns.add_child(catalog)
+    itinerary=ItemList.new();itinerary.custom_minimum_size=Vector2(435,list_height);columns.add_child(itinerary)
     catalog.item_selected.connect(func(index: int):catalog_key=String(visible_rows[index].key);selected_from_plan=false;_selection())
     itinerary.item_selected.connect(func(index: int):plan_key=String(plan.state.stops[index]);selected_from_plan=true;_selection())
     var actions: HBoxContainer=window.row(window.column)
@@ -53,7 +63,7 @@ func _build() -> void:
     window.button(actions,"上移",func():act("up"));window.button(actions,"下移",func():act("down"))
     done_button=window.button(actions,"勾选 / 撤销",func():act("done"))
     view_button=window.button(actions,"查看此站地图",view_selected)
-    detail=RichTextLabel.new();detail.custom_minimum_size=Vector2(900,110);window.column.add_child(detail)
+    detail=RichTextLabel.new();detail.custom_minimum_size=Vector2(900,100 if is_instance_valid(itinerary_banner) else 110);window.column.add_child(detail)
     var controls: HBoxContainer=window.row(window.column)
     defer_button=window.button(controls,"暂缓 / 恢复此站",func():act("defer"))
     defer_button.tooltip_text="保留地点和顺序，暂时跳过这一站；不会标记完成或移动角色。"
@@ -105,6 +115,7 @@ func _selection() -> void:
     defer_button.disabled=not selected_from_plan or not plan.state.stops.has(key) or plan.state.done.has(key)
     view_button.disabled=row.is_empty()
     detail.text="请选择已知地点或行程中的一站。" if row.is_empty() else String(row.region_name)+" · "+String(row.title)+"\n"+String(row.detail)+"\n"+route_summary(row)
+    if is_instance_valid(itinerary_banner):itinerary_banner.sync_itinerary(plan.state,plan_key if selected_from_plan else "")
 
 func route_summary(target: Dictionary) -> String:
     if not preload("res://scripts/cartography_runtime.gd").shows_position(ui.level):return "装备罗盘或开启导航辅助后，才可从当前房间预览已知邻接。"

@@ -2,8 +2,10 @@ extends AcceptDialog
 const FLOORS = preload("res://scripts/map_floor_labels.gd")
 const INDEX = preload("res://scripts/map_directory.gd")
 const CHECKLIST := preload("res://scripts/map_known_checklist.gd")
+const CHROME_PATH := "res://scripts/expedition_goal_chrome.gd"
 var rows: Array = []
 var visible_rows: Array = []
+var atlas_banner: Control
 var locate: Callable
 var frame_group: Callable
 var frame_button: Button
@@ -27,10 +29,17 @@ var checklist_details: CheckButton
 var checklist_data: Dictionary={}
 const KINDS := ["all","room","gate","shortcut","hazard","pin","clue","exit"]
 
+static func _chrome() -> GDScript:
+    return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
+
 func _ready() -> void:
     title="已补绘地点目录"
     min_size=Vector2i(800,570)
     var column:=VBoxContainer.new();column.add_theme_constant_override("separation",10);add_child(column)
+    var chrome:=_chrome()
+    if chrome!=null:
+        atlas_banner=chrome.AtlasDirectoryBanner.new();atlas_banner.name="AtlasDirectoryBanner"
+        atlas_banner.custom_minimum_size=Vector2(460,42);column.add_child(atlas_banner)
     var filters:=HBoxContainer.new();column.add_child(filters)
     search=LineEdit.new();search.max_length=64;search.placeholder_text="搜索已知地点、区域或标记";search.size_flags_horizontal=Control.SIZE_EXPAND_FILL;filters.add_child(search)
     var clear:=Button.new();clear.text="清空搜索";filters.add_child(clear)
@@ -62,7 +71,7 @@ func _ready() -> void:
         if index>0:kinds.select(KINDS.find("clue"))
         _refresh())
     count=Label.new();column.add_child(count)
-    list=ItemList.new();list.custom_minimum_size=Vector2(710,260);list.size_flags_vertical=Control.SIZE_EXPAND_FILL;column.add_child(list)
+    list=ItemList.new();list.custom_minimum_size=Vector2(710,208 if is_instance_valid(atlas_banner) else 260);list.size_flags_vertical=Control.SIZE_EXPAND_FILL;column.add_child(list)
     list.item_selected.connect(func(_index: int):_selection())
     list.item_activated.connect(func(_index: int):_locate_selected())
     var navigation:=HBoxContainer.new();column.add_child(navigation)
@@ -124,6 +133,9 @@ func _refresh() -> void:
     if list.item_count>0:list.select(selected_index);list.ensure_current_is_visible()
     count.text="符合筛选 %d / 已知地点 %d · 仅列已购且已补绘的区域" % [visible_rows.size(),rows.size()]
     frame_button.disabled=not frame_group.is_valid() or visible_rows.is_empty()
+    if is_instance_valid(atlas_banner):
+        var active_kind: String=KINDS[kinds.selected] if kinds.selected>=0 and kinds.selected<KINDS.size() else "all"
+        atlas_banner.sync_directory(rows,visible_rows,active_kind)
     _selection()
 
 func _selection() -> void:

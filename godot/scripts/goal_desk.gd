@@ -1,8 +1,10 @@
 extends Node
 const MODEL := preload("res://scripts/goal_desk_model.gd")
+const CHROME_PATH := "res://scripts/expedition_goal_chrome.gd"
 var ui: Control
 var model := MODEL.new()
 var window: AcceptDialog
+var astrolabe_banner: Control
 var query: LineEdit
 var mode: OptionButton
 var list: ItemList
@@ -23,6 +25,9 @@ var snapshot_ready:=false
 var cleanup: ConfirmationDialog
 var cleanup_quote: Dictionary={}
 var wish_manifest: AcceptDialog
+
+static func _chrome() -> GDScript:
+    return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
 
 static func install(shell: Control) -> void:
     var world: Variant=shell.level.get("world_mode")
@@ -92,15 +97,22 @@ func _build() -> void:
     window.visibility_changed.connect(func():
         if not window.visible:visible_snapshot=[];snapshot_ready=false;signature="")
     window.text(window.column,"追踪最多三项已知主线/委托，置顶决定HUD顺序。备注只属于本存档，不修改剧情。",42)
+    var chrome := _chrome()
+    if chrome != null:
+        astrolabe_banner = chrome.GoalAstrolabeBanner.new()
+        astrolabe_banner.name = "GoalAstrolabeBanner"
+        astrolabe_banner.custom_minimum_size = Vector2(460,44)
+        window.column.add_child(astrolabe_banner)
     var filters: HBoxContainer = window.row(window.column)
     query = window.search(filters,"搜索公开步骤或当前存档的追踪备注",func(_value: String):_refresh_filtered())
     mode = OptionButton.new();filters.add_child(mode)
     for title_text in ["全部目标","进行中","已完成","已追踪目标"]:mode.add_item(title_text)
     mode.item_selected.connect(func(_index: int):_refresh_filtered())
     var columns: HBoxContainer = window.row(window.column)
-    list = ItemList.new();list.custom_minimum_size=Vector2(350,280);columns.add_child(list)
+    var pane_height := 226 if is_instance_valid(astrolabe_banner) else 280
+    list = ItemList.new();list.custom_minimum_size=Vector2(350,pane_height);columns.add_child(list)
     list.item_selected.connect(func(index: int):selected=String(visible_rows[index].key);_selection())
-    detail = RichTextLabel.new();detail.custom_minimum_size=Vector2(540,280);detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL;columns.add_child(detail)
+    detail = RichTextLabel.new();detail.custom_minimum_size=Vector2(540,pane_height);detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL;columns.add_child(detail)
     var actions: HBoxContainer = window.row(window.column)
     pin_button = window.button(actions,"追踪此目标",func():act("pin"))
     first_button = window.button(actions,"设为首要",func():act("first"))
@@ -155,6 +167,7 @@ func _render_rows(known: Array) -> void:
     hud_option.set_pressed_no_signal(bool(model.state.hud))
     window.status.text="已知目标 %d · 已追踪 %d/3。%s" % [known.size(),model.state.pins.size(),model.store.error]
     _selection()
+    if is_instance_valid(astrolabe_banner):astrolabe_banner.sync_goals(known,model.state.pins,bool(model.state.hud),selected,mode.selected if is_instance_valid(mode) else 0)
     _refresh_hud(known)
 
 func _selected_row() -> Dictionary:
@@ -173,6 +186,7 @@ func _selection() -> void:
     note.text=String(model.state.notes.get(selected,""))
     detail.text="没有符合条件的已知目标。清空搜索或切换筛选。" if row.is_empty() else String(row.title)+"\n\n"+String(row.text)
     if not row.is_empty():detail.text="下一步："+preload("res://scripts/goal_watchlist_review.gd").next_hint(row)+"\n\n"+detail.text
+    if is_instance_valid(astrolabe_banner):astrolabe_banner.sync_goals(visible_snapshot,model.state.pins,bool(model.state.hud),selected,mode.selected if is_instance_valid(mode) else 0)
 
 func act(command: String, value: Variant = null) -> void:
     var known:=rows()
