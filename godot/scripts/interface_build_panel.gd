@@ -3,6 +3,7 @@ extends RefCounted
 ## Moved out of pilgrimage_interface.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const CHROME := preload("res://scripts/pilgrimage_chrome.gd")
+const CREST_LOOM := preload("res://scripts/crest_loom_chrome.gd")
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 
 static func build_build_panel(ui: Node) -> void:
@@ -108,6 +109,7 @@ static func build_build_panel(ui: Node) -> void:
     ui.build_footer_hint.clip_text=true
     ui.build_footer_hint.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
     if ui.has_method("_refresh_build_footer_hint"):ui.call("_refresh_build_footer_hint")
+    CREST_LOOM.mount(ui)
 
 
 static func request_build_toggle(ui: Node) -> void:
