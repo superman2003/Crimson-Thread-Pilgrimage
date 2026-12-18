@@ -1,6 +1,6 @@
 class_name BreakableSecretWall
 extends Area2D
-## R8-5: Silksong-style three-hit breakable disguised secret wall & foreground curtain.
+## R8-5 / R13-4: Silksong-style three-hit breakable disguised secret wall & foreground curtain.
 ## Uses Area2D (never StaticBody2D, never in `hazard` or `pogo_surface`) so automated
 ## walk-in regressions pass unobstructed with a semi-transparent yield, while striking
 ## with melee / flying needle / thread skill delivers 3-stage crack, shake, debris,
@@ -12,6 +12,8 @@ signal wall_broken(clue_id: String)
 const GROUP := "breakable_secret_wall"
 const FLAG_PREFIX := "secret_wall_broken_"
 const MAX_HITS := 3
+const MAX_DRAW_DEBRIS := 12
+const VIEW_CULL_MARGIN := 220.0
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 const SWEEP := preload("res://scripts/attack_sweep.gd")
@@ -116,6 +118,7 @@ var shake_timer: float = 0.0
 var shake_duration: float = 0.18
 var shake_amplitude: float = 0.0
 var shake_offset: Vector2 = Vector2.ZERO
+var seam_elapsed: float = 0.0
 var last_hit_source: String = ""
 var sfx_event_count: int = 0
 var last_sfx_stage: int = 0
@@ -129,6 +132,8 @@ class ForegroundVeil extends Node2D:
 			return
 		var alpha := float(owner_wall.curtain_alpha)
 		if alpha <= 0.01:
+			return
+		if not bool(owner_wall.call("_is_canvas_onscreen", self, owner_wall.get("_curtain_rect"))):
 			return
 		var profile: Dictionary = owner_wall.material_profile()
 		owner_wall._draw_foreground_curtain_on(self, profile, alpha)
@@ -150,6 +155,9 @@ var _last_skill_serial: int = -1
 var _last_grapple_active: bool = false
 var _struck_effect_ids: Dictionary = {}
 var _struck_area_ids: Dictionary = {}
+var _drawn_onscreen: bool = false
+var _last_draw_primitives: int = 0
+var _broken_vis_probe: float = 0.0
 
 
 func configure(entry: Dictionary, host_level: Node = null) -> void:
@@ -221,6 +229,39 @@ func active_debris_count() -> int:
 
 func is_yielding_to_player() -> bool:
 	return yielding_to_player and not is_broken
+
+
+func last_draw_primitive_count() -> int:
+	return _last_draw_primitives
+
+
+func seam_draft_active() -> bool:
+	return not is_broken
+
+
+func has_breached_arch_framing() -> bool:
+	return is_broken and curtain_reveal_alpha <= 0.35
+
+
+func _local_draw_bounds() -> Rect2:
+	return Rect2(-_facade_half - Vector2(24.0, 24.0), _facade_half * 2.0 + Vector2(48.0, 48.0))
+
+
+func _is_canvas_onscreen(canvas: CanvasItem, local_bounds: Rect2) -> bool:
+	if canvas == null or not is_instance_valid(canvas) or not canvas.is_inside_tree():
+		return true
+	var vp := canvas.get_viewport_rect()
+	if not vp.has_area():
+		return true
+	var xform := canvas.get_global_transform_with_canvas()
+	if not xform.is_finite():
+		return true
+	var p0 := xform * local_bounds.position
+	var p1 := xform * Vector2(local_bounds.end.x, local_bounds.position.y)
+	var p2 := xform * local_bounds.end
+	var p3 := xform * Vector2(local_bounds.position.x, local_bounds.end.y)
+	var bounds := Rect2(p0, Vector2.ZERO).expand(p1).expand(p2).expand(p3)
+	return vp.grow(VIEW_CULL_MARGIN).intersects(bounds)
 
 
 func _apply_instant_broken_state() -> void:
@@ -710,6 +751,19 @@ func _sync_curtain_alpha() -> void:
 func _process(delta: float) -> void:
 	if not is_finite(delta) or delta <= 0.0:
 		return
+	var settled_broken := is_broken and curtain_reveal_alpha <= 0.001 and shake_timer <= 0.0 and _debris.is_empty()
+	if settled_broken:
+		curtain_reveal_alpha = 0.0
+		_sync_curtain_alpha()
+		if _drawn_onscreen:
+			set_process(false)
+			return
+		_broken_vis_probe += delta
+		if _broken_vis_probe >= 0.12:
+			_broken_vis_probe = 0.0
+			if _is_canvas_onscreen(self, _local_draw_bounds()):
+				queue_redraw()
+		return
 	if not DECORATIVE_MOTION.enabled:
 		var dirty := shake_timer > 0.0 or not _debris.is_empty() or (is_broken and curtain_reveal_alpha > 0.0)
 		shake_timer = 0.0
@@ -721,10 +775,13 @@ func _process(delta: float) -> void:
 		if not is_equal_approx(yield_alpha, target_yield):
 			yield_alpha = target_yield
 			dirty = true
+		var onscreen_static := _is_canvas_onscreen(self, _local_draw_bounds())
+		if onscreen_static != _drawn_onscreen:
+			dirty = true
 		_sync_curtain_alpha()
 		if dirty:
 			queue_redraw()
-		if is_broken and curtain_reveal_alpha <= 0.0:
+		if is_broken and curtain_reveal_alpha <= 0.0 and _drawn_onscreen:
 			set_process(false)
 		return
 	var host := LEVEL_HOST.of(self)
@@ -737,6 +794,9 @@ func _process(delta: float) -> void:
 			return
 	var dt := minf(delta, 0.05)
 	var needs_redraw := false
+	var onscreen := _is_canvas_onscreen(self, _local_draw_bounds())
+	if onscreen != _drawn_onscreen:
+		needs_redraw = true
 	var target_yield := 0.36 if (yielding_to_player and not is_broken) else 1.0
 	if not is_equal_approx(yield_alpha, target_yield):
 		yield_alpha = move_toward(yield_alpha, target_yield, dt * 3.6)
@@ -769,24 +829,35 @@ func _process(delta: float) -> void:
 			d.age = age
 			_debris[idx] = d
 		needs_redraw = true
+	if not is_broken and _motion.step(self, delta):
+		seam_elapsed = _motion.elapsed
+		needs_redraw = true
 	_sync_curtain_alpha()
 	if needs_redraw:
 		queue_redraw()
 	if is_broken and curtain_reveal_alpha <= 0.001 and shake_timer <= 0.0 and _debris.is_empty():
 		curtain_reveal_alpha = 0.0
 		_sync_curtain_alpha()
-		set_process(false)
 		queue_redraw()
+		if _drawn_onscreen:
+			set_process(false)
 
 
 func _draw() -> void:
+	_drawn_onscreen = _is_canvas_onscreen(self, _local_draw_bounds())
+	if not _drawn_onscreen:
+		_last_draw_primitives = 0
+		return
+	_last_draw_primitives = 0
 	var profile := material_profile()
 	if is_instance_valid(_veil_node):
 		_veil_node.queue_redraw()
-	if not is_broken or curtain_reveal_alpha > 0.02:
+	if not is_broken or curtain_reveal_alpha > 0.35:
 		var facade_alpha := curtain_reveal_alpha if is_broken else yield_alpha
 		draw_set_transform(shake_offset, 0.0, Vector2.ONE)
 		_draw_disguised_facade(profile, facade_alpha)
+		if not is_broken:
+			_draw_seam_draft_seepage(profile, facade_alpha)
 		if hits_taken >= 1:
 			_draw_fractures(profile, facade_alpha)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -813,35 +884,58 @@ func _draw_disguised_facade(profile: Dictionary, alpha: float) -> void:
 	var rect := Rect2(-_facade_half, _facade_half * 2.0)
 	draw_rect(rect.grow(2.0), mortar, true)
 	draw_rect(rect, base, true)
+	_last_draw_primitives += 2
 	match material_kind:
 		"rusted_iron":
 			var cols := 3 if wall_orientation == "floor_seam" else 2
 			var rows := 2 if wall_orientation == "floor_seam" else 3
 			var cw := rect.size.x / float(cols)
 			var rh := rect.size.y / float(rows)
+			var rivets := PackedVector2Array()
 			for r in rows:
 				for c in cols:
 					var panel := Rect2(rect.position + Vector2(c * cw + 2.0, r * rh + 2.0), Vector2(cw - 4.0, rh - 4.0))
 					draw_rect(panel, mid, true)
+					_last_draw_primitives += 1
 					for rx: float in [panel.position.x + 4.0, panel.end.x - 4.0]:
-						draw_circle(Vector2(rx, panel.position.y + 4.0), 1.8, accent)
-						draw_circle(Vector2(rx, panel.end.y - 4.0), 1.8, accent)
-			draw_line(Vector2(rect.position.x + 6.0, 0.0), Vector2(rect.end.x - 6.0, 3.0), accent, 2.0, true)
+						rivets.append(Vector2(rx - 1.4, panel.position.y + 4.0))
+						rivets.append(Vector2(rx + 1.4, panel.position.y + 4.0))
+						rivets.append(Vector2(rx - 1.4, panel.end.y - 4.0))
+						rivets.append(Vector2(rx + 1.4, panel.end.y - 4.0))
+			if not rivets.is_empty():
+				draw_multiline(rivets, accent, 2.2, false)
+				_last_draw_primitives += 1
+			draw_line(Vector2(rect.position.x + 6.0, 0.0), Vector2(rect.end.x - 6.0, 3.0), accent, 2.0, false)
+			_last_draw_primitives += 1
 		"bookshelf_seam":
 			var shelves := 2 if wall_orientation == "floor_seam" else 3
 			var sh := rect.size.y / float(shelves)
+			var accent_spines := PackedVector2Array()
+			var mid_spines := PackedVector2Array()
 			for s in shelves:
 				var sy := rect.position.y + s * sh
 				draw_rect(Rect2(Vector2(rect.position.x, sy), Vector2(rect.size.x, 4.0)), mortar, true)
-				var bx := rect.position.x + 4.0
+				_last_draw_primitives += 1
+				var bx := rect.position.x + 6.0
 				var idx := 0
-				while bx < rect.end.x - 8.0:
+				while bx < rect.end.x - 6.0:
 					var bw := 6.0 + float((idx + s) % 3) * 2.5
 					var bh := sh - 7.0 - float(idx % 2) * 3.0
-					var spine_col := accent if (idx + s) % 3 == 0 else mid
-					draw_rect(Rect2(Vector2(bx, sy + sh - bh - 1.0), Vector2(bw, bh)), spine_col, true)
-					bx += bw + 2.0
+					var cx := bx + bw * 0.5
+					if (idx + s) % 3 == 0:
+						accent_spines.append(Vector2(cx, sy + sh - 1.0))
+						accent_spines.append(Vector2(cx, sy + sh - bh - 1.0))
+					else:
+						mid_spines.append(Vector2(cx, sy + sh - 1.0))
+						mid_spines.append(Vector2(cx, sy + sh - bh - 1.0))
+					bx += bw + 2.5
 					idx += 1
+			if not mid_spines.is_empty():
+				draw_multiline(mid_spines, mid, 6.2, false)
+				_last_draw_primitives += 1
+			if not accent_spines.is_empty():
+				draw_multiline(accent_spines, accent, 5.6, false)
+				_last_draw_primitives += 1
 		"gnarled_bark":
 			for rib: float in [-0.62, -0.18, 0.24, 0.65]:
 				if wall_orientation == "floor_seam":
@@ -851,7 +945,7 @@ func _draw_disguised_facade(profile: Dictionary, alpha: float) -> void:
 						Vector2(-8.0, y + 3.5),
 						Vector2(12.0, y - 3.0),
 						Vector2(_facade_half.x - 2.0, y + 2.0),
-					]), mid, 4.2, true)
+					]), mid, 4.2, false)
 				else:
 					var x: float = rib * _facade_half.x
 					draw_polyline(PackedVector2Array([
@@ -859,98 +953,255 @@ func _draw_disguised_facade(profile: Dictionary, alpha: float) -> void:
 						Vector2(x + 3.5, -10.0),
 						Vector2(x - 3.0, 12.0),
 						Vector2(x + 2.0, _facade_half.y - 2.0),
-					]), mid, 4.2, true)
+					]), mid, 4.2, false)
+				_last_draw_primitives += 1
 			draw_circle(Vector2(-6.0, 4.0), 5.0, mortar)
-			draw_arc(Vector2(-6.0, 4.0), 6.5, 0.0, TAU, 14, accent, 1.6, true)
+			draw_arc(Vector2(-6.0, 4.0), 6.5, 0.0, TAU, 14, accent, 1.6, false)
+			_last_draw_primitives += 2
 		"obsidian_brick":
 			var rows := 2 if wall_orientation == "floor_seam" else 4
 			var rh := rect.size.y / float(rows)
+			var joints := PackedVector2Array()
+			var bevels := PackedVector2Array()
 			for r in rows:
 				var y := rect.position.y + r * rh
 				var stagger := 8.0 if r % 2 == 1 else 0.0
-				draw_line(Vector2(rect.position.x, y), Vector2(rect.end.x, y), mortar, 2.2)
+				joints.append(Vector2(rect.position.x, y))
+				joints.append(Vector2(rect.end.x, y))
 				var x := rect.position.x + 14.0 + stagger
 				while x < rect.end.x - 6.0:
-					draw_line(Vector2(x, y + 1.0), Vector2(x - 3.0, y + rh - 1.0), mortar, 2.0)
-					draw_line(Vector2(x + 2.0, y + 3.0), Vector2(x + 9.0, y + 3.0), accent, 1.3)
+					joints.append(Vector2(x, y + 1.0))
+					joints.append(Vector2(x - 3.0, y + rh - 1.0))
+					bevels.append(Vector2(x + 2.0, y + 3.0))
+					bevels.append(Vector2(x + 9.0, y + 3.0))
 					x += 22.0
+			if not joints.is_empty():
+				draw_multiline(joints, mortar, 2.1, false)
+				_last_draw_primitives += 1
+			if not bevels.is_empty():
+				draw_multiline(bevels, accent, 1.3, false)
+				_last_draw_primitives += 1
 		"crown_filigree":
 			draw_rect(rect.grow(-4.0), mid, false, 2.0)
-			draw_arc(Vector2.ZERO, minf(_facade_half.x, _facade_half.y) * 0.68, -PI * 0.85, -PI * 0.15, 16, accent, 2.2, true)
-			draw_arc(Vector2.ZERO, minf(_facade_half.x, _facade_half.y) * 0.68, PI * 0.15, PI * 0.85, 16, accent, 2.2, true)
-			draw_line(Vector2(-_facade_half.x + 6.0, 0.0), Vector2(_facade_half.x - 6.0, 0.0), accent, 1.6)
+			draw_arc(Vector2.ZERO, minf(_facade_half.x, _facade_half.y) * 0.68, -PI * 0.85, -PI * 0.15, 14, accent, 2.2, false)
+			draw_arc(Vector2.ZERO, minf(_facade_half.x, _facade_half.y) * 0.68, PI * 0.15, PI * 0.85, 14, accent, 2.2, false)
+			draw_line(Vector2(-_facade_half.x + 6.0, 0.0), Vector2(_facade_half.x - 6.0, 0.0), accent, 1.6, false)
 			draw_circle(Vector2.ZERO, 4.2, accent)
 			draw_circle(Vector2.ZERO, 2.0, mortar)
+			_last_draw_primitives += 6
 		_:
 			# moss_stone
 			var rows := 2 if wall_orientation == "floor_seam" else 4
 			var rh := rect.size.y / float(rows)
+			var joints := PackedVector2Array()
 			for r in rows:
 				var y := rect.position.y + r * rh
 				draw_rect(Rect2(Vector2(rect.position.x + 2.0, y + 2.0), Vector2(rect.size.x - 4.0, rh - 4.0)), mid, true)
+				_last_draw_primitives += 1
 				var joint_x := rect.position.x + (18.0 if r % 2 == 0 else 30.0)
 				if joint_x < rect.end.x - 8.0:
-					draw_line(Vector2(joint_x, y), Vector2(joint_x, y + rh), mortar, 2.4)
+					joints.append(Vector2(joint_x, y))
+					joints.append(Vector2(joint_x, y + rh))
+			if not joints.is_empty():
+				draw_multiline(joints, mortar, 2.4, false)
+				_last_draw_primitives += 1
+			var tufts := PackedVector2Array()
 			for tuft: float in [-14.0, 3.0, 16.0]:
-				draw_line(Vector2(tuft, rect.position.y + 3.0), Vector2(tuft + 4.0, rect.position.y + 10.0), accent, 2.6, true)
+				tufts.append(Vector2(tuft, rect.position.y + 3.0))
+				tufts.append(Vector2(tuft + 4.0, rect.position.y + 10.0))
+			draw_multiline(tufts, accent, 2.6, false)
+			_last_draw_primitives += 1
+
+
+func _draw_seam_draft_seepage(profile: Dictionary, alpha: float) -> void:
+	# Subtle Silksong-style hidden-draft light seepage & drifting dust motes through mortar seams.
+	var seed_phase := float(clue_id.hash() & 15) * 0.41
+	var breath := 0.5 + 0.5 * sin(seam_elapsed * 1.9 + seed_phase)
+	var seep_col: Color = profile.seep
+	var glint_col: Color = seep_col.lightened(0.28)
+	var seam_boost := 1.0 + float(hits_taken) * 0.35
+	var base_alpha := clampf((0.18 + 0.14 * breath) * seam_boost, 0.08, 0.56) * alpha
+	if wall_orientation == "floor_seam":
+		var seam_y := _facade_half.y - 2.0
+		draw_line(Vector2(-_facade_half.x + 8.0, seam_y), Vector2(_facade_half.x - 8.0, seam_y), Color(seep_col.r, seep_col.g, seep_col.b, base_alpha), 1.8, false)
+		draw_line(Vector2(-_facade_half.x + 14.0, seam_y - 1.5), Vector2(_facade_half.x - 14.0, seam_y - 1.5), Color(glint_col.r, glint_col.g, glint_col.b, base_alpha * 0.65), 1.0, false)
+		_last_draw_primitives += 2
+		for mote_i in 3:
+			var cycle := fmod(seam_elapsed * 0.24 + float(mote_i) * 0.33 + seed_phase * 0.1, 1.0)
+			var mx := lerpf(-_facade_half.x + 12.0, _facade_half.x - 12.0, (float(mote_i) + 0.5) / 3.0) + sin(seam_elapsed * 1.5 + float(mote_i) * 2.1) * 3.5
+			var my := lerpf(seam_y - 2.0, -_facade_half.y - 14.0, cycle)
+			var ma := sin(cycle * PI) * 0.34 * alpha
+			if ma > 0.02:
+				draw_circle(Vector2(mx, my), 1.2 + float(mote_i % 2) * 0.45, Color(glint_col.r, glint_col.g, glint_col.b, ma))
+				_last_draw_primitives += 1
+	else:
+		var outer_dir := -hidden_sign_x
+		var seam_x := outer_dir * (_facade_half.x - 2.0)
+		draw_line(Vector2(seam_x, -_facade_half.y + 8.0), Vector2(seam_x, _facade_half.y - 8.0), Color(seep_col.r, seep_col.g, seep_col.b, base_alpha), 1.8, false)
+		draw_line(Vector2(seam_x + outer_dir * 2.0, -_facade_half.y + 15.0), Vector2(seam_x + outer_dir * 2.0, _facade_half.y - 15.0), Color(glint_col.r, glint_col.g, glint_col.b, base_alpha * 0.62), 1.0, false)
+		_last_draw_primitives += 2
+		for mote_i in 3:
+			var cycle := fmod(seam_elapsed * 0.24 + float(mote_i) * 0.33 + seed_phase * 0.1, 1.0)
+			var mx := seam_x + outer_dir * lerpf(2.0, 22.0, cycle)
+			var my := lerpf(-_facade_half.y + 14.0, _facade_half.y - 14.0, (float(mote_i) + 0.5) / 3.0) - cycle * 9.0 + sin(seam_elapsed * 1.6 + float(mote_i) * 1.9) * 2.4
+			var ma := sin(cycle * PI) * 0.34 * alpha
+			if ma > 0.02:
+				draw_circle(Vector2(mx, my), 1.2 + float(mote_i % 2) * 0.45, Color(glint_col.r, glint_col.g, glint_col.b, ma))
+				_last_draw_primitives += 1
 
 
 func _draw_fractures(profile: Dictionary, alpha: float) -> void:
 	var mortar := Color(profile.mortar, 0.98 * alpha)
-	var seep := Color(profile.seep, (0.38 if hits_taken == 1 else 0.78) * alpha)
-	var w_shadow := 3.6 if hits_taken == 1 else 5.4
-	var w_light := 1.4 if hits_taken == 1 else 2.4
-	draw_polyline(_crack_stage_1, mortar, w_shadow, true)
-	draw_polyline(_crack_stage_1, seep, w_light, true)
-	if hits_taken >= 2:
-		draw_polyline(_crack_stage_2a, mortar, 3.8, true)
-		draw_polyline(_crack_stage_2a, seep, 1.6, true)
-		draw_polyline(_crack_stage_2b, mortar, 3.8, true)
-		draw_polyline(_crack_stage_2b, seep, 1.6, true)
+	var seep_base: Color = profile.seep
+	var seep_bright: Color = seep_base.lightened(0.36)
+	if hits_taken == 1:
+		draw_polyline(_crack_stage_1, mortar, 4.0, false)
+		draw_polyline(_crack_stage_1, Color(seep_base.r, seep_base.g, seep_base.b, 0.54 * alpha), 1.8, false)
+		draw_polyline(_crack_stage_1, Color(seep_bright.r, seep_bright.g, seep_bright.b, 0.68 * alpha), 1.0, false)
+		_last_draw_primitives += 3
+		return
+	# Stage 2+: deeper glowing interior fissure veins & luminous core breach.
+	draw_polyline(_crack_stage_1, mortar, 6.4, false)
+	draw_polyline(_crack_stage_1, Color(seep_base.r, seep_base.g, seep_base.b, 0.46 * alpha), 3.8, false)
+	draw_polyline(_crack_stage_1, Color(seep_bright.r, seep_bright.g, seep_bright.b, 0.92 * alpha), 1.8, false)
+	draw_polyline(_crack_stage_2a, mortar, 4.2, false)
+	draw_polyline(_crack_stage_2a, Color(seep_bright.r, seep_bright.g, seep_bright.b, 0.86 * alpha), 1.7, false)
+	draw_polyline(_crack_stage_2b, mortar, 4.2, false)
+	draw_polyline(_crack_stage_2b, Color(seep_bright.r, seep_bright.g, seep_bright.b, 0.86 * alpha), 1.7, false)
+	var junction := _crack_stage_1[2] if _crack_stage_1.size() > 2 else Vector2.ZERO
+	draw_colored_polygon(PackedVector2Array([
+		junction + Vector2(0.0, -4.5),
+		junction + Vector2(3.6, 0.0),
+		junction + Vector2(0.0, 4.5),
+		junction + Vector2(-3.6, 0.0),
+	]), Color(seep_bright.r, seep_bright.g, seep_bright.b, 0.82 * alpha))
+	_last_draw_primitives += 8
 
 
 func _draw_shattered_remnant(profile: Dictionary) -> void:
-	var edge := Color(profile.mid, 0.62)
-	var mortar := Color(profile.mortar, 0.72)
+	# Carved broken-arch reveal framing along collapsed opening edges (stage >= 3).
+	var base := Color(profile.base, 0.90)
+	var edge := Color(profile.mid, 0.84)
+	var mortar := Color(profile.mortar, 0.92)
+	var accent := Color(profile.accent, 0.82)
+	var seep := Color(profile.seep, 0.28)
 	if wall_orientation == "floor_seam":
 		for side: float in [-1.0, 1.0]:
-			var sx: float = side * (_facade_half.x - 6.0)
-			var jag := PackedVector2Array([
-				Vector2(sx, -12.0),
-				Vector2(sx - side * 9.0, -3.0),
-				Vector2(sx - side * 4.0, 8.0),
-				Vector2(sx, 12.0),
+			var sx: float = side * (_facade_half.x - 4.0)
+			var corbel_shadow := PackedVector2Array([
+				Vector2(sx + side * 4.0, -16.0),
+				Vector2(sx - side * 13.0, -12.0),
+				Vector2(sx - side * 7.0, 1.0),
+				Vector2(sx - side * 11.0, 13.0),
+				Vector2(sx + side * 4.0, 16.0),
 			])
-			draw_colored_polygon(jag, mortar)
-			draw_polyline(jag, edge, 1.8, true)
+			var corbel_face := PackedVector2Array([
+				Vector2(sx + side * 2.0, -14.0),
+				Vector2(sx - side * 10.0, -10.0),
+				Vector2(sx - side * 5.0, 0.0),
+				Vector2(sx - side * 8.0, 10.0),
+				Vector2(sx + side * 2.0, 14.0),
+			])
+			draw_colored_polygon(corbel_shadow, mortar)
+			draw_colored_polygon(corbel_face, base)
+			draw_polyline(corbel_face, edge, 1.8, false)
+			draw_line(Vector2(sx - side * 8.0, -9.0), Vector2(sx - side * 4.0, 4.0), accent, 1.8, false)
+			_last_draw_primitives += 4
+		# Recessed threshold lintel lip + subtle interior bounce line
+		draw_line(Vector2(-_facade_half.x + 14.0, -14.0), Vector2(_facade_half.x - 14.0, -14.0), mortar, 2.2, false)
+		draw_line(Vector2(-_facade_half.x + 18.0, -12.0), Vector2(_facade_half.x - 18.0, -12.0), seep, 1.2, false)
+		_last_draw_primitives += 2
 	else:
+		# Recessed back-edge jamb strip & subtle warm threshold bounce
+		var jamb_x := hidden_sign_x * (_facade_half.x - 5.0)
+		draw_rect(Rect2(jamb_x - 3.0, -_facade_half.y + 4.0, 6.0, _facade_half.y * 2.0 - 8.0), mortar, true)
+		draw_line(Vector2(jamb_x - hidden_sign_x * 2.5, -_facade_half.y + 12.0), Vector2(jamb_x - hidden_sign_x * 2.5, _facade_half.y - 12.0), seep, 1.3, false)
+		_last_draw_primitives += 2
+		# Carved upper & lower broken-arch corbel masonry framing
 		for vside: float in [-1.0, 1.0]:
-			var sy: float = vside * (_facade_half.y - 7.0)
-			var jag := PackedVector2Array([
-				Vector2(-16.0, sy),
-				Vector2(-4.0, sy - vside * 9.0),
-				Vector2(9.0, sy - vside * 5.0),
-				Vector2(16.0, sy),
+			var sy: float = vside * (_facade_half.y - 4.0)
+			var corbel_shadow := PackedVector2Array([
+				Vector2(-22.0, sy + vside * 4.0),
+				Vector2(-20.0, sy - vside * 6.0),
+				Vector2(-8.0, sy - vside * 12.0),
+				Vector2(6.0, sy - vside * 7.0),
+				Vector2(18.0, sy - vside * 11.0),
+				Vector2(22.0, sy + vside * 4.0),
 			])
-			draw_colored_polygon(jag, mortar)
-			draw_polyline(jag, edge, 1.8, true)
+			var corbel_face := PackedVector2Array([
+				Vector2(-19.0, sy + vside * 2.0),
+				Vector2(-16.0, sy - vside * 5.0),
+				Vector2(-6.0, sy - vside * 9.5),
+				Vector2(6.0, sy - vside * 5.5),
+				Vector2(16.0, sy - vside * 8.5),
+				Vector2(19.0, sy + vside * 2.0),
+			])
+			draw_colored_polygon(corbel_shadow, mortar)
+			draw_colored_polygon(corbel_face, base)
+			draw_polyline(corbel_face, edge, 1.8, false)
+			_draw_arch_biome_trim(vside, sy, accent)
+			_last_draw_primitives += 4
+		# Settled corner masonry rubble chips framing the floor sill
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(-20.0, _facade_half.y), Vector2(-14.0, _facade_half.y - 4.5), Vector2(-9.0, _facade_half.y),
+		]), edge)
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(11.0, _facade_half.y), Vector2(16.0, _facade_half.y - 4.0), Vector2(21.0, _facade_half.y),
+		]), edge)
+		_last_draw_primitives += 2
+
+
+func _draw_arch_biome_trim(vside: float, sy: float, accent: Color) -> void:
+	match material_kind:
+		"moss_stone":
+			draw_line(Vector2(-7.0, sy - vside * 8.0), Vector2(-4.0, sy - vside * 15.0), accent, 2.0, false)
+		"rusted_iron":
+			draw_line(Vector2(-12.0, sy - vside * 6.5), Vector2(10.0, sy - vside * 6.5), accent, 1.8, false)
+		"bookshelf_seam":
+			draw_polyline(PackedVector2Array([Vector2(-14.0, sy - vside * 4.0), Vector2(-4.0, sy - vside * 8.0), Vector2(8.0, sy - vside * 4.5)]), accent, 1.8, false)
+		"gnarled_bark":
+			draw_polyline(PackedVector2Array([Vector2(-10.0, sy - vside * 5.0), Vector2(0.0, sy - vside * 12.0), Vector2(11.0, sy - vside * 7.0)]), accent, 1.8, false)
+		"obsidian_brick":
+			draw_line(Vector2(-9.0, sy - vside * 8.5), Vector2(9.0, sy - vside * 5.0), accent, 1.7, false)
+		"crown_filigree":
+			draw_arc(Vector2(0.0, sy - vside * 3.0), 10.0, 0.25 if vside < 0.0 else PI + 0.25, PI - 0.25 if vside < 0.0 else TAU - 0.25, 10, accent, 1.8, false)
+		_:
+			draw_line(Vector2(-8.0, sy - vside * 7.0), Vector2(8.0, sy - vside * 7.0), accent, 1.8, false)
 
 
 func _draw_debris() -> void:
-	for d in _debris:
+	var count := mini(_debris.size(), MAX_DRAW_DEBRIS)
+	var start_idx := _debris.size() - count
+	for idx in range(start_idx, _debris.size()):
+		var d: Dictionary = _debris[idx]
 		var life_t := clampf(float(d.age) / maxf(0.01, float(d.life)), 0.0, 1.0)
 		var alpha := 1.0 - pow(life_t, 1.6)
 		var col := Color(d.color, alpha)
 		var s := float(d.size)
-		draw_set_transform(d.pos, float(d.rot), Vector2.ONE)
+		var p: Vector2 = d.pos
+		var rot := float(d.rot)
+		var c := cos(rot)
+		var sn := sin(rot)
+		var pts: PackedVector2Array
 		if bool(d.sheet):
-			draw_rect(Rect2(Vector2(-s, -s * 0.65), Vector2(s * 2.0, s * 1.3)), col, true)
-		else:
-			var shard := PackedVector2Array([
-				Vector2(-s, -s * 0.5),
-				Vector2(s * 0.7, -s * 0.8),
-				Vector2(s, s * 0.4),
-				Vector2(-s * 0.4, s * 0.85),
+			var hx := s
+			var hy := s * 0.65
+			pts = PackedVector2Array([
+				p + Vector2(-hx * c - (-hy) * sn, -hx * sn + (-hy) * c),
+				p + Vector2(hx * c - (-hy) * sn, hx * sn + (-hy) * c),
+				p + Vector2(hx * c - hy * sn, hx * sn + hy * c),
+				p + Vector2(-hx * c - hy * sn, -hx * sn + hy * c),
 			])
-			draw_colored_polygon(shard, col)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			var a := Vector2(-s, -s * 0.5)
+			var b := Vector2(s * 0.7, -s * 0.8)
+			var e := Vector2(s, s * 0.4)
+			var f := Vector2(-s * 0.4, s * 0.85)
+			pts = PackedVector2Array([
+				p + Vector2(a.x * c - a.y * sn, a.x * sn + a.y * c),
+				p + Vector2(b.x * c - b.y * sn, b.x * sn + b.y * c),
+				p + Vector2(e.x * c - e.y * sn, e.x * sn + e.y * c),
+				p + Vector2(f.x * c - f.y * sn, f.x * sn + f.y * c),
+			])
+		draw_colored_polygon(pts, col)
+		_last_draw_primitives += 1
