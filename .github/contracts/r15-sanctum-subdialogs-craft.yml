@@ -74,8 +74,11 @@ jobs:
           "$engine" --headless --audio-driver Dummy --path godot --script res://scripts/narrative_inquiries_validation.gd 2>&1 | tee "$RUNNER_TEMP/r15-sanctum-subdialogs-craft-logs/inquiries.log"
           ! grep -E '^\s*(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/r15-sanctum-subdialogs-craft-logs/inquiries.log"
           grep -E '^NARRATIVE_INQUIRIES_PASS checks=[1-9][0-9]* failures=0$' "$RUNNER_TEMP/r15-sanctum-subdialogs-craft-logs/inquiries.log"
+          "$engine" --headless --audio-driver Dummy --path godot --script res://scripts/transaction_receipt_world_validation.gd 2>&1 | tee "$RUNNER_TEMP/r15-sanctum-subdialogs-craft-logs/transaction_receipt_world.log"
+          ! grep -E '^\s*(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/r15-sanctum-subdialogs-craft-logs/transaction_receipt_world.log"
+          grep -E '^TRANSACTION_RECEIPTS_WORLD checks=[1-9][0-9]* failures=0$' "$RUNNER_TEMP/r15-sanctum-subdialogs-craft-logs/transaction_receipt_world.log"
           python3 tools/run_godot_regressions.py --engine "$engine" --software-gl \
-            --suite difficulty_tiers --suite transaction_receipt_world \
+            --suite difficulty_tiers \
             --suite settings_construction --suite dialog_viewport_fit \
             --log-dir "$RUNNER_TEMP/r15-sanctum-subdialogs-craft-logs/regressions"
       - uses: actions/upload-artifact@v6
