@@ -1,0 +1,5 @@
+## 2026-12-16：HUD 契印徽框与绯线轴头锻纹，及缚疗/钟御/受创工艺表现（WP-R13-3）
+
+- 新增独立覆盖层脚本 `godot/scripts/hud_spool_chrome.gd` 并在 `godot/scripts/interface_hud.gd` 挂载，不改动 `pilgrimage_chrome.gd`：`HudSpoolFiligree` 以 `MOUSE_FILTER_IGNORE` 贴合 `ui.hud_card`（330×106），为 `ui.hud_crest` 锻造三契印纹章框（`crimson` 针冠织带、`bell` 青铜共鸣轭、`salt` 晶盐誓菱），并在达到治疗阈值时柔光提示；在 `ui.thread_bar` 端头补全微型黄铜绕线轴头与紧绷丝帽，充能绕卷并随 `decorative_motion.gd` 开关干净冻结。`TacticalSlotFiligree` 贴合各战术槽卡片四角，区分就绪、冷却、耗尽/不足/休眠状态，保持原有 `96×78` 尺寸、`position.x == 28` 排列、`StyleBoxEmpty` 与 HUD 遮挡淡化不变。
+- 升级三组战斗状态单节点绘制：`player_heal_art.gd` 在原有图集帧上下叠加按契印着色的双螺旋缚丝茧、聚拢缝针、完工金白十字芒与中断崩丝碎片，并限制 `_process` 帧步进上限为 `0.032s`；`player_guard_art.gd` 叠加严格面向前侧半球（小于 180°）的锻造青铜半盾弧、声纹肋与符文缺口，区分冷铜格挡波纹与完美钟御金芒过音弧；`player_hurt_art.gd` 叠加受击定向瓷面碎屑与崩断绯丝反冲、贴合真实死亡计时的上扬解织丝缕，以及随复生揭示计时聚拢的织机金绯丝线。三者均保留既有单节点计数、绝对层级、低闪光首帧限幅与退场节奏。
+- 新增验证脚本 `godot/scripts/r13_hud_spool_bind_craft_validation.gd` 与合同 `.github/contracts/r13-hud-spool-bind-craft.yml`，本地通过 Headless 与原生 OpenGL3（0 报错、0 泄漏）以及 `player_heal_art`、`player_guard_art`、`player_guard_art_capture`、`player_hurt_art`、`player_idle_motion`、`decorative_motion`、`ui_world_integration`（含 HUD 遮挡与备战校验）及全部 Python 规范检查。
