@@ -330,7 +330,9 @@ static func play_silk_cloth_foley(player: Node, motion_kind: String, intensity: 
 
 static func play_land_sfx(player: Node, fall_speed: float) -> void:
 	var speed := maxf(fall_speed, 0.0)
-	var is_downstrike_slam: bool = player != null and is_instance_valid(player) and bool(player.get("traversal_downstrike_active"))
+	var raw_atk_t: Variant = player.get("attack_timer") if (player != null and is_instance_valid(player)) else null
+	var downstrike_attack_live: bool = (raw_atk_t is float or raw_atk_t is int) and float(raw_atk_t) > 0.0
+	var is_downstrike_slam: bool = player != null and is_instance_valid(player) and bool(player.get("traversal_downstrike_active")) and downstrike_attack_live
 	if speed >= LAND_SLAM_SPEED or is_downstrike_slam:
 		var slam_t := 1.0 if (is_downstrike_slam and speed < LAND_SLAM_SPEED) else clampf((speed - LAND_SLAM_SPEED) / 450.0, 0.0, 1.0)
 		player._play_sfx("land_hard", -5.5, 0.86, "player_land")

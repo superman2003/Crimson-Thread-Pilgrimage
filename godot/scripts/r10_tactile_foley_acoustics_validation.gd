@@ -58,6 +58,21 @@ func _find_ui_cues(director: Node, kind: String = "") -> Array[AudioStreamPlayer
 				out.append(child as AudioStreamPlayer)
 	return out
 
+func _click_button(btn: BaseButton) -> void:
+	var center := btn.get_global_rect().get_center()
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = center
+	down.global_position = center
+	root.push_input(down, true)
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.pressed = false
+	up.position = center
+	up.global_position = center
+	root.push_input(up, true)
+
 func _collect_retired_manifest_paths(node: Variant, out: Dictionary) -> void:
 	if node is Dictionary:
 		var d := node as Dictionary
@@ -196,7 +211,7 @@ func _verify_three_tier_surface_landings_and_footstep_cycle(fixture: ArtThemeFix
 		and not is_equal_approx(float(tier3_pitches_by_surface.get("bronze_bridge", 0.0)), float(tier3_pitches_by_surface.get("crown_bone", 0.0))),
 		"contrasting surfaces shape distinct resonance pitch profiles across soft and heavy landings")
 
-	# Also verify thorn_downstrike promotes sub-1050 fall speed into Tier 3 heavy slam resonance.
+	# Also verify active thorn_downstrike (attack_timer > 0) promotes sub-1050 fall speed into Tier 3 heavy slam resonance.
 	fixture.art_theme = "moss_cavern"
 	player.footstep_material = "moss"
 	var slam_plat := LEVEL_SCENERY.platform(fixture, "r10_downstrike_plat", Rect2(120, 360, 320, 28), Color.WHITE, "bronze_bridge", "floor")
@@ -204,11 +219,29 @@ func _verify_three_tier_surface_landings_and_footstep_cycle(fixture: ArtThemeFix
 	await _frames(20)
 	_clear_voice_throttles()
 	player.traversal_downstrike_active = true
+	player.attack_timer = 0.18
 	player._play_land_sfx(760.0)
-	player.traversal_downstrike_active = false
+	player.attack_timer = 0.0
 	var ds_res := _find_child_audio(player, "Sfx_land_surface_resonance")
 	_check(ds_res != null and int(ds_res.get_meta("land_surface_tier", 0)) == 3 and ds_res.volume_db >= -13.01 and ds_res.volume_db <= -10.49,
-		"thorn_downstrike landing promotes sub-1050 fall speed into Tier 3 heavy slam resonance")
+		"active thorn_downstrike landing (attack_timer > 0) promotes sub-1050 fall speed into Tier 3 heavy slam resonance")
+	AUDIO_RETIREMENT.retire_tree(player)
+	await process_frame
+
+	# Expired aerial thorn_downstrike (traversal_downstrike_active == true, attack_timer == 0.0) MUST stay Tier 1 on low-speed landing.
+	_clear_voice_throttles()
+	player.traversal_downstrike_active = true
+	player.attack_timer = 0.0
+	player._play_land_sfx(240.0)
+	var exp_tap := _find_child_audio(player, "Sfx_land_soft")
+	var exp_stomp := _find_child_audio(player, "Sfx_land_surface")
+	var exp_whisper := _find_child_audio(player, "Sfx_land_surface_whisper")
+	var exp_heavy_res := _find_child_audio(player, "Sfx_land_surface_resonance")
+	_check(exp_tap != null and exp_stomp == null and exp_heavy_res == null
+		and exp_whisper != null and int(exp_whisper.get_meta("land_surface_tier", 0)) == 1
+		and exp_whisper.volume_db >= -20.01 and exp_whisper.volume_db <= -16.99,
+		"expired thorn_downstrike (attack_timer == 0) keeps normal low-speed landing at Tier 1 light tap")
+	player.traversal_downstrike_active = false
 	AUDIO_RETIREMENT.retire_tree(player)
 	await process_frame
 
@@ -436,6 +469,7 @@ func _verify_ui_micro_acoustics_and_viewport_pan() -> void:
 	panel.add_child(btn_medallion)
 	# Same-frame initial programmatic focus & press during page build MUST stay 100% silent.
 	btn_a.grab_focus()
+	_click_button(btn_a)
 	btn_a.pressed.emit()
 	_check(_find_ui_cues(director).is_empty(),
 		"PilgrimageButton stays silent during same-frame programmatic build/mount grab_focus() and setup")
@@ -472,13 +506,14 @@ func _verify_ui_micro_acoustics_and_viewport_pan() -> void:
 	AUDIO_RETIREMENT.retire_tree(director)
 	await process_frame
 
-	# 3. Interactive button press (-13.5 dB brass latch), hud_medallion chime, and cancel cue.
+	# 3. Interactive button press (-13.5 dB brass latch), hud_medallion chime, cancel cue,
+	#    and panel-closing Return button whose external action was connected BEFORE add_child().
 	_clear_voice_throttles()
-	btn_a.pressed.emit()
+	_click_button(btn_a)
 	var press_cues := _find_ui_cues(director, "press")
 	_check(press_cues.size() == 1 and is_equal_approx(press_cues[0].volume_db, -13.5),
 		"standard PilgrimageButton press emits -13.5 dB forged brass latch cue")
-	btn_medallion.pressed.emit()
+	_click_button(btn_medallion)
 	var med_cues := _find_ui_cues(director, "medallion")
 	_check(med_cues.size() == 1 and String(med_cues[0].get_meta("ui_cue_stream_path", "")) != String(press_cues[0].get_meta("ui_cue_stream_path", "")),
 		"hud_medallion PilgrimageButton emits distinct warm medallion chime")
@@ -500,17 +535,50 @@ func _verify_ui_micro_acoustics_and_viewport_pan() -> void:
 	AUDIO_RETIREMENT.retire_tree(director)
 	await process_frame
 
+	# Regression: interface_theme.gd:button() connects action BEFORE add_child(button); clicking a Return
+	# button that synchronously hides its parent panel (and disables self) MUST still play its press cue first.
+	var close_panel := Control.new()
+	close_panel.position = Vector2(220, 0)
+	close_panel.size = Vector2(240, 120)
+	root.add_child(close_panel)
+	var btn_return: Button = PILGRIMAGE_BUTTON.new()
+	btn_return.text = "返回"
+	btn_return.position = Vector2(16, 16)
+	btn_return.size = Vector2(120, 36)
+	btn_return.focus_mode = Control.FOCUS_ALL
+	var return_state := {"ran": false, "cue_before_hide": false}
+	btn_return.pressed.connect(func():
+		return_state["ran"] = true
+		return_state["cue_before_hide"] = not _find_ui_cues(director, "press").is_empty()
+		close_panel.visible = false
+		btn_return.disabled = true
+	)
+	close_panel.add_child(btn_return)
+	await process_frame
+	await process_frame
+	_clear_voice_throttles()
+	_click_button(btn_return)
+	var return_press_cues := _find_ui_cues(director, "press")
+	_check(bool(return_state["ran"]) and not close_panel.visible and btn_return.disabled
+		and bool(return_state["cue_before_hide"]) and return_press_cues.size() == 1
+		and is_equal_approx(return_press_cues[0].volume_db, -13.5),
+		"panel-closing PilgrimageButton wired before add_child() emits press cue before action hides/disables it")
+	return_press_cues.clear()
+	close_panel.free()
+	AUDIO_RETIREMENT.retire_tree(director)
+	await process_frame
+
 	# 4. Obeys user SFX = 0 and Master = 0 mute settings 100%.
 	_clear_voice_throttles()
 	director.set_user_volume("sfx", 0.0)
-	btn_a.pressed.emit()
-	btn_medallion.pressed.emit()
+	_click_button(btn_a)
+	_click_button(btn_medallion)
 	_check(director.play_ui_cue("press") == null and _find_ui_cues(director).is_empty(),
 		"user sfx volume = 0 mutes PilgrimageButton and play_ui_cue completely")
 	director.set_user_volume("sfx", 85.0)
 	director.set_user_volume("master", 0.0)
 	_clear_voice_throttles()
-	btn_a.pressed.emit()
+	_click_button(btn_a)
 	_check(director.play_ui_cue("press") == null and _find_ui_cues(director).is_empty(),
 		"user master volume = 0 mutes PilgrimageButton and play_ui_cue completely")
 	director.set_user_volume("master", 100.0)

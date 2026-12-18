@@ -27,7 +27,6 @@ func _ready() -> void:
 	focus_exited.connect(queue_redraw)
 	button_down.connect(queue_redraw)
 	button_up.connect(queue_redraw)
-	pressed.connect(_on_tactile_pressed)
 	resized.connect(queue_redraw)
 	theme_changed.connect(queue_redraw)
 	# Ellipsized labels retain their complete wording for mouse and keyboard.
@@ -75,7 +74,7 @@ func _on_tactile_focus_entered() -> void:
 	if director != null:
 		director.play_ui_cue("focus")
 
-func _on_tactile_pressed() -> void:
+func _pressed() -> void:
 	if not _can_emit_tactile_cue(false):
 		return
 	var director := _active_audio_director()
