@@ -2,13 +2,18 @@ extends AcceptDialog
 const SPACING := preload("res://scripts/ui_spacing_scale.gd")
 ## Explicitly advance every line. Closing midway commits nothing.
 const INQUIRIES := preload("res://scripts/narrative_inquiries.gd")
+const CHROME_PATH := "res://scripts/sanctum_subdialogs_chrome.gd"
 var ui_ref: WeakRef
 var area_ref: WeakRef
+var thread_banner: Control
 var questions: VBoxContainer
 var body: Label
 var scroll: ScrollContainer
 var selected: Dictionary = {}
 var line_index := -1
+
+static func _chrome() -> GDScript:
+    return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
 
 func _ready() -> void:
     title = "沿着线索追问"
@@ -18,8 +23,14 @@ func _ready() -> void:
     var layout := VBoxContainer.new()
     layout.add_theme_constant_override("separation", SPACING.BLOCK)
     add_child(layout)
+    var chrome := _chrome()
+    if chrome != null:
+        thread_banner = chrome.InquiryThreadBanner.new()
+        thread_banner.name = "InquiryThreadBanner"
+        thread_banner.custom_minimum_size = Vector2(650, 42)
+        layout.add_child(thread_banner)
     scroll = ScrollContainer.new()
-    scroll.custom_minimum_size = Vector2(650, 340)
+    scroll.custom_minimum_size = Vector2(650, 286 if thread_banner != null else 340)
     scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
     scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
     layout.add_child(scroll)
@@ -54,6 +65,8 @@ func _visibility_changed() -> void:
     if not visible:
         selected = {}
         line_index = -1
+        if is_instance_valid(thread_banner):
+            thread_banner.sync_topics(0, 0)
         set_process(false)
         var ui: Variant = ui_ref.get_ref() if ui_ref != null else null
         if is_instance_valid(ui):
@@ -89,7 +102,10 @@ func _show_questions() -> void:
     var level: Node = context.level
     var rows := INQUIRIES.available(String(context.area.get_meta("npc_id", "")), level.inventory_counts, level.story_flags)
     var first: Button
+    var recorded := 0
     for row in rows:
+        if bool(row.get("recorded", false)):
+            recorded += 1
         var button := Button.new()
         button.text = ("已记下 · " if row.recorded else "追问 · ") + String(row.question)
         button.custom_minimum_size = Vector2(620, 42)
@@ -98,6 +114,8 @@ func _show_questions() -> void:
         button.pressed.connect(_select.bind(String(row.id)))
         if first == null:
             first = button
+    if is_instance_valid(thread_banner):
+        thread_banner.sync_topics(rows.size(), recorded)
     if first != null:
         first.grab_focus()
     else:
@@ -122,6 +140,8 @@ func _select(id: String) -> void:
 func _show_line() -> void:
     body.text = "我问：%s\n\n%s\n\n%d / %d" % [selected.question, selected.lines[line_index], line_index + 1, selected.lines.size()]
     get_ok_button().text = "记下这次追问" if line_index == selected.lines.size() - 1 else "下一句"
+    if is_instance_valid(thread_banner):
+        thread_banner.sync_thread(line_index, selected.lines.size())
     scroll.scroll_vertical = 0
 
 func _advance() -> void:

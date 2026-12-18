@@ -1,6 +1,7 @@
 extends Node
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const MODEL := preload("res://scripts/display_preferences.gd")
+const CHROME_PATH := "res://scripts/sanctum_subdialogs_chrome.gd"
 ## Settings-owned window for fullscreen, vertical sync and the frame cap.
 ## The page is rebuilt on every region arrival; the model lives for the whole
 ## run so the saved window mode is applied once, at launch.
@@ -9,12 +10,16 @@ static var language: RefCounted
 var ui: Control
 var model: RefCounted
 var window: AcceptDialog
+var calibration_banner: Control
 var fullscreen: CheckButton
 var vsync: CheckButton
 var cap: OptionButton
 var assist: OptionButton
 var tongue: OptionButton
 var status: Label
+
+static func _chrome() -> GDScript:
+    return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
 
 static func install(shell: Control) -> void:
     if shell.has_node("DisplayDesk"):return
@@ -42,6 +47,13 @@ func ensure_window() -> void:
     window=AcceptDialog.new();window.title="显示";window.min_size=Vector2i(420,356)
     ui.settings.add_child(window);ui.register_text_entry_window(window)
     var column:=VBoxContainer.new();column.add_theme_constant_override("separation",12);window.add_child(column)
+    var chrome:=_chrome()
+    if chrome!=null:
+        calibration_banner=chrome.DisplayCalibrationBanner.new()
+        calibration_banner.name="DisplayCalibrationBanner"
+        calibration_banner.custom_minimum_size=Vector2(380,42)
+        column.add_child(calibration_banner)
+        window.min_size=Vector2i(420,400)
     fullscreen=CheckButton.new();fullscreen.text="全屏";fullscreen.custom_minimum_size=Vector2(380,36)
     fullscreen.toggled.connect(func(on: bool):_change("fullscreen",on));column.add_child(fullscreen)
     vsync=CheckButton.new();vsync.text="垂直同步";vsync.custom_minimum_size=Vector2(380,36)
@@ -65,7 +77,7 @@ func ensure_window() -> void:
         tongue.add_item(String(language.NAMES[id]));tongue.set_item_metadata(tongue.item_count-1,id)
     tongue.item_selected.connect(func(index: int):_choose_language(String(tongue.get_item_metadata(index))))
     status=Label.new();status.custom_minimum_size=Vector2(380,28);column.add_child(status)
-    preload("res://scripts/settings_dialog_layout.gd").install(window,column,Vector2i(420,396))
+    preload("res://scripts/settings_dialog_layout.gd").install(window,column,Vector2i(420,450 if calibration_banner!=null else 396))
 
 func open() -> void:
     if not ui.settings.is_visible_in_tree():return
@@ -79,6 +91,8 @@ func refresh() -> void:
     assist.select(maxi(MODEL.ASSISTS.find(String(model.values.colour_assist)),0))
     tongue.select(maxi(language.NAMES.keys().find(String(language.locale)),0))
     status.text=String(model.notice)
+    if is_instance_valid(calibration_banner):
+        calibration_banner.sync_display(String(model.values.colour_assist),int(model.values.fps_cap),bool(model.values.vsync),bool(model.values.fullscreen))
 
 func _change(key: String, value: Variant) -> void:
     if not is_instance_valid(window) or not window.visible or not ui.settings.is_visible_in_tree():return
