@@ -80,6 +80,8 @@ var _secondary_world := PackedVector2Array()
 var _secondary_prev := PackedVector2Array()
 var _draw_primary := PackedVector2Array()
 var _draw_secondary := PackedVector2Array()
+var _draw_tether_target_local: Vector2 = Vector2.ZERO
+var _draw_vault_burst_local: Vector2 = Vector2.ZERO
 var _tether_pts := PackedVector2Array()
 var _quad_buf := PackedVector2Array()
 
@@ -224,6 +226,18 @@ func _cloth_world_for(player: Node2D) -> Vector2:
 	return player.global_position + Vector2(-face * 6.0, CLOTH_TAIL_BASE.y)
 
 
+func _sync_draw_local_points(player: Node2D) -> void:
+	var use_to_local := is_inside_tree()
+	for i in range(PRIMARY_COUNT):
+		_draw_primary[i] = to_local(_primary_world[i]) if use_to_local else (_primary_world[i] - player.global_position)
+	for j in range(SECONDARY_COUNT):
+		_draw_secondary[j] = to_local(_secondary_world[j]) if use_to_local else (_secondary_world[j] - player.global_position)
+	if tether_active:
+		_draw_tether_target_local = to_local(tether_target_world) if use_to_local else (tether_target_world - player.global_position)
+	if vault_burst_timer > 0.0:
+		_draw_vault_burst_local = to_local(vault_burst_world) if use_to_local else (vault_burst_world - player.global_position)
+
+
 func _reset_rope_to_player(player: Node2D) -> void:
 	var face := _facing_sign(player)
 	var knot := _knot_world_for(player)
@@ -239,6 +253,7 @@ func _reset_rope_to_player(player: Node2D) -> void:
 	var raw_gen: Variant = player.get("combat_effect_generation")
 	_last_combat_gen = int(raw_gen) if (raw_gen is int or raw_gen is float) else 0
 	_initialized_rope = true
+	_sync_draw_local_points(player)
 
 
 func primary_nodes_world() -> PackedVector2Array:
@@ -421,6 +436,7 @@ func step_simulation(delta: float) -> void:
 		flare_intensity = 0.85
 		_was_bind_healing = true
 		_step_bind_coil(knot_now, cloth_now, face, dt)
+		_sync_draw_local_points(player)
 		_request_redraw()
 		return
 	elif _was_bind_healing:
@@ -520,6 +536,7 @@ func step_simulation(delta: float) -> void:
 
 	_integrate_verlet_chain(_primary_world, _primary_prev, PRIMARY_COUNT, knot_now, seg_primary, damping, accel, dt)
 	_integrate_verlet_chain(_secondary_world, _secondary_prev, SECONDARY_COUNT, cloth_now, seg_secondary, damping, accel * 0.88 + Vector2(0.0, 45.0), dt)
+	_sync_draw_local_points(player)
 	_request_redraw()
 
 
@@ -644,8 +661,8 @@ func _draw_tapered_chain(
 		var seg_fade := 1.0 - 0.24 * u0
 		draw_colored_polygon(_quad_buf, _clamp_col(body_col, seg_fade))
 		if draw_core:
-			draw_line(p0, p1, _clamp_col(thread_core_col, (1.0 - 0.35 * u0) * (0.55 + 0.45 * flare_intensity)), maxf(0.85, hw0 * 0.72), true)
-	draw_polyline(local_pts, _clamp_col(body_col, 0.65), 1.0, true)
+			draw_line(p0, p1, _clamp_col(thread_core_col, (1.0 - 0.35 * u0) * (0.55 + 0.45 * flare_intensity)), maxf(0.85, hw0 * 0.72), false)
+	draw_polyline(local_pts, _clamp_col(body_col, 0.65), 1.0, false)
 
 
 func _draw_diamond(center: Vector2, dir_angle: float, half_len: float, half_w: float, col: Color) -> void:
@@ -665,11 +682,6 @@ func _draw() -> void:
 	if player == null or not _has_live_gameplay_host(player) or not _is_character_body_visible(player):
 		return
 
-	for i in range(PRIMARY_COUNT):
-		_draw_primary[i] = to_local(_primary_world[i])
-	for j in range(SECONDARY_COUNT):
-		_draw_secondary[j] = to_local(_secondary_world[j])
-
 	# 1. Secondary woven cloth-tail streamer (underneath primary crimson ribbon)
 	_draw_tapered_chain(_draw_secondary, SECONDARY_COUNT, 2.5, 0.7, secondary_color, core_color, false)
 
@@ -680,7 +692,7 @@ func _draw() -> void:
 
 	# Closed figure-eight loop bridge & chest-knot pin glint during Bind or Sprint/Snap flare
 	if motion_mode == &"bind_heal":
-		draw_line(_draw_primary[PRIMARY_COUNT - 1], _draw_primary[1], _clamp_col(primary_color, 0.75), 1.4, true)
+		draw_line(_draw_primary[PRIMARY_COUNT - 1], _draw_primary[1], _clamp_col(primary_color, 0.75), 1.4, false)
 		if not reduced_flash:
 			_draw_diamond(_draw_primary[0], sim_clock * 4.0, 5.5, 1.8, _clamp_col(core_color, 0.90))
 			_draw_diamond(_draw_primary[0], sim_clock * 4.0 + PI * 0.5, 4.2, 1.4, _clamp_col(primary_color, 0.85))
@@ -692,7 +704,7 @@ func _draw() -> void:
 	# 3. Combat Needle-Harpoon / Grapple taut vibrating silk tether
 	if tether_active:
 		var origin_local: Vector2 = player.call("thread_origin_offset") if player.has_method("thread_origin_offset") else _draw_primary[0]
-		var target_local := to_local(tether_target_world)
+		var target_local := _draw_tether_target_local
 		var span := target_local - origin_local
 		var dist := span.length()
 		if dist > 2.0:
@@ -704,9 +716,9 @@ func _draw() -> void:
 				var env := sin(u * PI)
 				var wave := sin(sim_clock * 58.0 + u * PI * 3.0) * vib_amp * env
 				_tether_pts[k] = origin_local + span * u + perp * wave
-			draw_polyline(_tether_pts, _clamp_col(tether_color, 0.92), 2.5 if tether_is_harpoon else 2.0, true)
+			draw_polyline(_tether_pts, _clamp_col(tether_color, 0.92), 2.5 if tether_is_harpoon else 2.0, false)
 			if not reduced_flash:
-				draw_polyline(_tether_pts, _clamp_col(core_color, 0.96), 1.15, true)
+				draw_polyline(_tether_pts, _clamp_col(core_color, 0.96), 1.15, false)
 				var ang := dir.angle()
 				_draw_diamond(target_local, ang, 7.5, 2.2, _clamp_col(tether_color, 0.90))
 				_draw_diamond(target_local, ang + PI * 0.5, 5.2, 1.6, _clamp_col(core_color, 0.94))
@@ -716,16 +728,16 @@ func _draw() -> void:
 		var bt := clampf(1.0 - vault_burst_timer / VAULT_BURST_DURATION, 0.0, 1.0)
 		var ease_b := 1.0 - pow(1.0 - bt, 2.4)
 		var fade_b := 1.0 - bt
-		var center_local := to_local(vault_burst_world)
+		var center_local := _draw_vault_burst_local
 		var r_outer := lerpf(10.0, 36.0, ease_b)
 		var r_inner := lerpf(6.0, 23.0, ease_b)
-		draw_arc(center_local, r_outer, 0.0, TAU, 24, _clamp_col(tether_color, 0.88 * fade_b), lerpf(2.4, 0.8, bt), true)
+		draw_arc(center_local, r_outer, 0.0, TAU, 24, _clamp_col(tether_color, 0.88 * fade_b), lerpf(2.4, 0.8, bt), false)
 		if not reduced_flash:
-			draw_arc(center_local, r_inner, 0.0, TAU, 20, _clamp_col(core_color, 0.92 * fade_b), lerpf(1.6, 0.6, bt), true)
+			draw_arc(center_local, r_inner, 0.0, TAU, 20, _clamp_col(core_color, 0.92 * fade_b), lerpf(1.6, 0.6, bt), false)
 			for idx in range(4):
 				var a_ang := float(idx) * PI * 0.5 + PI * 0.25
 				var d_vec := Vector2(cos(a_ang), sin(a_ang))
-				draw_line(center_local + d_vec * (r_inner * 0.75), center_local + d_vec * (r_outer + 6.0 * fade_b), _clamp_col(core_color, 0.85 * fade_b), 1.3, true)
+				draw_line(center_local + d_vec * (r_inner * 0.75), center_local + d_vec * (r_outer + 6.0 * fade_b), _clamp_col(core_color, 0.85 * fade_b), 1.3, false)
 
 
 static func _facing_sign(player: Node) -> float:

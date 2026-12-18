@@ -872,6 +872,23 @@ func _verify_real_gl_pixels() -> void:
 	_check(gl_crimson_hash != gl_bell_hash and draws_after_change == draws_before_change + 1 and draws_after_steady == draws_after_change,
 		"OpenGL3 updates PlayerSilkRibbon pixels once on crest switch under DECORATIVE_MOTION.enabled = false, then 0 steady-state redraws")
 
+	# 6. Verify PROCESS_MODE_DISABLED teleport + visible toggle keeps cached local ribbon points anchored & pixel-identical
+	sub_ribbon.set_process(false)
+	var saved_pos := sub_player.position
+	sub_player.position = saved_pos + Vector2(80.0, -10.0)
+	sub_player.process_mode = Node.PROCESS_MODE_DISABLED
+	await _draw_gl_frame()
+	var frozen_before_toggle := vp.get_texture().get_image().get_data().hex_encode().sha256_text()
+	sub_player.visible = false
+	await _draw_gl_frame()
+	sub_player.visible = true
+	await _draw_gl_frame()
+	var frozen_after_toggle := vp.get_texture().get_image().get_data().hex_encode().sha256_text()
+	sub_player.process_mode = Node.PROCESS_MODE_INHERIT
+	sub_player.position = saved_pos
+	_check(frozen_before_toggle == frozen_after_toggle,
+		"OpenGL3 PlayerSilkRibbon preserves pixel-identical chest-anchored render across PROCESS_MODE_DISABLED teleport + visibility toggle")
+
 	AUDIO_RETIREMENT.retire_tree(vp)
 	sub_player.free()
 	vp.free()
