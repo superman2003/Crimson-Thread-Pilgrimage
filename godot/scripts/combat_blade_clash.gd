@@ -69,6 +69,22 @@ const MATERIAL_CHIP_PALETTES := {
     "armor": [Color("f5d27a"), Color("b8844c"), Color("dce4ea")],
     "crystal": [Color("eef4ff"), Color("b8cbe0"), Color("6e6888")],
 }
+const WALL_CLOCK_MAX_STEP := 0.032
+const CLASH_FLARE_META := &"blade_clash_flare"
+const MATERIAL_CHIP_SILHOUETTES := {
+    "flesh": "droplet_arc",
+    "chitin": "curved_splinter",
+    "armor": "forged_spark",
+    "crystal": "prismatic_rhomboid",
+}
+
+
+static func chip_silhouette_for_material(body_material: String) -> String:
+    return String(MATERIAL_CHIP_SILHOUETTES.get(body_material, "droplet_arc"))
+
+
+static func clash_chain_tier(chain_count: int) -> int:
+    return clampi(chain_count, 1, 3)
 
 
 static func resolve_weight_class(actor: Node) -> String:
@@ -381,11 +397,9 @@ static func resolve_blade_clash(actor: Node, player: Node2D, weapon_rect: Rect2 
         if actor.has_method("_start_hit_visuals") and String(actor.get("locomotion")) != "stationary":
             actor._start_hit_visuals(2, false)
 
-    # 5. Audio & VFX: twin-cross gilded clash spark, +2 semitone chain clang, and FeelKit hitstop(80ms, 0.04) + kick.
+    # 5. Audio & VFX: harmonic forged X-cross clash flare, twin-cross gilded spark, +2 semitone chain clang, and FeelKit hitstop(80ms, 0.04) + kick.
     var overlap := weapon_rect.intersection(enemy_rect)
     var clash_point := overlap.get_center() if overlap.has_area() else (weapon_rect.get_center() + enemy_rect.get_center()) * 0.5
-    CONTACT_ART.spawn_blade_clash(player, clash_point, Vector2(dir, 0.0))
-
     var now_usec := int(player.get_meta(PLAYER_CLASH_CLOCK_OVERRIDE_META, -1))
     if now_usec < 0:
         now_usec = Time.get_ticks_usec()
@@ -397,6 +411,8 @@ static func resolve_blade_clash(actor: Node, player: Node2D, weapon_rect: Rect2 
     player.set_meta(PLAYER_CLASH_LAST_USEC_META, now_usec)
     player.set_meta(PLAYER_CLASH_CHAIN_META, chain)
     player.set_meta(PLAYER_CLASH_PITCH_META, pitch)
+    CONTACT_ART.spawn_blade_clash(player, clash_point, Vector2(dir, 0.0))
+    spawn_blade_clash_flare(player, clash_point, Vector2(dir, 0.0), chain + 1, resolve_body_material(actor))
     if player.has_method("_play_sfx"):
         player._play_sfx("guard_perfect", -4.0, pitch, "blade_clash", 0)
 
@@ -422,6 +438,37 @@ static func resolve_blade_clash(actor: Node, player: Node2D, weapon_rect: Rect2 
     return true
 
 
+static func spawn_blade_clash_flare(host: Node2D, world_point: Vector2, direction: Vector2, chain_count: int = 1, body_material: String = "") -> Node2D:
+    if not is_instance_valid(host) or not host.is_inside_tree() or host.is_queued_for_deletion():
+        return null
+    var safe_dir := direction.normalized() if (direction.is_finite() and not direction.is_zero_approx()) else Vector2.RIGHT
+    var count := maxi(1, chain_count)
+    var tier := clash_chain_tier(count)
+    var flare := BladeClashFlare.new()
+    flare.name = "BladeClashFlare"
+    flare.z_index = VISUAL_POLICY.SECONDARY_MAX_Z
+    flare.top_level = true
+    flare.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+    flare.owner_ref = weakref(host)
+    flare.clash_direction = safe_dir
+    flare.chain_count = count
+    flare.chain_tier = tier
+    flare.body_material = body_material
+    flare.lifetime = 0.22 + float(tier - 1) * 0.04
+    flare.reduced_flash = CONTACT_ART.reduced_for(host.get_tree())
+    flare.sync_blend_material()
+    var seed_val := hash("clash_flare:" + str(host.get_instance_id()) + ":" + str(count) + ":" + str(Engine.get_physics_frames()))
+    flare.init_flare(seed_val)
+    if not VISUAL_POLICY.attach_secondary(host, flare, &"motion", host):
+        return null
+    flare.global_position = world_point
+    flare.set_meta(CLASH_FLARE_META, true)
+    flare.set_meta(&"clash_chain_count", count)
+    flare.set_meta(&"clash_chain_tier", tier)
+    flare.set_meta(&"body_material", body_material)
+    return flare
+
+
 static func spawn_material_hit_chips(actor: Node, hit_direction: int = 1) -> Node2D:
     if actor == null or not is_instance_valid(actor) or not actor.is_inside_tree() or actor.is_queued_for_deletion():
         return null
@@ -433,7 +480,9 @@ static func spawn_material_hit_chips(actor: Node, hit_direction: int = 1) -> Nod
     chips.name = "EnemyHitChips"
     chips.z_index = 56
     chips.top_level = true
+    chips.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
     chips.material_kind = bmat
+    chips.silhouette_kind = chip_silhouette_for_material(bmat)
     chips.reduced_flash = CONTACT_ART.reduced_for(actor.get_tree())
     chips.palette = MATERIAL_CHIP_PALETTES.get(bmat, MATERIAL_CHIP_PALETTES["flesh"])
     var raw_spawn: Variant = actor.get("spawn_id")
@@ -445,33 +494,212 @@ static func spawn_material_hit_chips(actor: Node, hit_direction: int = 1) -> Nod
     var exit_x := hurtbox.get_center().x + float(dir) * (maxf(28.0, hurtbox.size.x * 0.82) + 8.0)
     chips.global_position = Vector2(exit_x, hurtbox.get_center().y)
     chips.set_meta("body_material", bmat)
+    chips.set_meta("chip_silhouette", chips.silhouette_kind)
     return chips
 
 
+class BladeClashFlare extends Node2D:
+    const NEEDLE_CRIMSON := Color("e25444")
+    const NEEDLE_IVORY := Color("fff7e6")
+    const STEEL_BRONZE := Color("d49844")
+    const STEEL_EDGE := Color("e6eff7")
+    const OVERTONE_BRONZE := Color("c9853b")
+    const OVERTONE_GOLD := Color("f7d478")
+    const OVERTONE_CREST := Color("fff2cf")
+    const INK_NODE := Color(0.08, 0.06, 0.09, 0.84)
+
+    var owner_ref: WeakRef
+    var clash_direction := Vector2.RIGHT
+    var chain_count := 1
+    var chain_tier := 1
+    var body_material := ""
+    var reduced_flash := false
+    var lifetime := 0.22
+    var age := 0.0
+    var sampled := false
+    var _add_mat: CanvasItemMaterial
+    var _spark_angles := PackedFloat32Array()
+    var _spark_speeds := PackedFloat32Array()
+    var _spark_lengths := PackedFloat32Array()
+    var _quad := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+    var _last_ring_count := 0
+    var _last_spark_count := 0
+    var _last_primitive_count := 0
+    var _last_draw_reduced := false
+
+    func sync_blend_material() -> void:
+        if reduced_flash:
+            if material != null:
+                material = null
+            return
+        if _add_mat == null:
+            _add_mat = CanvasItemMaterial.new()
+            _add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+        if material != _add_mat:
+            material = _add_mat
+
+    func init_flare(seed_val: int) -> void:
+        var spark_count := 4 + (clampi(chain_tier, 1, 3) - 1) * 2
+        _spark_angles.resize(spark_count)
+        _spark_speeds.resize(spark_count)
+        _spark_lengths.resize(spark_count)
+        var rng := RandomNumberGenerator.new()
+        rng.seed = seed_val
+        var base_angle := clash_direction.angle()
+        for i in range(spark_count):
+            var band := float(i) / float(maxi(1, spark_count)) * TAU
+            var jitter := rng.randf_range(-0.18, 0.18)
+            _spark_angles[i] = base_angle + band + 0.34 + jitter
+            _spark_speeds[i] = rng.randf_range(0.88, 1.24) + float(chain_tier - 1) * 0.14
+            _spark_lengths[i] = rng.randf_range(12.0, 20.0) + float(chain_tier - 1) * 3.5
+
+    func _draw_taper(x0: float, x1: float, half_w: float, col: Color) -> void:
+        var mid := (x0 + x1) * 0.5
+        _quad[0] = Vector2(x1, 0.0)
+        _quad[1] = Vector2(mid, half_w)
+        _quad[2] = Vector2(x0, 0.0)
+        _quad[3] = Vector2(mid, -half_w)
+        draw_colored_polygon(_quad, col)
+        _last_primitive_count += 1
+
+    func _process(delta: float) -> void:
+        if is_queued_for_deletion():
+            return
+        var host: Variant = owner_ref.get_ref() if owner_ref != null else null
+        if not is_instance_valid(host) or (host as Node).is_queued_for_deletion():
+            visible = false
+            queue_free()
+            return
+        if host.get("ui_input_locked") == true or host.get("combat_visuals_paused") == true:
+            return
+        if is_inside_tree():
+            reduced_flash = CONTACT_ART.reduced_for(get_tree())
+            sync_blend_material()
+        var raw_wall := maxf(0.0, delta) / maxf(Engine.time_scale, 0.001) if is_finite(delta) else 0.0
+        var step := minf(raw_wall, WALL_CLOCK_MAX_STEP)
+        if not sampled:
+            sampled = true
+        else:
+            age += step
+        if age >= lifetime:
+            visible = false
+            queue_free()
+            return
+        queue_redraw()
+
+    func _draw() -> void:
+        _last_ring_count = 0
+        _last_spark_count = 0
+        _last_primitive_count = 0
+        _last_draw_reduced = reduced_flash
+        var t := clampf(age / maxf(0.001, lifetime), 0.0, 1.0)
+        var alpha_fade := clampf((1.0 - t) / 0.42, 0.0, 1.0)
+        if alpha_fade <= 0.01:
+            return
+        var tier := clampi(chain_tier, 1, 3)
+        var base_angle := clash_direction.angle()
+        var intensity := 0.44 if reduced_flash else 1.0
+
+        # 1. Chain-escalating bronze-gold acoustic overtone rings (1, 2, or 3 concentric waves).
+        var ring_colors := [OVERTONE_BRONZE, OVERTONE_GOLD, OVERTONE_CREST]
+        draw_set_transform(Vector2.ZERO, base_angle, Vector2(0.80, 1.16))
+        for r_i in range(tier):
+            var delay := float(r_i) * 0.07
+            var rt := clampf((t - delay) / maxf(0.12, 0.90 - delay), 0.0, 1.0)
+            var ease_r := 1.0 - pow(1.0 - rt, 2.35)
+            var r_min := 11.0 + float(r_i) * 3.0
+            var r_max := 48.0 + float(tier - 1) * 10.0 + float(r_i) * 14.0
+            var radius := lerpf(r_min, r_max, ease_r)
+            var ring_alpha := pow(1.0 - rt, 1.45) * (0.38 if reduced_flash else (0.72 - float(r_i) * 0.10))
+            if ring_alpha > 0.01:
+                var rc: Color = ring_colors[mini(r_i, ring_colors.size() - 1)]
+                var stroke_w := lerpf(2.5 - float(r_i) * 0.35, 0.65, rt) * (0.72 if reduced_flash else 1.0)
+                draw_arc(Vector2.ZERO, radius, 0.0, TAU, 24, Color(rc.r, rc.g, rc.b, ring_alpha), stroke_w, false)
+                _last_ring_count += 1
+                _last_primitive_count += 1
+        if tier >= 3 and not reduced_flash and t < 0.68:
+            var chime_alpha := (1.0 - t / 0.68) * 0.74
+            var chime_r := lerpf(24.0, 56.0, 1.0 - pow(1.0 - t, 2.0))
+            for c_i in range(4):
+                var c_dir := Vector2.from_angle(PI * 0.25 + float(c_i) * PI * 0.5)
+                draw_line(c_dir * (chime_r - 5.0), c_dir * (chime_r + 6.5), Color(OVERTONE_CREST.r, OVERTONE_CREST.g, OVERTONE_CREST.b, chime_alpha), 1.4, false)
+                _last_primitive_count += 1
+
+        # 2. Asymmetric forged X-cross needle-vs-steel parry flare at clash midpoint.
+        var flare_win := 0.62
+        if t < flare_win:
+            var ft := clampf(1.0 - t / flare_win, 0.0, 1.0)
+            var scale_boost := 1.0 + float(tier - 1) * 0.14
+            # Axis A: Slender crimson-thread pilgrimage needle (-0.56 rad, asymmetric forward reach).
+            var needle_fwd := 56.0 * scale_boost * (0.76 + 0.24 * ft)
+            var needle_back := 32.0 * scale_boost * (0.74 + 0.26 * ft)
+            var needle_w := maxf(1.5, 4.2 * ft * (0.72 if reduced_flash else 1.0))
+            draw_set_transform(Vector2.ZERO, base_angle - 0.56, Vector2.ONE)
+            _draw_taper(-needle_back, needle_fwd, needle_w, Color(NEEDLE_CRIMSON.r, NEEDLE_CRIMSON.g, NEEDLE_CRIMSON.b, 0.86 * ft * intensity))
+            _draw_taper(-needle_back * 0.82, needle_fwd * 0.94, needle_w * 0.44, Color(NEEDLE_IVORY.r, NEEDLE_IVORY.g, NEEDLE_IVORY.b, 0.96 * ft * intensity))
+            # Axis B: Broader tempered steel enemy blade (+0.68 rad, heavier counter-bevel).
+            var steel_fwd := 42.0 * scale_boost * (0.76 + 0.24 * ft)
+            var steel_back := 36.0 * scale_boost * (0.76 + 0.24 * ft)
+            var steel_w := maxf(2.0, 5.6 * ft * (0.72 if reduced_flash else 1.0))
+            draw_set_transform(Vector2.ZERO, base_angle + 0.68, Vector2.ONE)
+            _draw_taper(-steel_back, steel_fwd, steel_w, Color(STEEL_BRONZE.r, STEEL_BRONZE.g, STEEL_BRONZE.b, 0.84 * ft * intensity))
+            _draw_taper(-steel_back * 0.78, steel_fwd * 0.88, steel_w * 0.46, Color(STEEL_EDGE.r, STEEL_EDGE.g, STEEL_EDGE.b, 0.92 * ft * intensity))
+            # Center parry knot diamond.
+            draw_set_transform(Vector2.ZERO, base_angle, Vector2.ONE)
+            var knot_r := (6.4 + float(tier - 1) * 1.2) * ft
+            if reduced_flash:
+                _draw_taper(-knot_r * 1.15, knot_r * 1.15, knot_r * 0.72, Color(INK_NODE.r, INK_NODE.g, INK_NODE.b, 0.62 * ft))
+            _draw_taper(-knot_r, knot_r, knot_r * 0.62, Color(OVERTONE_CREST.r, OVERTONE_CREST.g, OVERTONE_CREST.b, 0.94 * ft * intensity))
+
+        # 3. Escalating directional spark vectors (4 / 6 / 8 forged spark needles).
+        var spark_fade := (1.0 - t) * (1.0 - t) * intensity
+        if spark_fade > 0.01:
+            var sp := 1.0 - pow(1.0 - t, 2.2)
+            for i in range(_spark_angles.size()):
+                var ang := _spark_angles[i]
+                var dist := lerpf(9.0, 62.0 * _spark_speeds[i], sp)
+                var slen := _spark_lengths[i] * lerpf(1.0, 0.28, t)
+                var sw := lerpf(1.9, 0.5, t)
+                draw_set_transform(Vector2.ZERO, ang, Vector2.ONE)
+                _draw_taper(dist - slen * 0.55, dist + slen * 0.45, sw * 1.35, Color(OVERTONE_BRONZE.r, OVERTONE_BRONZE.g, OVERTONE_BRONZE.b, 0.82 * spark_fade))
+                if not reduced_flash:
+                    _draw_taper(dist - slen * 0.30, dist + slen * 0.55, sw * 0.68, Color(NEEDLE_IVORY.r, NEEDLE_IVORY.g, NEEDLE_IVORY.b, 0.95 * spark_fade))
+                _last_spark_count += 1
+
+        draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 class MaterialHitChips extends Node2D:
-    const INK := Color(0.08, 0.06, 0.08, 0.78)
+    const INK := Color(0.08, 0.06, 0.08, 0.80)
+    const ARMOR_CORE := Color("fff6db")
     var material_kind := "flesh"
+    var silhouette_kind := "droplet_arc"
     var reduced_flash := false
     var palette: Array = []
     var lifetime := 0.26
     var age := 0.0
     var sampled := false
     var _positions := PackedVector2Array()
+    var _prev_positions := PackedVector2Array()
     var _velocities := PackedVector2Array()
     var _sizes := PackedFloat32Array()
     var _angles := PackedFloat32Array()
     var _spins := PackedFloat32Array()
+    var _last_primitive_count := 0
 
     func init_particles(seed_val: int, dir: int, count: int = 4) -> void:
         var rng := RandomNumberGenerator.new()
         rng.seed = seed_val
         _positions.resize(count)
+        _prev_positions.resize(count)
         _velocities.resize(count)
         _sizes.resize(count)
         _angles.resize(count)
         _spins.resize(count)
         for i in range(count):
-            _positions[i] = Vector2(rng.randf_range(0.0, 5.0) * float(dir), rng.randf_range(-6.0, 6.0))
+            var start_pos := Vector2(rng.randf_range(0.0, 5.0) * float(dir), rng.randf_range(-6.0, 6.0))
+            _positions[i] = start_pos
+            _prev_positions[i] = start_pos
             var cone := rng.randf_range(-0.62, 0.38)
             var base_angle := 0.0 if dir > 0 else PI
             var launch := base_angle + (cone if dir > 0 else -cone)
@@ -489,7 +717,8 @@ class MaterialHitChips extends Node2D:
             if player != null and (player.get("ui_input_locked") == true):
                 return
             reduced_flash = CONTACT_ART.reduced_for(get_tree())
-        var step := maxf(0.0, delta) / maxf(Engine.time_scale, 0.001) if is_finite(delta) else 0.0
+        var raw_wall := maxf(0.0, delta) / maxf(Engine.time_scale, 0.001) if is_finite(delta) else 0.0
+        var step := minf(raw_wall, WALL_CLOCK_MAX_STEP)
         if not sampled:
             sampled = true
         else:
@@ -497,6 +726,7 @@ class MaterialHitChips extends Node2D:
             var drag := exp(-step * 3.4)
             var grav := 210.0 if material_kind == "flesh" else 430.0
             for i in range(_positions.size()):
+                _prev_positions[i] = _positions[i]
                 var vel := _velocities[i]
                 vel.x *= drag
                 vel.y = vel.y * drag + grav * step
@@ -510,31 +740,72 @@ class MaterialHitChips extends Node2D:
         queue_redraw()
 
     func _draw() -> void:
+        _last_primitive_count = 0
+        silhouette_kind = String(MATERIAL_CHIP_SILHOUETTES.get(material_kind, "droplet_arc"))
         var t := clampf(age / maxf(0.001, lifetime), 0.0, 1.0)
         var alpha_fade := clampf((1.0 - t) / 0.38, 0.0, 1.0) * (0.56 if reduced_flash else 0.92)
         if alpha_fade <= 0.01:
             return
+        var ink := Color(INK, INK.a * alpha_fade)
         for i in range(_positions.size()):
             var pos := _positions[i]
+            var vel := _velocities[i]
             var sz := _sizes[i]
             var col: Color = palette[i % maxi(1, palette.size())] if not palette.is_empty() else Color.WHITE
             col.a = alpha_fade
             var ang := _angles[i]
+            var vel_dir := vel.normalized() if vel.length_squared() > 1.0 else Vector2.from_angle(ang)
+            var vel_perp := Vector2(-vel_dir.y, vel_dir.x)
             if material_kind == "flesh":
-                if i % 2 == 0:
-                    var wisp := Vector2.from_angle(ang) * sz * 1.65
-                    draw_line(pos - wisp, pos + wisp, col, 1.7, true)
-                else:
-                    draw_circle(pos, sz * 0.68, col)
-            elif material_kind == "crystal" or material_kind == "armor":
-                var ux := Vector2.from_angle(ang) * sz * 1.25
-                var uy := Vector2(-ux.y, ux.x) * 0.55
-                var quad := PackedVector2Array([pos + ux, pos + uy, pos - ux, pos - uy])
-                draw_colored_polygon(quad, col)
-                draw_polyline(PackedVector2Array([quad[0], quad[1], quad[2], quad[3], quad[0]]), Color(INK, INK.a * alpha_fade), 1.0, true)
+                # Crimson droplet arcs: velocity-aligned tapered teardrop + curved trailing wisp arc.
+                var tail := pos - vel_dir * (sz * 2.1)
+                var head := pos + vel_dir * (sz * 0.95)
+                var drop := PackedVector2Array([
+                    head,
+                    pos + vel_dir * (sz * 0.15) + vel_perp * (sz * 0.62),
+                    tail,
+                    pos + vel_dir * (sz * 0.15) - vel_perp * (sz * 0.62),
+                ])
+                draw_colored_polygon(drop, col)
+                _last_primitive_count += 1
+                var prev_p := _prev_positions[i] if i < _prev_positions.size() else tail
+                var arc_start := prev_p.lerp(tail, 0.35)
+                draw_line(arc_start, pos, Color(col.r, col.g, col.b, alpha_fade * 0.72), 1.35, false)
+                _last_primitive_count += 1
+            elif material_kind == "chitin":
+                # Curved amber shell splinters: bowed crescent carapace shard + warm inner bevel + ink edge.
+                var c0 := pos + Vector2(sz * 1.25, -sz * 0.18).rotated(ang)
+                var c1 := pos + Vector2(sz * 0.18, sz * 0.78).rotated(ang)
+                var c2 := pos + Vector2(-sz * 1.15, sz * 0.32).rotated(ang)
+                var c3 := pos + Vector2(-sz * 0.20, -sz * 0.12).rotated(ang)
+                var splinter := PackedVector2Array([c0, c1, c2, c3])
+                draw_colored_polygon(splinter, col)
+                draw_polyline(PackedVector2Array([c0, c1, c2, c3, c0]), ink, 1.0, false)
+                _last_primitive_count += 2
+            elif material_kind == "armor":
+                # Hot-forged steel sparks: velocity-stretched blazing needle + ivory filament core.
+                var stretch := clampf(vel.length() / 135.0, 0.9, 2.2)
+                var tip := pos + vel_dir * (sz * 1.55 * stretch)
+                var tail := pos - vel_dir * (sz * 1.35 * stretch)
+                var mid := pos
+                var spark_w := sz * 0.36
+                var needle := PackedVector2Array([tip, mid + vel_perp * spark_w, tail, mid - vel_perp * spark_w])
+                draw_colored_polygon(needle, col)
+                _last_primitive_count += 1
+                if not reduced_flash:
+                    draw_line(tail.lerp(mid, 0.35), tip, Color(ARMOR_CORE.r, ARMOR_CORE.g, ARMOR_CORE.b, alpha_fade * 0.95), 1.1, false)
+                    _last_primitive_count += 1
             else:
-                var p0 := pos + Vector2(sz, 0.0).rotated(ang)
-                var p1 := pos + Vector2(-sz * 0.65, sz * 0.72).rotated(ang)
-                var p2 := pos + Vector2(-sz * 0.82, -sz * 0.55).rotated(ang)
-                draw_colored_polygon(PackedVector2Array([p0, p1, p2]), col)
-                draw_polyline(PackedVector2Array([p0, p1, p2, p0]), Color(INK, INK.a * alpha_fade), 1.0, true)
+                # Crystal: prismatic rhomboid shards with split dual-tone refraction facets + crisp ink rim.
+                var ux := Vector2.from_angle(ang) * sz * 1.45
+                var uy := Vector2(-ux.y, ux.x) * 0.52
+                var p_top := pos + ux
+                var p_right := pos + uy
+                var p_bot := pos - ux
+                var p_left := pos - uy
+                var alt_col: Color = palette[(i + 1) % maxi(1, palette.size())] if palette.size() > 1 else Color("b8cbe0")
+                alt_col.a = alpha_fade
+                draw_colored_polygon(PackedVector2Array([p_top, p_right, p_bot]), col)
+                draw_colored_polygon(PackedVector2Array([p_top, p_bot, p_left]), alt_col)
+                draw_polyline(PackedVector2Array([p_top, p_right, p_bot, p_left, p_top]), ink, 1.0, false)
+                _last_primitive_count += 3
