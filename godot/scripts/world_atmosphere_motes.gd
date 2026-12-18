@@ -270,13 +270,13 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
 	rng.seed = hash("%s|%s|atmosphere_motes_v2" % [theme, region_id])
 	for i in MOTE_COUNT:
 		var is_near := i >= MID_COUNT
-		var is_secondary := (i % 2 == 1) if style == 4 else (i % 3 == 0)
+		var is_secondary := ((i >> 1) % 2 == 1) if style == 4 else (i % 3 == 0)
 		_mx[i] = rng.randf_range(0.0, WRAP_SIZE.x)
 		_my[i] = rng.randf_range(0.0, WRAP_SIZE.y)
 		var vx := rng.randf_range(vx_range.x, vx_range.y)
 		var vy := rng.randf_range(vy_range.x, vy_range.y)
 		var spin_val := rng.randf_range(spin_range.x, spin_range.y)
-		if spin_range.x > 0.0 and (i % 2 == 1):
+		if spin_range.x > 0.0 and ((i >> 2) % 2 == 1):
 			spin_val = -spin_val
 		var stretch_val := rng.randf_range(stretch_range.x, stretch_range.y)
 		if style == 0 and is_secondary:
@@ -342,14 +342,22 @@ func biome_weather_profile() -> Dictionary:
 	var mean_stretch := 0.0
 	var primary_count := 0
 	var secondary_count := 0
+	var active_primary_count := 0
+	var active_secondary_count := 0
+	var half_density := active_density_scale < 0.75
 	for i in MOTE_COUNT:
 		mean_speed += Vector2(_vx[i], _vy[i]).length()
 		mean_abs_spin += absf(_spin[i])
 		mean_stretch += _stretch[i]
+		var is_active := not (half_density and (i % 2 == 1))
 		if _variant[i] == 1:
 			secondary_count += 1
+			if is_active:
+				active_secondary_count += 1
 		else:
 			primary_count += 1
+			if is_active:
+				active_primary_count += 1
 	var inv_n := 1.0 / float(MOTE_COUNT)
 	return {
 		"theme": theme,
@@ -361,6 +369,8 @@ func biome_weather_profile() -> Dictionary:
 		"mean_stretch": mean_stretch * inv_n,
 		"primary_count": primary_count,
 		"secondary_count": secondary_count,
+		"active_primary_count": active_primary_count,
+		"active_secondary_count": active_secondary_count,
 		"active_mote_count": active_mote_count,
 		"wake_deflection_count": wake_deflection_count,
 	}

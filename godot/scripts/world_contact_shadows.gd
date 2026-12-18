@@ -20,6 +20,7 @@ const UMBRA_MAX_DROP := 18.0
 const UMBRA_WIDTH_RATIO := 0.56
 const UMBRA_HEIGHT_RATIO := 0.58
 const PENUMBRA_SPREAD_DROP := 56.0
+const ENEMY_PENUMBRA_MAX_SCALE := 1.14
 const EDGE_PROBE_UP := 14.0
 const EDGE_PROBE_DOWN := 18.0
 const EDGE_CONTINUITY_TOL := 15.0
@@ -275,7 +276,7 @@ func _collect_enemy_shadows(host: Node, space: PhysicsDirectSpaceState2D, cull_r
 		var max_drop := FLYING_MAX_DROP if (is_flying or is_boss) else ENEMY_MAX_DROP
 		var base_w := clampf(bwidth * 1.16, 120.0, 156.0) if is_boss else clampf(bwidth * 0.96, 34.0, 76.0)
 		var base_h := 22.0 if is_boss else 10.5
-		var cached := _cached_actor_ground(host, space, actor, foot_probe, max_drop, is_flying, base_w)
+		var cached := _cached_actor_ground(host, space, actor, foot_probe, max_drop, is_flying, base_w * ENEMY_PENUMBRA_MAX_SCALE)
 		var hit: Dictionary = cached.hit
 		if hit.is_empty():
 			continue
@@ -292,14 +293,15 @@ func _collect_enemy_shadows(host: Node, space: PhysicsDirectSpaceState2D, cull_r
 		var angle := clampf(atan2(normal.x, -normal.y), -0.60, 0.60)
 		var lift_t := smoothstep(0.0, PENUMBRA_SPREAD_DROP, h)
 		var high_t := smoothstep(PENUMBRA_SPREAD_DROP, max_drop, h)
-		var desired_w := base_w * lerpf(1.0, 1.14, lift_t) * lerpf(1.0, 0.54, high_t)
+		var desired_w := base_w * lerpf(1.0, ENEMY_PENUMBRA_MAX_SCALE, lift_t) * lerpf(1.0, 0.54, high_t)
 		var desired_h := base_h * lerpf(1.0, 1.18, lift_t) * lerpf(1.0, 0.58, high_t)
-		var clip: Vector3 = cached.clip
-		var clipped_w := minf(desired_w, clip.y) if clip.z > 0.5 else desired_w
+		var support_bounds: Vector2 = cached.support_bounds
+		var clip := _clip_width_to_support_bounds(support_bounds, desired_w)
+		var clipped_w := clip.y
 		if clipped_w < MIN_SHADOW_WIDTH:
 			continue
 		var tangent := Vector2(cos(angle), sin(angle))
-		var center_offset := clip.x if clip.z > 0.5 else 0.0
+		var center_offset := clip.x
 		var umbra_sz := Vector2.ZERO
 		var umbra_mult := 0.0
 		if h < UMBRA_MAX_DROP and not is_flying:
@@ -341,7 +343,8 @@ func _collect_npc_shadows(host: Node, space: PhysicsDirectSpaceState2D, cull_rec
 			h = maxf(0.0, hit_pos.y - gpos.y)
 			var normal: Vector2 = hit.get("normal", Vector2.UP)
 			angle = clampf(atan2(normal.x, -normal.y), -0.55, 0.55)
-			var clip: Vector3 = cached.clip
+			var support_bounds: Vector2 = cached.support_bounds
+			var clip := _clip_width_to_support_bounds(support_bounds, npc_w)
 			if clip.y < MIN_SHADOW_WIDTH:
 				continue
 			final_w = clip.y
@@ -356,25 +359,25 @@ func _collect_npc_shadows(host: Node, space: PhysicsDirectSpaceState2D, cull_rec
 		_push_shadow(to_local(shadow_world), Vector2(final_w, npc_h), angle, 0.84, umbra_sz, umbra_mult)
 
 
-func _cached_actor_ground(host: Node, space: PhysicsDirectSpaceState2D, actor: Node2D, foot_probe: Vector2, max_drop: float, is_flying: bool, base_w: float) -> Dictionary:
+func _cached_actor_ground(host: Node, space: PhysicsDirectSpaceState2D, actor: Node2D, foot_probe: Vector2, max_drop: float, is_flying: bool, probe_w: float) -> Dictionary:
 	var iid := actor.get_instance_id()
 	if _ray_cache.has(iid):
 		var cached: Dictionary = _ray_cache[iid]
 		var prev_probe: Vector2 = cached.probe
 		var age_frames := _frame_counter - int(cached.frame)
-		if prev_probe.distance_squared_to(foot_probe) <= 4.0 and (not is_flying or age_frames < 6):
+		if prev_probe.distance_squared_to(foot_probe) <= 4.0 and absf(float(cached.probe_w) - probe_w) <= 0.5 and (not is_flying or age_frames < 6):
 			return cached
 	var exclude_rids: Array[RID] = []
 	if actor is CollisionObject2D:
 		exclude_rids.append((actor as CollisionObject2D).get_rid())
 	var hit := _cast_ground_ray(host, space, foot_probe + Vector2(0.0, -14.0), foot_probe + Vector2(0.0, max_drop), exclude_rids)
-	var clip := Vector3(0.0, base_w, 0.0)
+	var support_bounds := Vector2(-probe_w * 0.5, probe_w * 0.5)
 	if not hit.is_empty():
 		var hit_pos: Vector2 = hit.position
 		var normal: Vector2 = hit.get("normal", Vector2.UP)
 		var angle := clampf(atan2(normal.x, -normal.y), -0.60, 0.60)
-		clip = _clip_shadow_to_ledge(host, space, hit_pos, angle, base_w, exclude_rids)
-	var entry := {"probe": foot_probe, "frame": _frame_counter, "hit": hit, "clip": clip}
+		support_bounds = _probe_ledge_support_bounds(host, space, hit_pos, angle, probe_w, exclude_rids)
+	var entry := {"probe": foot_probe, "probe_w": probe_w, "frame": _frame_counter, "hit": hit, "support_bounds": support_bounds}
 	_ray_cache[iid] = entry
 	return entry
 
@@ -410,17 +413,17 @@ func _search_ledge_edge(host: Node, space: PhysicsDirectSpaceState2D, surface_wo
 	return lo
 
 
-func _clip_shadow_to_ledge(host: Node, space: PhysicsDirectSpaceState2D, surface_world: Vector2, angle: float, desired_w: float, exclude: Array[RID]) -> Vector3:
-	var half_w := desired_w * 0.5
+func _probe_ledge_support_bounds(host: Node, space: PhysicsDirectSpaceState2D, surface_world: Vector2, angle: float, probe_w: float, exclude: Array[RID]) -> Vector2:
+	var half_w := probe_w * 0.5
 	if half_w <= 1.0:
-		return Vector3(0.0, desired_w, 0.0)
+		return Vector2(-half_w, half_w)
 	if space == null and not _has_rock_ray(host):
-		return Vector3(0.0, desired_w, 0.0)
+		return Vector2(-half_w, half_w)
 	var tangent := Vector2(cos(angle), sin(angle))
 	var left_ok := _has_floor_support(host, space, surface_world, tangent, -half_w, exclude)
 	var right_ok := _has_floor_support(host, space, surface_world, tangent, half_w, exclude)
 	if left_ok and right_ok:
-		return Vector3(0.0, desired_w, 0.0)
+		return Vector2(-half_w, half_w)
 	var center_ok := _has_floor_support(host, space, surface_world, tangent, 0.0, exclude)
 	var left_bound := -half_w
 	var right_bound := half_w
@@ -438,18 +441,32 @@ func _clip_shadow_to_ledge(host: Node, space: PhysicsDirectSpaceState2D, surface
 		var inner_l := _has_floor_support(host, space, surface_world, tangent, -inner_off, exclude)
 		var inner_r := _has_floor_support(host, space, surface_world, tangent, inner_off, exclude)
 		if not inner_l and not inner_r:
-			return Vector3(0.0, desired_w, 0.0)
+			return Vector2(-half_w, half_w)
 		var anchor := -inner_off if inner_l else inner_off
 		left_bound = _search_ledge_edge(host, space, surface_world, tangent, anchor, -half_w, exclude) + EDGE_TRIM_INSET
 		right_bound = _search_ledge_edge(host, space, surface_world, tangent, anchor, half_w, exclude) - EDGE_TRIM_INSET
 	left_bound = maxf(left_bound, -half_w)
 	right_bound = minf(right_bound, half_w)
-	var clipped_w := right_bound - left_bound
+	return Vector2(left_bound, right_bound)
+
+
+func _clip_width_to_support_bounds(support_bounds: Vector2, desired_w: float) -> Vector3:
+	var half_w := desired_w * 0.5
+	if half_w <= 1.0:
+		return Vector3(0.0, desired_w, 0.0)
+	var clamp_left := maxf(-half_w, support_bounds.x)
+	var clamp_right := minf(half_w, support_bounds.y)
+	var clipped_w := clamp_right - clamp_left
 	if clipped_w < MIN_SHADOW_WIDTH:
 		return Vector3(0.0, 0.0, 1.0)
-	var center_off := (left_bound + right_bound) * 0.5
+	var center_off := (clamp_left + clamp_right) * 0.5
 	var was_clipped := 1.0 if clipped_w < desired_w - 0.5 else 0.0
 	return Vector3(center_off, clipped_w, was_clipped)
+
+
+func _clip_shadow_to_ledge(host: Node, space: PhysicsDirectSpaceState2D, surface_world: Vector2, angle: float, desired_w: float, exclude: Array[RID]) -> Vector3:
+	var bounds := _probe_ledge_support_bounds(host, space, surface_world, angle, desired_w, exclude)
+	return _clip_width_to_support_bounds(bounds, desired_w)
 
 
 func _cast_ground_ray(host: Node, space: PhysicsDirectSpaceState2D, from_world: Vector2, to_world: Vector2, exclude: Array[RID]) -> Dictionary:

@@ -190,6 +190,70 @@ func _verify_six_biome_weather_and_wake() -> void:
 	host.current_room_id = "boss_chamber"
 	motes._process(0.05)
 	check(motes.active_mote_count == 24 and is_equal_approx(motes.active_density_scale, 0.5), "boss room reduces WorldAtmosphereMotes density to 24 (50%)")
+
+	# Verify Obsidian Pilgrim Boss-room 50% density keeps 50/50 ember-to-ash ratio and bidirectional spin.
+	motes.configure("obsidian_pilgrim", sample_chapter)
+	host.current_room_id = "boss_chamber"
+	motes._process(0.05)
+	await process_frame
+	var obs_profile: Dictionary = motes.biome_weather_profile()
+	var ember_total := 0
+	var ash_total := 0
+	var ember_pos_spin := 0
+	var ember_neg_spin := 0
+	var ash_pos_spin := 0
+	var ash_neg_spin := 0
+	var mid_ember := 0
+	var mid_ash := 0
+	var near_ember := 0
+	var near_ash := 0
+	for i in MOTES_SCRIPT.MOTE_COUNT:
+		if motes.active_density_scale < 0.75 and (i % 2 == 1):
+			continue
+		var is_ash: bool = motes._variant[i] == 1
+		var spin_val: float = motes._spin[i]
+		if is_ash:
+			ash_total += 1
+			if i < MOTES_SCRIPT.MID_COUNT:
+				mid_ash += 1
+			else:
+				near_ash += 1
+			if spin_val > 0.0:
+				ash_pos_spin += 1
+			elif spin_val < 0.0:
+				ash_neg_spin += 1
+		else:
+			ember_total += 1
+			if i < MOTES_SCRIPT.MID_COUNT:
+				mid_ember += 1
+			else:
+				near_ember += 1
+			if spin_val > 0.0:
+				ember_pos_spin += 1
+			elif spin_val < 0.0:
+				ember_neg_spin += 1
+	check(motes.active_mote_count == 24 and is_equal_approx(motes.active_density_scale, 0.5), "obsidian_pilgrim boss room reduces active motes to 24 (50%)")
+	check(int(obs_profile.active_primary_count) == 12 and int(obs_profile.active_secondary_count) == 12, "obsidian_pilgrim boss room profile reports balanced 12 embers and 12 ash flakes")
+	check(ember_total == 12 and ash_total == 12, "obsidian_pilgrim boss room retains 50/50 split of 12 embers and 12 cooling ash flakes (got %d/%d)" % [ember_total, ash_total])
+	check(mid_ember == 8 and mid_ash == 8 and near_ember == 4 and near_ash == 4, "obsidian_pilgrim boss room preserves 50/50 ember-to-ash balance across mid and near layers")
+	check(ember_pos_spin == 6 and ember_neg_spin == 6 and ash_pos_spin == 6 and ash_neg_spin == 6, "obsidian_pilgrim boss room preserves balanced bidirectional spin for both embers and ash")
+
+	# Verify Salt Archive Boss-room primary vellum flakes also keep bidirectional spin.
+	motes.configure("salt_archive", sample_chapter)
+	host.current_room_id = "boss_chamber"
+	motes._process(0.05)
+	var salt_pos_spin := 0
+	var salt_neg_spin := 0
+	for i in MOTES_SCRIPT.MOTE_COUNT:
+		if motes.active_density_scale < 0.75 and (i % 2 == 1):
+			continue
+		if motes._variant[i] == 0:
+			if motes._spin[i] > 0.0:
+				salt_pos_spin += 1
+			elif motes._spin[i] < 0.0:
+				salt_neg_spin += 1
+	check(salt_pos_spin == 8 and salt_neg_spin == 8, "salt_archive boss room preserves bidirectional tumbling spin on surviving vellum flakes")
+
 	host.current_room_id = "room_a"
 	motes._process(0.05)
 	check(motes.active_mote_count == 48 and is_equal_approx(motes.active_density_scale, 1.0), "returning to normal room restores 48 motes")
@@ -339,6 +403,43 @@ func _verify_ledge_clipped_dual_umbra_shadows() -> void:
 	var enemy_center_x: float = shadows._centers[1].x
 	var enemy_half_w: float = shadows._sizes[1].x * 0.5
 	check(enemy_center_x + enemy_half_w <= 300.5, "enemy shadow at ledge brink clips cleanly to solid platform edge (got %.2f)" % (enemy_center_x + enemy_half_w))
+
+	# 9. Airborne enemy near ledge during penumbra expansion (base_w=76 at x=261, drop=56px -> expanded desired_w=86.64px must not overhang x=300).
+	enemy.body_size = Vector2(80.0, 60.0)
+	enemy.ground_clearance = 36.0
+	enemy.global_position = Vector2(261.0, 200.0 - 36.0 - 56.0)
+	shadows.sync_shadows()
+	await process_frame
+	check(shadows.active_shadow_count() >= 2, "collects airborne near-ledge enemy shadow during penumbra expansion")
+	var expand_center_x: float = shadows._centers[1].x
+	var expand_w: float = shadows._sizes[1].x
+	var expand_right_x := expand_center_x + expand_w * 0.5
+	check(expand_w > 76.0 and expand_w < 86.0, "airborne near-ledge enemy expands left side while trimming right penumbra overhang (got width %.2f)" % expand_w)
+	check(expand_right_x <= 300.0, "airborne near-ledge enemy expanded shadow never overhangs cliff edge x=300.0 (got %.2f)" % expand_right_x)
+	check(expand_center_x < 261.0, "airborne near-ledge enemy expanded shadow recenters onto solid support")
+
+	# 10. High-altitude enemy shadow contraction stays centered when contracted width fits inside ledge support.
+	enemy.global_position = Vector2(266.0, 200.0 - 36.0 - 132.0)
+	shadows.sync_shadows()
+	await process_frame
+	check(shadows.active_shadow_count() >= 2, "collects high-altitude contracted enemy shadow")
+	var high_center_x: float = shadows._centers[1].x
+	var high_w: float = shadows._sizes[1].x
+	check(high_w > 50.0 and high_w < 68.0, "high-altitude enemy shadow contracts smoothly below base_w (got %.2f)" % high_w)
+	check(absf(high_center_x - 266.0) <= 0.1, "high-altitude contracted enemy shadow stays centered under enemy without base_w clip drift (got %.2f)" % high_center_x)
+	check(high_center_x + high_w * 0.5 <= 300.0, "high-altitude contracted enemy shadow stays inside cliff edge x=300.0")
+
+	# 10b. High-altitude enemy closer to brink clips strictly to contracted span without base_w left drift.
+	enemy.global_position = Vector2(285.0, 200.0 - 36.0 - 132.0)
+	shadows.sync_shadows()
+	await process_frame
+	check(shadows.active_shadow_count() >= 2, "collects high-altitude brink enemy shadow")
+	var high_edge_center_x: float = shadows._centers[1].x
+	var high_edge_w: float = shadows._sizes[1].x
+	var high_edge_left := high_edge_center_x - high_edge_w * 0.5
+	var high_edge_right := high_edge_center_x + high_edge_w * 0.5
+	check(high_edge_right <= 300.0, "high-altitude brink enemy shadow stays <= 300.0 (got %.2f)" % high_edge_right)
+	check(absf(high_edge_left - (285.0 - high_w * 0.5)) <= 0.5, "high-altitude brink enemy shadow keeps exact contracted left edge (got %.2f vs %.2f)" % [high_edge_left, 285.0 - high_w * 0.5])
 
 	host.free()
 	await process_frame
