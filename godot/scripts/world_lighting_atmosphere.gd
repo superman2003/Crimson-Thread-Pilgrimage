@@ -245,6 +245,11 @@ static func mote_bokeh_texture() -> Texture2D:
 var _view_rect := Rect2(0.0, 0.0, 1024.0, 576.0)
 var _has_view := false
 var _reduced_flash := false
+var _drawn_once := false
+var _last_view_rect := Rect2()
+var _last_dark_suppressed := false
+var _last_reduced_flash := false
+var _last_hit_active_any := false
 
 
 func configure(theme: String, chapter: Dictionary) -> void:
@@ -253,6 +258,11 @@ func configure(theme: String, chapter: Dictionary) -> void:
 	region_id = String(chapter.get("id", ""))
 	elapsed = 0.0
 	dark_room_suppressed = false
+	_drawn_once = false
+	_last_view_rect = Rect2()
+	_last_dark_suppressed = false
+	_last_reduced_flash = false
+	_last_hit_active_any = false
 	_last_far_glint_count = 0
 	_last_near_glint_count = 0
 	_last_hit_corona_count = 0
@@ -352,6 +362,14 @@ func _build_deterministic_shafts(chapter: Dictionary) -> void:
 			var p1 := top_center + Vector2(top_w * 0.5, 0.0)
 			var p2 := bot_center + Vector2(bot_w * 0.5, 0.0)
 			var p3 := bot_center + Vector2(-bot_w * 0.5, 0.0)
+			var local_pts := PackedVector2Array([
+				p0 - top_center,
+				p1 - top_center,
+				p2 - top_center,
+				p3 - top_center,
+			])
+			if not _is_valid_polygon(local_pts):
+				continue
 			var bounds := Rect2(p0, Vector2.ZERO).expand(p1).expand(p2).expand(p3)
 			var strength := rng.randf_range(0.82, 1.12) * (1.0 if idx == 0 else 0.82)
 			shafts.append({
@@ -359,6 +377,7 @@ func _build_deterministic_shafts(chapter: Dictionary) -> void:
 				"p1": p1,
 				"p2": p2,
 				"p3": p3,
+				"local_pts": local_pts,
 				"top_center": top_center,
 				"bot_center": bot_center,
 				"top_w": top_w,
@@ -414,10 +433,24 @@ func _process(delta: float) -> void:
 		_observe_new_combat_contacts(host)
 		_advance_hit_flashes(dt)
 	_sync_shader_uniforms()
-	if ticked or prev_elapsed != elapsed or _has_any_active_hit_flash() or _has_view:
-		if far_motes_node != null:
+	var any_hit := _has_any_active_hit_flash()
+	var hit_changed := any_hit or _last_hit_active_any
+	var view_changed := (not _drawn_once) \
+		or (not _last_view_rect.position.is_equal_approx(_view_rect.position)) \
+		or (not _last_view_rect.size.is_equal_approx(_view_rect.size)) \
+		or (_last_dark_suppressed != dark_room_suppressed) \
+		or (_last_reduced_flash != _reduced_flash)
+	var time_changed := ticked or prev_elapsed != elapsed
+	if view_changed or time_changed or hit_changed:
+		if _has_view:
+			_drawn_once = true
+		_last_view_rect = _view_rect
+		_last_dark_suppressed = dark_room_suppressed
+		_last_reduced_flash = _reduced_flash
+		_last_hit_active_any = any_hit
+		if far_motes_node != null and (view_changed or time_changed):
 			far_motes_node.queue_redraw()
-		if mid_rays_node != null:
+		if mid_rays_node != null and view_changed:
 			mid_rays_node.queue_redraw()
 		if fore_glow_node != null:
 			fore_glow_node.queue_redraw()
@@ -669,6 +702,93 @@ static func _is_valid_polygon(pts: PackedVector2Array) -> bool:
 	return not Geometry2D.triangulate_polygon(pts).is_empty()
 
 
+static var _quad_uvs := PackedVector2Array([Vector2(0.0, 0.0), Vector2(1.0, 0.0), Vector2(1.0, 1.0), Vector2(0.0, 1.0)])
+
+const OCT_DIRS: Array[Vector2] = [
+	Vector2(1.0, 0.0),
+	Vector2(0.70710678, 0.70710678),
+	Vector2(0.0, 1.0),
+	Vector2(-0.70710678, 0.70710678),
+	Vector2(-1.0, 0.0),
+	Vector2(-0.70710678, -0.70710678),
+	Vector2(0.0, -1.0),
+	Vector2(0.70710678, -0.70710678),
+]
+
+static var _b_pts := PackedVector2Array()
+static var _b_cols := PackedColorArray()
+static var _b_idx := PackedInt32Array()
+
+
+static func _b_clear() -> void:
+	_b_pts.clear()
+	_b_cols.clear()
+	_b_idx.clear()
+
+
+static func _b_flush(ci: RID) -> void:
+	if not _b_idx.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(ci, _b_idx, _b_pts, _b_cols)
+	_b_pts.clear()
+	_b_cols.clear()
+	_b_idx.clear()
+
+
+static func _b_quad(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, col: Color) -> void:
+	var base := _b_pts.size()
+	_b_pts.append(p0)
+	_b_pts.append(p1)
+	_b_pts.append(p2)
+	_b_pts.append(p3)
+	_b_cols.append(col)
+	_b_cols.append(col)
+	_b_cols.append(col)
+	_b_cols.append(col)
+	_b_idx.append(base)
+	_b_idx.append(base + 1)
+	_b_idx.append(base + 2)
+	_b_idx.append(base)
+	_b_idx.append(base + 2)
+	_b_idx.append(base + 3)
+
+
+static func _b_line(a: Vector2, b: Vector2, col: Color, width: float) -> void:
+	var d := b - a
+	var lsq := d.length_squared()
+	if lsq <= 0.0001:
+		return
+	var hw := maxf(0.5, width * 0.5)
+	var n := Vector2(-d.y, d.x) * (hw / sqrt(lsq))
+	_b_quad(a - n, b - n, b + n, a + n, col)
+
+
+static func _b_disc(center: Vector2, radius: float, col: Color) -> void:
+	if radius <= 0.1:
+		return
+	var base := _b_pts.size()
+	_b_pts.append(center)
+	_b_cols.append(col)
+	for k in 8:
+		_b_pts.append(center + OCT_DIRS[k] * radius)
+		_b_cols.append(col)
+	for k in 8:
+		_b_idx.append(base)
+		_b_idx.append(base + 1 + k)
+		_b_idx.append(base + 1 + ((k + 1) % 8))
+
+
+static func _b_arc(center: Vector2, radius: float, a0: float, a1: float, segments: int, col: Color, width: float) -> void:
+	if radius <= 0.2 or segments < 2:
+		return
+	var step := (a1 - a0) / float(segments)
+	var prev := center + Vector2(cos(a0), sin(a0)) * radius
+	for i in range(1, segments + 1):
+		var ang := a0 + float(i) * step
+		var cur := center + Vector2(cos(ang), sin(ang)) * radius
+		_b_line(prev, cur, col, width)
+		prev = cur
+
+
 func _draw_mid_god_rays(canvas: Node2D, quad_tex: Texture2D) -> void:
 	if dark_room_suppressed or not _has_view or quad_tex == null or shafts.is_empty():
 		return
@@ -679,20 +799,12 @@ func _draw_mid_god_rays(canvas: Node2D, quad_tex: Texture2D) -> void:
 	var top_rgb: Color = cfg.ray_top
 	var bot_rgb: Color = cfg.ray_bot
 	var cull := _view_rect.grow(VIEW_CULL_MARGIN)
-	var uvs := PackedVector2Array([Vector2(0.0, 0.0), Vector2(1.0, 0.0), Vector2(1.0, 1.0), Vector2(0.0, 1.0)])
 	for shaft in shafts:
 		var bounds: Rect2 = shaft.bounds
 		if not cull.intersects(bounds):
 			continue
 		var origin: Vector2 = shaft.top_center
-		var pts := PackedVector2Array([
-			(shaft.p0 as Vector2) - origin,
-			(shaft.p1 as Vector2) - origin,
-			(shaft.p2 as Vector2) - origin,
-			(shaft.p3 as Vector2) - origin,
-		])
-		if not _is_valid_polygon(pts):
-			continue
+		var pts: PackedVector2Array = shaft.local_pts
 		var a := clampf(base_alpha * float(shaft.strength), 0.0, 0.36)
 		var c_top := Color(top_rgb.r, top_rgb.g, top_rgb.b, a)
 		var c_bot := Color(bot_rgb.r, bot_rgb.g, bot_rgb.b, a * 0.85)
@@ -700,7 +812,7 @@ func _draw_mid_god_rays(canvas: Node2D, quad_tex: Texture2D) -> void:
 		canvas.draw_polygon(
 			pts,
 			PackedColorArray([c_top, c_top, c_bot, c_bot]),
-			uvs,
+			_quad_uvs,
 			quad_tex
 		)
 	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -754,6 +866,7 @@ func _draw_fore_atmosphere(canvas: Node2D, glow_tex: Texture2D, bokeh_tex: Textu
 		var hit_col: Color = cfg.hit_color
 		var core_col: Color = cfg.corona_core
 		var gleam_col: Color = cfg.corona_gleam
+		_b_clear()
 		for i in _hit_active.size():
 			if _hit_active[i] == 0:
 				continue
@@ -764,24 +877,24 @@ func _draw_fore_atmosphere(canvas: Node2D, glow_tex: Texture2D, bokeh_tex: Textu
 			if not cull.intersects(hrect):
 				continue
 			_last_hit_corona_count += 1
-			# Layer A: outer soft radial additive wash.
+			# Layer A: outer soft radial additive wash (keeps glow_tex batch contiguous).
 			canvas.draw_texture_rect(glow_tex, hrect, false, Color(hit_col.r, hit_col.g, hit_col.b, float(prof.outer_alpha)))
-			# Layer B: inner ivory-gold specular core + tight hot pinpoint.
+			# Layer B: inner ivory-gold specular core + tight hot pinpoint (deferred to single tri-array batch).
 			var core_r := float(prof.core_radius)
 			var core_a := float(prof.core_alpha)
 			if core_r > 2.0 and core_a > 0.01:
 				var crect := Rect2(pos - Vector2(core_r, core_r), Vector2(core_r * 2.0, core_r * 2.0))
 				canvas.draw_texture_rect(glow_tex, crect, false, Color(core_col.r, core_col.g, core_col.b, core_a))
-				canvas.draw_circle(pos, maxf(2.0, core_r * 0.22), Color(1.0, 0.99, 0.93, core_a * 0.82))
-			# Layer C: subtle cross-axis lens gleam (GLES3-safe diamond blades, no AA lines).
+				_b_disc(pos, maxf(2.0, core_r * 0.22), Color(1.0, 0.99, 0.93, core_a * 0.82))
+			# Layer C: subtle cross-axis lens gleam (batched GLES3-safe diamond blades).
 			var gleam_len := float(prof.gleam_half_len)
 			var gleam_a := float(prof.gleam_alpha)
 			if gleam_len > 4.0 and gleam_a > 0.01:
-				_draw_hit_cross_gleam(canvas, pos, gleam_len, gleam_a, i, gleam_col, core_col)
+				_batch_hit_cross_gleam(pos, gleam_len, gleam_a, i, gleam_col, core_col)
+		_b_flush(canvas.get_canvas_item())
 
 
-func _draw_hit_cross_gleam(
-	canvas: Node2D,
+func _batch_hit_cross_gleam(
 	center: Vector2,
 	half_len: float,
 	alpha: float,
@@ -798,28 +911,10 @@ func _draw_hit_cross_gleam(
 	var v_thick := maxf(1.1, half_len * 0.050)
 	var col_outer := Color(gleam_col.r, gleam_col.g, gleam_col.b, alpha * 0.78)
 	var col_core := Color(core_col.r, core_col.g, core_col.b, alpha * 0.92)
-	var h_poly := PackedVector2Array([
-		center - ux * h_len,
-		center + uy * h_thick,
-		center + ux * h_len,
-		center - uy * h_thick,
-	])
-	var v_poly := PackedVector2Array([
-		center - uy * v_len,
-		center + ux * v_thick,
-		center + uy * v_len,
-		center - ux * v_thick,
-	])
-	canvas.draw_colored_polygon(h_poly, col_outer)
-	canvas.draw_colored_polygon(v_poly, Color(gleam_col.r, gleam_col.g, gleam_col.b, alpha * 0.62))
+	_b_quad(center - ux * h_len, center + uy * h_thick, center + ux * h_len, center - uy * h_thick, col_outer)
+	_b_quad(center - uy * v_len, center + ux * v_thick, center + uy * v_len, center - ux * v_thick, Color(gleam_col.r, gleam_col.g, gleam_col.b, alpha * 0.62))
 	var star_r := maxf(2.4, half_len * 0.14)
-	var core_poly := PackedVector2Array([
-		center - ux * star_r * 1.45,
-		center + uy * star_r * 0.65,
-		center + ux * star_r * 1.45,
-		center - uy * star_r * 0.65,
-	])
-	canvas.draw_colored_polygon(core_poly, col_core)
+	_b_quad(center - ux * star_r * 1.45, center + uy * star_r * 0.65, center + ux * star_r * 1.45, center - uy * star_r * 0.65, col_core)
 
 
 func _draw_far_motes(canvas: Node2D, bokeh_tex: Texture2D) -> void:
@@ -853,10 +948,12 @@ func _draw_mote_field(
 	var t := 0.0 if _reduced_flash else elapsed
 	var alpha_cap := 0.55 if _reduced_flash else 1.0
 	var glint_count := 0
+	var th := theme_id.hash()
+	_b_clear()
 	for i in count:
-		var h0 := _mote_hash(i, seed_salt + 11)
-		var h1 := _mote_hash(i, seed_salt + 37)
-		var h2 := _mote_hash(i, seed_salt + 73)
+		var h0 := _mote_hash_h(i, seed_salt + 11, th)
+		var h1 := _mote_hash_h(i, seed_salt + 37, th)
+		var h2 := _mote_hash_h(i, seed_salt + 73, th)
 		var speed_k := 0.65 + h2 * 0.75
 		var sway := Vector2(sin(t * (0.9 + h0) + h1 * TAU) * 14.0, cos(t * (0.7 + h1) + h0 * TAU) * 9.0)
 		var raw := Vector2(h0 * 4096.0, h1 * 2304.0) + drift * (t * speed_k) + (Vector2.ZERO if _reduced_flash else sway)
@@ -869,15 +966,16 @@ func _draw_mote_field(
 		var boost := 1.0 + shaft_k * (0.18 if _reduced_flash else 0.44)
 		var draw_sz := sz * (1.0 + shaft_k * (0.08 if _reduced_flash else 0.16))
 		var col := Color(base_col.r, base_col.g, base_col.b, clampf(base_col.a * twinkle * alpha_cap * boost, 0.0, 0.85))
+		# Emit all textured bokeh quads contiguously (single GL batch); glints flush after loop.
 		canvas.draw_texture_rect(bokeh_tex, Rect2(Vector2(wx - draw_sz * 0.5, wy - draw_sz * 0.5), Vector2(draw_sz, draw_sz)), false, col)
 		if shaft_k > 0.08:
 			glint_count += 1
-			_draw_mote_glint(canvas, pos, draw_sz, shaft_k, twinkle, t, h0, h1, h2, is_far, cfg)
+			_batch_mote_glint(pos, draw_sz, shaft_k, twinkle, t, h0, h1, h2, is_far, cfg)
+	_b_flush(canvas.get_canvas_item())
 	return glint_count
 
 
-func _draw_mote_glint(
-	canvas: Node2D,
+func _batch_mote_glint(
 	pos: Vector2,
 	sz: float,
 	shaft_k: float,
@@ -902,18 +1000,18 @@ func _draw_mote_glint(
 	match theme_id:
 		"moss_cavern":
 			# Golden bell-pollen rings: concentric pollen halo + tiny sunlit pollen core.
-			canvas.draw_arc(pos, r, 0.0, TAU, 12, c_prim, 1.15 if is_far else 1.35)
-			canvas.draw_arc(pos, r * 0.52, 0.0, TAU, 10, c_sec, 0.95)
-			canvas.draw_circle(pos, maxf(1.1, r * 0.22), Color(1.0, 0.98, 0.84, ga * 0.92))
+			_b_arc(pos, r, 0.0, TAU, 8, c_prim, 1.15 if is_far else 1.35)
+			_b_arc(pos, r * 0.52, 0.0, TAU, 6, c_sec, 0.95)
+			_b_disc(pos, maxf(1.1, r * 0.22), Color(1.0, 0.98, 0.84, ga * 0.92))
 		"rain_foundry":
 			# Cyan-amber steam glints: oblique dual-tone droplet sheen + rising mist streak.
 			var ang := -0.45 + (h0 - 0.5) * 0.35
 			var dir := Vector2(cos(ang), sin(ang))
 			var perp := Vector2(-dir.y, dir.x)
-			canvas.draw_line(pos - dir * (r * 1.15), pos + dir * (r * 0.35), c_prim, 1.3)
-			canvas.draw_line(pos - dir * (r * 0.20) + perp * 1.4, pos + dir * (r * 1.10) + perp * 1.4, c_sec, 1.2)
-			canvas.draw_arc(pos, r * 0.62, -PI * 0.85, -PI * 0.15, 7, c_prim, 1.1)
-			canvas.draw_circle(pos, maxf(1.1, r * 0.22), Color(0.92, 0.99, 1.0, ga * 0.85))
+			_b_line(pos - dir * (r * 1.15), pos + dir * (r * 0.35), c_prim, 1.3)
+			_b_line(pos - dir * (r * 0.20) + perp * 1.4, pos + dir * (r * 1.10) + perp * 1.4, c_sec, 1.2)
+			_b_arc(pos, r * 0.62, -PI * 0.85, -PI * 0.15, 5, c_prim, 1.1)
+			_b_disc(pos, maxf(1.1, r * 0.22), Color(0.92, 0.99, 1.0, ga * 0.85))
 		"salt_archive":
 			# Diamond salt-crystal facets: crisp 4-point rotated prism diamond + specular bar.
 			var rot := (h1 - 0.5) * 0.45 + (0.0 if _reduced_flash else sin(t * 0.8 + h0 * TAU) * 0.14)
@@ -921,61 +1019,54 @@ func _draw_mote_glint(
 			var v := Vector2(-u.y, u.x)
 			var rx := r * 0.92
 			var ry := r * 1.28
-			var diamond := PackedVector2Array([
-				pos - v * ry,
-				pos + u * rx,
-				pos + v * ry,
-				pos - u * rx,
-			])
-			canvas.draw_colored_polygon(diamond, Color(p_col.r, p_col.g, p_col.b, ga * 0.42))
-			canvas.draw_polyline(PackedVector2Array([diamond[0], diamond[1], diamond[2], diamond[3], diamond[0]]), c_prim, 1.1)
-			canvas.draw_line(pos - u * (rx * 0.72), pos + u * (rx * 0.72), c_sec, 1.0)
+			var d0 := pos - v * ry
+			var d1 := pos + u * rx
+			var d2 := pos + v * ry
+			var d3 := pos - u * rx
+			_b_quad(d0, d1, d2, d3, Color(p_col.r, p_col.g, p_col.b, ga * 0.42))
+			_b_line(d0, d1, c_prim, 1.1)
+			_b_line(d1, d2, c_prim, 1.1)
+			_b_line(d2, d3, c_prim, 1.1)
+			_b_line(d3, d0, c_prim, 1.1)
+			_b_line(pos - u * (rx * 0.72), pos + u * (rx * 0.72), c_sec, 1.0)
 		"string_greenhouse":
 			# Bioluminescent double-halo spores: twin concentric luminous rings + inner seed.
 			var pulse := 1.0 if _reduced_flash else (0.90 + 0.14 * sin(t * (1.8 + h2) + h1 * TAU))
-			canvas.draw_arc(pos, r * 1.15 * pulse, 0.0, TAU, 12, c_prim, 1.05)
-			canvas.draw_arc(pos, r * 0.64, 0.0, TAU, 10, c_sec, 1.15)
-			canvas.draw_circle(pos, maxf(1.3, r * 0.28), Color(0.98, 1.0, 0.86, ga * 0.90))
+			_b_arc(pos, r * 1.15 * pulse, 0.0, TAU, 8, c_prim, 1.05)
+			_b_arc(pos, r * 0.64, 0.0, TAU, 6, c_sec, 1.15)
+			_b_disc(pos, maxf(1.3, r * 0.28), Color(0.98, 1.0, 0.86, ga * 0.90))
 		"obsidian_pilgrim":
 			# Rising ember-ash sparks: wind-sheared glowing spark tail + bright ash kernel.
-			var drift_dir := Vector2(-0.78, -0.62).normalized()
+			var drift_dir := Vector2(-0.78269, -0.62241)
 			var tail_len := r * (1.85 + h2 * 0.65)
 			var perp := Vector2(-drift_dir.y, drift_dir.x)
-			var spark_poly := PackedVector2Array([
+			_b_quad(
 				pos + drift_dir * (r * 0.55),
 				pos + perp * maxf(1.1, r * 0.28),
 				pos - drift_dir * tail_len,
 				pos - perp * maxf(1.1, r * 0.28),
-			])
-			canvas.draw_colored_polygon(spark_poly, Color(p_col.r, p_col.g, p_col.b, ga * 0.72))
-			canvas.draw_line(pos + drift_dir * (r * 0.45), pos - drift_dir * (tail_len * 0.78), c_sec, 1.15)
-			canvas.draw_circle(pos + drift_dir * (r * 0.18), maxf(1.2, r * 0.26), Color(1.0, 0.96, 0.80, ga * 0.95))
+				Color(p_col.r, p_col.g, p_col.b, ga * 0.72)
+			)
+			_b_line(pos + drift_dir * (r * 0.45), pos - drift_dir * (tail_len * 0.78), c_sec, 1.15)
+			_b_disc(pos + drift_dir * (r * 0.18), maxf(1.2, r * 0.26), Color(1.0, 0.96, 0.80, ga * 0.95))
 		"silent_crown":
 			# Silver needle-star motes: fine asymmetric 4-ray silver needle star + crimson-silk pip.
 			var needle_v := r * 1.55
 			var needle_h := r * 1.12
 			var w_v := maxf(0.85, r * 0.18)
 			var w_h := maxf(0.85, r * 0.16)
-			var v_ray := PackedVector2Array([
-				pos + Vector2(0.0, -needle_v),
-				pos + Vector2(w_v, 0.0),
-				pos + Vector2(0.0, needle_v),
-				pos + Vector2(-w_v, 0.0),
-			])
-			var h_ray := PackedVector2Array([
-				pos + Vector2(-needle_h, 0.0),
-				pos + Vector2(0.0, w_h),
-				pos + Vector2(needle_h, 0.0),
-				pos + Vector2(0.0, -w_h),
-			])
-			canvas.draw_colored_polygon(v_ray, c_prim)
-			canvas.draw_colored_polygon(h_ray, Color(p_col.r, p_col.g, p_col.b, ga * 0.82))
-			canvas.draw_circle(pos, maxf(1.05, r * 0.22), c_sec)
+			_b_quad(pos + Vector2(0.0, -needle_v), pos + Vector2(w_v, 0.0), pos + Vector2(0.0, needle_v), pos + Vector2(-w_v, 0.0), c_prim)
+			_b_quad(pos + Vector2(-needle_h, 0.0), pos + Vector2(0.0, w_h), pos + Vector2(needle_h, 0.0), pos + Vector2(0.0, -w_h), Color(p_col.r, p_col.g, p_col.b, ga * 0.82))
+			_b_disc(pos, maxf(1.05, r * 0.22), c_sec)
+
+
+static func _mote_hash_h(index: int, salt: int, th: int) -> float:
+	var n: int = (index * 2654435761) ^ (salt * 2246822519) ^ th
+	return float(posmod(n, 10000)) / 10000.0
 
 
 func _mote_hash(index: int, salt: int) -> float:
-	var n: int = (index * 2654435761) ^ (salt * 2246822519) ^ theme_id.hash()
-	return float(posmod(n, 10000)) / 10000.0
+	return _mote_hash_h(index, salt, theme_id.hash())
 
 
 func _check_dark_room_active(host: Node) -> bool:
