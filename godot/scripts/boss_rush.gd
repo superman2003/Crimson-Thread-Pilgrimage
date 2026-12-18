@@ -824,7 +824,8 @@ func _refresh() -> void:
 		else:
 			quit_hint.text = "长按 Esc / Back 退出连战"
 	if is_instance_valid(stage_banner):
-		stage_banner.configure_banner(maxi(0, stage), stages.size(), in_mid_rest, active_bindings)
+		var banner_stage := mini(stage + 1, stages.size()) if in_mid_rest else maxi(0, stage)
+		stage_banner.configure_banner(banner_stage, stages.size(), in_mid_rest, active_bindings)
 
 func _persist_earned_badges_to_save(earned_flags: Dictionary) -> void:
 	if earned_flags.is_empty() or return_path.is_empty():

@@ -154,8 +154,10 @@ class StatueAltarShowcase extends Control:
 	var _motion_redraws := 0
 	var last_draw_primitives := 0
 
-	func _ready() -> void:
+	func _init() -> void:
 		name = "StatueAltarShowcase"
+
+	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		focus_mode = Control.FOCUS_NONE
 		if custom_minimum_size == Vector2.ZERO:
@@ -488,8 +490,10 @@ class PantheonBindingPlaque extends Control:
 	var _motion_redraws := 0
 	var last_draw_primitives := 0
 
-	func _ready() -> void:
+	func _init() -> void:
 		name = "PantheonBindingPlaque"
+
+	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		focus_mode = Control.FOCUS_NONE
 		if custom_minimum_size == Vector2.ZERO:
@@ -672,8 +676,10 @@ class MidRushSanctuaryBackdrop extends Control:
 	var _motion_redraws := 0
 	var last_draw_primitives := 0
 
-	func _ready() -> void:
+	func _init() -> void:
 		name = "MidRushSanctuaryBackdrop"
+
+	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		focus_mode = Control.FOCUS_NONE
 		resized.connect(queue_redraw)

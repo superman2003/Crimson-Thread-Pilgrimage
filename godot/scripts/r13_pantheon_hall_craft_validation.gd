@@ -22,6 +22,17 @@ var failures := 0
 var shot_dir := ""
 
 
+class StubRushWorld extends Node:
+	var active_overlay := ""
+	func _sync_ui_input_lock() -> void:
+		pass
+
+
+class StubRushStage extends Node:
+	var boss_actor: Node
+	var demo_complete := false
+
+
 func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--screenshot-dir="):
@@ -397,6 +408,100 @@ func _verify_mid_rush_sanctuary_and_banner() -> void:
 			"Stage banner configures stage %d / 6 cleanly" % (stg + 1))
 		check_draw_budget(banner, "MidRushSanctuaryBackdrop banner stage=%d" % stg)
 	banner.queue_free()
+	await frames(3)
+
+	# Verify default names from _init() and custom caller name preservation across _ready().
+	var name_host := Control.new()
+	root.add_child(name_host)
+	var default_altar := CHROME.StatueAltarShowcase.new()
+	var custom_altar := CHROME.StatueAltarShowcase.new()
+	custom_altar.name = "CustomAltarChrome"
+	var default_plaque := CHROME.PantheonBindingPlaque.new()
+	var custom_plaque := CHROME.PantheonBindingPlaque.new()
+	custom_plaque.name = "CustomPlaqueChrome"
+	var default_backdrop := CHROME.MidRushSanctuaryBackdrop.new()
+	var custom_backdrop := CHROME.MidRushSanctuaryBackdrop.new()
+	custom_backdrop.name = "StageBannerChrome"
+	for ctrl in [default_altar, custom_altar, default_plaque, custom_plaque, default_backdrop, custom_backdrop]:
+		name_host.add_child(ctrl)
+	await frames(2)
+	check(default_altar.name == "StatueAltarShowcase" and custom_altar.name == "CustomAltarChrome",
+		"StatueAltarShowcase sets default name in _init() without clobbering custom caller name")
+	check(default_plaque.name == "PantheonBindingPlaque" and custom_plaque.name == "CustomPlaqueChrome",
+		"PantheonBindingPlaque sets default name in _init() without clobbering custom caller name")
+	check(default_backdrop.name == "MidRushSanctuaryBackdrop" and custom_backdrop.name == "StageBannerChrome",
+		"MidRushSanctuaryBackdrop sets default name in _init() without clobbering custom caller name")
+	name_host.queue_free()
+	await frames(2)
+
+	# Verify real BossRush StageBannerChrome node name and mid-rest completed_gates == 3 parity.
+	var starter := StubRushWorld.new()
+	root.add_child(starter)
+	current_scene = starter
+	await frames(2)
+	var rush := RUSH.new()
+	rush.stages = ["s0", "s1", "s2", "s3", "s4", "s5"]
+	rush.stage_clear_delay = 0.0
+	rush.make_stage = func(_path: String): return StubRushStage.new()
+	rush.make_world = func(): return StubRushWorld.new()
+	rush.begin(starter, {"bindings": ["needle", "silk"], "mid_rest_enabled": true, "mid_rest_duration": 10.0})
+	await flush_draw()
+
+	var rush_banner: Control = rush.stage_banner
+	check(is_instance_valid(rush_banner) and rush_banner.name == "StageBannerChrome" and rush.get_node_or_null("StageBannerChrome") == rush_banner,
+		"BossRush preserves StageBannerChrome node name in scene tree")
+	check(int(rush_banner.get("completed_gates")) == 0 and int(rush_banner.get("current_gate")) == 0 and not bool(rush_banner.get("is_mid_rest")),
+		"BossRush stage 1 initializes StageBannerChrome to 0 completed / gate 1 active")
+
+	# Clear gates 1..3 (stages 0, 1, 2) through real BossRush._process() to enter mid-rest.
+	for _cleared_idx in range(RUSH.MID_REST_AFTER_STAGE + 1):
+		var st: Node = rush.scene
+		var boss := Node.new()
+		st.boss_actor = boss
+		st.add_child(boss)
+		for _w in 8:
+			await process_frame
+			if rush.fighting:
+				break
+		st.demo_complete = true
+		for _w in 8:
+			await process_frame
+			if rush.scene != st:
+				break
+	await flush_draw()
+
+	var rest_room := rush.scene as RUSH.MidRushShrineRoom
+	check(rush.stage == RUSH.MID_REST_AFTER_STAGE and rush.in_mid_rest and rest_room != null,
+		"BossRush enters real MidRushShrineRoom after clearing stage 3 (stage == MID_REST_AFTER_STAGE)")
+	var rest_backdrop: Control = rest_room.sanctuary_backdrop if rest_room != null else null
+	check(is_instance_valid(rest_backdrop) and int(rest_backdrop.get("completed_gates")) == 3,
+		"MidRushShrineRoom sanctuary_backdrop reports 3 completed gates during intermission")
+	rush._refresh()
+	await flush_draw()
+	check(bool(rush_banner.get("is_mid_rest")) and int(rush_banner.get("completed_gates")) == 3 and rest_backdrop != null and int(rush_banner.get("completed_gates")) == int(rest_backdrop.get("completed_gates")),
+		"BossRush mid-rest _refresh() keeps StageBannerChrome at 3 conquered gold gates matching sanctuary_backdrop")
+	check_draw_budget(rush_banner, "BossRush mid-rest StageBannerChrome")
+
+	# Advance past intermission into stage 4 and confirm gate 4 becomes active with 3 conquered.
+	rush.complete_mid_rest()
+	await flush_draw()
+	check(not rush.in_mid_rest and rush.stage == RUSH.MID_REST_AFTER_STAGE + 1,
+		"BossRush complete_mid_rest() advances to stage 4")
+	check(not bool(rush_banner.get("is_mid_rest")) and int(rush_banner.get("completed_gates")) == 3 and int(rush_banner.get("current_gate")) == 3,
+		"BossRush stage 4 keeps 3 conquered gates and activates gate 4 on StageBannerChrome")
+
+	# Cleanly retire BossRush and its stub scene so OpenGL3 --verbose has zero leaks.
+	rush.done = true
+	if is_instance_valid(rush.scene):
+		var active_scene: Node = rush.scene
+		rush.scene = null
+		if active_scene.get_parent() != null:
+			active_scene.get_parent().remove_child(active_scene)
+		active_scene.queue_free()
+	if rush.get_parent() != null:
+		rush.get_parent().remove_child(rush)
+	rush.queue_free()
+	current_scene = null
 	await frames(3)
 
 
