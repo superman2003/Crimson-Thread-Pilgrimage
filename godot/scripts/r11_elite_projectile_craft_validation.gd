@@ -75,10 +75,13 @@ func _frames(count: int) -> void:
 
 func _flush_render_frame() -> void:
 	await process_frame
-	if RenderingServer.render_loop_enabled:
+	if DisplayServer.get_name() == "headless":
+		RenderingServer.force_draw(false)
+	elif RenderingServer.render_loop_enabled:
 		await RenderingServer.frame_post_draw
 	else:
 		RenderingServer.force_draw(false)
+	await process_frame
 
 
 func _count_descendants_by_class(node: Node, class_names: Array[String]) -> int:
@@ -256,16 +259,60 @@ func _verify_elite_aura_behavior_and_accessibility() -> void:
 		player.set_meta("accessibility", {"flash_enabled": true})
 		aura._process(0.05)
 
-		# Viewport culling.
+		# Viewport culling & static-mode re-entry redraw regression (real draw flush, no manual queue_redraw).
 		var saved_pos := ground_elite.position
 		var cull_clock: float = aura.elapsed
 		ground_elite.position = Vector2(90000, 90000)
 		aura._process(0.05)
-		var state_culled: Dictionary = aura.sample_visual_state()
-		_check(aura.offscreen_culled and is_equal_approx(aura.elapsed, cull_clock) and is_zero_approx(float(state_culled.max_alpha)), "offscreen elite aura is viewport-culled with zero draw alpha")
+		await _flush_render_frame()
+		_check(aura.offscreen_culled and not aura.visible and is_equal_approx(aura.elapsed, cull_clock) and is_zero_approx(aura.last_max_drawn_alpha), "offscreen elite aura hides, freezes, and clears drawn alpha without manual redraw")
+		# Waking residency while still off-screen must keep aura hidden and culled.
+		ground_elite.set_meta("world_residency_active", false)
+		aura._process(0.05)
+		ground_elite.set_meta("world_residency_active", true)
+		aura._process(0.05)
+		await _flush_render_frame()
+		_check(aura.offscreen_culled and not aura.visible and is_zero_approx(aura.last_max_drawn_alpha), "residency wake while still off-screen keeps elite aura hidden and culled")
 		ground_elite.position = saved_pos
 		aura._process(0.05)
-		_check(not aura.offscreen_culled, "returning to viewport restores elite aura")
+		await _flush_render_frame()
+		_check(not aura.offscreen_culled and aura.visible and aura.last_max_drawn_alpha > 0.35, "returning to viewport restores elite aura visibility and real drawn alpha")
+
+		# Full on-screen -> off-screen -> re-enter cycle under DECORATIVE_MOTION.enabled = false (no state change, no manual queue_redraw).
+		DECORATIVE_MOTION.enabled = false
+		aura._process(0.05)
+		await _flush_render_frame()
+		_check(aura.visible and not aura.offscreen_culled and aura.last_max_drawn_alpha > 0.35, "static mode (DECORATIVE_MOTION=false) draws visible elite aura on-screen")
+		var static_clock: float = aura.elapsed
+		ground_elite.position = Vector2(90000, 90000)
+		aura._process(0.05)
+		await _flush_render_frame()
+		_check(aura.offscreen_culled and not aura.visible and is_zero_approx(aura.last_max_drawn_alpha), "static mode off-screen culling hides aura and clears last_max_drawn_alpha")
+		ground_elite.position = saved_pos
+		aura._process(0.05)
+		await _flush_render_frame()
+		_check(not aura.offscreen_culled and aura.visible and aura.is_frozen and is_equal_approx(aura.elapsed, static_clock) and aura.last_max_drawn_alpha > 0.35 and aura.ground_ring_visible, "static mode viewport re-entry automatically redraws elite aura without manual queue_redraw (alpha=%.3f)" % aura.last_max_drawn_alpha)
+
+		# Elite spawned off-screen under DECORATIVE_MOTION=false also draws on first viewport entry.
+		var offscreen_spawn := ENEMY_SCRIPT.new()
+		offscreen_spawn.configure({"id": "probe_offscreen_static_elite", "kind": "corridor_heavy", "hp": 12, "elite": true}, "", false, {})
+		offscreen_spawn.position = Vector2(90000, 90000)
+		host.add_child(offscreen_spawn)
+		offscreen_spawn.set_physics_process(false)
+		var offscreen_aura := ELITE_AURA.ensure_attached(offscreen_spawn)
+		_check(offscreen_aura != null, "off-screen static elite mounts EnemyEliteAura")
+		if offscreen_aura != null:
+			offscreen_aura.set_process(false)
+			offscreen_aura._process(0.05)
+			await _flush_render_frame()
+			_check(offscreen_aura.offscreen_culled and not offscreen_aura.visible and is_zero_approx(offscreen_aura.last_max_drawn_alpha), "off-screen spawned elite stays hidden with zero drawn alpha")
+			offscreen_spawn.position = saved_pos
+			offscreen_aura._process(0.05)
+			await _flush_render_frame()
+			_check(not offscreen_aura.offscreen_culled and offscreen_aura.visible and offscreen_aura.last_max_drawn_alpha > 0.35, "off-screen spawned elite draws immediately upon first viewport entry under DECORATIVE_MOTION=false")
+		offscreen_spawn.queue_free()
+		DECORATIVE_MOTION.enabled = true
+		aura._process(0.05)
 
 		# Residency suspension.
 		ground_elite.set_meta("world_residency_active", false)
@@ -600,6 +647,26 @@ func _verify_real_gl_render_pixels() -> void:
 	await _flush_render_frame()
 	_check(aura.last_max_drawn_alpha > 0.0 and aura.last_max_drawn_alpha <= ELITE_AURA.REDUCED_FLASH_MAX_ALPHA + 0.001, "real GL reduced-flash _draw clamps elite aura <= 0.35 (got %.3f)" % aura.last_max_drawn_alpha)
 	_check(shot.last_wake_alpha <= 0.42 and beam.last_beam_corona_alpha <= 0.58, "real GL reduced-flash _draw clamps projectile wake and beam corona")
+
+	# Verify real GL pixels clear on offscreen cull and redraw on viewport re-entry under DECORATIVE_MOTION=false (no manual queue_redraw).
+	player.set_meta("accessibility", {"flash_enabled": true})
+	DECORATIVE_MOTION.enabled = false
+	aura._process(0.05)
+	await _flush_render_frame()
+	var saved_gl_pos := elite.position
+	elite.position = Vector2(90000, 90000)
+	aura._process(0.05)
+	await _flush_render_frame()
+	var img_culled := view.get_texture().get_image()
+	var culled_lit := _count_lit_pixels(img_culled, Rect2i(65, 110, 110, 125), bg.color)
+	_check(not aura.visible and aura.offscreen_culled and culled_lit == 0, "real GL off-screen cull clears elite aura pixels completely (%d)" % culled_lit)
+	elite.position = saved_gl_pos
+	aura._process(0.05)
+	await _flush_render_frame()
+	var img_reentered := view.get_texture().get_image()
+	var reentered_lit := _count_lit_pixels(img_reentered, Rect2i(65, 110, 110, 125), bg.color)
+	_check(aura.visible and not aura.offscreen_culled and reentered_lit >= 60 and aura.last_max_drawn_alpha > 0.35, "real GL static-mode viewport re-entry redraws elite aura pixels without manual queue_redraw (%d)" % reentered_lit)
+	DECORATIVE_MOTION.enabled = true
 
 	shot.cancel()
 	beam.cancel()

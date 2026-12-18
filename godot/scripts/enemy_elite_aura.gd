@@ -38,6 +38,7 @@ var _last_reduced_flash := false
 var _last_motion_enabled := true
 var _last_fade_bucket := -1
 var _last_intensity_bucket := -1
+var _last_offscreen_culled := false
 
 var _wisp_phase := PackedFloat32Array()
 var _wisp_x_norm := PackedFloat32Array()
@@ -118,6 +119,7 @@ func setup(actor: Node) -> void:
 	offscreen_culled = false
 	_last_fade_bucket = -1
 	_last_intensity_bucket = -1
+	_last_offscreen_culled = false
 	queue_redraw()
 
 
@@ -183,13 +185,15 @@ func _dirty_static_state(state_str: String) -> bool:
 		or reduced_flash != _last_reduced_flash \
 		or motion_on != _last_motion_enabled \
 		or fade_bucket != _last_fade_bucket \
-		or intensity_bucket != _last_intensity_bucket
+		or intensity_bucket != _last_intensity_bucket \
+		or offscreen_culled != _last_offscreen_culled
 	if dirty:
 		_last_state = state_str
 		_last_reduced_flash = reduced_flash
 		_last_motion_enabled = motion_on
 		_last_fade_bucket = fade_bucket
 		_last_intensity_bucket = intensity_bucket
+		_last_offscreen_culled = offscreen_culled
 	return dirty
 
 
@@ -207,6 +211,8 @@ func _process(delta: float) -> void:
 		offscreen_culled = false
 		ground_ring_visible = false
 		dorsal_halo_visible = false
+		last_max_drawn_alpha = 0.0
+		_last_fade_bucket = -1
 		return
 	if _is_paused_or_locked(actor):
 		is_frozen = true
@@ -232,11 +238,19 @@ func _process(delta: float) -> void:
 	else:
 		fade_alpha = minf(1.0, fade_alpha + safe_delta * 5.0) if fade_alpha < 1.0 else 1.0
 
+	var was_culled := offscreen_culled
+	var was_hidden := not visible
 	var in_view := _is_in_viewport()
 	offscreen_culled = not in_view
 	if offscreen_culled:
-		visible = true
+		visible = false
 		is_frozen = true
+		ground_ring_visible = false
+		dorsal_halo_visible = false
+		_last_offscreen_culled = true
+		if not was_culled or not was_hidden:
+			last_max_drawn_alpha = 0.0
+			queue_redraw()
 		return
 
 	visible = true
@@ -250,7 +264,8 @@ func _process(delta: float) -> void:
 	if not DECORATIVE_MOTION.enabled:
 		threat_intensity = target_intensity
 		is_frozen = true
-		if _dirty_static_state(state_str) or actor_dying:
+		var static_dirty := _dirty_static_state(state_str)
+		if was_culled or was_hidden or static_dirty or actor_dying:
 			queue_redraw()
 		return
 
@@ -258,7 +273,8 @@ func _process(delta: float) -> void:
 	var stepped := _motion.step(actor, safe_delta, _local_bounds)
 	elapsed = _motion.elapsed
 	is_frozen = not _motion.active(actor, _local_bounds)
-	if stepped or actor_dying or _dirty_static_state(state_str):
+	var static_dirty := _dirty_static_state(state_str)
+	if stepped or was_culled or was_hidden or actor_dying or static_dirty:
 		queue_redraw()
 
 
