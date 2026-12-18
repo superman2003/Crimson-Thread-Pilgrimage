@@ -6,6 +6,255 @@ const ART := preload("res://scripts/hand_drawn_assets.gd")
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const SPEAKER_TITLE_WIDTH := 740.0
 const TITLE_CONTROL_GAP := 12.0
+const PORTRAIT_WELL_RECT := Rect2(Vector2(18.0, 16.0), Vector2(188.0, 220.0))
+const DIVIDER_RULE_Y := 88.5
+const DIVIDER_RULE_X0 := 221.0
+const DIVIDER_RULE_X1 := 1075.0
+
+const PAL_TARNISHED_BRASS := Color("a88754")
+const PAL_BRASS_DARK := Color("4c3920")
+const PAL_GOLD_HIGHLIGHT := Color("dec088")
+const PAL_COPPER := Color("b29168")
+const PAL_VELLUM := Color("d6c39c")
+const PAL_VELLUM_STITCH := Color("8d7755")
+const PAL_CANDLE_GLOW := Color("e8a148")
+const PAL_CANDLE_CORE := Color("f8d99a")
+const PAL_THREAD := Color("c85450")
+const PAL_CRIMSON_DARK := Color("5a1d22")
+const PAL_OBSIDIAN := Color("091317")
+
+class DialoguePortraitFrame extends Control:
+    const ANIM_STEP := 1.0 / 30.0
+    var portrait_ref: WeakRef
+    var candle_glow_active := false
+    var candle_glow_strength := 0.0
+    var _phase := 0.0
+    var _redraw_accum := 0.0
+
+    func _ready() -> void:
+        mouse_filter = Control.MOUSE_FILTER_IGNORE
+        focus_mode = Control.FOCUS_NONE
+        resized.connect(queue_redraw)
+        visibility_changed.connect(sync_portrait_state)
+
+    func _motion_enabled() -> bool:
+        if ResourceLoader.exists("res://scripts/decorative_motion.gd", "Script"):
+            var motion_script: Variant = load("res://scripts/decorative_motion.gd")
+            if motion_script is Script:
+                var enabled_val: Variant = motion_script.get("enabled")
+                if enabled_val is bool:
+                    return enabled_val
+        return true
+
+    func sync_portrait_state() -> void:
+        var portrait: Variant = portrait_ref.get_ref() if portrait_ref != null else null
+        var has_tex := is_instance_valid(portrait) and portrait is TextureRect and (portrait as TextureRect).texture != null
+        var motion_on := _motion_enabled()
+        var next_strength := 0.0
+        if has_tex:
+            if motion_on:
+                next_strength = 0.90 + 0.10 * sin(_phase * 3.8)
+            else:
+                next_strength = 0.92
+                _phase = 0.0
+                _redraw_accum = 0.0
+        else:
+            _phase = 0.0
+            _redraw_accum = 0.0
+        var changed := has_tex != candle_glow_active or not is_equal_approx(next_strength, candle_glow_strength)
+        candle_glow_active = has_tex
+        candle_glow_strength = next_strength
+        if changed:
+            queue_redraw()
+
+    func _process(delta: float) -> void:
+        if not is_visible_in_tree():
+            if candle_glow_active:
+                sync_portrait_state()
+            return
+        var portrait: Variant = portrait_ref.get_ref() if portrait_ref != null else null
+        var has_tex := is_instance_valid(portrait) and portrait is TextureRect and (portrait as TextureRect).texture != null
+        if not has_tex:
+            if candle_glow_active or not is_zero_approx(candle_glow_strength):
+                candle_glow_active = false
+                candle_glow_strength = 0.0
+                _phase = 0.0
+                _redraw_accum = 0.0
+                queue_redraw()
+            return
+        if not _motion_enabled():
+            var changed := not candle_glow_active or not is_equal_approx(candle_glow_strength, 0.92)
+            candle_glow_active = true
+            candle_glow_strength = 0.92
+            _phase = 0.0
+            _redraw_accum = 0.0
+            if changed:
+                queue_redraw()
+            return
+        var step_dt := clampf(delta, 0.0, 0.1)
+        _phase += step_dt
+        _redraw_accum += step_dt
+        var was_inactive := not candle_glow_active
+        candle_glow_active = true
+        candle_glow_strength = 0.90 + 0.10 * sin(_phase * 3.8)
+        if was_inactive or _redraw_accum >= ANIM_STEP:
+            _redraw_accum = fmod(_redraw_accum, ANIM_STEP)
+            queue_redraw()
+
+    func _draw_diamond(center: Vector2, rx: float, ry: float, fill: Color, rim: Color) -> void:
+        var pts := PackedVector2Array([
+            center + Vector2(0.0, -ry),
+            center + Vector2(rx, 0.0),
+            center + Vector2(0.0, ry),
+            center + Vector2(-rx, 0.0),
+        ])
+        draw_colored_polygon(pts, fill)
+        var loop := PackedVector2Array(pts)
+        loop.append(pts[0])
+        draw_polyline(loop, rim, 0.9, true)
+
+    func _draw_stitched_matting(mat: Rect2) -> void:
+        # Subtle recessed vellum inner mat border.
+        draw_rect(mat, Color(PAL_VELLUM, 0.42), false, 1.0, true)
+        draw_rect(mat.grow(-2.0), Color(PAL_BRASS_DARK, 0.65), false, 0.85, true)
+        # Hand-stitched folio dashes along all four inner vellum edges.
+        var stitch_tint := Color(PAL_VELLUM_STITCH, 0.62)
+        var inset := 3.5
+        var dash := 3.6
+        var stride := 9.0
+        var x := mat.position.x + 12.0
+        while x + dash <= mat.end.x - 12.0:
+            draw_line(Vector2(x, mat.position.y + inset), Vector2(x + dash, mat.position.y + inset), stitch_tint, 0.8, true)
+            draw_line(Vector2(x, mat.end.y - inset), Vector2(x + dash, mat.end.y - inset), stitch_tint, 0.8, true)
+            x += stride
+        var y := mat.position.y + 12.0
+        while y + dash <= mat.end.y - 12.0:
+            draw_line(Vector2(mat.position.x + inset, y), Vector2(mat.position.x + inset, y + dash), stitch_tint, 0.8, true)
+            draw_line(Vector2(mat.end.x - inset, y), Vector2(mat.end.x - inset, y + dash), stitch_tint, 0.8, true)
+            y += stride
+
+    func _draw_candle_underglow(well: Rect2, strength: float) -> void:
+        var s := clampf(strength, 0.0, 1.0)
+        if s <= 0.01:
+            return
+        var mid_x := well.position.x + well.size.x * 0.5
+        var sill_y := well.end.y - 12.0
+        # Soft layered warm candle-rim wash along the portrait stage sill (never obscures the face).
+        var layers := [
+            [Vector2(well.size.x * 0.44, 24.0), 0.10],
+            [Vector2(well.size.x * 0.34, 16.0), 0.14],
+            [Vector2(well.size.x * 0.22, 9.0), 0.19],
+        ]
+        for layer in layers:
+            var rx: float = layer[0].x
+            var ry: float = layer[0].y
+            var alpha: float = float(layer[1]) * s
+            var fan := PackedVector2Array()
+            var segs := 18
+            for i in segs + 1:
+                var a := PI + (float(i) / float(segs)) * PI
+                fan.append(Vector2(mid_x + cos(a) * rx, sill_y + 8.0 + sin(a) * ry))
+            draw_colored_polygon(fan, Color(PAL_CANDLE_GLOW, alpha))
+        # Subtle warm amber bounce light along the lower-left and lower-right matting bevels.
+        var rim_alpha := 0.24 * s
+        draw_line(Vector2(well.position.x + 3.0, well.end.y - 52.0), Vector2(well.position.x + 3.0, well.end.y - 4.0), Color(PAL_CANDLE_GLOW, rim_alpha), 1.4, true)
+        draw_line(Vector2(well.end.x - 3.0, well.end.y - 52.0), Vector2(well.end.x - 3.0, well.end.y - 4.0), Color(PAL_CANDLE_GLOW, rim_alpha), 1.4, true)
+        draw_line(Vector2(well.position.x + 12.0, well.end.y - 4.0), Vector2(well.end.x - 12.0, well.end.y - 4.0), Color(PAL_CANDLE_CORE, 0.34 * s), 1.5, true)
+        # Warm taper reflection bead seated on the brass pedestal sill.
+        draw_circle(Vector2(mid_x, sill_y + 2.5), 4.5, Color(PAL_CANDLE_GLOW, 0.22 * s))
+        draw_circle(Vector2(mid_x, sill_y + 2.5), 1.9, Color(PAL_CANDLE_CORE, 0.72 * s))
+
+    func _draw_gothic_corner_filigree(well: Rect2) -> void:
+        # Outer tarnished-brass bevel border framing the portrait well.
+        draw_rect(well, PAL_TARNISHED_BRASS, false, 1.5, true)
+        draw_line(well.position, Vector2(well.end.x, well.position.y), Color(PAL_GOLD_HIGHLIGHT, 0.72), 1.0, true)
+        draw_line(Vector2(well.position.x, well.end.y), well.end, Color(PAL_BRASS_DARK, 0.90), 1.3, true)
+        # Ornate gothic corner filigree brackets at all 4 corners.
+        var arm := 18.0
+        var cusp := 7.0
+        var corners := [
+            [well.position, Vector2(1.0, 1.0)],
+            [Vector2(well.end.x, well.position.y), Vector2(-1.0, 1.0)],
+            [Vector2(well.position.x, well.end.y), Vector2(1.0, -1.0)],
+            [well.end, Vector2(-1.0, -1.0)],
+        ]
+        for entry in corners:
+            var origin: Vector2 = entry[0]
+            var dir: Vector2 = entry[1]
+            var p_h := origin + Vector2(dir.x * arm, 0.0)
+            var p_v := origin + Vector2(0.0, dir.y * arm)
+            var p_in := origin + Vector2(dir.x * cusp, dir.y * cusp)
+            # Corner gusset triangle & gilded outer L-bracket.
+            var gusset := PackedVector2Array([
+                origin,
+                origin + Vector2(dir.x * 11.0, 0.0),
+                p_in,
+                origin + Vector2(0.0, dir.y * 11.0),
+            ])
+            draw_colored_polygon(gusset, Color(PAL_OBSIDIAN, 0.78))
+            draw_polyline(PackedVector2Array([p_v, origin, p_h]), PAL_GOLD_HIGHLIGHT, 1.8, true)
+            # Delicate gothic pointed filigree scroll arching inward.
+            draw_polyline(PackedVector2Array([
+                origin + Vector2(dir.x * 12.0, dir.y * 2.5),
+                p_in,
+                origin + Vector2(dir.x * 2.5, dir.y * 12.0),
+            ]), PAL_TARNISHED_BRASS, 1.1, true)
+            draw_line(origin + Vector2(dir.x * 2.0, dir.y * 2.0), p_in + dir * 2.0, Color(PAL_GOLD_HIGHLIGHT, 0.78), 0.9, true)
+            draw_circle(p_in - dir * 2.2, 1.4, PAL_GOLD_HIGHLIGHT)
+        # Top-center gothic arch finial crowning the portrait well.
+        var mid_x := well.position.x + well.size.x * 0.5
+        var top_y := well.position.y
+        draw_polyline(PackedVector2Array([
+            Vector2(mid_x - 24.0, top_y),
+            Vector2(mid_x - 10.0, top_y - 4.0),
+            Vector2(mid_x, top_y - 7.5),
+            Vector2(mid_x + 10.0, top_y - 4.0),
+            Vector2(mid_x + 24.0, top_y),
+        ]), PAL_TARNISHED_BRASS, 1.2, true)
+        _draw_diamond(Vector2(mid_x, top_y - 1.0), 4.0, 3.0, PAL_CRIMSON_DARK, PAL_GOLD_HIGHLIGHT)
+        draw_circle(Vector2(mid_x, top_y - 1.0), 1.3, PAL_THREAD)
+        # Carved pedestal sill hairline beneath the portrait image (y = 215 inside well).
+        var ped_y := well.end.y - 21.0
+        draw_line(Vector2(well.position.x + 8.0, ped_y), Vector2(well.end.x - 8.0, ped_y), Color(PAL_TARNISHED_BRASS, 0.65), 1.0, true)
+        _draw_diamond(Vector2(mid_x, ped_y), 4.2, 2.5, PAL_OBSIDIAN, PAL_GOLD_HIGHLIGHT)
+        draw_circle(Vector2(mid_x, ped_y), 1.15, PAL_THREAD if candle_glow_active else PAL_COPPER)
+
+    func _draw_calligraphic_divider() -> void:
+        # Delicate engraved copper-and-crimson-knot horizontal divider rule between
+        # dialogue_identity (y=57..85) and dialogue_scroll (y=93..233).
+        var y := DIVIDER_RULE_Y
+        var x0 := DIVIDER_RULE_X0
+        var x1 := minf(DIVIDER_RULE_X1, size.x - 24.0)
+        if x1 <= x0 + 60.0:
+            return
+        var knot_x := x0 + 28.0
+        # Primary engraved copper rule + gentle warm upper highlight along the speaker side.
+        draw_line(Vector2(x0 + 6.0, y), Vector2(knot_x - 8.0, y), Color(PAL_COPPER, 0.85), 1.1, true)
+        draw_line(Vector2(knot_x + 8.0, y), Vector2(x1 - 8.0, y), Color(PAL_COPPER, 0.68), 1.0, true)
+        draw_line(Vector2(knot_x + 10.0, y - 0.9), Vector2(minf(x1 - 40.0, x0 + 420.0), y - 0.9), Color(PAL_GOLD_HIGHLIGHT, 0.34), 0.75, true)
+        # Left calligraphic quill anchor & flanking copper diamond beads.
+        _draw_diamond(Vector2(x0 + 3.0, y), 3.0, 2.2, PAL_OBSIDIAN, PAL_GOLD_HIGHLIGHT)
+        _draw_diamond(Vector2(knot_x - 12.0, y), 2.2, 1.8, PAL_OBSIDIAN, PAL_COPPER)
+        _draw_diamond(Vector2(knot_x + 12.0, y), 2.2, 1.8, PAL_OBSIDIAN, PAL_COPPER)
+        # Focal crimson silk knot seated gracefully along the rule.
+        var kc := Vector2(knot_x, y)
+        draw_line(kc + Vector2(-7.5, -2.2), kc + Vector2(7.5, 2.2), Color(PAL_THREAD, 0.86), 1.15, true)
+        draw_line(kc + Vector2(-7.5, 2.2), kc + Vector2(7.5, -2.2), Color(PAL_THREAD, 0.86), 1.15, true)
+        _draw_diamond(kc, 5.2, 3.0, PAL_CRIMSON_DARK, PAL_THREAD)
+        draw_circle(kc, 1.35, PAL_GOLD_HIGHLIGHT)
+        # Right calligraphic terminal finial.
+        _draw_diamond(Vector2(x1 - 4.0, y), 3.0, 2.2, PAL_OBSIDIAN, PAL_COPPER)
+
+    func _draw() -> void:
+        if size.x <= 240.0 or size.y <= 240.0:
+            return
+        var well := PORTRAIT_WELL_RECT
+        var mat := well.grow(-3.0)
+        if candle_glow_active:
+            _draw_candle_underglow(well, candle_glow_strength)
+        _draw_stitched_matting(mat)
+        _draw_gothic_corner_filigree(well)
+        _draw_calligraphic_divider()
 
 static func build_dialogue(ui: Node) -> void:
     ui.dialogue=ui._panel(ui,"",Vector2(72,374),Vector2(1136,300))
@@ -19,6 +268,13 @@ static func build_dialogue(ui: Node) -> void:
     ui.dialogue_portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     ui.dialogue_portrait.mouse_filter=Control.MOUSE_FILTER_IGNORE
     ui.dialogue.add_child(ui.dialogue_portrait)
+    var portrait_frame := DialoguePortraitFrame.new()
+    portrait_frame.name = "DialoguePortraitFrame"
+    portrait_frame.position = Vector2.ZERO
+    portrait_frame.size = ui.dialogue.size
+    portrait_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    portrait_frame.portrait_ref = weakref(ui.dialogue_portrait)
+    ui.dialogue.add_child(portrait_frame)
     ui.dialogue_name=ui._label(ui.dialogue,"",Vector2(221,19),Vector2(SPEAKER_TITLE_WIDTH,37),TYPE.DISPLAY,ui.GOLD)
     ui.dialogue_name.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
     ui.dialogue_identity=ui._label(ui.dialogue,"",Vector2(221,57),Vector2(770,28),14,ui.MUTED)
@@ -104,6 +360,9 @@ static func show_speaker(ui: Node, area: Area2D) -> void:
             ui.dialogue_quest_button.text="回访心愿"
     speaker_motion(ui, area,true)
     ui.dialogue_portrait.call("bind_speaker", area, ART.item("moss_lens") if history else ART.portrait(String(area.get_meta("npc_id",""))))
+    var portrait_frame: Node = ui.dialogue.get_node_or_null("DialoguePortraitFrame")
+    if is_instance_valid(portrait_frame) and portrait_frame.has_method("sync_portrait_state"):
+        portrait_frame.call("sync_portrait_state")
 
 
 static func speaker_motion(ui: Node, area, talking: bool) -> void:
@@ -263,6 +522,10 @@ static func close_dialogue(ui: Node) -> void:
     remember_dialogue_reading(ui)
     speaker_motion(ui, ui.dialogue_area,false)
     if is_instance_valid(ui.dialogue_portrait): ui.dialogue_portrait.call("release_speaker")
+    if is_instance_valid(ui.dialogue):
+        var portrait_frame: Node = ui.dialogue.get_node_or_null("DialoguePortraitFrame")
+        if is_instance_valid(portrait_frame) and portrait_frame.has_method("sync_portrait_state"):
+            portrait_frame.call("sync_portrait_state")
     var director: Node = ui.level.get("audio_director") as Node if is_instance_valid(ui.level) else null
     if is_instance_valid(director) and director.has_method("stop_npc_voice"): director.call("stop_npc_voice")
     ui.dialogue_area=null
