@@ -1,0 +1,5 @@
+## 2026-12-17：设置与无障碍双井锻铜雕饰与手柄死区游标校准仪（R14-2）
+
+- 新增 `godot/scripts/settings_calibrator_chrome.gd` 并在 `godot/scripts/interface_settings.gd` 的 `begin_settings` 中挂载单个 `SettingsSanctumFiligree` 非交互叶节点，为声音井（`22,98,458x280`）与阅读/画面/手柄井（`500,98,487x280`）补齐双线锻铜框、角扣、中央纵脊与 `y=380` 锻铜分隔线；在声音区加入蚀刻音叉徽记、四条音量滑条背后的分贝刻度、当前选中行金针游标及实时三段共鸣柱，在右侧五条无障碍滑条背后加入黄铜游标刻度与右缘指针。严格保持同步与分帧构建树结构一致、每步新增控件 `<= 32`、不改动任何既有控件位置与焦点链，并遵循 `decorative_motion` 静止冻结与 GLES3 无抗锯齿线、`<= 45` 图元预算。
+- 升级 `godot/scripts/stick_response_meter.gd` 为独立无外部 `preload` 的锻铁凹槽黄铜游标死区校准仪：保留 `axes`、`threshold`、`NAMES`、`response(value, deadzone)` 与 `update_sample(values, deadzone)` 全部签名与数值算法，用琥珀铜斜线死区夹窗、黄铜阈值夹爪、中心零位准星、上排象牙白原始轴菱标与下排鎏金预估输出菱标及绯金张力连线替换原始灰线圆点，所有文本配色均来自顶层 `PAL_*` 常量并采用 `14` 号字阶。
+- 新增 `godot/scripts/r14_settings_calibrator_craft_validation.gd` 与 `.github/contracts/r14-settings-calibrator-craft.yml`，本地完成无头与原生 OpenGL3 验证、`settings_construction_validation.gd`、`controller_comfort_validation.gd`、`settings_remap_validation.gd`、`settings_dialog_layout_validation.gd`、`input_settings_regression_validation.gd`、`dialog_viewport_fit_validation.gd`、`run_reliability_98fd8e2f_r04.py` 及全部 Python 静态门禁检查。
