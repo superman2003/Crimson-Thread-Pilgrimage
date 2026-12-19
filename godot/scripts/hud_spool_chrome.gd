@@ -4,6 +4,7 @@ extends RefCounted
 ## Presentation overlay only: mounts inside ui.hud_card and ui.tactical_cards with
 ## MOUSE_FILTER_IGNORE so HUD occlusion bounds and alpha fades stay 100% identical.
 const MOTION := preload("res://scripts/decorative_motion.gd")
+const RELIQUARY_ART := preload("res://scripts/ui_reliquary_art.gd")
 
 const HUD_NODE_NAME := "HudSpoolFiligree"
 const TACTICAL_NODE_NAME := "TacticalSlotFiligree"
@@ -405,24 +406,38 @@ class HudSpoolFiligree extends Control:
 		draw_line(Vector2(BAR_RIGHT_X, BAR_MID_Y), Vector2(bc.x - 5.5, BAR_MID_Y), PAL_GOLD if bind_ready else PAL_BRASS, 1.5)
 		if bind_ready:
 			draw_arc(bc, 8.6 + 0.9 * pulse, 0.0, TAU, 20, Color(PAL_GOLD, 0.24 + 0.30 * pulse), 1.2)
-		# Drop shadow & recessed iron core.
-		draw_rect(Rect2(bc.x - 5.2, bc.y - 5.8, 10.4, 12.2), Color(PAL_INK, 0.58))
-		draw_rect(Rect2(bc.x - 4.4, bc.y - 4.6, 8.8, 9.2), PAL_DARK_IRON)
-		# Wound silk coils wrapped around the brass bobbin barrel.
-		if has_silk:
-			var coil_half_h := lerpf(2.2, 4.3, fill_ratio)
-			draw_rect(Rect2(bc.x - 4.0, bc.y - coil_half_h, 8.0, coil_half_h * 2.0), deep_tint)
-			var wrap_count := clampi(int(ceil(fill_ratio * 4.0)), 1, 4)
-			for i in wrap_count:
-				var wx := lerpf(bc.x - 3.0, bc.x + 3.0, float(i) / float(maxi(1, wrap_count - 1))) if wrap_count > 1 else bc.x
-				var twist := sin(bobbin_angle + float(i) * 1.05) * 0.8
-				draw_line(Vector2(wx + twist, bc.y - coil_half_h), Vector2(wx - twist, bc.y + coil_half_h), main_tint, 1.2)
-				draw_line(Vector2(wx + twist * 0.5, bc.y - coil_half_h * 0.7), Vector2(wx + twist * 0.5, bc.y - 0.3), Color(glint_tint, 0.62 + 0.28 * winding_boost), 0.85)
-		# Turned left & right brass bobbin flanges.
-		for fx: float in [bc.x - 5.2, bc.x + 4.0]:
-			draw_rect(Rect2(fx, bc.y - 6.6, 2.0, 13.2), PAL_BRASS_DARK)
-			draw_line(Vector2(fx + 0.8, bc.y - 6.6), Vector2(fx + 0.8, bc.y + 6.6), PAL_GOLD if bind_ready else PAL_BRASS, 1.2)
-			draw_line(Vector2(fx + 0.4, bc.y - 6.2), Vector2(fx + 0.4, bc.y - 1.5), PAL_BONE, 0.8)
+		var spool_sheet: Texture2D = RELIQUARY_ART.silk_spool_sheet()
+		if spool_sheet != null:
+			var bobbin_tint := Color(1.06, 1.02, 0.96, 1.0) if bind_ready else (Color(0.96, 0.94, 0.92, 0.96) if has_silk else Color(0.68, 0.68, 0.72, 0.88))
+			draw_texture_rect_region(
+				spool_sheet,
+				Rect2(bc.x - 6.5, bc.y - 10.5, 13.0, 21.0),
+				RELIQUARY_ART.SILK_SPOOL_RECTS["spool"] as Rect2,
+				bobbin_tint
+			)
+			if has_silk:
+				var shimmer := 0.36 + 0.32 * winding_boost + (0.20 * pulse if bind_ready else 0.0)
+				var twist := sin(bobbin_angle) * 1.4
+				draw_line(Vector2(bc.x - 2.6 + twist, bc.y - 3.6), Vector2(bc.x + 2.6 - twist, bc.y + 3.6), Color(glint_tint, shimmer), 1.0)
+		else:
+			# Drop shadow & recessed iron core.
+			draw_rect(Rect2(bc.x - 5.2, bc.y - 5.8, 10.4, 12.2), Color(PAL_INK, 0.58))
+			draw_rect(Rect2(bc.x - 4.4, bc.y - 4.6, 8.8, 9.2), PAL_DARK_IRON)
+			# Wound silk coils wrapped around the brass bobbin barrel.
+			if has_silk:
+				var coil_half_h := lerpf(2.2, 4.3, fill_ratio)
+				draw_rect(Rect2(bc.x - 4.0, bc.y - coil_half_h, 8.0, coil_half_h * 2.0), deep_tint)
+				var wrap_count := clampi(int(ceil(fill_ratio * 4.0)), 1, 4)
+				for i in wrap_count:
+					var wx := lerpf(bc.x - 3.0, bc.x + 3.0, float(i) / float(maxi(1, wrap_count - 1))) if wrap_count > 1 else bc.x
+					var twist := sin(bobbin_angle + float(i) * 1.05) * 0.8
+					draw_line(Vector2(wx + twist, bc.y - coil_half_h), Vector2(wx - twist, bc.y + coil_half_h), main_tint, 1.2)
+					draw_line(Vector2(wx + twist * 0.5, bc.y - coil_half_h * 0.7), Vector2(wx + twist * 0.5, bc.y - 0.3), Color(glint_tint, 0.62 + 0.28 * winding_boost), 0.85)
+			# Turned left & right brass bobbin flanges.
+			for fx: float in [bc.x - 5.2, bc.x + 4.0]:
+				draw_rect(Rect2(fx, bc.y - 6.6, 2.0, 13.2), PAL_BRASS_DARK)
+				draw_line(Vector2(fx + 0.8, bc.y - 6.6), Vector2(fx + 0.8, bc.y + 6.6), PAL_GOLD if bind_ready else PAL_BRASS, 1.2)
+				draw_line(Vector2(fx + 0.4, bc.y - 6.2), Vector2(fx + 0.4, bc.y - 1.5), PAL_BONE, 0.8)
 		# Right-side brass winding-crank finial pin.
 		var pin_c := Vector2(bc.x + 8.0, bc.y)
 		draw_line(Vector2(bc.x + 5.8, bc.y), pin_c, PAL_BRASS, 1.4)

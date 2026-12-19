@@ -3,6 +3,7 @@ extends RefCounted
 ## Moved out of pilgrimage_interface.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const ART := preload("res://scripts/hand_drawn_assets.gd")
+const RELIQUARY_ART := preload("res://scripts/ui_reliquary_art.gd")
 const CHROME := preload("res://scripts/pilgrimage_chrome.gd")
 const SPOOL_CHROME := preload("res://scripts/hud_spool_chrome.gd")
 const HEAL_READOUT := preload("res://scripts/heal_resource_readout.gd")
@@ -41,8 +42,11 @@ static func seal_icon_texture(icon_id: String) -> Texture2D:
         return null
     if _seal_icon_cache.has(icon_id):
         return _seal_icon_cache[icon_id] as Texture2D
-    var path := "res://assets/ui/seals/%s.svg" % icon_id
-    var texture: Texture2D = load(path) as Texture2D if ResourceLoader.exists(path) else null
+    var texture: Texture2D = RELIQUARY_ART.tool_patch_icon_texture(icon_id)
+    if texture == null:
+        var fallback_id := "needle" if icon_id == "tri_pin" else ("mine" if icon_id == "spike_sphere" else icon_id)
+        var path := "res://assets/ui/seals/%s.svg" % fallback_id
+        texture = load(path) as Texture2D if ResourceLoader.exists(path) else null
     _seal_icon_cache[icon_id] = texture
     if texture != null:
         _seal_icon_loads += 1

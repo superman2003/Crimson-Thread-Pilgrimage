@@ -1,6 +1,7 @@
 extends RefCounted
 const CREST_LOOM := preload("res://scripts/crest_loom_chrome.gd")
 const NAMED_TEXT := preload("res://scripts/user_named_text.gd")
+const RELIQUARY_ART := preload("res://scripts/ui_reliquary_art.gd")
 ## Refreshing the build page, loadout restore and changes, entry details, craft cart and the save desk.
 ## Moved out of pilgrimage_interface.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
@@ -235,11 +236,16 @@ static func _create_build_entry_button(ui: Node, system: Variant, snapshot: Dict
     button.set_meta("build_id",id)
     button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
     button.disabled=not can_assign and ui.build_category in ["技能","战具","铭饰"]
-    var icon_path:="res://assets/ui/seals/%s.svg" % id
-    if ResourceLoader.exists(icon_path):
-        button.icon=load(icon_path)
-        button.expand_icon=true
-        button.add_theme_constant_override("icon_max_width",30)
+    var icon_tex: Texture2D = RELIQUARY_ART.tool_patch_icon_texture(id)
+    if icon_tex == null:
+        var fallback_id := "needle" if id == "tri_pin" else ("mine" if id == "spike_sphere" else id)
+        var icon_path := "res://assets/ui/seals/%s.svg" % fallback_id
+        if ResourceLoader.exists(icon_path):
+            icon_tex = load(icon_path) as Texture2D
+    if icon_tex != null:
+        button.icon = icon_tex
+        button.expand_icon = true
+        button.add_theme_constant_override("icon_max_width", 30)
     button.tooltip_text=String(entry.get("description",""))
     button.mouse_entered.connect(func():ui._show_build_detail(entry))
     button.focus_entered.connect(func():
@@ -595,8 +601,13 @@ static func show_build_detail(ui: Node, entry: Dictionary) -> void:
     var player_named: bool = ui.build_category == "构筑" and entry.get("exists", false) and not NAMED_TEXT.is_default_loadout(entry_name)
     ui.build_heading.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED if player_named else Node.AUTO_TRANSLATE_MODE_INHERIT
     ui.build_heading.text=entry_name
-    var icon_path:="res://assets/ui/seals/%s.svg" % String(entry.get("id",""))
-    ui.build_emblem.texture=load(icon_path) if ResourceLoader.exists(icon_path) else null
+    var emblem_id := String(entry.get("id", ""))
+    var emblem_tex: Texture2D = RELIQUARY_ART.tool_patch_icon_texture(emblem_id)
+    if emblem_tex == null:
+        var fallback_emblem := "needle" if emblem_id == "tri_pin" else ("mine" if emblem_id == "spike_sphere" else emblem_id)
+        var icon_path := "res://assets/ui/seals/%s.svg" % fallback_emblem
+        emblem_tex = load(icon_path) as Texture2D if ResourceLoader.exists(icon_path) else null
+    ui.build_emblem.texture = emblem_tex
     var desc := String(entry.get("description","")).strip_edges()
     var lines: Array[String]=[desc]
     var seen_detail_keys := {}

@@ -2,6 +2,7 @@ extends Control
 ## This is the already-paid channel's split, never another available-thread bar.
 ## Red = interruption loss; gold = refundable now; grey = capacity overflow.
 const READOUT = preload("res://scripts/heal_resource_readout.gd")
+const RELIQUARY_ART = preload("res://scripts/ui_reliquary_art.gd")
 var state: Dictionary = {}
 
 static func segments(snapshot: Dictionary, extent: float) -> Array[Dictionary]:
@@ -45,8 +46,19 @@ func _draw() -> void:
     var w := size.x
     var h := maxf(4.0, size.y)
     var mid_y := h * 0.5
-    # Forged obsidian trough and aged-brass bezel rails (kept within compact HUD margin).
-    draw_rect(Rect2(-2.0, -1.5, w + 4.0, h + 3.0), Color(0.07, 0.06, 0.08, 0.92))
+    # Forged obsidian trough and aged-brass bezel rails (kept within compact HUD margin,
+    # strictly clearing HealReservationReadout above y=233).
+    var spool_sheet: Texture2D = RELIQUARY_ART.silk_spool_sheet()
+    if spool_sheet != null:
+        RELIQUARY_ART.draw_three_patch_h(
+            self,
+            spool_sheet,
+            RELIQUARY_ART.SILK_SPOOL_RECTS["gauge"] as Rect2,
+            Rect2(-5.0, -2.0, w + 10.0, h + 4.0),
+            28.0, 28.0, 12.0, 12.0,
+            Color(0.95, 0.92, 0.88, 0.92)
+        )
+    draw_rect(Rect2(-2.0, -1.5, w + 4.0, h + 3.0), Color(0.07, 0.06, 0.08, 0.72 if spool_sheet != null else 0.92))
     draw_rect(Rect2(0.0, 0.0, w, h), Color(0.11, 0.09, 0.11, 0.96))
     draw_line(Vector2(-1.5, -1.0), Vector2(w + 1.5, -1.0), Color("967a4d"), 1.0)
     draw_line(Vector2(-1.5, h + 1.0), Vector2(w + 1.5, h + 1.0), Color("594529"), 1.0)
@@ -55,11 +67,20 @@ func _draw() -> void:
         "return": [Color("d9b879"), Color("fae8bc"), Color("614a24")],
         "capacity": [Color("6b7a73"), Color("b8c7bf"), Color("2f3834")],
     }
+    var fill_src: Rect2 = RELIQUARY_ART.SILK_SPOOL_RECTS["fill"] as Rect2
     for idx in range(parts.size()):
         var part: Dictionary = parts[idx]
         var rect: Rect2 = part.rect
         var tones: Array = palette[part.kind]
         draw_rect(rect, tones[0])
+        if spool_sheet != null and part.kind == "loss" and rect.size.x >= 4.0:
+            var frac := clampf(rect.size.x / maxf(1.0, w), 0.05, 1.0)
+            draw_texture_rect_region(
+                spool_sheet,
+                rect,
+                Rect2(fill_src.position.x, fill_src.position.y, maxf(4.0, fill_src.size.x * frac), fill_src.size.y),
+                Color(1.0, 0.88, 0.86, 0.42)
+            )
         draw_rect(Rect2(rect.position.x, rect.position.y, rect.size.x, 1.0), Color(tones[1], 0.78))
         draw_rect(Rect2(rect.position.x, rect.end.y - 1.0, rect.size.x, 1.0), Color(tones[2], 0.88))
         # Boundaries and segment roles remain readable without depending only on colour.
