@@ -115,6 +115,38 @@ class CrimsonCrossSilkWeb extends Node2D:
 			if receipt == CONTACT.Receipt.REJECTED:
 				hit_player = false
 
+	func _draw_piton_anchor(pos: Vector2, inward: Vector2, alpha: float, accent_col: Color) -> void:
+		var n := inward.orthogonal()
+		var iron := Color(0.18, 0.15, 0.17, clampf(alpha * 1.05, 0.0, 0.96))
+		var rim := Color(0.56, 0.44, 0.32, alpha * 0.92)
+		var plate := PackedVector2Array([
+			pos - inward * 6.5 - n * 4.5,
+			pos + inward * 2.5 - n * 5.5,
+			pos + inward * 8.5,
+			pos + inward * 2.5 + n * 5.5,
+			pos - inward * 6.5 + n * 4.5,
+		])
+		draw_colored_polygon(plate, iron)
+		draw_polyline(PackedVector2Array([plate[0], plate[1], plate[2], plate[3], plate[4], plate[0]]), rim, 1.3)
+		var eyelet := PackedVector2Array([
+			pos + inward * 1.5 - n * 2.4,
+			pos + inward * 5.0,
+			pos + inward * 1.5 + n * 2.4,
+			pos - inward * 1.8,
+		])
+		draw_colored_polygon(eyelet, Color(accent_col.r, accent_col.g, accent_col.b, alpha * 0.92))
+
+	func _draw_harmonic_node(pos: Vector2, dir: Vector2, radius: float, fill_col: Color, rim_col: Color) -> void:
+		var n := dir.orthogonal()
+		var lozenge := PackedVector2Array([
+			pos - dir * (radius * 1.45),
+			pos + n * radius,
+			pos + dir * (radius * 1.45),
+			pos - n * radius,
+		])
+		draw_colored_polygon(lozenge, fill_col)
+		draw_polyline(PackedVector2Array([lozenge[0], lozenge[1], lozenge[2], lozenge[3], lozenge[0]]), rim_col, 1.2)
+
 	func _draw() -> void:
 		if strands.is_empty():
 			return
@@ -122,41 +154,127 @@ class CrimsonCrossSilkWeb extends Node2D:
 		if age < arm_delay:
 			var progress := clampf(age / maxf(0.001, arm_delay), 0.0, 1.0)
 			var taut := is_taut_flashing()
-			var vib_amp := (1.0 - progress) * 2.8 if not taut else 0.0
-			var alpha := lerpf(0.46, 0.88, progress)
-			var wire_col := Color(0.90, 0.22, 0.34, alpha)
+			var vib_amp := (1.0 - progress) * (1.8 if reduced else 3.4) if not taut else 0.0
+			var alpha := lerpf(0.48, 0.90, progress)
+			var outer_col := Color(0.58, 0.08, 0.18, alpha * 0.44)
+			var silk_col := Color(0.92, 0.22, 0.34, alpha)
+			var hot_col := Color(1.0, 0.84, 0.72, alpha * 0.85)
 			if taut:
-				wire_col = Color(0.98, 0.84, 0.68, 0.86) if reduced else Color(1.0, 0.96, 0.92, 0.95)
+				silk_col = Color(0.98, 0.82, 0.66, 0.86) if reduced else Color(1.0, 0.96, 0.92, 0.96)
+				hot_col = Color(0.98, 0.72, 0.56, 0.76) if reduced else Color(1.0, 0.99, 0.95, 1.0)
 			for idx in strands.size():
 				var strand: Dictionary = strands[idx]
 				var a: Vector2 = strand.a - global_position
 				var b: Vector2 = strand.b - global_position
-				var mid := (a + b) * 0.5
-				var normal := (b - a).normalized().orthogonal()
-				var pluck := normal * (sin(age * 46.0 + float(idx) * 1.7) * vib_amp)
-				draw_line(a, b, Color(0.42, 0.06, 0.14, alpha * 0.45), 5.0 if taut else 3.6, true)
-				if absf(vib_amp) > 0.05:
-					draw_polyline(PackedVector2Array([a, mid + pluck, b]), wire_col, 2.2, true)
-				else:
-					draw_line(a, b, wire_col, 3.0, true)
-				draw_circle(a, 3.6, wire_col)
-				draw_circle(b, 3.6, wire_col)
+				var delta_v := b - a
+				var dir := delta_v.normalized() if delta_v.length_squared() > 0.001 else Vector2.RIGHT
+				var normal := dir.orthogonal()
+				var band_w := 3.6 if taut else 2.6
+				var shadow_ribbon := PackedVector2Array([
+					a + normal * (band_w * 0.45),
+					(a + b) * 0.5 + normal * band_w,
+					b + normal * (band_w * 0.45),
+					b - normal * (band_w * 0.45),
+					(a + b) * 0.5 - normal * band_w,
+					a - normal * (band_w * 0.45),
+				])
+				draw_colored_polygon(shadow_ribbon, outer_col)
+				var wave_pts := PackedVector2Array()
+				var sub_pts := PackedVector2Array()
+				for step in 7:
+					var st := float(step) / 6.0
+					var env := sin(st * PI)
+					var osc := sin(age * (28.0 if reduced else 46.0) + float(idx) * 1.7 + st * PI) * vib_amp * env
+					var base_p := a.lerp(b, st)
+					wave_pts.append(base_p + normal * osc)
+					sub_pts.append(base_p - normal * (osc * 0.55))
+				draw_polyline(sub_pts, Color(0.76, 0.14, 0.26, alpha * 0.65), 1.4)
+				draw_polyline(wave_pts, silk_col, 2.5 if taut else 1.9)
+				draw_polyline(wave_pts, hot_col, 1.1)
+				for node_t in [0.25, 0.50, 0.75]:
+					var env_n := sin(node_t * PI)
+					var osc_n := sin(age * (28.0 if reduced else 46.0) + float(idx) * 1.7 + node_t * PI) * vib_amp * env_n
+					var np := a.lerp(b, node_t) + normal * osc_n
+					var nr := (3.6 if node_t == 0.50 else 2.4) * (0.85 if taut else 1.0)
+					_draw_harmonic_node(np, dir, nr, hot_col, silk_col)
+				_draw_piton_anchor(a, dir, alpha, silk_col)
+				_draw_piton_anchor(b, -dir, alpha, silk_col)
 			return
+		_draw_active_shears(reduced)
 
+	func _draw_active_shears(reduced: bool) -> void:
 		var active_elapsed := age - arm_delay
+		var active_ratio := clampf(active_elapsed / maxf(0.01, duration - arm_delay), 0.0, 1.0)
 		var fade := clampf((duration - age) / 0.12, 0.0, 1.0)
 		var snap_flash := clampf(1.0 - active_elapsed / 0.09, 0.0, 1.0) if not reduced else 0.0
-		var glow_col := Color(0.86, 0.14, 0.28, 0.34 * fade)
-		var slash_col := Color(0.96, 0.28, 0.38, 0.88 * fade)
-		var edge_col := Color(1.0, 0.95, 0.88, (0.84 + 0.16 * snap_flash) * fade)
-		for strand: Dictionary in strands:
+		var glow_col := Color(0.84, 0.14, 0.28, (0.30 if reduced else 0.38) * fade)
+		var upper_bevel := Color(0.96, 0.28, 0.38, 0.90 * fade)
+		var lower_bevel := Color(0.46, 0.10, 0.18, 0.88 * fade)
+		var edge_col := Color(1.0, 0.95, 0.88, (0.76 + 0.24 * snap_flash) * fade)
+		var ember_col := Color(1.0, 0.72, 0.32, (0.72 if reduced else 0.94) * fade)
+		var blade_w := hit_radius * (0.74 - 0.16 * active_ratio)
+		var aura_w := hit_radius * (1.28 - 0.24 * active_ratio)
+		for idx in strands.size():
+			var strand: Dictionary = strands[idx]
 			var a: Vector2 = strand.a - global_position
 			var b: Vector2 = strand.b - global_position
-			draw_line(a, b, glow_col, hit_radius * 1.5, true)
-			draw_line(a, b, slash_col, 5.4, true)
-			draw_line(a, b, edge_col, 2.0, true)
-			draw_circle(a, 4.2, edge_col)
-			draw_circle(b, 4.2, edge_col)
+			var delta_v := b - a
+			var dir := delta_v.normalized() if delta_v.length_squared() > 0.001 else Vector2.RIGHT
+			var normal := dir.orthogonal()
+			var p1 := a.lerp(b, 0.20)
+			var p2 := a.lerp(b, 0.80)
+			var aura := PackedVector2Array([
+				a,
+				p1 + normal * aura_w,
+				p2 + normal * aura_w,
+				b,
+				p2 - normal * aura_w,
+				p1 - normal * aura_w,
+			])
+			draw_colored_polygon(aura, glow_col)
+			var upper := PackedVector2Array([
+				a,
+				p1 + normal * blade_w,
+				p2 + normal * (blade_w * 0.82),
+				b,
+				a.lerp(b, 0.50),
+			])
+			var lower := PackedVector2Array([
+				a,
+				a.lerp(b, 0.50),
+				b,
+				p2 - normal * (blade_w * 0.72),
+				p1 - normal * (blade_w * 0.88),
+			])
+			draw_colored_polygon(upper, upper_bevel)
+			draw_colored_polygon(lower, lower_bevel)
+			draw_line(a, b, edge_col, 2.2)
+			_draw_piton_anchor(a, dir, fade, edge_col)
+			_draw_piton_anchor(b, -dir, fade, edge_col)
+			var ember_count := 2 if reduced else 4
+			for e_idx in ember_count:
+				var frac := 0.18 + float(e_idx) * (0.64 / float(maxi(1, ember_count - 1)))
+				var side := -1.0 if ((e_idx + idx) % 2 == 0) else 1.0
+				var drift := (6.0 + 20.0 * active_ratio) * side
+				var ep := a.lerp(b, frac) + normal * drift + dir * (sin(float(idx * 3 + e_idx)) * 7.0 * active_ratio)
+				var es := lerpf(3.2, 1.4, active_ratio)
+				var spark := PackedVector2Array([
+					ep - dir * (es * 1.6),
+					ep + normal * (es * 0.7),
+					ep + dir * (es * 1.6),
+					ep - normal * (es * 0.7),
+				])
+				draw_colored_polygon(spark, ember_col)
+		if strands.size() >= 2:
+			var a0: Vector2 = strands[0].a - global_position
+			var b0: Vector2 = strands[0].b - global_position
+			var a1: Vector2 = strands[1].a - global_position
+			var b1: Vector2 = strands[1].b - global_position
+			var hit_pt: Variant = Geometry2D.segment_intersects_segment(a0, b0, a1, b1)
+			if hit_pt is Vector2:
+				var flare_r := lerpf(13.0, 6.0, active_ratio) * (0.72 if reduced else 1.0)
+				_draw_harmonic_node(hit_pt, Vector2.RIGHT, flare_r, edge_col, upper_bevel)
+				_draw_harmonic_node(hit_pt, Vector2.DOWN, flare_r * 0.85, ember_col, edge_col)
 
 
 static func _is_probe_actor(target_actor: Node) -> bool:

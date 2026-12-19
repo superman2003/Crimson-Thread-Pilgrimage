@@ -461,43 +461,110 @@ class SaltCrystalStele extends Node2D:
 		queue_free()
 
 	func _draw() -> void:
-		var body_col := Color(0.90, 0.88, 0.82, 0.94) if flash_timer <= 0.0 else Color(1.0, 0.98, 0.92, 1.0)
-		var shade_col := Color(0.68, 0.66, 0.62, 0.92)
-		var outline_col := Color(0.16, 0.14, 0.16, 0.88)
-		var rune_col := Color(0.86, 0.72, 0.42, 0.82)
-		var left_facet := PackedVector2Array([
-			Vector2(-13.0, 0.0),
-			Vector2(-11.0, -56.0),
-			Vector2(0.0, -HEIGHT),
-			Vector2(1.0, 0.0),
+		var hit_flash := flash_timer > 0.0
+		var lit_marble := Color(0.95, 0.93, 0.87, 0.96) if not hit_flash else Color(1.0, 0.99, 0.95, 1.0)
+		var prism_mid := Color(0.82, 0.84, 0.84, 0.95) if not hit_flash else Color(0.98, 0.97, 0.92, 1.0)
+		var shade_marble := Color(0.60, 0.61, 0.63, 0.94) if not hit_flash else Color(0.88, 0.87, 0.82, 1.0)
+		var plinth_lit := Color(0.46, 0.44, 0.42, 0.96)
+		var plinth_dark := Color(0.28, 0.26, 0.27, 0.96)
+		var outline_col := Color(0.15, 0.13, 0.16, 0.92)
+		var gilt_col := Color(0.88, 0.74, 0.40, 0.90)
+		var wax_col := Color(0.76, 0.18, 0.24, 0.92)
+		var gleam_col := Color(1.0, 0.98, 0.92, 0.78)
+		# Multi-faceted prismatic salt-marble shaft above the stepped plinth.
+		var left_flank := PackedVector2Array([
+			Vector2(-12.5, -10.0),
+			Vector2(-11.5, -56.0),
+			Vector2(-4.5, -66.0),
+			Vector2(-3.5, -10.0),
 		])
-		var right_facet := PackedVector2Array([
-			Vector2(1.0, 0.0),
+		var center_prism := PackedVector2Array([
+			Vector2(-3.5, -10.0),
+			Vector2(-4.5, -66.0),
 			Vector2(0.0, -HEIGHT),
+			Vector2(4.5, -63.0),
+			Vector2(4.0, -10.0),
+		])
+		var right_flank := PackedVector2Array([
+			Vector2(4.0, -10.0),
+			Vector2(4.5, -63.0),
 			Vector2(12.0, -52.0),
-			Vector2(14.0, 0.0),
+			Vector2(13.0, -10.0),
 		])
-		draw_colored_polygon(left_facet, body_col)
-		draw_colored_polygon(right_facet, shade_col)
+		var apex_crown := PackedVector2Array([
+			Vector2(-4.5, -66.0),
+			Vector2(0.0, -HEIGHT),
+			Vector2(4.5, -63.0),
+			Vector2(0.0, -56.0),
+		])
+		draw_colored_polygon(left_flank, lit_marble)
+		draw_colored_polygon(center_prism, prism_mid)
+		draw_colored_polygon(right_flank, shade_marble)
+		draw_colored_polygon(apex_crown, gleam_col)
+		# Basal two-tier stepped salt-stone plinth with bronze clasp corners.
+		var base_tier := PackedVector2Array([
+			Vector2(-17.0, 0.0),
+			Vector2(-15.5, -6.0),
+			Vector2(15.5, -6.0),
+			Vector2(17.0, 0.0),
+		])
+		var upper_tier := PackedVector2Array([
+			Vector2(-14.0, -6.0),
+			Vector2(-12.5, -11.5),
+			Vector2(12.5, -11.5),
+			Vector2(14.0, -6.0),
+		])
+		draw_colored_polygon(base_tier, plinth_dark)
+		draw_colored_polygon(upper_tier, plinth_lit)
+		draw_line(Vector2(-14.5, -6.0), Vector2(14.5, -6.0), gilt_col, 1.3)
+		draw_polyline(PackedVector2Array([base_tier[0], base_tier[1], base_tier[2], base_tier[3], base_tier[0]]), outline_col, 1.5)
+		draw_polyline(PackedVector2Array([upper_tier[0], upper_tier[1], upper_tier[2], upper_tier[3]]), outline_col, 1.4)
+		# Outer ink silhouette & crystalline vertical bevel ridges.
 		var hull := PackedVector2Array([
-			Vector2(-13.0, 0.0),
-			Vector2(-11.0, -56.0),
+			Vector2(-12.5, -11.0),
+			Vector2(-11.5, -56.0),
+			Vector2(-4.5, -66.0),
 			Vector2(0.0, -HEIGHT),
+			Vector2(4.5, -63.0),
 			Vector2(12.0, -52.0),
-			Vector2(14.0, 0.0),
-			Vector2(-13.0, 0.0),
+			Vector2(13.0, -11.0),
 		])
-		draw_polyline(hull, outline_col, 1.8, true)
-		draw_line(Vector2(0.0, -HEIGHT + 4.0), Vector2(0.5, -6.0), Color(1.0, 0.97, 0.90, 0.65), 1.4, true)
-		draw_line(Vector2(-5.0, -44.0), Vector2(5.0, -38.0), rune_col, 1.4, true)
-		draw_line(Vector2(-4.0, -28.0), Vector2(6.0, -24.0), rune_col, 1.4, true)
+		draw_polyline(hull, outline_col, 1.8)
+		draw_line(Vector2(-4.5, -66.0), Vector2(-3.5, -11.5), gleam_col, 1.2)
+		draw_line(Vector2(4.5, -63.0), Vector2(4.0, -11.5), Color(0.42, 0.43, 0.46, 0.72), 1.1)
+		# Gilded contract-clause seal glyphs and crimson notary wax dot.
+		var cartouche := PackedVector2Array([
+			Vector2(0.0, -53.0),
+			Vector2(6.5, -45.0),
+			Vector2(6.0, -21.0),
+			Vector2(0.0, -15.5),
+			Vector2(-6.0, -21.0),
+			Vector2(-6.5, -45.0),
+			Vector2(0.0, -53.0),
+		])
+		draw_polyline(cartouche, gilt_col, 1.3)
+		draw_line(Vector2(-4.0, -42.0), Vector2(4.0, -40.0), gilt_col, 1.2)
+		draw_line(Vector2(-4.0, -35.0), Vector2(4.0, -33.0), gilt_col, 1.2)
+		draw_line(Vector2(-3.5, -28.0), Vector2(3.5, -26.5), gilt_col, 1.2)
+		var wax_seal := PackedVector2Array([
+			Vector2(0.0, -23.5),
+			Vector2(2.6, -21.0),
+			Vector2(0.0, -18.5),
+			Vector2(-2.6, -21.0),
+		])
+		draw_colored_polygon(wax_seal, wax_col)
 		if hp <= 1:
-			draw_polyline(PackedVector2Array([
-				Vector2(-7.0, -54.0),
-				Vector2(2.0, -40.0),
-				Vector2(-4.0, -22.0),
-				Vector2(5.0, -10.0),
-			]), outline_col, 1.6, true)
+			var crack_main := PackedVector2Array([
+				Vector2(-8.0, -55.0),
+				Vector2(-1.5, -44.0),
+				Vector2(4.0, -36.0),
+				Vector2(-3.5, -24.0),
+				Vector2(5.5, -13.0),
+			])
+			draw_polyline(crack_main, outline_col, 1.8)
+			draw_line(Vector2(-1.5, -44.0), Vector2(-9.5, -36.0), outline_col, 1.3)
+			draw_line(Vector2(4.0, -36.0), Vector2(10.5, -31.0), outline_col, 1.3)
+			draw_polyline(crack_main, gleam_col, 0.9)
 
 
 class MantisCrossSlash extends Node2D:
@@ -575,6 +642,45 @@ class MantisCrossSlash extends Node2D:
 		var c2 := Geometry2D.get_closest_point_to_segment(local, a2, b2)
 		return local.distance_to(c1) <= HIT_RADIUS + 16.0 or local.distance_to(c2) <= HIT_RADIUS + 16.0
 
+	func _draw_quill_blade(p_a: Vector2, p_b: Vector2, half_w: float, upper_col: Color, lower_col: Color, spine_col: Color) -> void:
+		var delta_v := p_b - p_a
+		var dir := delta_v.normalized() if delta_v.length_squared() > 0.001 else Vector2.RIGHT
+		var n := dir.orthogonal()
+		var q1 := p_a.lerp(p_b, 0.24)
+		var mid := p_a.lerp(p_b, 0.50)
+		var q3 := p_a.lerp(p_b, 0.76)
+		var upper := PackedVector2Array([
+			p_a,
+			q1 + n * (half_w * 0.92),
+			mid + n * (half_w * 1.18),
+			q3 + n * (half_w * 0.78),
+			p_b,
+		])
+		var lower := PackedVector2Array([
+			p_a,
+			p_b,
+			q3 - n * (half_w * 0.56),
+			mid - n * (half_w * 0.88),
+			q1 - n * (half_w * 0.62),
+		])
+		draw_colored_polygon(upper, upper_col)
+		draw_colored_polygon(lower, lower_col)
+		draw_line(p_a, p_b, spine_col, maxf(1.2, half_w * 0.34))
+
+	func _draw_wax_seal_center(radius: float, fill_col: Color, rim_col: Color, cross_col: Color) -> void:
+		var pts := PackedVector2Array()
+		for i in 8:
+			var ang := float(i) * (TAU / 8.0) + PI * 0.125
+			var r := radius * (1.0 if i % 2 == 0 else 0.82)
+			pts.append(Vector2(cos(ang) * r, sin(ang) * r))
+		draw_colored_polygon(pts, fill_col)
+		var closed := PackedVector2Array(pts)
+		closed.append(pts[0])
+		draw_polyline(closed, rim_col, 1.5)
+		var c := radius * 0.52
+		draw_line(Vector2(-c, -c * 0.72), Vector2(c, c * 0.72), cross_col, 1.4)
+		draw_line(Vector2(-c, c * 0.72), Vector2(c, -c * 0.72), cross_col, 1.4)
+
 	func _draw() -> void:
 		var a1 := Vector2(-ARM_SPAN, -ARM_SPAN * 0.72)
 		var b1 := Vector2(ARM_SPAN, ARM_SPAN * 0.72)
@@ -582,20 +688,35 @@ class MantisCrossSlash extends Node2D:
 		var b2 := Vector2(ARM_SPAN, -ARM_SPAN * 0.72)
 		if age < arm_delay:
 			var t := clampf(age / maxf(0.01, arm_delay), 0.0, 1.0)
-			var alpha := lerpf(0.45, 0.85, t) * (0.65 if reduced_flash else 1.0)
-			var warn_col := Color(0.96, 0.86, 0.62, alpha)
-			draw_line(a1 * 0.88, b1 * 0.88, warn_col, 2.2, true)
-			draw_line(a2 * 0.88, b2 * 0.88, warn_col, 2.2, true)
-			draw_arc(Vector2.ZERO, lerpf(28.0, 10.0, t), 0.0, TAU, 24, warn_col, 1.8, true)
+			var alpha := lerpf(0.46, 0.88, t) * (0.68 if reduced_flash else 1.0)
+			var warn_gold := Color(0.95, 0.84, 0.56, alpha)
+			var warn_shade := Color(0.54, 0.44, 0.30, alpha * 0.74)
+			var warn_spine := Color(1.0, 0.96, 0.84, alpha * 0.95)
+			var warn_w := lerpf(2.2, 4.2, t)
+			_draw_quill_blade(a1 * 0.90, b1 * 0.90, warn_w, warn_gold, warn_shade, warn_spine)
+			_draw_quill_blade(a2 * 0.90, b2 * 0.90, warn_w, warn_gold, warn_shade, warn_spine)
+			var seal_r := lerpf(26.0, 9.5, t)
+			_draw_wax_seal_center(seal_r, Color(0.68, 0.16, 0.22, alpha * 0.32), warn_gold, warn_spine)
+			var ring_pts := PackedVector2Array()
+			for step in 17:
+				var ang := float(step) / 16.0 * TAU
+				ring_pts.append(Vector2(cos(ang), sin(ang)) * (seal_r * 1.24))
+			draw_polyline(ring_pts, Color(warn_gold, alpha * 0.55), 1.2)
 			return
 		var progress := clampf((age - arm_delay) / maxf(0.01, active_life), 0.0, 1.0)
-		var fade := (1.0 - progress) * (0.68 if reduced_flash else 0.96)
-		var glow := Color(0.92, 0.84, 0.62, fade * 0.42)
-		var core := Color(0.98, 0.96, 0.90, fade)
-		draw_line(a1, b1, glow, 11.0 * (1.0 - progress * 0.35), true)
-		draw_line(a2, b2, glow, 11.0 * (1.0 - progress * 0.35), true)
-		draw_line(a1, b1, core, 4.2 * (1.0 - progress * 0.3), true)
-		draw_line(a2, b2, core, 4.2 * (1.0 - progress * 0.3), true)
+		var fade := (1.0 - progress) * (0.70 if reduced_flash else 0.98)
+		var aura_w := lerpf(11.5, 5.2, progress)
+		var blade_w := lerpf(6.8, 2.8, progress)
+		var aura_col := Color(0.92, 0.82, 0.54, fade * 0.34)
+		var upper_col := Color(0.99, 0.97, 0.91, fade)
+		var lower_col := Color(0.70, 0.71, 0.74, fade * 0.92)
+		var spine_col := Color(1.0, 0.99, 0.96, fade)
+		_draw_quill_blade(a1, b1, aura_w, aura_col, aura_col, Color(aura_col, 0.0))
+		_draw_quill_blade(a2, b2, aura_w, aura_col, aura_col, Color(aura_col, 0.0))
+		_draw_quill_blade(a1, b1, blade_w, upper_col, lower_col, spine_col)
+		_draw_quill_blade(a2, b2, blade_w, upper_col, lower_col, spine_col)
+		var burst_r := lerpf(14.5, 7.5, progress) * (0.80 if reduced_flash else 1.0)
+		_draw_wax_seal_center(burst_r, Color(0.78, 0.16, 0.24, fade * 0.86), Color(0.96, 0.82, 0.44, fade), spine_col)
 
 
 class MantisAfterimage extends Node2D:
@@ -620,16 +741,42 @@ class MantisAfterimage extends Node2D:
 
 	func _draw() -> void:
 		var t := clampf(age / maxf(0.01, lifetime), 0.0, 1.0)
-		var a := (1.0 - t) * (0.36 if reduced_flash else 0.58)
+		var a := (1.0 - t) * (0.38 if reduced_flash else 0.62)
 		var dir := float(facing if facing != 0 else 1)
-		var poly := PackedVector2Array([
-			Vector2(-14.0 * dir, 32.0),
-			Vector2(-6.0 * dir, -38.0),
-			Vector2(18.0 * dir, -52.0),
-			Vector2(8.0 * dir, 32.0),
+		var vellum_veil := PackedVector2Array([
+			Vector2(-20.0 * dir, 34.0),
+			Vector2(-15.0 * dir, -14.0),
+			Vector2(-7.0 * dir, -44.0),
+			Vector2(6.0 * dir, -54.0),
+			Vector2(18.0 * dir, -42.0),
+			Vector2(12.0 * dir, 22.0),
+			Vector2(4.0 * dir, 34.0),
+			Vector2(-6.0 * dir, 24.0),
 		])
-		draw_colored_polygon(poly, Color(0.92, 0.90, 0.84, a))
-		draw_line(Vector2(-18.0 * dir, -12.0), Vector2(36.0 * dir, -34.0), Color(0.98, 0.94, 0.78, a * 1.15), 2.2, true)
+		var silver_facet := PackedVector2Array([
+			Vector2(-10.0 * dir, 20.0),
+			Vector2(-5.0 * dir, -36.0),
+			Vector2(8.0 * dir, -48.0),
+			Vector2(11.0 * dir, -14.0),
+			Vector2(2.0 * dir, 24.0),
+		])
+		var scythe_blade := PackedVector2Array([
+			Vector2(-16.0 * dir, -10.0),
+			Vector2(8.0 * dir, -28.0),
+			Vector2(38.0 * dir, -36.0),
+			Vector2(14.0 * dir, -18.0),
+		])
+		draw_colored_polygon(vellum_veil, Color(0.76, 0.77, 0.79, a * 0.68))
+		draw_colored_polygon(silver_facet, Color(0.95, 0.93, 0.87, a * 0.86))
+		draw_colored_polygon(scythe_blade, Color(0.98, 0.94, 0.78, a * 0.95))
+		draw_polyline(PackedVector2Array([
+			Vector2(-15.0 * dir, -14.0),
+			Vector2(-7.0 * dir, -44.0),
+			Vector2(6.0 * dir, -54.0),
+			Vector2(18.0 * dir, -42.0),
+		]), Color(0.98, 0.96, 0.90, a), 1.4)
+		draw_line(Vector2(-16.0 * dir, -10.0), Vector2(38.0 * dir, -36.0), Color(1.0, 0.98, 0.88, a * 1.1), 1.7)
+		draw_line(Vector2(-22.0 * dir, 12.0), Vector2(-4.0 * dir, -4.0), Color(0.90, 0.82, 0.56, a * 0.65), 1.2)
 
 
 class SaltShardBurst extends Node2D:
@@ -639,6 +786,7 @@ class SaltShardBurst extends Node2D:
 	var _pts := PackedVector2Array()
 	var _vels := PackedVector2Array()
 	var _sizes := PackedFloat32Array()
+	var _spins := PackedFloat32Array()
 
 	func init_shards(seed_val: int, hit_dir: int) -> void:
 		var rng := RandomNumberGenerator.new()
@@ -647,11 +795,13 @@ class SaltShardBurst extends Node2D:
 		_pts.resize(count)
 		_vels.resize(count)
 		_sizes.resize(count)
+		_spins.resize(count)
 		var d := float(1 if hit_dir >= 0 else -1)
 		for i in count:
 			_pts[i] = Vector2(rng.randf_range(-8.0, 8.0), rng.randf_range(-24.0, 16.0))
 			_vels[i] = Vector2(d * rng.randf_range(55.0, 195.0) + rng.randf_range(-45.0, 45.0), -rng.randf_range(75.0, 185.0))
-			_sizes[i] = rng.randf_range(3.0, 5.8)
+			_sizes[i] = rng.randf_range(3.6, 6.4)
+			_spins[i] = rng.randf_range(-7.5, 7.5)
 
 	func _physics_process(delta: float) -> void:
 		if is_queued_for_deletion():
@@ -675,12 +825,20 @@ class SaltShardBurst extends Node2D:
 
 	func _draw() -> void:
 		var t := clampf(age / maxf(0.01, lifetime), 0.0, 1.0)
-		var a := (1.0 - t) * (0.55 if reduced_flash else 0.90)
-		var fill := Color(0.93, 0.91, 0.85, a)
-		var rim := Color(0.20, 0.18, 0.20, a * 0.85)
+		var a := (1.0 - t) * (0.58 if reduced_flash else 0.94)
+		var lit := Color(0.97, 0.96, 0.91, a)
+		var shade := Color(0.68, 0.70, 0.74, a * 0.92)
+		var rim := Color(0.18, 0.16, 0.20, a * 0.85)
+		var glint := Color(1.0, 0.97, 0.84, a * (0.55 if reduced_flash else 0.95))
 		for i in _pts.size():
 			var p := _pts[i]
 			var s := _sizes[i]
-			var tri := PackedVector2Array([p + Vector2(0.0, -s), p + Vector2(s * 0.8, s * 0.7), p + Vector2(-s * 0.8, s * 0.6)])
-			draw_colored_polygon(tri, fill)
-			draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), rim, 1.0, true)
+			var ang := (_spins[i] * age + float(i) * 0.75) if i < _spins.size() else float(i) * 0.75
+			var tip := Vector2(0.0, -s * 1.25).rotated(ang)
+			var right := Vector2(s * 0.82, -s * 0.10).rotated(ang)
+			var tail := Vector2(0.0, s * 0.95).rotated(ang)
+			var left := Vector2(-s * 0.72, s * 0.15).rotated(ang)
+			draw_colored_polygon(PackedVector2Array([p + tip, p + tail, p + left]), lit)
+			draw_colored_polygon(PackedVector2Array([p + tip, p + right, p + tail]), shade)
+			draw_polyline(PackedVector2Array([p + tip, p + right, p + tail, p + left, p + tip]), rim, 1.0)
+			draw_line(p + tip, p + tail, glint, 1.0)
