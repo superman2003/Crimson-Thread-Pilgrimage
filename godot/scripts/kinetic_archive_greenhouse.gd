@@ -1,21 +1,22 @@
 extends Node2D
-## Silksong-inspired vertical & ecological traversal gimmicks for Ch03 Saltwhite Archive
+## Original 《绯线巡礼》 vertical & ecological traversal mechanisms for Ch03 Saltwhite Archive
 ## and Ch04 Broken-String Greenhouse.
 ##
 ## Strictly non-damaging kinetic & botanical traversal mechanics:
 ##   - "sliding_bookcase" (Ch03): Brass-railed grand archive bookcase (AnimatableBody2D)
-##     that glides smoothly along its pulley track when struck sideways by the player's
-##     needle, emitting pulley friction SFX and salt-dust motes to expose vertical shafts
+##     that glides smoothly along its toothed rack-rail when struck sideways by the player's
+##     needle, emitting pulley friction SFX and salt-crystal sparks to expose vertical shafts
 ##     and stepped folio ledges.
 ##   - "counterweight_scale" (Ch03): Twin-pan brass counterweight balance lift where
-##     standing on one pan depresses it while coupled chains simultaneously elevate the
+##     standing on one pan depresses it while taut linked chains simultaneously elevate the
 ##     opposite pan for vertical climbing puzzles.
 ##   - "bloom_bud_platform" (Ch04): Closed crimson-silk bud that unfurls 0.15s after
 ##     taking a player slash / downslash / flying needle hit into a 110px-wide petal
-##     standing platform for 3.5s, with a clear pre-wilt micro-tremor cue and active
+##     standing platform for 3.5s, with a clear pre-wilt tremor petal-curl cue and active
 ##     CollisionShape2D support (never enters "pogo_surface" or "hazard").
-##   - "silk_catapult" (Ch04): Taut giant harp-string catapult cord that rings with
-##     harmonic overtones on contact or slash pluck and launches the player skyward.
+##   - "silk_catapult" (Ch04): Taut giant harp-string catapult cord anchored by carved
+##     bone-and-bronze tuning pegs that rings with harmonic overtones on contact or slash
+##     pluck and launches the player skyward.
 
 const CONTAINER_NAME := "ArchiveGreenhouseGimmicks"
 const GROUP_ALL := "archive_greenhouse_gimmick"
@@ -23,10 +24,12 @@ const GROUP_BOOKCASE := "sliding_bookcase"
 const GROUP_SCALE := "counterweight_scale"
 const GROUP_BLOOM_BUD := "bloom_bud_platform"
 const GROUP_CATAPULT := "silk_catapult"
+const DRAW_CULL_MARGIN := 260.0
 
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const LEVEL_AUDIO := preload("res://scripts/level_audio.gd")
 const PLATFORM_BODY := preload("res://scripts/world_platform_body.gd")
+const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 
 const ALLOWED_THEMES := {
 	"salt_archive": true,
@@ -34,28 +37,37 @@ const ALLOWED_THEMES := {
 }
 
 # Palette constants — Saltwhite Archive (brass, ash-wood, vellum, salt crystal)
-const ARCHIVE_INK := Color(0.15, 0.12, 0.17, 0.96)
-const ARCHIVE_WOOD_DARK := Color(0.26, 0.21, 0.22, 0.96)
-const ARCHIVE_WOOD_MID := Color(0.40, 0.33, 0.31, 0.95)
+const ARCHIVE_INK := Color(0.12, 0.10, 0.15, 0.97)
+const ARCHIVE_WOOD_DARK := Color(0.24, 0.19, 0.20, 0.96)
+const ARCHIVE_WOOD_MID := Color(0.39, 0.32, 0.30, 0.95)
+const ARCHIVE_WOOD_LIGHT := Color(0.54, 0.45, 0.40, 0.94)
 const ARCHIVE_VELLUM := Color(0.86, 0.82, 0.72, 0.94)
-const ARCHIVE_SALT := Color(0.95, 0.94, 0.90, 0.90)
-const ARCHIVE_CRIMSON := Color(0.74, 0.25, 0.30, 0.92)
-const BRASS_DARK := Color(0.42, 0.34, 0.20, 0.95)
-const BRASS_MID := Color(0.72, 0.58, 0.32, 0.95)
-const BRASS_SPEC := Color(0.95, 0.84, 0.56, 0.90)
+const ARCHIVE_SALT := Color(0.95, 0.94, 0.90, 0.92)
+const ARCHIVE_CRIMSON := Color(0.74, 0.23, 0.29, 0.94)
+const ARCHIVE_WAX_BRIGHT := Color(0.90, 0.34, 0.38, 0.95)
+const BRASS_DARK := Color(0.40, 0.32, 0.19, 0.96)
+const BRASS_MID := Color(0.72, 0.58, 0.32, 0.96)
+const BRASS_SPEC := Color(0.96, 0.85, 0.56, 0.94)
+const ARCHIVE_SPARK := Color(0.99, 0.92, 0.72, 0.95)
 
-# Palette constants — Broken-String Greenhouse (bark, moss-bronze, crimson silk, pollen gold)
-const GREEN_INK := Color(0.09, 0.14, 0.11, 0.96)
-const BARK_DARK := Color(0.24, 0.20, 0.14, 0.96)
+# Palette constants — Broken-String Greenhouse (bark, bone, moss-bronze, crimson silk, amber vein)
+const GREEN_INK := Color(0.08, 0.13, 0.10, 0.97)
+const BARK_DARK := Color(0.23, 0.19, 0.13, 0.96)
 const BARK_MID := Color(0.39, 0.33, 0.21, 0.95)
-const STEM_GREEN := Color(0.30, 0.48, 0.31, 0.94)
-const LEAF_HIGHLIGHT := Color(0.56, 0.74, 0.45, 0.88)
-const SILK_DEEP := Color(0.58, 0.16, 0.25, 0.95)
-const SILK_PETAL := Color(0.86, 0.30, 0.40, 0.95)
-const SILK_BLUSH := Color(0.97, 0.70, 0.74, 0.92)
-const POLLEN_GOLD := Color(0.98, 0.86, 0.48, 0.92)
-const HARP_CORD := Color(0.95, 0.54, 0.58, 0.95)
-const HARP_GLOW := Color(0.98, 0.88, 0.62, 0.42)
+const BONE_IVORY := Color(0.90, 0.86, 0.77, 0.95)
+const BONE_SHADE := Color(0.68, 0.62, 0.53, 0.94)
+const CALYX_DEEP := Color(0.18, 0.33, 0.21, 0.95)
+const STEM_GREEN := Color(0.30, 0.48, 0.31, 0.95)
+const LEAF_HIGHLIGHT := Color(0.56, 0.74, 0.45, 0.90)
+const SILK_DEEP := Color(0.56, 0.14, 0.23, 0.96)
+const SILK_PETAL := Color(0.86, 0.28, 0.39, 0.96)
+const SILK_BLUSH := Color(0.97, 0.71, 0.75, 0.94)
+const SILK_WILT := Color(0.54, 0.34, 0.28, 0.92)
+const AMBER_VEIN := Color(0.95, 0.74, 0.36, 0.86)
+const POLLEN_GOLD := Color(0.98, 0.86, 0.48, 0.94)
+const DEWDROP_CORE := Color(1.0, 0.97, 0.84, 0.96)
+const HARP_CORD := Color(0.95, 0.52, 0.56, 0.96)
+const HARP_GLOW := Color(0.98, 0.88, 0.62, 0.48)
 
 var theme_id: String = ""
 var _prev_attack_timer: float = 0.0
@@ -95,9 +107,17 @@ static func attach(region_parent: Node2D, config: Dictionary, region_theme_id: S
 
 
 func _ready() -> void:
-	set_process(false)
+	set_process(true)
 	set_physics_process(true)
 	process_physics_priority = 12
+
+
+func _process(_delta: float) -> void:
+	# Always track camera viewport entry/exit BEFORE any decorative-motion or pause early exit
+	# so off-spawn rooms never remain invisible under reduced motion.
+	for child in get_children():
+		if is_instance_valid(child) and child.has_method("sync_viewport_visibility"):
+			child.call("sync_viewport_visibility")
 
 
 func configure(region_parent: Node2D, config: Dictionary, region_theme_id: String) -> void:
@@ -195,6 +215,78 @@ static func _rect2(raw: Variant, fallback: Rect2 = Rect2()) -> Rect2:
 		if r.position.is_finite() and r.size.is_finite() and r.size.x > 0.0 and r.size.y > 0.0:
 			return r
 	return fallback
+
+
+static func _is_bounds_onscreen(node: Node2D, local_bounds: Rect2, margin: float = DRAW_CULL_MARGIN) -> bool:
+	if not is_instance_valid(node) or not node.is_inside_tree():
+		return true
+	var vp := node.get_viewport_rect()
+	if not vp.has_area():
+		return true
+	var canvas := node.get_global_transform_with_canvas()
+	if not canvas.is_finite():
+		return true
+	return vp.grow(margin).intersects(canvas * local_bounds)
+
+
+static func _is_reduced_flash(node: Node) -> bool:
+	if not is_instance_valid(node) or not node.is_inside_tree():
+		return false
+	var host := LEVEL_HOST.of(node)
+	var player: Variant = host.get("player") if is_instance_valid(host) else null
+	if player is Node and is_instance_valid(player):
+		var acc: Variant = (player as Node).get_meta("accessibility", {})
+		if acc is Dictionary:
+			return not bool((acc as Dictionary).get("flash_enabled", true))
+	for candidate in node.get_tree().get_nodes_in_group("player"):
+		if is_instance_valid(candidate):
+			var acc: Variant = candidate.get_meta("accessibility", {})
+			if acc is Dictionary:
+				return not bool((acc as Dictionary).get("flash_enabled", true))
+			break
+	return false
+
+
+static func _draw_chain_links(canvas: CanvasItem, from_pt: Vector2, to_pt: Vector2, ink: Color, metal: Color, spec: Color, link_len: float = 13.0) -> void:
+	var span := to_pt - from_pt
+	var total := span.length()
+	if total < 2.0:
+		return
+	var dir := span / total
+	var count := maxi(2, int(round(total / maxf(7.0, link_len))))
+	var step := total / float(count)
+	for i in count:
+		var a := from_pt + dir * (float(i) * step + 0.9)
+		var b := from_pt + dir * (float(i + 1) * step - 0.9)
+		canvas.draw_line(a, b, ink, 5.4 if (i % 2 == 0) else 3.6, false)
+	for i in count:
+		var a := from_pt + dir * (float(i) * step + 0.9)
+		var b := from_pt + dir * (float(i + 1) * step - 0.9)
+		if i % 2 == 0:
+			canvas.draw_line(a, b, metal, 3.2, false)
+			if step > 7.5:
+				canvas.draw_line(a + dir * 2.2, b - dir * 2.2, ink, 1.4, false)
+		else:
+			canvas.draw_line(a, b, metal, 1.8, false)
+	for i in count:
+		var a := from_pt + dir * (float(i) * step + 1.2)
+		canvas.draw_rect(Rect2(a - Vector2(0.9, 0.9), Vector2(1.8, 1.8)), spec)
+
+
+static func _draw_flanged_wheel(canvas: CanvasItem, center: Vector2, radius: float, angle: float, ink: Color, brass_dark: Color, brass_mid: Color, brass_spec: Color) -> void:
+	canvas.draw_circle(center, radius + 1.6, ink)
+	canvas.draw_circle(center, radius, brass_dark)
+	canvas.draw_arc(center, radius - 1.1, 0.0, TAU, 16, brass_mid, 2.0, false)
+	canvas.draw_arc(center, radius - 1.3, -PI * 0.85, -PI * 0.15, 8, brass_spec, 1.3, false)
+	canvas.draw_circle(center, radius * 0.62, ink)
+	canvas.draw_circle(center, radius * 0.54, brass_dark.darkened(0.18))
+	for s_i in 2:
+		var dv := Vector2.from_angle(angle + float(s_i) * PI * 0.5) * (radius * 0.60)
+		canvas.draw_line(center - dv, center + dv, brass_mid, 1.7, false)
+	var hi := Vector2.from_angle(angle) * (radius * 0.52)
+	canvas.draw_line(center - hi, center + hi, brass_spec, 1.0, false)
+	canvas.draw_circle(center, maxf(2.0, radius * 0.25), ink)
+	canvas.draw_circle(center, maxf(1.2, radius * 0.15), brass_spec)
 
 
 static func play_gimmick_sfx(node: Node, audio_key: String, volume_db: float = -9.0, pitch_scale: float = 1.0) -> void:
@@ -368,6 +460,9 @@ func _physics_process(delta: float) -> void:
 	var host := LEVEL_HOST.of(self)
 	if is_instance_valid(host) and not LEVEL_HOST.owns(host, self):
 		return
+	for child in get_children():
+		if is_instance_valid(child) and child.has_method("sync_viewport_visibility"):
+			child.call("sync_viewport_visibility")
 	var player := _resolve_player(host)
 	_sync_standalone_anchors(host, player)
 	if _is_paused_context(host):
@@ -403,6 +498,20 @@ class SlidingBookcase extends Node2D:
 	var main_shape: CollisionShape2D
 	var step_shape: CollisionShape2D
 	var salt_motes: Array[Dictionary] = []
+	var last_draw_culled: bool = false
+	var _last_onscreen: bool = false
+	var _last_primitive_count: int = 0
+
+	func _local_draw_bounds() -> Rect2:
+		var track_left := minf(0.0, slide_dx) - 66.0
+		var track_right := maxf(0.0, slide_dx) + base_size.x + 66.0
+		return Rect2(track_left, -36.0, track_right - track_left, base_size.y + 56.0)
+
+	func sync_viewport_visibility() -> void:
+		var onscreen := HOST_SCRIPT._is_bounds_onscreen(self, _local_draw_bounds())
+		if onscreen != _last_onscreen or (onscreen and last_draw_culled):
+			_last_onscreen = onscreen
+			queue_redraw()
 
 	func configure(id_value: String, data: Dictionary) -> void:
 		gimmick_id = id_value
@@ -485,20 +594,22 @@ class SlidingBookcase extends Node2D:
 		for i in count:
 			var u := float(i + 1) / float(maxi(1, count))
 			var from_top := (i % 3) == 0
+			var is_spark := (i % 3) == 1
 			var spawn_pos := Vector2(
-				current_dx + lerpf(8.0, base_size.x - 8.0, fmod(u * 1.73, 1.0)),
-				-8.0 if from_top else base_size.y - 3.0
+				current_dx + lerpf(10.0, base_size.x - 10.0, fmod(u * 1.73, 1.0)),
+				-10.0 if from_top else base_size.y - 3.0
 			)
 			var vel := Vector2(
-				dir_sign * (22.0 + float((i * 17) % 36)) + (float(i % 5) - 2.0) * 9.0,
-				(18.0 + float((i * 11) % 24)) if from_top else -(16.0 + float((i * 13) % 34))
+				dir_sign * ((38.0 if is_spark else 22.0) + float((i * 17) % 38)) + (float(i % 5) - 2.0) * 9.0,
+				(18.0 + float((i * 11) % 24)) if from_top else -((24.0 if is_spark else 16.0) + float((i * 13) % 34))
 			)
 			salt_motes.append({
 				"pos": spawn_pos,
 				"vel": vel,
 				"age": 0.0,
-				"life": 0.42 + float(i % 4) * 0.09,
-				"r": 1.6 + float(i % 3) * 0.7,
+				"life": (0.28 if is_spark else 0.44) + float(i % 4) * 0.09,
+				"r": (1.8 if is_spark else 1.6) + float(i % 3) * 0.7,
+				"spark": is_spark,
 			})
 		if salt_motes.size() > 32:
 			salt_motes = salt_motes.slice(salt_motes.size() - 32)
@@ -577,76 +688,175 @@ class SlidingBookcase extends Node2D:
 			queue_redraw()
 
 	func _draw() -> void:
-		var track_left := minf(0.0, slide_dx) - 10.0
-		var track_right := maxf(0.0, slide_dx) + base_size.x + 10.0
+		var onscreen := HOST_SCRIPT._is_bounds_onscreen(self, _local_draw_bounds())
+		_last_onscreen = onscreen
+		if not onscreen:
+			last_draw_culled = true
+			_last_primitive_count = 0
+			return
+		last_draw_culled = false
+		var prims := 0
+		var reduced_flash := HOST_SCRIPT._is_reduced_flash(self)
+		var track_left := minf(0.0, slide_dx) - 14.0
+		var track_right := maxf(0.0, slide_dx) + base_size.x + 14.0
 		var track_w := track_right - track_left
 
-		# 1. Overhead brass guide rail & end stops
-		draw_rect(Rect2(track_left, -16.0, track_w, 9.0), HOST_SCRIPT.ARCHIVE_INK)
-		draw_rect(Rect2(track_left + 2.0, -14.5, track_w - 4.0, 6.0), HOST_SCRIPT.BRASS_DARK)
-		draw_line(Vector2(track_left + 2.0, -14.0), Vector2(track_right - 2.0, -14.0), HOST_SCRIPT.BRASS_SPEC, 1.6, true)
-		for stop_x: float in [track_left + 4.0, track_right - 4.0]:
-			draw_rect(Rect2(stop_x - 3.5, -19.0, 7.0, 15.0), HOST_SCRIPT.BRASS_MID)
+		# 1. Overhead brass pulley track, toothed rack-rail & stepped end-stops
+		draw_rect(Rect2(track_left, -20.0, track_w, 12.0), HOST_SCRIPT.ARCHIVE_INK)
+		draw_rect(Rect2(track_left + 2.0, -18.0, track_w - 4.0, 6.5), HOST_SCRIPT.BRASS_DARK)
+		draw_line(Vector2(track_left + 3.0, -17.5), Vector2(track_right - 3.0, -17.5), HOST_SCRIPT.BRASS_SPEC, 1.6, false)
+		prims += 3
+		# Machined toothed rack-rail underside engaging carriage wheels
+		var rack_x := track_left + 12.0
+		while rack_x < track_right - 14.0:
+			draw_rect(Rect2(rack_x, -11.5, 4.5, 3.8), HOST_SCRIPT.BRASS_MID)
+			draw_rect(Rect2(rack_x + 4.5, -11.5, 4.5, 3.2), HOST_SCRIPT.ARCHIVE_INK)
+			rack_x += 9.0
+			prims += 2
+		# Heavy brass pulley track end-stops with anchor brackets & bumper cushions
+		for stop_idx in 2:
+			var stop_x := (track_left + 5.0) if stop_idx == 0 else (track_right - 5.0)
+			var inward := 1.0 if stop_idx == 0 else -1.0
+			draw_rect(Rect2(stop_x - 6.0, -25.0, 12.0, 22.0), HOST_SCRIPT.ARCHIVE_INK)
+			draw_rect(Rect2(stop_x - 4.0, -23.0, 8.0, 18.0), HOST_SCRIPT.BRASS_MID)
+			draw_line(Vector2(stop_x - 3.0, -22.0), Vector2(stop_x + 3.0, -22.0), HOST_SCRIPT.BRASS_SPEC, 1.4, false)
+			draw_rect(Rect2(stop_x + inward * 3.5 - 1.5, -18.0, 3.0, 10.0), HOST_SCRIPT.ARCHIVE_CRIMSON)
+			draw_circle(Vector2(stop_x, -14.0), 1.6, HOST_SCRIPT.ARCHIVE_INK)
+			prims += 5
 
-		# 2. Floor brass runner channel
-		draw_rect(Rect2(track_left, base_size.y - 4.0, track_w, 6.0), HOST_SCRIPT.ARCHIVE_INK)
-		draw_line(Vector2(track_left + 3.0, base_size.y - 2.0), Vector2(track_right - 3.0, base_size.y - 2.0), HOST_SCRIPT.BRASS_MID, 2.2, true)
+		# 2. Floor brass runner channel & sleeper plates
+		draw_rect(Rect2(track_left, base_size.y - 4.5, track_w, 7.5), HOST_SCRIPT.ARCHIVE_INK)
+		draw_rect(Rect2(track_left + 2.0, base_size.y - 3.0, track_w - 4.0, 4.0), HOST_SCRIPT.BRASS_DARK)
+		draw_line(Vector2(track_left + 3.0, base_size.y - 2.6), Vector2(track_right - 3.0, base_size.y - 2.6), HOST_SCRIPT.BRASS_SPEC, 1.6, false)
+		var tie_x := track_left + 16.0
+		while tie_x < track_right - 14.0:
+			draw_rect(Rect2(tie_x - 2.5, base_size.y - 1.0, 5.0, 4.0), HOST_SCRIPT.BRASS_MID)
+			tie_x += 28.0
+			prims += 1
 
-		# 3. Bookcase carriage & spinning brass sheaves
+		# 3. Bookcase carriage, rotating flanged brass wheels & gothic carved frame
 		var jitter_x := sin(shudder_timer * 58.0) * 2.2 if shudder_timer > 0.0 else 0.0
 		var ox := current_dx + jitter_x
 		var wheel_angle := current_dx * 0.085
 		for wx: float in [ox + 22.0, ox + base_size.x - 22.0]:
-			var wc := Vector2(wx, -9.0)
-			draw_circle(wc, 7.5, HOST_SCRIPT.ARCHIVE_INK)
-			draw_arc(wc, 6.0, 0.0, TAU, 16, HOST_SCRIPT.BRASS_MID, 2.2, true)
-			var spoke := Vector2.from_angle(wheel_angle) * 5.0
-			draw_line(wc - spoke, wc + spoke, HOST_SCRIPT.BRASS_SPEC, 1.5, true)
-			draw_rect(Rect2(wx - 3.0, -8.0, 6.0, 9.0), HOST_SCRIPT.BRASS_DARK)
+			var wc := Vector2(wx, -11.0)
+			# Forged C-clamp yoke mounting down to cornice
+			draw_rect(Rect2(wx - 5.0, -11.0, 10.0, 13.0), HOST_SCRIPT.ARCHIVE_INK)
+			draw_rect(Rect2(wx - 3.2, -9.5, 6.4, 10.5), HOST_SCRIPT.BRASS_MID)
+			HOST_SCRIPT._draw_flanged_wheel(self, wc, 7.8, wheel_angle, HOST_SCRIPT.ARCHIVE_INK, HOST_SCRIPT.BRASS_DARK, HOST_SCRIPT.BRASS_MID, HOST_SCRIPT.BRASS_SPEC)
+			# Lower runner caster roller
+			HOST_SCRIPT._draw_flanged_wheel(self, Vector2(wx, base_size.y - 2.0), 4.6, -wheel_angle * 1.4, HOST_SCRIPT.ARCHIVE_INK, HOST_SCRIPT.BRASS_DARK, HOST_SCRIPT.BRASS_MID, HOST_SCRIPT.BRASS_SPEC)
+			prims += 6
 
-		# Protruding side folio step (if configured)
+		# Protruding side folio step with carved scroll console bracket (if configured)
 		if step_side != 0:
 			var sx := ox + (base_size.x if step_side > 0 else -50.0)
 			var sy := base_size.y * 0.5 - 1.0
+			var bracket_x := ox + base_size.x if step_side > 0 else ox
+			var brace := PackedVector2Array([
+				Vector2(bracket_x, sy + 12.0),
+				Vector2(bracket_x + float(step_side) * 34.0, sy + 12.0),
+				Vector2(bracket_x, sy + 30.0),
+			])
+			draw_colored_polygon(brace, HOST_SCRIPT.ARCHIVE_INK)
+			draw_line(Vector2(bracket_x, sy + 27.0), Vector2(bracket_x + float(step_side) * 30.0, sy + 13.0), HOST_SCRIPT.BRASS_MID, 2.2, false)
 			draw_rect(Rect2(sx, sy, 50.0, 14.0), HOST_SCRIPT.ARCHIVE_INK)
 			draw_rect(Rect2(sx + 2.0, sy + 2.0, 46.0, 10.0), HOST_SCRIPT.BRASS_MID)
-			draw_line(Vector2(sx + 2.0, sy + 2.5), Vector2(sx + 48.0, sy + 2.5), HOST_SCRIPT.ARCHIVE_SALT, 1.6, true)
+			draw_rect(Rect2(sx + 4.0, sy + 5.0, 42.0, 5.0), HOST_SCRIPT.ARCHIVE_WOOD_MID)
+			draw_line(Vector2(sx + 2.0, sy + 2.2), Vector2(sx + 48.0, sy + 2.2), HOST_SCRIPT.ARCHIVE_SALT, 1.8, false)
+			prims += 6
 
-		# Main tall timber & salt-marble case frame
+		# Main tall ash-wood cabinet frame with pilasters & inlaid brass corner brackets
 		draw_rect(Rect2(ox, 0.0, base_size.x, base_size.y), HOST_SCRIPT.ARCHIVE_INK)
 		draw_rect(Rect2(ox + 3.0, 3.0, base_size.x - 6.0, base_size.y - 6.0), HOST_SCRIPT.ARCHIVE_WOOD_MID)
-		draw_rect(Rect2(ox + 8.0, 10.0, base_size.x - 16.0, base_size.y - 18.0), HOST_SCRIPT.ARCHIVE_WOOD_DARK)
-		# Walkable salt-crust cornice top
-		draw_rect(Rect2(ox - 2.0, 0.0, base_size.x + 4.0, 8.0), HOST_SCRIPT.BRASS_MID)
-		draw_line(Vector2(ox - 1.0, 1.5), Vector2(ox + base_size.x + 1.0, 1.5), HOST_SCRIPT.ARCHIVE_SALT, 2.2, true)
+		draw_rect(Rect2(ox + 8.0, 15.0, base_size.x - 16.0, base_size.y - 23.0), HOST_SCRIPT.ARCHIVE_WOOD_DARK)
+		for side_x: float in [ox + 4.0, ox + base_size.x - 7.0]:
+			draw_rect(Rect2(side_x, 12.0, 3.0, base_size.y - 18.0), HOST_SCRIPT.ARCHIVE_WOOD_LIGHT)
+		# Gothic carved ash-wood cornice & blind trefoil frieze along top
+		draw_rect(Rect2(ox - 4.0, -1.0, base_size.x + 8.0, 11.0), HOST_SCRIPT.ARCHIVE_INK)
+		draw_rect(Rect2(ox - 2.0, 0.5, base_size.x + 4.0, 8.0), HOST_SCRIPT.BRASS_MID)
+		draw_rect(Rect2(ox + 3.0, 8.5, base_size.x - 6.0, 6.5), HOST_SCRIPT.ARCHIVE_WOOD_MID)
+		draw_line(Vector2(ox - 1.0, 1.6), Vector2(ox + base_size.x + 1.0, 1.6), HOST_SCRIPT.ARCHIVE_SALT, 2.2, false)
+		var arch_x := ox + 12.0
+		while arch_x < ox + base_size.x - 16.0:
+			var gothic_rib := PackedVector2Array([
+				Vector2(arch_x, 15.0),
+				Vector2(arch_x + 6.5, 9.2),
+				Vector2(arch_x + 13.0, 15.0),
+			])
+			draw_polyline(gothic_rib, HOST_SCRIPT.BRASS_SPEC, 1.3, false)
+			arch_x += 15.0
+			prims += 1
+		# Brass corner finials & lower plinth rivets
+		for corner_x: float in [ox - 2.0, ox + base_size.x + 2.0]:
+			draw_circle(Vector2(corner_x, 4.0), 3.0, HOST_SCRIPT.BRASS_SPEC)
+			draw_circle(Vector2(corner_x, base_size.y - 6.0), 2.4, HOST_SCRIPT.BRASS_MID)
+		prims += 12
 
-		# 3 shelves of bound vellum tomes & crimson contract spines
+		# 3 shelves of bound vellum tomes & crimson-wax sealed folio spines
 		var shelf_count := 3
-		var inner_h := base_size.y - 22.0
+		var inner_h := base_size.y - 26.0
 		var row_h := inner_h / float(shelf_count)
 		for s_i in shelf_count:
-			var shelf_y := 12.0 + float(s_i + 1) * row_h
-			draw_rect(Rect2(ox + 7.0, shelf_y - 3.0, base_size.x - 14.0, 3.5), HOST_SCRIPT.ARCHIVE_WOOD_MID)
+			var shelf_y := 16.0 + float(s_i + 1) * row_h
+			draw_rect(Rect2(ox + 7.0, shelf_y - 3.5, base_size.x - 14.0, 4.0), HOST_SCRIPT.ARCHIVE_WOOD_LIGHT)
+			draw_line(Vector2(ox + 8.0, shelf_y - 3.2), Vector2(ox + base_size.x - 8.0, shelf_y - 3.2), HOST_SCRIPT.BRASS_DARK, 1.1, false)
 			var bx := ox + 10.0
 			var b_idx := 0
 			while bx < ox + base_size.x - 18.0:
-				var bw := 7.0 + float(((s_i * 5 + b_idx * 3) % 4)) * 2.2
-				var bh := row_h - 6.0 - float(((s_i + b_idx) % 3)) * 2.8
-				var tome_col := HOST_SCRIPT.ARCHIVE_CRIMSON if ((s_i + b_idx) % 5 == 0) else (HOST_SCRIPT.ARCHIVE_VELLUM if (b_idx % 2 == 0) else HOST_SCRIPT.BRASS_MID.darkened(0.18))
-				draw_rect(Rect2(bx, shelf_y - 3.0 - bh, bw - 1.2, bh), tome_col)
+				var bw := 7.0 + float(((s_i * 5 + b_idx * 3) % 4)) * 2.1
+				var bh := row_h - 6.5 - float(((s_i + b_idx) % 3)) * 2.6
+				var is_crimson := ((s_i * 2 + b_idx) % 4) == 0
+				var tome_col := HOST_SCRIPT.ARCHIVE_CRIMSON if is_crimson else (HOST_SCRIPT.ARCHIVE_VELLUM if (b_idx % 2 == 0) else HOST_SCRIPT.BRASS_MID.darkened(0.20))
+				var top_y := shelf_y - 3.5 - bh
+				draw_rect(Rect2(bx, top_y, bw - 1.2, bh), tome_col)
+				# Gold spine bands & crimson-wax seal medallions on key archive folios
+				draw_line(Vector2(bx + 0.5, top_y + 3.0), Vector2(bx + bw - 1.8, top_y + 3.0), HOST_SCRIPT.BRASS_SPEC, 1.1, false)
+				draw_line(Vector2(bx + 0.5, shelf_y - 6.5), Vector2(bx + bw - 1.8, shelf_y - 6.5), HOST_SCRIPT.BRASS_DARK, 1.0, false)
+				if is_crimson and bw >= 7.5:
+					var seal_c := Vector2(bx + (bw - 1.2) * 0.5, top_y + bh * 0.52)
+					draw_circle(seal_c, 2.2, HOST_SCRIPT.ARCHIVE_WAX_BRIGHT)
+					draw_line(seal_c + Vector2(0.0, 2.0), seal_c + Vector2(0.0, 6.0), HOST_SCRIPT.ARCHIVE_WAX_BRIGHT, 1.2, false)
 				bx += bw
 				b_idx += 1
+				prims += 3
 
-		# Brass strike plate emblem on sides (signals slash interactivity)
+		# Forged bronze strike-plate escutcheons on sides (signaling slash interactivity)
 		var mid_y := base_size.y * 0.52
-		for side_x: float in [ox + 4.0, ox + base_size.x - 4.0]:
-			draw_circle(Vector2(side_x, mid_y), 5.0, HOST_SCRIPT.BRASS_SPEC if not slid else HOST_SCRIPT.BRASS_DARK)
+		var dir_hint := signf(slide_dx) if not slid else (-signf(slide_dx) if reversible else 0.0)
+		for side_x: float in [ox + 4.5, ox + base_size.x - 4.5]:
+			var plate := PackedVector2Array([
+				Vector2(side_x, mid_y - 8.5),
+				Vector2(side_x + 5.5, mid_y),
+				Vector2(side_x, mid_y + 8.5),
+				Vector2(side_x - 5.5, mid_y),
+			])
+			draw_colored_polygon(plate, HOST_SCRIPT.ARCHIVE_INK)
+			draw_circle(Vector2(side_x, mid_y), 4.2, HOST_SCRIPT.BRASS_SPEC if (not slid or reversible) else HOST_SCRIPT.BRASS_DARK)
+			if absf(dir_hint) > 0.1:
+				draw_circle(Vector2(side_x + dir_hint * 1.2, mid_y), 1.6, HOST_SCRIPT.ARCHIVE_CRIMSON)
+			prims += 3
 
-		# 4. Salt-dust motes
+		# 4. Crisp salt-crystal dust shards & brass friction sparks during glide
 		for m in salt_motes:
 			var t := clampf(1.0 - float(m.age) / maxf(0.01, float(m.life)), 0.0, 1.0)
-			var col := Color(HOST_SCRIPT.ARCHIVE_SALT.r, HOST_SCRIPT.ARCHIVE_SALT.g, HOST_SCRIPT.ARCHIVE_SALT.b, 0.78 * t)
-			draw_circle(m.pos as Vector2, float(m.r) * (0.65 + 0.55 * t), col)
+			var mp := m.pos as Vector2
+			var mr := float(m.r) * (0.65 + 0.55 * t)
+			if bool(m.get("spark", false)) and not reduced_flash:
+				var mv := (m.vel as Vector2)
+				var tail := mp - mv.normalized() * clampf(mv.length() * 0.09, 3.0, 9.0) if mv.length_squared() > 1.0 else mp + Vector2(-4.0, 0.0)
+				draw_line(mp, tail, Color(HOST_SCRIPT.ARCHIVE_SPARK.r, HOST_SCRIPT.ARCHIVE_SPARK.g, HOST_SCRIPT.ARCHIVE_SPARK.b, 0.88 * t), 1.6, false)
+				draw_circle(mp, maxf(1.1, mr * 0.55), Color(HOST_SCRIPT.BRASS_SPEC.r, HOST_SCRIPT.BRASS_SPEC.g, HOST_SCRIPT.BRASS_SPEC.b, 0.92 * t))
+			else:
+				var shard := PackedVector2Array([
+					mp + Vector2(0.0, -mr * 1.15),
+					mp + Vector2(mr * 0.9, 0.0),
+					mp + Vector2(0.0, mr * 1.15),
+					mp + Vector2(-mr * 0.9, 0.0),
+				])
+				draw_colored_polygon(shard, Color(HOST_SCRIPT.ARCHIVE_SALT.r, HOST_SCRIPT.ARCHIVE_SALT.g, HOST_SCRIPT.ARCHIVE_SALT.b, (0.62 if reduced_flash else 0.82) * t))
+			prims += 2
+		_last_primitive_count = prims
 
 
 # ==============================================================================
@@ -671,6 +881,19 @@ class CounterweightScale extends Node2D:
 
 	var left_pan: AnimatableBody2D
 	var right_pan: AnimatableBody2D
+	var last_draw_culled: bool = false
+	var _last_onscreen: bool = false
+	var _last_primitive_count: int = 0
+
+	func _local_draw_bounds() -> Rect2:
+		var half_x := arm_half_span + pan_width * 0.5 + 32.0
+		return Rect2(-half_x, -76.0, half_x * 2.0, hang_length + max_travel + pan_height + 116.0)
+
+	func sync_viewport_visibility() -> void:
+		var onscreen := HOST_SCRIPT._is_bounds_onscreen(self, _local_draw_bounds())
+		if onscreen != _last_onscreen or (onscreen and last_draw_culled):
+			_last_onscreen = onscreen
+			queue_redraw()
 
 	func configure(id_value: String, data: Dictionary) -> void:
 		gimmick_id = id_value
@@ -772,45 +995,144 @@ class CounterweightScale extends Node2D:
 			queue_redraw()
 
 	func _draw() -> void:
-		# 1. Central ceiling hanger & fulcrum dial
-		draw_line(Vector2(0.0, -44.0), Vector2(0.0, 0.0), HOST_SCRIPT.ARCHIVE_INK, 6.0, true)
-		draw_line(Vector2(-1.0, -44.0), Vector2(-1.0, 0.0), HOST_SCRIPT.BRASS_MID, 2.2, true)
+		var onscreen := HOST_SCRIPT._is_bounds_onscreen(self, _local_draw_bounds())
+		_last_onscreen = onscreen
+		if not onscreen:
+			last_draw_culled = true
+			_last_primitive_count = 0
+			return
+		last_draw_culled = false
+		var prims := 0
+
+		# 1. Ceiling wrought-bronze rosette & suspension stanchion
+		draw_rect(Rect2(-16.0, -52.0, 32.0, 9.0), HOST_SCRIPT.ARCHIVE_INK)
+		draw_rect(Rect2(-13.0, -50.0, 26.0, 5.0), HOST_SCRIPT.BRASS_MID)
+		draw_line(Vector2(0.0, -44.0), Vector2(0.0, 0.0), HOST_SCRIPT.ARCHIVE_INK, 7.6, false)
+		draw_line(Vector2(0.0, -44.0), Vector2(0.0, 0.0), HOST_SCRIPT.BRASS_DARK, 4.4, false)
+		draw_line(Vector2(-1.2, -44.0), Vector2(-1.2, 0.0), HOST_SCRIPT.BRASS_SPEC, 1.4, false)
+		draw_rect(Rect2(-6.0, -24.0, 12.0, 5.0), HOST_SCRIPT.BRASS_MID)
+		prims += 6
+
+		var diff_ratio := clampf(offset / maxf(1.0, max_travel), -1.0, 1.0)
 		var tilt := atan2(offset * 0.28, arm_half_span)
+		var dial_angle := clampf(tilt * 1.65, -0.78, 0.78)
 		var left_tip := Vector2(-arm_half_span, offset * 0.28)
 		var right_tip := Vector2(arm_half_span, -offset * 0.28)
+		var beam_dir := (right_tip - left_tip).normalized()
+		var beam_perp := Vector2(-beam_dir.y, beam_dir.x)
 
-		# Balance beam
-		draw_line(left_tip, right_tip, HOST_SCRIPT.ARCHIVE_INK, 7.5, true)
-		draw_line(left_tip, right_tip, HOST_SCRIPT.BRASS_MID, 4.0, true)
-		draw_line(left_tip + Vector2(0.0, -1.2), right_tip + Vector2(0.0, -1.2), HOST_SCRIPT.BRASS_SPEC, 1.3, true)
+		# Tapered overhead wrought-bronze balance beam truss
+		var beam_outer := PackedVector2Array([
+			left_tip - beam_perp * 4.6,
+			-beam_perp * 9.5,
+			right_tip - beam_perp * 4.6,
+			right_tip + beam_perp * 4.6,
+			beam_perp * 9.5,
+			left_tip + beam_perp * 4.6,
+		])
+		var beam_inner := PackedVector2Array([
+			left_tip - beam_perp * 2.6,
+			-beam_perp * 6.4,
+			right_tip - beam_perp * 2.6,
+			right_tip + beam_perp * 2.6,
+			beam_perp * 6.4,
+			left_tip + beam_perp * 2.6,
+		])
+		draw_colored_polygon(beam_outer, HOST_SCRIPT.ARCHIVE_INK)
+		draw_colored_polygon(beam_inner, HOST_SCRIPT.BRASS_MID)
+		draw_line(left_tip - beam_perp * 2.0, -beam_perp * 5.2, HOST_SCRIPT.BRASS_SPEC, 1.4, false)
+		draw_line(-beam_perp * 5.2, right_tip - beam_perp * 2.0, HOST_SCRIPT.BRASS_SPEC, 1.4, false)
+		# Filigree truss rivets & collar bands along both balance arms
+		for frac: float in [-0.72, -0.44, 0.44, 0.72]:
+			var pt := beam_dir * (arm_half_span * frac)
+			draw_line(pt - beam_perp * 5.0, pt + beam_perp * 5.0, HOST_SCRIPT.ARCHIVE_INK, 2.8, false)
+			draw_circle(pt, 2.0, HOST_SCRIPT.BRASS_SPEC)
+			prims += 2
+		prims += 4
 
-		# Fulcrum medallion & plumb needle
-		draw_circle(Vector2.ZERO, 12.0, HOST_SCRIPT.ARCHIVE_INK)
-		draw_arc(Vector2.ZERO, 10.0, 0.0, TAU, 20, HOST_SCRIPT.BRASS_MID, 2.4, true)
-		draw_line(Vector2.ZERO, Vector2(sin(tilt) * 20.0, -cos(tilt) * 20.0), HOST_SCRIPT.BRASS_SPEC, 2.0, true)
-		draw_circle(Vector2.ZERO, 3.5, HOST_SCRIPT.ARCHIVE_SALT)
+		# Graduated calibration arc & central fulcrum dial needle tilting with pan differential
+		draw_arc(Vector2.ZERO, 28.0, -PI * 0.80, -PI * 0.20, 16, HOST_SCRIPT.ARCHIVE_INK, 5.2, false)
+		draw_arc(Vector2.ZERO, 28.0, -PI * 0.80, -PI * 0.20, 16, HOST_SCRIPT.BRASS_MID, 2.4, false)
+		for tick_i in range(-3, 4):
+			var ta := -PI * 0.5 + float(tick_i) * 0.24
+			var tv := Vector2.from_angle(ta)
+			var tick_col := HOST_SCRIPT.ARCHIVE_WAX_BRIGHT if tick_i == 0 else HOST_SCRIPT.BRASS_SPEC
+			draw_line(tv * 23.0, tv * 30.5, tick_col, 2.0 if tick_i == 0 else 1.3, false)
+			prims += 1
+		# Central fulcrum medallion housing
+		draw_circle(Vector2.ZERO, 14.5, HOST_SCRIPT.ARCHIVE_INK)
+		draw_circle(Vector2.ZERO, 11.8, HOST_SCRIPT.BRASS_DARK)
+		draw_arc(Vector2.ZERO, 10.6, 0.0, TAU, 20, HOST_SCRIPT.BRASS_MID, 2.2, false)
+		draw_circle(Vector2.ZERO, 7.6, HOST_SCRIPT.ARCHIVE_VELLUM.darkened(0.18))
+		# Tilting fulcrum needle + crimson counterweight tail
+		var needle_dir := Vector2(sin(dial_angle), -cos(dial_angle))
+		draw_line(-needle_dir * 8.0, needle_dir * 27.0, HOST_SCRIPT.ARCHIVE_INK, 4.2, false)
+		draw_line(-needle_dir * 7.0, needle_dir * 25.5, HOST_SCRIPT.ARCHIVE_WAX_BRIGHT if absf(diff_ratio) > 0.12 else HOST_SCRIPT.BRASS_SPEC, 2.0, false)
+		draw_circle(needle_dir * 24.5, 2.4, HOST_SCRIPT.BRASS_SPEC)
+		draw_circle(Vector2.ZERO, 4.2, HOST_SCRIPT.ARCHIVE_INK)
+		draw_circle(Vector2.ZERO, 2.6, HOST_SCRIPT.ARCHIVE_SALT)
+		prims += 11
 
-		# 2. Twin end sheaves, suspension chains & brass scale pans
+		# 2. Rotating end sheaves, taut linked chain segments & beveled twin brass pans
+		var sheave_angle := offset * 0.06
 		for side in [-1, 1]:
 			var tip := left_tip if side < 0 else right_tip
 			var pan_y := (hang_length + offset) if side < 0 else (hang_length - offset)
 			var px := float(side) * arm_half_span
-			draw_circle(tip, 7.5, HOST_SCRIPT.ARCHIVE_INK)
-			draw_arc(tip, 6.0, 0.0, TAU, 16, HOST_SCRIPT.BRASS_MID, 2.0, true)
 			var half_w := pan_width * 0.5
-			# Outer bridal chains
-			var yoke := Vector2(px, pan_y - 34.0)
-			draw_line(tip, yoke, HOST_SCRIPT.ARCHIVE_INK, 3.2, true)
-			draw_line(tip, yoke, HOST_SCRIPT.BRASS_MID, 1.5, true)
-			draw_circle(yoke, 3.5, HOST_SCRIPT.BRASS_SPEC)
+			var pan_load := diff_ratio * float(-side)
+			HOST_SCRIPT._draw_flanged_wheel(self, tip, 8.2, sheave_angle * float(side), HOST_SCRIPT.ARCHIVE_INK, HOST_SCRIPT.BRASS_DARK, HOST_SCRIPT.BRASS_MID, HOST_SCRIPT.BRASS_SPEC)
+			# Primary taut linked suspension chain from sheave down to bronze bridle yoke
+			var yoke := Vector2(px, pan_y - 36.0)
+			HOST_SCRIPT._draw_chain_links(self, tip + Vector2(0.0, 6.0), yoke, HOST_SCRIPT.ARCHIVE_INK, HOST_SCRIPT.BRASS_MID, HOST_SCRIPT.BRASS_SPEC, 12.0)
+			# Forged triangular bridle yoke collar
+			var yoke_poly := PackedVector2Array([
+				yoke + Vector2(0.0, -6.0),
+				yoke + Vector2(9.0, 3.0),
+				yoke + Vector2(-9.0, 3.0),
+			])
+			draw_colored_polygon(yoke_poly, HOST_SCRIPT.ARCHIVE_INK)
+			draw_circle(yoke, 4.0, HOST_SCRIPT.BRASS_MID)
+			draw_circle(yoke, 1.8, HOST_SCRIPT.BRASS_SPEC)
+			# Three taut bridle link chains anchoring pan rim lugs
 			for spread: float in [-half_w + 10.0, 0.0, half_w - 10.0]:
-				draw_line(yoke, Vector2(px + spread, pan_y + 2.0), HOST_SCRIPT.BRASS_DARK, 1.6, true)
-			# Pan tray
+				var lug := Vector2(px + spread, pan_y + 2.0)
+				HOST_SCRIPT._draw_chain_links(self, yoke + Vector2(0.0, 2.0), lug, HOST_SCRIPT.ARCHIVE_INK, HOST_SCRIPT.BRASS_DARK, HOST_SCRIPT.BRASS_SPEC, 13.0)
+				draw_circle(lug, 3.0, HOST_SCRIPT.ARCHIVE_INK)
+				draw_circle(lug, 1.6, HOST_SCRIPT.BRASS_SPEC)
+			# Beveled twin brass pan tray & tapered under-bowl keel
+			var under_bowl := PackedVector2Array([
+				Vector2(px - half_w + 2.0, pan_y + pan_height - 2.0),
+				Vector2(px + half_w - 2.0, pan_y + pan_height - 2.0),
+				Vector2(px + half_w * 0.68, pan_y + pan_height + 11.0),
+				Vector2(px - half_w * 0.68, pan_y + pan_height + 11.0),
+			])
+			draw_colored_polygon(under_bowl, HOST_SCRIPT.ARCHIVE_INK)
+			var bowl_in := PackedVector2Array([
+				Vector2(px - half_w + 6.0, pan_y + pan_height - 2.0),
+				Vector2(px + half_w - 6.0, pan_y + pan_height - 2.0),
+				Vector2(px + half_w * 0.62, pan_y + pan_height + 8.5),
+				Vector2(px - half_w * 0.62, pan_y + pan_height + 8.5),
+			])
+			draw_colored_polygon(bowl_in, HOST_SCRIPT.BRASS_DARK)
+			draw_circle(Vector2(px, pan_y + pan_height + 12.0), 3.2, HOST_SCRIPT.BRASS_MID)
+			# Main walkable beveled brass pan deck
 			var tray_rect := Rect2(px - half_w, pan_y, pan_width, pan_height)
 			draw_rect(tray_rect, HOST_SCRIPT.ARCHIVE_INK)
-			draw_rect(tray_rect.grow(-2.5), HOST_SCRIPT.ARCHIVE_VELLUM.darkened(0.12))
-			draw_rect(Rect2(px - half_w, pan_y, pan_width, 5.0), HOST_SCRIPT.BRASS_MID)
-			draw_line(Vector2(px - half_w + 2.0, pan_y + 1.5), Vector2(px + half_w - 2.0, pan_y + 1.5), HOST_SCRIPT.ARCHIVE_SALT, 1.8, true)
+			draw_rect(tray_rect.grow(-2.0), HOST_SCRIPT.BRASS_MID)
+			draw_rect(Rect2(px - half_w + 6.0, pan_y + 5.0, pan_width - 12.0, pan_height - 8.5), HOST_SCRIPT.ARCHIVE_VELLUM.darkened(0.14))
+			draw_rect(Rect2(px - half_w + 1.5, pan_y + 0.5, pan_width - 3.0, 4.5), HOST_SCRIPT.BRASS_SPEC if pan_load < -0.15 else HOST_SCRIPT.BRASS_MID)
+			draw_line(Vector2(px - half_w + 2.0, pan_y + 1.4), Vector2(px + half_w - 2.0, pan_y + 1.4), HOST_SCRIPT.ARCHIVE_SALT, 2.0, false)
+			# Relief rim rivets across beveled brass apron
+			var rivet_count := maxi(5, int(round(pan_width / 22.0)))
+			for r_i in rivet_count:
+				var rx := lerpf(px - half_w + 9.0, px + half_w - 9.0, float(r_i) / float(maxi(1, rivet_count - 1)))
+				var ry := pan_y + pan_height - 4.5
+				draw_circle(Vector2(rx, ry), 2.1, HOST_SCRIPT.ARCHIVE_INK)
+				draw_circle(Vector2(rx - 0.3, ry - 0.3), 1.2, HOST_SCRIPT.BRASS_SPEC)
+				prims += 2
+			prims += 18
+		_last_primitive_count = prims
 
 
 # ==============================================================================
@@ -838,6 +1160,18 @@ class BloomBudPlatform extends Node2D:
 	var platform_body: StaticBody2D
 	var collision_shape: CollisionShape2D
 	var pollen_motes: Array[Dictionary] = []
+	var last_draw_culled: bool = false
+	var _last_onscreen: bool = false
+	var _last_primitive_count: int = 0
+
+	func _local_draw_bounds() -> Rect2:
+		return Rect2(-BLOOM_DIAMETER * 0.65, -48.0, BLOOM_DIAMETER * 1.3, stem_length + 76.0)
+
+	func sync_viewport_visibility() -> void:
+		var onscreen := HOST_SCRIPT._is_bounds_onscreen(self, _local_draw_bounds())
+		if onscreen != _last_onscreen or (onscreen and last_draw_culled):
+			_last_onscreen = onscreen
+			queue_redraw()
 
 	func configure(id_value: String, data: Dictionary) -> void:
 		gimmick_id = id_value
@@ -967,92 +1301,173 @@ class BloomBudPlatform extends Node2D:
 			queue_redraw()
 
 	func _draw() -> void:
-		var tremor_x := sin(_phase_clock * 48.0) * 2.6 if tremor_active else 0.0
-		var tremor_y := cos(_phase_clock * 37.0) * 1.1 if tremor_active else 0.0
+		var onscreen := HOST_SCRIPT._is_bounds_onscreen(self, _local_draw_bounds())
+		_last_onscreen = onscreen
+		if not onscreen:
+			last_draw_culled = true
+			_last_primitive_count = 0
+			return
+		last_draw_culled = false
+		var prims := 0
+		var reduced_flash := HOST_SCRIPT._is_reduced_flash(self)
+		var tremor_x := sin(_phase_clock * 48.0) * 2.8 if tremor_active else 0.0
+		var tremor_y := cos(_phase_clock * 37.0) * 1.2 if tremor_active else 0.0
 		var head := Vector2(tremor_x, tremor_y)
 
-		# 1. Curved conservatory stem & calyx sepals
+		# 1. Curved conservatory vine stem, joint nodes & stipule leaves
+		var stem_mid := Vector2(-5.5, stem_length * 0.56)
 		var stem := PackedVector2Array([
 			Vector2(0.0, stem_length),
-			Vector2(-5.0, stem_length * 0.55),
+			Vector2(-4.0, stem_length * 0.78),
+			stem_mid,
+			head + Vector2(-2.0, 22.0),
 			head + Vector2(0.0, 14.0),
 		])
-		draw_polyline(stem, HOST_SCRIPT.GREEN_INK, 6.5, true)
-		draw_polyline(stem, HOST_SCRIPT.STEM_GREEN, 3.4, true)
+		draw_polyline(stem, HOST_SCRIPT.GREEN_INK, 7.2, false)
+		draw_polyline(stem, HOST_SCRIPT.CALYX_DEEP, 4.4, false)
+		draw_polyline(stem, HOST_SCRIPT.STEM_GREEN, 2.2, false)
+		for leaf_side: float in [-1.0, 1.0]:
+			var lbase := stem_mid + Vector2(leaf_side * 1.5, leaf_side * 6.0)
+			var stipule := PackedVector2Array([
+				lbase,
+				lbase + Vector2(leaf_side * 12.0, -5.0),
+				lbase + Vector2(leaf_side * 16.0, 2.0),
+				lbase + Vector2(leaf_side * 6.0, 4.0),
+			])
+			draw_colored_polygon(stipule, HOST_SCRIPT.STEM_GREEN)
+			draw_polyline(stipule, HOST_SCRIPT.GREEN_INK, 1.4, false)
+			draw_line(lbase, lbase + Vector2(leaf_side * 13.0, -1.0), HOST_SCRIPT.LEAF_HIGHLIGHT, 1.1, false)
+		prims += 9
 
 		var open_ratio := 0.0
+		var wilt_progress := 0.0
 		if state == "unfurling":
 			open_ratio = clampf(1.0 - state_timer / UNFURL_DELAY, 0.0, 1.0)
 		elif state == "bloomed":
-			open_ratio = 1.0 - (0.14 * (1.0 - state_timer / WILT_TREMOR_LEAD) if tremor_active else 0.0)
+			wilt_progress = clampf(1.0 - state_timer / WILT_TREMOR_LEAD, 0.0, 1.0) if tremor_active else 0.0
+			open_ratio = 1.0 - 0.16 * wilt_progress
 
 		if open_ratio <= 0.02:
-			# Closed crimson-silk teardrop bud
+			# Closed crimson-silk bud with layered calyx sepals, amber veins & tip dewdrop
 			for side: float in [-1.0, 1.0]:
-				var sepal := PackedVector2Array([
+				var outer_sepal := PackedVector2Array([
+					head + Vector2(0.0, 18.0),
+					head + Vector2(side * 19.0, 6.0),
+					head + Vector2(side * 13.0, -12.0),
+					head + Vector2(side * 5.0, 2.0),
+				])
+				draw_colored_polygon(outer_sepal, HOST_SCRIPT.CALYX_DEEP)
+				draw_polyline(outer_sepal, HOST_SCRIPT.GREEN_INK, 1.8, false)
+				var inner_sepal := PackedVector2Array([
 					head + Vector2(0.0, 16.0),
-					head + Vector2(side * 16.0, 4.0),
-					head + Vector2(side * 8.0, -14.0),
+					head + Vector2(side * 14.0, 3.0),
+					head + Vector2(side * 8.0, -15.0),
 				])
-				draw_colored_polygon(sepal, HOST_SCRIPT.STEM_GREEN)
-				draw_polyline(sepal, HOST_SCRIPT.GREEN_INK, 1.8, true)
+				draw_colored_polygon(inner_sepal, HOST_SCRIPT.STEM_GREEN)
+				draw_line(head + Vector2(side * 2.0, 13.0), head + Vector2(side * 9.0, -9.0), HOST_SCRIPT.LEAF_HIGHLIGHT, 1.1, false)
 			var bud_poly := PackedVector2Array([
+				head + Vector2(0.0, -26.0),
+				head + Vector2(15.5, -7.0),
+				head + Vector2(13.0, 13.0),
+				head + Vector2(0.0, 17.5),
+				head + Vector2(-13.0, 13.0),
+				head + Vector2(-15.5, -7.0),
+			])
+			draw_colored_polygon(bud_poly, HOST_SCRIPT.SILK_DEEP)
+			var inner_fold := PackedVector2Array([
 				head + Vector2(0.0, -24.0),
-				head + Vector2(15.0, -6.0),
-				head + Vector2(12.0, 13.0),
-				head + Vector2(0.0, 17.0),
-				head + Vector2(-12.0, 13.0),
-				head + Vector2(-15.0, -6.0),
+				head + Vector2(10.5, -5.0),
+				head + Vector2(7.0, 14.0),
+				head + Vector2(-7.0, 14.0),
+				head + Vector2(-10.5, -5.0),
 			])
-			draw_colored_polygon(bud_poly, HOST_SCRIPT.SILK_PETAL)
-			draw_polyline(bud_poly, HOST_SCRIPT.GREEN_INK, 2.2, true)
-			draw_line(head + Vector2(-9.0, 2.0), head + Vector2(9.0, -8.0), HOST_SCRIPT.POLLEN_GOLD, 1.6, true)
-			draw_line(head + Vector2(-8.0, -7.0), head + Vector2(8.0, 4.0), HOST_SCRIPT.SILK_BLUSH, 1.4, true)
-			draw_circle(head + Vector2(0.0, -18.0), 3.0, HOST_SCRIPT.POLLEN_GOLD)
+			draw_colored_polygon(inner_fold, HOST_SCRIPT.SILK_PETAL)
+			draw_polyline(bud_poly, HOST_SCRIPT.GREEN_INK, 2.2, false)
+			# Amber-veined botanical fold ribs & golden apical dewdrop
+			for v_side: float in [-1.0, 1.0]:
+				draw_line(head + Vector2(0.0, 12.0), head + Vector2(v_side * 9.5, -6.0), HOST_SCRIPT.AMBER_VEIN, 1.5, false)
+				draw_line(head + Vector2(v_side * 2.0, -2.0), head + Vector2(v_side * 12.0, -4.0), HOST_SCRIPT.SILK_BLUSH, 1.2, false)
+			draw_circle(head + Vector2(0.0, -22.0), 4.2, HOST_SCRIPT.POLLEN_GOLD)
+			draw_circle(head + Vector2(-0.8, -23.0), 1.8, HOST_SCRIPT.DEWDROP_CORE)
+			prims += 16
 		else:
-			# Unfurling / Full 110px-wide bloomed corolla platform
+			# Unfurling / Full 110px-wide layered crimson-silk & amber-veined corolla platform
 			var half_span := lerpf(16.0, BLOOM_DIAMETER * 0.5, open_ratio)
-			# Lower leafy calyx cradle
-			var calyx := PackedVector2Array([
-				head + Vector2(-half_span * 0.72, 8.0),
-				head + Vector2(0.0, 20.0),
-				head + Vector2(half_span * 0.72, 8.0),
-			])
-			draw_colored_polygon(calyx, HOST_SCRIPT.STEM_GREEN)
-			draw_polyline(calyx, HOST_SCRIPT.GREEN_INK, 2.0, true)
+			var curl_lift := wilt_progress * 13.5
+			var curl_in := wilt_progress * 7.5
+			var outer_col := HOST_SCRIPT.SILK_DEEP.lerp(HOST_SCRIPT.SILK_WILT.darkened(0.22), wilt_progress * 0.72)
+			var mid_col := HOST_SCRIPT.SILK_PETAL.lerp(HOST_SCRIPT.SILK_WILT, wilt_progress * 0.68)
+			var blush_col := HOST_SCRIPT.SILK_BLUSH.lerp(HOST_SCRIPT.AMBER_VEIN, wilt_progress * 0.55)
+			var vein_col := HOST_SCRIPT.AMBER_VEIN.lerp(HOST_SCRIPT.POLLEN_GOLD, wilt_progress * 0.35)
 
-			# Outer wide crimson-silk petals spanning 110px
+			# Layered lower calyx sepals cradling the bloom receptacle
 			for side: float in [-1.0, 1.0]:
-				var outer_petal := PackedVector2Array([
+				var calyx_leaf := PackedVector2Array([
+					head + Vector2(0.0, 21.0),
+					head + Vector2(side * half_span * 0.42, 18.0),
+					head + Vector2(side * half_span * 0.80, 9.0 + wilt_progress * 3.0),
+					head + Vector2(side * half_span * 0.56, 7.0),
 					head + Vector2(0.0, 12.0),
-					head + Vector2(side * half_span * 0.58, 15.0),
-					head + Vector2(side * half_span, 3.0),
-					head + Vector2(side * half_span * 0.84, -2.0),
-					head + Vector2(0.0, 1.0),
 				])
-				draw_colored_polygon(outer_petal, HOST_SCRIPT.SILK_DEEP)
-				draw_polyline(outer_petal, HOST_SCRIPT.GREEN_INK, 2.0, true)
+				draw_colored_polygon(calyx_leaf, HOST_SCRIPT.CALYX_DEEP)
+				draw_polyline(calyx_leaf, HOST_SCRIPT.GREEN_INK, 1.8, false)
+				draw_line(head + Vector2(0.0, 17.0), head + Vector2(side * half_span * 0.68, 10.5), HOST_SCRIPT.LEAF_HIGHLIGHT, 1.2, false)
+			prims += 6
 
+			# Outer & mid crimson-silk petals with amber veins and pre-wilt upward tip curl
+			for side: float in [-1.0, 1.0]:
+				var tip_x := side * (half_span - curl_in * 0.45)
+				var outer_petal := PackedVector2Array([
+					head + Vector2(0.0, 14.0),
+					head + Vector2(side * half_span * 0.56, 15.5 - curl_lift * 0.2),
+					head + Vector2(tip_x, 3.0 - curl_lift),
+					head + Vector2(side * (half_span * 0.84 - curl_in * 0.7), -2.5 - curl_lift * 0.85),
+					head + Vector2(0.0, 1.5),
+				])
+				draw_colored_polygon(outer_petal, outer_col)
+				draw_polyline(outer_petal, HOST_SCRIPT.GREEN_INK, 2.0, false)
+
+				var mid_tip_x := side * (half_span * 0.90 - curl_in * 0.6)
 				var mid_petal := PackedVector2Array([
-					head + Vector2(0.0, 9.0),
-					head + Vector2(side * half_span * 0.76, 8.0),
-					head + Vector2(side * half_span * 0.92, 0.0),
-					head + Vector2(side * half_span * 0.46, -3.0),
+					head + Vector2(0.0, 10.0),
+					head + Vector2(side * half_span * 0.62, 9.0 - curl_lift * 0.15),
+					head + Vector2(mid_tip_x, 0.5 - curl_lift * 0.78),
+					head + Vector2(side * half_span * 0.48, -3.0 - curl_lift * 0.25),
 					head + Vector2(0.0, 0.0),
 				])
-				draw_colored_polygon(mid_petal, HOST_SCRIPT.SILK_PETAL)
+				draw_colored_polygon(mid_petal, mid_col)
+				draw_polyline(mid_petal, HOST_SCRIPT.GREEN_INK, 1.3, false)
+				# Branching amber-veined petal ribs
+				draw_line(head + Vector2(0.0, 6.0), head + Vector2(mid_tip_x * 0.92, 1.0 - curl_lift * 0.68), vein_col, 1.5, false)
+				draw_line(head + Vector2(side * half_span * 0.34, 4.5), head + Vector2(side * half_span * 0.68, -0.5 - curl_lift * 0.42), vein_col, 1.1, false)
+				draw_line(head + Vector2(side * half_span * 0.26, 7.5), head + Vector2(side * half_span * 0.62, 9.5 - curl_lift * 0.20), vein_col, 1.1, false)
+				prims += 7
 
-			# Flat stamen-silk upper landing cushion (y = 0 standing plane)
-			draw_rect(Rect2(head.x - half_span + 4.0, head.y - 1.5, (half_span - 4.0) * 2.0, 5.0), HOST_SCRIPT.SILK_BLUSH)
-			draw_line(head + Vector2(-half_span + 3.0, 0.0), head + Vector2(half_span - 3.0, 0.0), HOST_SCRIPT.POLLEN_GOLD, 2.2, true)
+			# Walkable inner blush-silk landing cushion (y = 0 plane)
+			var cushion_half := maxf(10.0, half_span - 5.0 - curl_in * 0.35)
+			draw_rect(Rect2(head.x - cushion_half, head.y - 1.5, cushion_half * 2.0, 5.2), blush_col)
+			draw_line(head + Vector2(-cushion_half + 1.0, 0.0), head + Vector2(cushion_half - 1.0, 0.0), HOST_SCRIPT.POLLEN_GOLD, 2.2, false)
+			# Golden stamen dewdrop crown (droops inward cleanly during pre-wilt warning)
 			for s_i in [-2, -1, 0, 1, 2]:
-				var sx := float(s_i) * half_span * 0.28
-				draw_circle(head + Vector2(sx, -3.0), 2.2, HOST_SCRIPT.POLLEN_GOLD)
+				var u := float(s_i) * 0.5
+				var root_pt := head + Vector2(u * half_span * 0.42, 1.0)
+				var arch_h := (9.5 - absf(float(s_i)) * 1.4) * (1.0 - wilt_progress * 0.52)
+				var tip_pt := head + Vector2(u * half_span * (0.58 - wilt_progress * 0.18), -arch_h)
+				draw_line(root_pt, tip_pt, HOST_SCRIPT.AMBER_VEIN, 1.4, false)
+				var drop_r := (2.6 if s_i == 0 else 2.1) * (1.0 - wilt_progress * 0.25)
+				draw_circle(tip_pt, drop_r, HOST_SCRIPT.POLLEN_GOLD)
+				if not reduced_flash:
+					draw_circle(tip_pt + Vector2(-0.5, -0.6), maxf(0.9, drop_r * 0.44), HOST_SCRIPT.DEWDROP_CORE)
+				prims += 3
+			prims += 2
 
 		# Pollen motes
 		for m in pollen_motes:
 			var t := clampf(1.0 - float(m.age) / maxf(0.01, float(m.life)), 0.0, 1.0)
-			draw_circle(m.pos as Vector2, float(m.r) * t, Color(HOST_SCRIPT.POLLEN_GOLD.r, HOST_SCRIPT.POLLEN_GOLD.g, HOST_SCRIPT.POLLEN_GOLD.b, 0.85 * t))
+			var alpha := (0.62 if reduced_flash else 0.86) * t
+			draw_circle(m.pos as Vector2, float(m.r) * t, Color(HOST_SCRIPT.POLLEN_GOLD.r, HOST_SCRIPT.POLLEN_GOLD.g, HOST_SCRIPT.POLLEN_GOLD.b, alpha))
+			prims += 1
+		_last_primitive_count = prims
 
 
 # ==============================================================================
@@ -1075,6 +1490,19 @@ class SilkCatapult extends Node2D:
 	var _osc_clock: float = 0.0
 	var _last_swing_serial: int = -1
 	var harmonic_motes: Array[Dictionary] = []
+	var last_draw_culled: bool = false
+	var _last_onscreen: bool = false
+	var _last_primitive_count: int = 0
+
+	func _local_draw_bounds() -> Rect2:
+		var half := span_width * 0.5 + 32.0
+		return Rect2(-half, -82.0, half * 2.0, 128.0)
+
+	func sync_viewport_visibility() -> void:
+		var onscreen := HOST_SCRIPT._is_bounds_onscreen(self, _local_draw_bounds())
+		if onscreen != _last_onscreen or (onscreen and last_draw_culled):
+			_last_onscreen = onscreen
+			queue_redraw()
 
 	func configure(id_value: String, data: Dictionary) -> void:
 		gimmick_id = id_value
@@ -1177,63 +1605,141 @@ class SilkCatapult extends Node2D:
 			queue_redraw()
 
 	func _draw() -> void:
+		var onscreen := HOST_SCRIPT._is_bounds_onscreen(self, _local_draw_bounds())
+		_last_onscreen = onscreen
+		if not onscreen:
+			last_draw_culled = true
+			_last_primitive_count = 0
+			return
+		last_draw_culled = false
+		var prims := 0
+		var reduced_flash := HOST_SCRIPT._is_reduced_flash(self)
 		var half := span_width * 0.5
-		# 1. Carved bronze-root tuning yokes on both ends
+
+		# 1. Carved bone-and-bronze tuning-peg anchor posts on both ends
 		for side: float in [-1.0, 1.0]:
 			var ax := side * half
-			var yoke := PackedVector2Array([
-				Vector2(ax + side * 14.0, 18.0),
-				Vector2(ax + side * 8.0, -14.0),
-				Vector2(ax - side * 4.0, -8.0),
-				Vector2(ax - side * 2.0, 14.0),
+			# Forged bronze mounting collar foot & living greenhouse vine wrap
+			var foot := PackedVector2Array([
+				Vector2(ax + side * 18.0, 22.0),
+				Vector2(ax + side * 13.0, 8.0),
+				Vector2(ax - side * 5.0, 8.0),
+				Vector2(ax - side * 6.0, 22.0),
 			])
-			draw_colored_polygon(yoke, HOST_SCRIPT.BARK_MID)
-			draw_polyline(yoke, HOST_SCRIPT.GREEN_INK, 2.2, true)
-			draw_circle(Vector2(ax, 0.0), 7.5, HOST_SCRIPT.GREEN_INK)
-			draw_arc(Vector2(ax, 0.0), 5.8, 0.0, TAU, 16, HOST_SCRIPT.BRASS_MID, 2.2, true)
-			draw_circle(Vector2(ax, 0.0), 2.5, HOST_SCRIPT.POLLEN_GOLD)
+			draw_colored_polygon(foot, HOST_SCRIPT.BRASS_DARK)
+			draw_polyline(foot, HOST_SCRIPT.GREEN_INK, 2.0, false)
+			draw_line(Vector2(ax - side * 4.0, 15.0), Vector2(ax + side * 14.0, 18.0), HOST_SCRIPT.STEM_GREEN, 2.4, false)
+			# Carved bone-ivory scrolled harp stanchion post
+			var bone_post := PackedVector2Array([
+				Vector2(ax + side * 13.0, 12.0),
+				Vector2(ax + side * 10.0, -18.0),
+				Vector2(ax + side * 3.0, -24.0),
+				Vector2(ax - side * 4.0, -12.0),
+				Vector2(ax - side * 3.0, 12.0),
+			])
+			draw_colored_polygon(bone_post, HOST_SCRIPT.BONE_IVORY)
+			draw_polyline(bone_post, HOST_SCRIPT.GREEN_INK, 2.2, false)
+			draw_line(Vector2(ax + side * 5.0, -18.0), Vector2(ax + side * 7.0, 9.0), HOST_SCRIPT.BONE_SHADE, 1.8, false)
+			# Bronze tuning-peg winged turn-key jutting outward
+			var peg_root := Vector2(ax + side * 10.0, -8.0)
+			var peg_tip := Vector2(ax + side * 22.0, -14.0)
+			draw_line(peg_root, peg_tip, HOST_SCRIPT.GREEN_INK, 5.0, false)
+			draw_line(peg_root, peg_tip, HOST_SCRIPT.BRASS_MID, 2.6, false)
+			draw_circle(peg_tip, 4.2, HOST_SCRIPT.GREEN_INK)
+			draw_circle(peg_tip, 2.8, HOST_SCRIPT.BRASS_SPEC)
+			# Wound crimson-silk spool drum seated on bronze axle
+			draw_circle(Vector2(ax, 0.0), 8.2, HOST_SCRIPT.GREEN_INK)
+			draw_circle(Vector2(ax, 0.0), 6.2, HOST_SCRIPT.SILK_DEEP)
+			draw_arc(Vector2(ax, 0.0), 6.2, 0.0, TAU, 16, HOST_SCRIPT.BRASS_MID, 2.0, false)
+			draw_circle(Vector2(ax, 0.0), 2.8, HOST_SCRIPT.POLLEN_GOLD)
+			prims += 14
 
-		# 2. Expanding harp overtone wave arcs above the string
+		# 2. Transient golden resonance ripple arcs above & echoing below on pluck
 		if harmonic_timer > 0.0:
-			var p := 1.0 - harmonic_timer / 0.82
-			for ring_i in 2:
-				var rp := fmod(p + float(ring_i) * 0.35, 1.0)
-				var arc_y := -10.0 - rp * 48.0
-				var arc_w := half * (0.55 + rp * 0.38)
-				var alpha := (1.0 - rp) * 0.55
-				var wave := PackedVector2Array([
-					Vector2(-arc_w, arc_y + 8.0),
-					Vector2(0.0, arc_y - 6.0),
-					Vector2(arc_w, arc_y + 8.0),
-				])
-				draw_polyline(wave, Color(HOST_SCRIPT.POLLEN_GOLD.r, HOST_SCRIPT.POLLEN_GOLD.g, HOST_SCRIPT.POLLEN_GOLD.b, alpha), 2.0, true)
+			var p := clampf(1.0 - harmonic_timer / 0.82, 0.0, 1.0)
+			var flash_mult := 0.55 if reduced_flash else 1.0
+			for ring_i in 3:
+				var rp := fmod(p + float(ring_i) * 0.30, 1.0)
+				var arc_y := -10.0 - rp * 54.0
+				var arc_w := half * (0.48 + rp * 0.44)
+				var alpha := (1.0 - rp) * 0.62 * flash_mult
+				var ripple_col := Color(HOST_SCRIPT.POLLEN_GOLD.r, HOST_SCRIPT.POLLEN_GOLD.g, HOST_SCRIPT.POLLEN_GOLD.b, alpha)
+				var wave := PackedVector2Array()
+				for w_i in 9:
+					var wu := float(w_i) / 8.0
+					var wx := lerpf(-arc_w, arc_w, wu)
+					var wy := arc_y - sin(wu * PI) * (10.0 + rp * 8.0)
+					wave.append(Vector2(wx, wy))
+				draw_polyline(wave, ripple_col, 2.2 - rp * 0.9, false)
+				if ring_i < 2:
+					var echo := PackedVector2Array()
+					for e_i in 7:
+						var eu := float(e_i) / 6.0
+						var ex := lerpf(-arc_w * 0.72, arc_w * 0.72, eu)
+						var ey := 8.0 + rp * 22.0 + sin(eu * PI) * (5.0 + rp * 4.0)
+						echo.append(Vector2(ex, ey))
+					draw_polyline(echo, Color(HOST_SCRIPT.HARP_CORD.r, HOST_SCRIPT.HARP_CORD.g, HOST_SCRIPT.HARP_CORD.b, alpha * 0.55), 1.4, false)
+				prims += 2
 
-		# 3. Vibrating taut crimson-gold harp cord
-		var segments := 14
+		# 3. Multi-strand wound crimson harp cord with standing-wave harmonic nodes
+		var segments := 18
 		var cord_pts := PackedVector2Array()
+		var overtone_pts := PackedVector2Array()
 		var sub_pts := PackedVector2Array()
 		var wave_phase := sin(_osc_clock * 46.0) * pluck_amplitude
+		var overtone_phase := sin(_osc_clock * 92.0) * pluck_amplitude * 0.46
+		var third_phase := sin(_osc_clock * 138.0) * pluck_amplitude * 0.22
 		for i in range(segments + 1):
 			var u := float(i) / float(segments)
 			var cx := lerpf(-half, half, u)
-			var cy := sin(u * PI) * wave_phase
+			var fund := sin(u * PI) * wave_phase
+			var over2 := sin(u * PI * 2.0) * overtone_phase
+			var over3 := sin(u * PI * 3.0) * third_phase
+			var cy := fund + over3 * 0.4
 			cord_pts.append(Vector2(cx, cy))
+			overtone_pts.append(Vector2(cx, -fund * 0.35 + over2 - 2.2))
 			sub_pts.append(Vector2(cx, cy + 4.5 - sin(u * PI) * wave_phase * 0.45))
-		draw_polyline(sub_pts, HOST_SCRIPT.BRASS_DARK, 2.0, true)
-		draw_polyline(cord_pts, HOST_SCRIPT.GREEN_INK, 5.2, true)
-		draw_polyline(cord_pts, HOST_SCRIPT.HARP_CORD, 2.8, true)
-		draw_polyline(cord_pts, HOST_SCRIPT.POLLEN_GOLD, 1.2, true)
+		draw_polyline(sub_pts, HOST_SCRIPT.BRASS_DARK, 2.2, false)
+		draw_polyline(sub_pts, HOST_SCRIPT.BRASS_MID, 1.0, false)
+		draw_polyline(cord_pts, HOST_SCRIPT.GREEN_INK, 5.8, false)
+		draw_polyline(cord_pts, HOST_SCRIPT.SILK_DEEP, 3.8, false)
+		draw_polyline(cord_pts, HOST_SCRIPT.HARP_CORD, 2.2, false)
+		# Helical brass wire-winding wrap ticks along the crimson cord
+		for wrap_i in range(1, segments):
+			var wu := float(wrap_i) / float(segments)
+			var pt := cord_pts[wrap_i]
+			draw_line(pt + Vector2(-1.4, -2.0), pt + Vector2(1.4, 2.0), HOST_SCRIPT.BRASS_SPEC, 1.1, false)
+			if wrap_i % 3 == 0:
+				draw_circle(pt, 1.2, HOST_SCRIPT.POLLEN_GOLD)
+		# Standing-wave overtone harmonic filament & nodal beads on pluck
+		if pluck_amplitude > 0.35 or harmonic_timer > 0.0:
+			var node_alpha := clampf(maxf(pluck_amplitude / 16.0, harmonic_timer / 0.82), 0.25, 1.0) * (0.65 if reduced_flash else 1.0)
+			draw_polyline(overtone_pts, Color(HOST_SCRIPT.POLLEN_GOLD.r, HOST_SCRIPT.POLLEN_GOLD.g, HOST_SCRIPT.POLLEN_GOLD.b, 0.85 * node_alpha), 1.6, false)
+			for node_u: float in [0.25, 0.5, 0.75]:
+				var nx := lerpf(-half, half, node_u)
+				var ny := sin(node_u * PI) * wave_phase * 0.35
+				draw_circle(Vector2(nx, ny), 3.6, Color(HOST_SCRIPT.POLLEN_GOLD.r, HOST_SCRIPT.POLLEN_GOLD.g, HOST_SCRIPT.POLLEN_GOLD.b, 0.78 * node_alpha))
+				draw_circle(Vector2(nx, ny), 1.6, Color(HOST_SCRIPT.DEWDROP_CORE.r, HOST_SCRIPT.DEWDROP_CORE.g, HOST_SCRIPT.DEWDROP_CORE.b, 0.90 * node_alpha))
+			prims += 7
+		prims += 24
 
-		# Center harmonic bridge bead (upward chevron hint)
+		# Center carved bone-and-gold harmonic bridge bead + upward launch chevron
 		var mid_y := wave_phase
+		draw_circle(Vector2(0.0, mid_y), 4.6, HOST_SCRIPT.GREEN_INK)
+		draw_circle(Vector2(0.0, mid_y), 3.0, HOST_SCRIPT.BONE_IVORY)
+		draw_circle(Vector2(0.0, mid_y), 1.5, HOST_SCRIPT.POLLEN_GOLD)
 		var chevron := PackedVector2Array([
-			Vector2(-8.0, mid_y - 5.0),
-			Vector2(0.0, mid_y - 13.0),
-			Vector2(8.0, mid_y - 5.0),
+			Vector2(-8.0, mid_y - 6.0),
+			Vector2(0.0, mid_y - 14.0),
+			Vector2(8.0, mid_y - 6.0),
 		])
-		draw_polyline(chevron, HOST_SCRIPT.HARP_GLOW, 2.2, true)
+		draw_polyline(chevron, HOST_SCRIPT.HARP_GLOW, 2.2, false)
+		prims += 4
 
 		# 4. Harmonic pollen motes
 		for m in harmonic_motes:
 			var t := clampf(1.0 - float(m.age) / maxf(0.01, float(m.life)), 0.0, 1.0)
-			draw_circle(m.pos as Vector2, float(m.r) * t, Color(HOST_SCRIPT.POLLEN_GOLD.r, HOST_SCRIPT.POLLEN_GOLD.g, HOST_SCRIPT.POLLEN_GOLD.b, 0.82 * t))
+			var ma := (0.58 if reduced_flash else 0.84) * t
+			draw_circle(m.pos as Vector2, float(m.r) * t, Color(HOST_SCRIPT.POLLEN_GOLD.r, HOST_SCRIPT.POLLEN_GOLD.g, HOST_SCRIPT.POLLEN_GOLD.b, ma))
+			prims += 1
+		_last_primitive_count = prims
