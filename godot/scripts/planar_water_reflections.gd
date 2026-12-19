@@ -11,11 +11,16 @@ const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 
 const NODE_NAME := "PlanarWaterReflections"
 const RIPPLE_CAPACITY := 24
+const DROPLET_CAPACITY := 64
+const CROWN_CAPACITY := 8
 const VIEW_CULL_MARGIN := 220.0
 const WADE_STEP_DISTANCE := 44.0
 const WADE_STEP_COOLDOWN := 0.14
 const WADE_DASH_COOLDOWN := 0.055
 const WADE_TURN_COOLDOWN := 0.20
+const BLADE_WATER_REACH_Y := 68.0
+const HEAVY_LAND_MIN_VY := 480.0
+const DROPLET_GRAVITY := 680.0
 
 const WATER_PALETTES := {
 	"moss_cavern": {
@@ -287,10 +292,23 @@ class WaterBasin extends Node2D:
 
 class WaterRippleOverlay extends Node2D:
 	var owner_water: Node2D = null
+	var custom_bounds: Rect2 = Rect2()
 
 	func _init() -> void:
 		name = "WaterRippleOverlay"
 		z_index = 2
+
+	func _enter_tree() -> void:
+		apply_cull_bounds()
+
+	func apply_cull_bounds() -> void:
+		var ci := get_canvas_item()
+		if not ci.is_valid():
+			return
+		if custom_bounds.has_area():
+			RenderingServer.canvas_item_set_custom_rect(ci, true, custom_bounds)
+		else:
+			RenderingServer.canvas_item_set_custom_rect(ci, false, Rect2())
 
 	func _draw() -> void:
 		if is_instance_valid(owner_water):
@@ -307,6 +325,10 @@ var basins_by_id: Dictionary = {}
 var ripple_overlay: WaterRippleOverlay = null
 var total_ripples_spawned: int = 0
 var last_ripple_event: String = ""
+var total_droplets_spawned: int = 0
+var blade_wake_count: int = 0
+var plume_splash_count: int = 0
+var last_splash_event: String = ""
 
 var _motion := DECORATIVE_MOTION.new()
 var _rip_x := PackedFloat32Array()
@@ -319,10 +341,44 @@ var _rip_basin_idx := PackedInt32Array()
 var _rip_cursor: int = 0
 var _active_ripples: int = 0
 
+var _drop_x := PackedFloat32Array()
+var _drop_y := PackedFloat32Array()
+var _drop_vx := PackedFloat32Array()
+var _drop_vy := PackedFloat32Array()
+var _drop_age := PackedFloat32Array()
+var _drop_life := PackedFloat32Array()
+var _drop_size := PackedFloat32Array()
+var _drop_surface_y := PackedFloat32Array()
+var _drop_basin_idx := PackedInt32Array()
+var _drop_cursor: int = 0
+var _active_droplets: int = 0
+
+var _crown_x := PackedFloat32Array()
+var _crown_y := PackedFloat32Array()
+var _crown_age := PackedFloat32Array()
+var _crown_life := PackedFloat32Array()
+var _crown_height := PackedFloat32Array()
+var _crown_spread := PackedFloat32Array()
+var _crown_strength := PackedFloat32Array()
+var _crown_basin_idx := PackedInt32Array()
+var _crown_cursor: int = 0
+var _active_crowns: int = 0
+var _crown_poly := PackedVector2Array()
+
 var _has_prev_player: bool = false
 var _prev_player_pos: Vector2 = Vector2.ZERO
 var _prev_player_vel: Vector2 = Vector2.ZERO
 var _prev_on_floor: bool = true
+var _prev_attack_timer: float = 0.0
+var _prev_attack_sample_index: int = -1
+var _prev_attack_name: StringName = &""
+var _prev_attack_vfx_started: bool = false
+var _prev_skill_active: bool = false
+var _prev_skill_identity: String = ""
+var _prev_skill_cast_serial: int = -1
+var _peak_fall_vy: float = 0.0
+var _dive_plume_armed: bool = false
+var _dive_plume_paid: bool = false
 var _wade_dist: float = 0.0
 var _step_cd: float = 0.0
 var _dash_cd: float = 0.0
@@ -343,6 +399,30 @@ func _init() -> void:
 	for i in RIPPLE_CAPACITY:
 		_rip_life[i] = 0.0
 		_rip_basin_idx[i] = -1
+	_drop_x.resize(DROPLET_CAPACITY)
+	_drop_y.resize(DROPLET_CAPACITY)
+	_drop_vx.resize(DROPLET_CAPACITY)
+	_drop_vy.resize(DROPLET_CAPACITY)
+	_drop_age.resize(DROPLET_CAPACITY)
+	_drop_life.resize(DROPLET_CAPACITY)
+	_drop_size.resize(DROPLET_CAPACITY)
+	_drop_surface_y.resize(DROPLET_CAPACITY)
+	_drop_basin_idx.resize(DROPLET_CAPACITY)
+	for i in DROPLET_CAPACITY:
+		_drop_life[i] = 0.0
+		_drop_basin_idx[i] = -1
+	_crown_x.resize(CROWN_CAPACITY)
+	_crown_y.resize(CROWN_CAPACITY)
+	_crown_age.resize(CROWN_CAPACITY)
+	_crown_life.resize(CROWN_CAPACITY)
+	_crown_height.resize(CROWN_CAPACITY)
+	_crown_spread.resize(CROWN_CAPACITY)
+	_crown_strength.resize(CROWN_CAPACITY)
+	_crown_basin_idx.resize(CROWN_CAPACITY)
+	for i in CROWN_CAPACITY:
+		_crown_life[i] = 0.0
+		_crown_basin_idx[i] = -1
+	_crown_poly.resize(4)
 
 
 static func normalize_theme(raw_theme: String, config: Dictionary) -> String:
@@ -470,6 +550,11 @@ func configure(config: Dictionary, resolved_theme: String, precollected_specs: A
 	_motion_bounds.clear()
 	basins_by_id.clear()
 	clear_ripples()
+	clear_droplets()
+	total_droplets_spawned = 0
+	blade_wake_count = 0
+	plume_splash_count = 0
+	last_splash_event = ""
 
 	var specs := precollected_specs if not precollected_specs.is_empty() else collect_basin_rects(config)
 	var all_lamps := _collect_lamp_sources(config, region_id)
@@ -503,7 +588,13 @@ func configure(config: Dictionary, resolved_theme: String, precollected_specs: A
 
 	ripple_overlay = WaterRippleOverlay.new()
 	ripple_overlay.owner_water = self
+	var merged_water_bounds := Rect2()
+	for b_rect in _motion_bounds:
+		var grown := b_rect.grow(120.0)
+		merged_water_bounds = merged_water_bounds.merge(grown) if merged_water_bounds.has_area() else grown
+	ripple_overlay.custom_bounds = merged_water_bounds
 	add_child(ripple_overlay)
+	ripple_overlay.apply_cull_bounds()
 
 
 func clear_ripples() -> void:
@@ -515,6 +606,53 @@ func clear_ripples() -> void:
 	_sync_basin_ripple_uniforms()
 	if is_instance_valid(ripple_overlay):
 		ripple_overlay.queue_redraw()
+
+
+func clear_droplets() -> void:
+	for i in DROPLET_CAPACITY:
+		_drop_life[i] = 0.0
+		_drop_basin_idx[i] = -1
+	_active_droplets = 0
+	_drop_cursor = 0
+	for i in CROWN_CAPACITY:
+		_crown_life[i] = 0.0
+		_crown_basin_idx[i] = -1
+	_active_crowns = 0
+	_crown_cursor = 0
+	if is_instance_valid(ripple_overlay):
+		ripple_overlay.queue_redraw()
+
+
+func active_droplet_count() -> int:
+	return _active_droplets
+
+
+func active_crown_count() -> int:
+	return _active_crowns
+
+
+func mean_active_droplet_vx() -> float:
+	if _active_droplets <= 0:
+		return 0.0
+	var sum_vx := 0.0
+	var n := 0
+	for i in DROPLET_CAPACITY:
+		if _drop_life[i] > 0.0:
+			sum_vx += _drop_vx[i]
+			n += 1
+	return sum_vx / float(maxi(n, 1))
+
+
+func active_droplet_vx_bounds() -> Vector2:
+	if _active_droplets <= 0:
+		return Vector2.ZERO
+	var min_vx := INF
+	var max_vx := -INF
+	for i in DROPLET_CAPACITY:
+		if _drop_life[i] > 0.0:
+			min_vx = minf(min_vx, _drop_vx[i])
+			max_vx = maxf(max_vx, _drop_vx[i])
+	return Vector2(min_vx, max_vx) if min_vx <= max_vx else Vector2.ZERO
 
 
 func get_pool_count() -> int:
@@ -587,6 +725,130 @@ func spawn_ripple(world_pos: Vector2, strength: float = 1.0, event_kind: String 
 	return true
 
 
+func _push_ripple_slot(b_idx: int, world_x: float, strength: float, max_r: float, life: float, event_kind: String) -> void:
+	var basin := basins[b_idx]
+	var slot := _rip_cursor
+	_rip_cursor = (_rip_cursor + 1) % RIPPLE_CAPACITY
+	if _rip_life[slot] <= 0.0:
+		_active_ripples += 1
+	_rip_x[slot] = clampf(world_x, basin.pool_rect.position.x + 6.0, basin.pool_rect.end.x - 6.0)
+	_rip_y[slot] = basin.surface_y
+	_rip_age[slot] = 0.0
+	_rip_life[slot] = life
+	_rip_max_r[slot] = max_r
+	_rip_strength[slot] = clampf(strength, 0.35, 1.75)
+	_rip_basin_idx[slot] = b_idx
+	total_ripples_spawned += 1
+	last_ripple_event = event_kind
+
+
+func _push_droplet_slot(b_idx: int, wx: float, wy: float, vx: float, vy: float, life: float, size_px: float) -> void:
+	var basin := basins[b_idx]
+	var slot := _drop_cursor
+	_drop_cursor = (_drop_cursor + 1) % DROPLET_CAPACITY
+	if _drop_life[slot] <= 0.0:
+		_active_droplets += 1
+	_drop_x[slot] = clampf(wx, basin.pool_rect.position.x + 3.0, basin.pool_rect.end.x - 3.0)
+	_drop_y[slot] = wy
+	_drop_vx[slot] = vx
+	_drop_vy[slot] = vy
+	_drop_age[slot] = 0.0
+	_drop_life[slot] = life
+	_drop_size[slot] = size_px
+	_drop_surface_y[slot] = basin.surface_y
+	_drop_basin_idx[slot] = b_idx
+	total_droplets_spawned += 1
+
+
+func spawn_blade_slash_wake(world_pos: Vector2, swing_dir: Vector2, strength: float = 1.0) -> int:
+	if not DECORATIVE_MOTION.enabled or not world_pos.is_finite():
+		return 0
+	var h_dir := 1.0 if swing_dir.x >= 0.0 else -1.0
+	if absf(swing_dir.x) < 0.05:
+		h_dir = 1.0
+	var b_idx := find_basin_index_at(world_pos, BLADE_WATER_REACH_Y)
+	if b_idx < 0:
+		b_idx = find_basin_index_at(Vector2(world_pos.x + h_dir * 26.0, world_pos.y), BLADE_WATER_REACH_Y)
+	if b_idx < 0:
+		return 0
+	var basin := basins[b_idx]
+	var carve_x := clampf(world_pos.x + h_dir * 12.0, basin.pool_rect.position.x + 10.0, basin.pool_rect.end.x - 10.0)
+	var surf_y := basin.surface_y
+	var str_c := clampf(strength, 0.75, 1.45)
+
+	# Fast twin expanding ripples carving along the blade-wind vector.
+	_push_ripple_slot(b_idx, carve_x - h_dir * 10.0, 1.12 * str_c, 52.0 * str_c, 0.44, "blade_wake")
+	_push_ripple_slot(b_idx, carve_x + h_dir * 18.0, 1.38 * str_c, 74.0 * str_c, 0.54, "blade_wake")
+	_sync_basin_ripple_uniforms()
+
+	# 5..8 arcing translucent biome-tinted water droplets following swing direction.
+	var drop_count := clampi(int(round(lerpf(6.0, 8.0, clampf((str_c - 0.85) / 0.55, 0.0, 1.0)))), 5, 8)
+	for k in drop_count:
+		var frac := float(k) / float(maxi(drop_count - 1, 1))
+		var vx := h_dir * lerpf(112.0, 268.0, frac) * str_c
+		var vy := -lerpf(124.0, 246.0, sin(frac * PI * 0.76 + 0.20)) * str_c
+		var sx := carve_x + h_dir * lerpf(-6.0, 22.0, frac)
+		var life := lerpf(0.32, 0.54, frac)
+		var sz := lerpf(2.3, 3.7, 1.0 - absf(frac - 0.55))
+		_push_droplet_slot(b_idx, sx, surf_y - 2.0, vx, vy, life, sz)
+
+	blade_wake_count += 1
+	last_splash_event = "blade_wake"
+	if is_instance_valid(ripple_overlay):
+		ripple_overlay.queue_redraw()
+	return drop_count
+
+
+func spawn_plume_splash(world_pos: Vector2, impact_vy: float = 540.0, event_kind: String = "heavy_land") -> int:
+	if not DECORATIVE_MOTION.enabled or not world_pos.is_finite():
+		return 0
+	var b_idx := find_basin_index_at(world_pos, 42.0)
+	if b_idx < 0:
+		return 0
+	var basin := basins[b_idx]
+	var impact_x := clampf(world_pos.x, basin.pool_rect.position.x + 12.0, basin.pool_rect.end.x - 12.0)
+	var surf_y := basin.surface_y
+	var intensity := clampf(maxf(impact_vy, 480.0) / 520.0, 0.92, 1.50)
+
+	# High-amplitude dual concentric shock-ripples.
+	_push_ripple_slot(b_idx, impact_x, 1.64, 92.0 * intensity, 0.82, event_kind)
+	_push_ripple_slot(b_idx, impact_x, 1.28, 54.0 * intensity, 0.58, event_kind)
+	_sync_basin_ripple_uniforms()
+
+	# Symmetric V-Crown splash plume sheet.
+	var c_slot := _crown_cursor
+	_crown_cursor = (_crown_cursor + 1) % CROWN_CAPACITY
+	if _crown_life[c_slot] <= 0.0:
+		_active_crowns += 1
+	_crown_x[c_slot] = impact_x
+	_crown_y[c_slot] = surf_y
+	_crown_age[c_slot] = 0.0
+	_crown_life[c_slot] = 0.34
+	_crown_height[c_slot] = lerpf(26.0, 42.0, clampf((intensity - 0.92) / 0.58, 0.0, 1.0))
+	_crown_spread[c_slot] = lerpf(24.0, 40.0, clampf((intensity - 0.92) / 0.58, 0.0, 1.0))
+	_crown_strength[c_slot] = intensity
+	_crown_basin_idx[c_slot] = b_idx
+
+	# Symmetric twin-wing crown droplets (4 left + 4 right = 8 droplets).
+	var spawned := 0
+	for side: float in [-1.0, 1.0]:
+		for tier in 4:
+			var t := float(tier) / 3.0
+			var vx := side * lerpf(62.0, 198.0, t) * intensity
+			var vy := -lerpf(296.0, 168.0, t) * intensity
+			var sx := impact_x + side * lerpf(4.0, 14.0, t)
+			var life := lerpf(0.38, 0.58, 1.0 - t * 0.45)
+			var sz := lerpf(3.5, 2.3, t)
+			_push_droplet_slot(b_idx, sx, surf_y - 2.5, vx, vy, life, sz)
+			spawned += 1
+
+	plume_splash_count += 1
+	last_splash_event = event_kind
+	if is_instance_valid(ripple_overlay):
+		ripple_overlay.queue_redraw()
+	return spawned
+
+
 func _resolve_player() -> Node2D:
 	var host := LEVEL_HOST.of(self)
 	if not is_instance_valid(host):
@@ -627,10 +889,9 @@ func _extract_player_sprite_state(player: Node2D) -> Dictionary:
 	return {"texture": tex, "flip_h": spr.flip_h, "size": draw_size}
 
 
-func _update_player_reflection_and_wading(delta: float) -> void:
+func _sync_player_reflection_mirror(player: Node2D) -> bool:
 	_last_player_reflection_basin = ""
 	_last_player_reflection_alpha = 0.0
-	var player := _resolve_player()
 	var has_valid_player := player != null and player.is_visible_in_tree() and player.global_position.is_finite()
 	var p_pos := player.global_position if has_valid_player else Vector2.INF
 	var sprite_info := _extract_player_sprite_state(player) if has_valid_player else {}
@@ -681,10 +942,24 @@ func _update_player_reflection_and_wading(delta: float) -> void:
 				basin.proxy_layer.player_visible = false
 				basin.proxy_layer.player_opacity = 0.0
 				basin.proxy_layer.queue_redraw()
+	return has_valid_player
 
-	if not has_valid_player:
+
+func _update_player_reflection_and_wading(delta: float) -> void:
+	var player := _resolve_player()
+	if not _sync_player_reflection_mirror(player):
 		_has_prev_player = false
+		_prev_attack_timer = 0.0
+		_prev_attack_sample_index = -1
+		_prev_attack_name = &""
+		_prev_attack_vfx_started = false
+		_prev_skill_active = false
+		_prev_skill_identity = ""
+		_prev_skill_cast_serial = -1
+		_dive_plume_armed = false
+		_dive_plume_paid = false
 		return
+	var p_pos := player.global_position
 
 	_step_cd = maxf(0.0, _step_cd - delta)
 	_dash_cd = maxf(0.0, _dash_cd - delta)
@@ -693,20 +968,111 @@ func _update_player_reflection_and_wading(delta: float) -> void:
 	var cur_vel: Vector2 = player.get("velocity") if player.get("velocity") is Vector2 else Vector2.ZERO
 	var on_floor := bool(player.is_on_floor()) if player.has_method("is_on_floor") else true
 	var dash_t := float(player.get("dash_timer")) if player.get("dash_timer") != null else 0.0
+	var attack_t := float(player.get("attack_timer")) if player.get("attack_timer") != null else 0.0
+	var facing_val := float(player.get("facing")) if player.get("facing") != null else (1.0 if cur_vel.x >= 0.0 else -1.0)
+	if is_zero_approx(facing_val):
+		facing_val = 1.0
+	var raw_skill: Variant = player.get("active_skill")
+	var has_skill := raw_skill is Dictionary and not (raw_skill as Dictionary).is_empty()
+	var skill_identity := ""
+	if has_skill:
+		var sk_dict := raw_skill as Dictionary
+		skill_identity = "%s:%s" % [String(sk_dict.get("id", "")), String(sk_dict.get("kind", ""))]
+	var raw_sample_idx: Variant = player.get("attack_sample_index")
+	var has_sample_idx := raw_sample_idx is int
+	var attack_sample_idx := int(raw_sample_idx) if has_sample_idx else -1
+	var raw_attack_name: Variant = player.get("current_attack")
+	var cur_attack_name := StringName(raw_attack_name) if (raw_attack_name is StringName or raw_attack_name is String) else &""
+	var raw_vfx_started: Variant = player.get("attack_vfx_started")
+	var cur_vfx_started := bool(raw_vfx_started) if raw_vfx_started is bool else false
+	var raw_skill_serial: Variant = player.get("last_skill_cast_serial")
+	var has_skill_serial := raw_skill_serial is int
+	var skill_cast_serial := int(raw_skill_serial) if has_skill_serial else -1
+	var atk_dir := Vector2(facing_val, 0.0)
+	var raw_dir: Variant = player.get("current_attack_direction")
+	if raw_dir is Vector2 and (raw_dir as Vector2).length_squared() > 0.01:
+		atk_dir = (raw_dir as Vector2).normalized()
+	var is_dive_slash := (not on_floor) and attack_t > 0.0 and (
+		atk_dir.y > 0.45
+		or bool(player.get("traversal_downstrike_active"))
+		or (player.has_meta(&"_crest_move_id") and StringName(player.get_meta(&"_crest_move_id")) == &"crimson_dive")
+	)
+
+	if on_floor and _prev_on_floor and attack_t <= 0.0 and not has_skill:
+		_dive_plume_armed = false
+		_dive_plume_paid = false
+	elif not on_floor and attack_t <= 0.0 and not has_skill:
+		_dive_plume_armed = false
+		if cur_vel.y < -120.0:
+			_dive_plume_paid = false
+
+	# Blade-wind water carve or dive-slash arming on the first frame of a swing/skill,
+	# including buffered back-to-back swings when one render frame spans >= 2 physics ticks.
+	var attack_reloaded := attack_t > 0.0 and (
+		_prev_attack_timer <= 0.0
+		or attack_t > _prev_attack_timer + 0.005
+		or (_has_prev_player and has_sample_idx and _prev_attack_sample_index >= 0 and attack_sample_idx != _prev_attack_sample_index)
+		or (_has_prev_player and _prev_attack_timer > 0.0 and cur_attack_name != &"" and _prev_attack_name != &"" and cur_attack_name != _prev_attack_name)
+		or (_has_prev_player and _prev_attack_timer > 0.0 and _prev_attack_vfx_started and not cur_vfx_started)
+	)
+	var skill_reloaded := has_skill and (
+		not _prev_skill_active
+		or (_has_prev_player and skill_identity != _prev_skill_identity)
+		or (_has_prev_player and has_skill_serial and _prev_skill_cast_serial >= 0 and skill_cast_serial != _prev_skill_cast_serial)
+	)
+	var swing_started := attack_reloaded or skill_reloaded
+	if swing_started and DECORATIVE_MOTION.enabled:
+		if is_dive_slash:
+			_dive_plume_armed = true
+			_dive_plume_paid = false
+			if find_basin_index_at(p_pos, 36.0) >= 0:
+				spawn_plume_splash(p_pos, maxf(maxf(cur_vel.y, _peak_fall_vy), 530.0), "dive_plume")
+				_dive_plume_paid = true
+		else:
+			var heavy_swing := has_skill or cur_attack_name == &"attack_2"
+			var wake_origin := p_pos + Vector2(atk_dir.x * 20.0, 0.0)
+			spawn_blade_slash_wake(wake_origin, atk_dir, 1.25 if heavy_swing else 1.0)
 
 	if not _has_prev_player or _prev_player_pos.distance_squared_to(p_pos) > 240.0 * 240.0:
 		_has_prev_player = true
 		_prev_player_pos = p_pos
 		_prev_player_vel = cur_vel
 		_prev_on_floor = on_floor
+		_prev_attack_timer = attack_t
+		_prev_attack_sample_index = attack_sample_idx
+		_prev_attack_name = cur_attack_name
+		_prev_attack_vfx_started = cur_vfx_started
+		_prev_skill_active = has_skill
+		_prev_skill_identity = skill_identity
+		_prev_skill_cast_serial = skill_cast_serial
+		_peak_fall_vy = maxf(0.0, cur_vel.y) if not on_floor else 0.0
 		_wade_dist = 0.0
 		return
+
+	if not on_floor:
+		_peak_fall_vy = maxf(_peak_fall_vy, maxf(cur_vel.y, _prev_player_vel.y))
+		if (_dive_plume_armed or is_dive_slash) and not _dive_plume_paid and DECORATIVE_MOTION.enabled:
+			if find_basin_index_at(p_pos, 30.0) >= 0:
+				spawn_plume_splash(p_pos, maxf(maxf(cur_vel.y, _peak_fall_vy), 530.0), "dive_plume")
+				_dive_plume_paid = true
 
 	var b_idx := find_basin_index_at(p_pos, 18.0)
 	if b_idx >= 0:
 		if not _prev_on_floor and on_floor:
-			var land_strength := clampf(maxf(_prev_player_vel.y, 180.0) / 460.0, 0.75, 1.55)
-			spawn_ripple(p_pos, land_strength, "land")
+			var impact_vy := maxf(_prev_player_vel.y, _peak_fall_vy)
+			if not _dive_plume_paid:
+				if _dive_plume_armed or is_dive_slash:
+					spawn_plume_splash(p_pos, maxf(impact_vy, 530.0), "dive_plume")
+					_dive_plume_paid = true
+				elif impact_vy >= HEAVY_LAND_MIN_VY:
+					spawn_plume_splash(p_pos, impact_vy, "heavy_land")
+				else:
+					var land_strength := clampf(maxf(impact_vy, 180.0) / 460.0, 0.75, 1.55)
+					spawn_ripple(p_pos, land_strength, "land")
+			_dive_plume_armed = false
+			if attack_t <= 0.0 and not has_skill:
+				_dive_plume_paid = false
+			_peak_fall_vy = 0.0
 			_wade_dist = 0.0
 		elif _prev_on_floor and not on_floor and cur_vel.y < -120.0:
 			spawn_ripple(_prev_player_pos, 0.92, "jump")
@@ -725,9 +1091,22 @@ func _update_player_reflection_and_wading(delta: float) -> void:
 					_step_cd = WADE_STEP_COOLDOWN
 					spawn_ripple(p_pos, 0.72, "step")
 
+	if on_floor:
+		_peak_fall_vy = 0.0
+		if not _prev_on_floor:
+			_dive_plume_armed = false
+			if attack_t <= 0.0 and not has_skill:
+				_dive_plume_paid = false
 	_prev_player_pos = p_pos
 	_prev_player_vel = cur_vel
 	_prev_on_floor = on_floor
+	_prev_attack_timer = attack_t
+	_prev_attack_sample_index = attack_sample_idx
+	_prev_attack_name = cur_attack_name
+	_prev_attack_vfx_started = cur_vfx_started
+	_prev_skill_active = has_skill
+	_prev_skill_identity = skill_identity
+	_prev_skill_cast_serial = skill_cast_serial
 
 
 func _step_ripples(dt: float) -> void:
@@ -776,11 +1155,82 @@ func _sync_basin_ripple_uniforms() -> void:
 		basin.proxy_material.set_shader_parameter("ripple_1", best1)
 
 
+func _step_droplets_and_crowns(dt: float) -> void:
+	var dirty := false
+	if _active_droplets > 0:
+		dirty = true
+		var alive_d := 0
+		for i in DROPLET_CAPACITY:
+			var life := _drop_life[i]
+			if life <= 0.0:
+				continue
+			var next_age := _drop_age[i] + dt
+			if next_age >= life:
+				_drop_life[i] = 0.0
+				_drop_basin_idx[i] = -1
+				continue
+			_drop_vy[i] += DROPLET_GRAVITY * dt
+			_drop_x[i] += _drop_vx[i] * dt
+			_drop_y[i] += _drop_vy[i] * dt
+			if _drop_vy[i] > 0.0 and next_age > 0.07 and _drop_y[i] >= _drop_surface_y[i]:
+				_drop_life[i] = 0.0
+				_drop_basin_idx[i] = -1
+				continue
+			_drop_age[i] = next_age
+			alive_d += 1
+		_active_droplets = alive_d
+	if _active_crowns > 0:
+		dirty = true
+		var alive_c := 0
+		for i in CROWN_CAPACITY:
+			var life := _crown_life[i]
+			if life <= 0.0:
+				continue
+			var next_age := _crown_age[i] + dt
+			if next_age >= life:
+				_crown_life[i] = 0.0
+				_crown_basin_idx[i] = -1
+				continue
+			_crown_age[i] = next_age
+			alive_c += 1
+		_active_crowns = alive_c
+	if dirty and is_instance_valid(ripple_overlay):
+		ripple_overlay.queue_redraw()
+
+
+func _is_motion_frozen(host: Node) -> bool:
+	if not is_instance_valid(host) or host.is_queued_for_deletion():
+		return false
+	if bool(host.get("world_loading")) or bool(host.get("chapter_transitioning")):
+		return true
+	var ov: Variant = host.get("active_overlay")
+	if ov is String and not ov.is_empty():
+		return true
+	var p: Variant = host.get("player")
+	if is_instance_valid(p):
+		var hp: Variant = p.get("hp")
+		if (hp is int or hp is float) and float(hp) <= 0.0:
+			return true
+		if bool(p.get("ui_input_locked")):
+			return true
+	return false
+
+
 func _process(delta: float) -> void:
 	if not is_finite(delta) or delta <= 0.0 or not is_inside_tree() or not is_visible_in_tree():
 		return
 	var host := LEVEL_HOST.of(self)
 	if is_instance_valid(host) and LEVEL_HOST.container(host) != null and not LEVEL_HOST.owns(host, self):
+		return
+	if not DECORATIVE_MOTION.enabled:
+		_has_prev_player = false
+		_sync_player_reflection_mirror(_resolve_player())
+		if _active_ripples > 0:
+			clear_ripples()
+		if _active_droplets > 0 or _active_crowns > 0:
+			clear_droplets()
+		return
+	if _is_motion_frozen(host):
 		return
 	var dt := minf(delta, 0.1)
 	if _motion.step(self, dt, _motion_bounds):
@@ -790,39 +1240,109 @@ func _process(delta: float) -> void:
 			basin.proxy_material.set_shader_parameter("time_sec", elapsed)
 	_update_player_reflection_and_wading(dt)
 	if _active_ripples > 0:
-		if DECORATIVE_MOTION.enabled:
-			_step_ripples(dt)
-		else:
-			clear_ripples()
+		_step_ripples(dt)
+	if _active_droplets > 0 or _active_crowns > 0:
+		_step_droplets_and_crowns(dt)
 
 
 func _draw_ripples(canvas: Node2D) -> void:
-	if _active_ripples <= 0:
+	if _active_ripples <= 0 and _active_droplets <= 0 and _active_crowns <= 0:
 		return
+	var has_cull := false
+	var cull_rect := Rect2()
+	var vp := canvas.get_viewport()
+	var vrect := canvas.get_viewport_rect()
+	if vp != null and vrect.has_area():
+		var xform := vp.get_canvas_transform() * canvas.global_transform
+		if xform.is_finite() and absf(xform.determinant()) > 0.0001:
+			var inv := xform.affine_inverse()
+			var tl := inv * vrect.position
+			var tr := inv * Vector2(vrect.end.x, vrect.position.y)
+			var bl := inv * Vector2(vrect.position.x, vrect.end.y)
+			var br := inv * vrect.end
+			cull_rect = Rect2(tl, Vector2.ZERO).expand(tr).expand(bl).expand(br).grow(VIEW_CULL_MARGIN)
+			has_cull = true
 	var base_col: Color = palette.ripple
-	for i in RIPPLE_CAPACITY:
-		var life := _rip_life[i]
-		if life <= 0.0:
-			continue
-		var prog := clampf(_rip_age[i] / maxf(life, 0.001), 0.0, 1.0)
-		var ease_p := 1.0 - pow(1.0 - prog, 2.1)
-		var radius := lerpf(5.0, _rip_max_r[i], ease_p)
-		var alpha := base_col.a * (1.0 - prog) * clampf(_rip_strength[i], 0.5, 1.25)
-		if alpha <= 0.015:
-			continue
-		var center := Vector2(_rip_x[i], _rip_y[i] + 1.0)
-		var col := Color(base_col.r, base_col.g, base_col.b, clampf(alpha, 0.0, 0.92))
-		canvas.draw_set_transform(center, 0.0, Vector2(1.0, 0.26))
-		canvas.draw_arc(Vector2.ZERO, radius, 0.0, TAU, 28, col, lerpf(2.2, 0.9, prog), true)
-		if prog < 0.72:
-			canvas.draw_arc(
-				Vector2.ZERO,
-				radius * 0.58,
-				0.0,
-				TAU,
-				22,
-				Color(col.r, col.g, col.b, col.a * 0.56),
-				lerpf(1.5, 0.7, prog),
-				true
-			)
+	var rim_col: Color = palette.rim
+	var shallow_col: Color = palette.shallow
+
+	if _active_ripples > 0:
+		for i in RIPPLE_CAPACITY:
+			var life := _rip_life[i]
+			if life <= 0.0:
+				continue
+			if has_cull and not cull_rect.has_point(Vector2(_rip_x[i], _rip_y[i])):
+				continue
+			var prog := clampf(_rip_age[i] / maxf(life, 0.001), 0.0, 1.0)
+			var ease_p := 1.0 - pow(1.0 - prog, 2.1)
+			var radius := lerpf(5.0, _rip_max_r[i], ease_p)
+			var alpha := base_col.a * (1.0 - prog) * clampf(_rip_strength[i], 0.5, 1.25)
+			if alpha <= 0.015:
+				continue
+			var center := Vector2(_rip_x[i], _rip_y[i] + 1.0)
+			var col := Color(base_col.r, base_col.g, base_col.b, clampf(alpha, 0.0, 0.92))
+			canvas.draw_set_transform(center, 0.0, Vector2(1.0, 0.26))
+			canvas.draw_arc(Vector2.ZERO, radius, 0.0, TAU, 28, col, lerpf(2.2, 0.9, prog), true)
+			if prog < 0.72:
+				canvas.draw_arc(
+					Vector2.ZERO,
+					radius * 0.58,
+					0.0,
+					TAU,
+					22,
+					Color(col.r, col.g, col.b, col.a * 0.56),
+					lerpf(1.5, 0.7, prog),
+					true
+				)
 		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	if _active_crowns > 0:
+		for i in CROWN_CAPACITY:
+			var life := _crown_life[i]
+			if life <= 0.0:
+				continue
+			if has_cull and not cull_rect.has_point(Vector2(_crown_x[i], _crown_y[i])):
+				continue
+			var prog := clampf(_crown_age[i] / maxf(life, 0.001), 0.0, 1.0)
+			var rise := sin(minf(prog * 1.35, 1.0) * PI * 0.82)
+			var fade := (1.0 - prog) * (1.0 - prog * 0.35)
+			if fade <= 0.02:
+				continue
+			var cx := _crown_x[i]
+			var cy := _crown_y[i] + 1.0
+			var h := _crown_height[i] * (0.35 + 0.75 * rise)
+			var sp := _crown_spread[i] * lerpf(0.30, 1.15, prog)
+			var sheet_c := Color(shallow_col.r, shallow_col.g, shallow_col.b, clampf(0.46 * fade, 0.0, 0.72))
+			var crest_c := Color(rim_col.r, rim_col.g, rim_col.b, clampf(0.88 * fade, 0.0, 0.96))
+			for side: float in [-1.0, 1.0]:
+				var base_in := Vector2(cx + side * 2.5, cy)
+				var base_out := Vector2(cx + side * (8.5 + sp * 0.35), cy)
+				var tip_out := Vector2(cx + side * sp, cy - h)
+				var tip_in := Vector2(cx + side * (sp * 0.54), cy - h * 0.78)
+				_crown_poly[0] = base_in
+				_crown_poly[1] = base_out
+				_crown_poly[2] = tip_out
+				_crown_poly[3] = tip_in
+				canvas.draw_colored_polygon(_crown_poly, sheet_c)
+				canvas.draw_line(base_out, tip_out, crest_c, lerpf(2.2, 1.0, prog), true)
+				canvas.draw_line(tip_out, tip_in, crest_c, 1.3, true)
+
+	if _active_droplets > 0:
+		for i in DROPLET_CAPACITY:
+			var life := _drop_life[i]
+			if life <= 0.0:
+				continue
+			if has_cull and not cull_rect.has_point(Vector2(_drop_x[i], _drop_y[i])):
+				continue
+			var prog := clampf(_drop_age[i] / maxf(life, 0.001), 0.0, 1.0)
+			var fade := 1.0 - prog * prog
+			if fade <= 0.02:
+				continue
+			var pos := Vector2(_drop_x[i], _drop_y[i])
+			var vel := Vector2(_drop_vx[i], _drop_vy[i])
+			var tail := pos - vel * 0.024
+			var sz := _drop_size[i] * lerpf(1.0, 0.62, prog)
+			var trail_c := Color(base_col.r, base_col.g, base_col.b, clampf(base_col.a * 0.72 * fade, 0.0, 0.85))
+			var bead_c := Color(rim_col.r, rim_col.g, rim_col.b, clampf(rim_col.a * 0.96 * fade, 0.0, 0.96))
+			canvas.draw_line(tail, pos, trail_c, maxf(1.1, sz * 0.68), true)
+			canvas.draw_circle(pos, maxf(1.0, sz * 0.54), bead_c)

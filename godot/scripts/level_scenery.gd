@@ -16,6 +16,8 @@ const SURFACE_VFX_SCRIPT := preload("res://scripts/world_surface_vfx.gd")
 const FOREGROUND_FRAME_SCRIPT := preload("res://scripts/world_foreground_frame.gd")
 const LIGHTING_ATMOSPHERE_SCRIPT := preload("res://scripts/world_lighting_atmosphere.gd")
 const CONTACT_SHADOWS_SCRIPT := preload("res://scripts/world_contact_shadows.gd")
+const AMBIENT_CRITTERS_SCRIPT := preload("res://scripts/world_ambient_critters.gd")
+const KINETIC_PROPS_SCRIPT := preload("res://scripts/world_kinetic_props.gd")
 
 static func background(level: Node) -> void:
     for job in level._background_jobs():
@@ -130,6 +132,8 @@ static func background_shade(level: Node) -> void:
     var foreground_frame := FOREGROUND_FRAME_SCRIPT.new()
     foreground_frame.configure(theme_id, level.config)
     region_host.add_child(foreground_frame)
+    AMBIENT_CRITTERS_SCRIPT.attach(region_host, level.config, theme_id)
+    KINETIC_PROPS_SCRIPT.attach(region_host, level.config, theme_id)
     preload("res://scripts/planar_water_reflections.gd").attach(region_host, level.config, theme_id)
 
 
