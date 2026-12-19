@@ -1,12 +1,14 @@
 extends "res://scripts/journey_desk_window.gd"
 const MODEL:=preload("res://scripts/material_conversion_plan.gd")
 const SOURCE:=preload("res://scripts/material_conversion_plan_source.gd")
+const CHROME_PATH:="res://scripts/workshop_loom_chrome.gd"
 
 var shell_ref: WeakRef
 var parent_ref: WeakRef
 var context: Dictionary={}
 var result: Dictionary={}
 var job: RefCounted
+var blueprint_banner: Control
 var target: OptionButton
 var required: SpinBox
 var budget: SpinBox
@@ -18,6 +20,9 @@ var detail: RichTextLabel
 var counter: Label
 var request: Dictionary={}
 var elapsed:=0.0
+
+static func _chrome() -> GDScript:
+    return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
 
 func _ready() -> void:
     super._ready()
@@ -41,8 +46,13 @@ func _ready() -> void:
     cancel=button(actions,"取消本次计算",cancel_search)
     refresh_button=button(actions,"重新读取库存与机会",refresh_context)
     counter=text(column,"",32)
+    var chrome:=_chrome()
+    if chrome!=null:
+        blueprint_banner=chrome.ConversionBlueprintBanner.new()
+        blueprint_banner.custom_minimum_size=Vector2(320,42)
+        column.add_child(blueprint_banner)
     detail=RichTextLabel.new()
-    detail.custom_minimum_size=Vector2(900,260)
+    detail.custom_minimum_size=Vector2(900,206 if blueprint_banner!=null else 260)
     detail.bbcode_enabled=false
     detail.focus_mode=Control.FOCUS_ALL
     column.add_child(detail)
@@ -88,6 +98,7 @@ func open() -> void:
     if owner==null or parent==null or not parent.visible or not owner.build_panel.visible:return
     refresh_context()
     popup_centered()
+    _fit_window()
     if target.item_count>0:target.grab_focus()
     else:get_ok_button().grab_focus()
 
@@ -99,11 +110,14 @@ func refresh_context() -> void:
     result={}
     detail.text=""
     target.clear()
-    if owner==null:return
+    if owner==null:
+        _sync_blueprint_banner()
+        return
     context=SOURCE.snapshot(owner.level)
     if context.is_empty():
         status.text="旅途尚未准备好，未读取兑换。"
         compute.disabled=true
+        _sync_blueprint_banner()
         return
     for id in context.targets:
         target.add_item(owner.level._item_display_name(String(id)))
@@ -116,6 +130,30 @@ func refresh_context() -> void:
     cancel.disabled=true
     counter.text="已知且已有凭证的兑换机会：%d条。" % context.recipes.size()
     status.text="先选择目标与预算；所有变化只影响本窗口。"
+    _sync_blueprint_banner()
+
+func _sync_blueprint_banner() -> void:
+    if not is_instance_valid(blueprint_banner):return
+    if context.is_empty() or target.selected<0 or target.selected>=target.item_count:
+        blueprint_banner.sync_plan("empty",0,0,0,0,0,0,0.0)
+        return
+    var target_id:=String(target.get_item_metadata(target.selected))
+    var held:=int(context.inventory.get(target_id,0))
+    var req:=int(required.value)
+    var recipes_n: int=context.recipes.size() if context.get("recipes") is Array else 0
+    if job!=null and not job.done:
+        var progress:=maxf(float(job.popped)/float(MODEL.MAX_EXPANSIONS),float(job.generated)/float(MODEL.MAX_STATES))
+        blueprint_banner.sync_plan("searching",held,req,held,0,0,recipes_n,progress)
+    elif not result.is_empty():
+        if bool(result.get("ok",false)):
+            var counts: Dictionary=result.get("counts",{}) if result.get("counts") is Dictionary else {}
+            var after:=int(counts.get(target_id,held))
+            var path: Array=result.get("path",[]) if result.get("path") is Array else []
+            blueprint_banner.sync_plan("solved",held,req,after,path.size(),int(result.get("cost",0)),recipes_n,1.0)
+        else:
+            blueprint_banner.sync_plan("failed",held,req,held,0,0,recipes_n,0.0)
+    else:
+        blueprint_banner.sync_plan("ready",held,req,held,0,0,recipes_n,0.0)
 
 func invalidate(reason: String) -> void:
     cancel_search()
@@ -123,6 +161,7 @@ func invalidate(reason: String) -> void:
     result={}
     detail.text=""
     status.text=reason
+    _sync_blueprint_banner()
 
 func _selection_changed(_index: int) -> void:
     invalidate("目标已改变，请重新计算。")
@@ -156,6 +195,7 @@ func start() -> void:
     compute.disabled=true
     cancel.disabled=false
     status.text="正在分帧核对预算；可随时取消，不会交易。"
+    _sync_blueprint_banner()
 
 func cancel_search() -> void:
     if job!=null and not job.done:
@@ -164,6 +204,7 @@ func cancel_search() -> void:
     job=null
     if is_instance_valid(compute):compute.disabled=context.is_empty() or target.item_count==0
     if is_instance_valid(cancel):cancel.disabled=true
+    _sync_blueprint_banner()
 
 func _process(delta: float) -> void:
     if not visible:return
@@ -183,11 +224,14 @@ func _process(delta: float) -> void:
             target.clear()
             counter.text=""
             compute.disabled=true
+            _sync_blueprint_banner()
             return
     if job==null:return
     job.advance(8)
     counter.text="已核对状态 %d；生成状态 %d。" % [job.popped,job.generated]
-    if not job.done:return
+    if not job.done:
+        _sync_blueprint_banner()
+        return
     var latest:=SOURCE.snapshot(owner.level)
     if latest.get("fingerprint")!=request.get("fingerprint"):
         invalidate("计算期间库存或机会已改变，未发布旧规划。")
@@ -195,6 +239,7 @@ func _process(delta: float) -> void:
         target.clear()
         counter.text=""
         compute.disabled=true
+        _sync_blueprint_banner()
         return
     result=job.result.duplicate(true)
     job=null
@@ -202,6 +247,7 @@ func _process(delta: float) -> void:
     compute.disabled=false
     detail.text=SOURCE.describe(owner.level,context,request.target,request.required,result,request.spendable,request.reserve)
     status.text="只读规划已完成；请到真实钟龛逐次核对。" if result.ok else String(result.reason)
+    _sync_blueprint_banner()
 
 func _parent_changed() -> void:
     var parent:=parent_window()
@@ -216,3 +262,4 @@ func _closed() -> void:
     if is_instance_valid(detail):detail.text=""
     if is_instance_valid(target):target.clear()
     if is_instance_valid(counter):counter.text=""
+    _sync_blueprint_banner()

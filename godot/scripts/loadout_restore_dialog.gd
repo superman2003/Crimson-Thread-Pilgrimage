@@ -1,13 +1,18 @@
 extends ConfirmationDialog
 const NAMED_TEXT := preload("res://scripts/user_named_text.gd")
+const CHROME_PATH := "res://scripts/workshop_loom_chrome.gd"
 var query: Callable
 var apply_action: Callable
 var name_key := ""
 var quote: Dictionary={}
 var pending := false
+var reliquary_banner: Control
 var changes: RichTextLabel
 var status: Label
 var format_changes: Callable
+
+static func _chrome() -> GDScript:
+    return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
 
 func _ready() -> void:
     title="核对并恢复构筑"
@@ -16,8 +21,13 @@ func _ready() -> void:
     var column:=VBoxContainer.new()
     column.add_theme_constant_override("separation",12)
     add_child(column)
+    var chrome:=_chrome()
+    if chrome!=null:
+        reliquary_banner=chrome.LoadoutReliquaryBanner.new()
+        reliquary_banner.custom_minimum_size=Vector2(320,42)
+        column.add_child(reliquary_banner)
     changes=RichTextLabel.new()
-    changes.custom_minimum_size=Vector2(710,410)
+    changes.custom_minimum_size=Vector2(710,356 if reliquary_banner!=null else 410)
     changes.bbcode_enabled=false
     changes.scroll_active=true
     changes.focus_mode=Control.FOCUS_ALL
@@ -62,6 +72,8 @@ func refresh_quote() -> void:
     NAMED_TEXT.bind(changes, "方案「%s」%s", [name_key, "\n\n" + "\n".join(lines)], [1])
     changes.scroll_to_line(0)
     get_ok_button().disabled=pending or not quote.get("ok",false) or not quote.get("can_restore",false) or String(quote.get("fingerprint","")).is_empty()
+    if is_instance_valid(reliquary_banner):
+        reliquary_banner.sync_quote(quote,pending)
 
 func confirm_restore() -> void:
     if pending or not visible:return
