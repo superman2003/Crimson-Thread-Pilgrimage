@@ -9,9 +9,12 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const MOTION := preload("res://scripts/decorative_motion.gd")
 
 const SURFACE_HALF := Vector2(28.0, 28.0)
-const RING_DURATION := 0.34
-const SWAY_FREQ := 15.0
-const SWAY_DAMP := 4.8
+const RING_DURATION := 0.65
+const MAX_SWAY_RAD := deg_to_rad(14.0)
+const SWAY_FREQ := 18.0
+const SWAY_DAMP := 5.2
+const OVERTONE_RING_COUNT := 2
+const BELL_DUST_SPARK_COUNT := 6
 
 var bell_id: String = ""
 var kind: String = "bell_clapper"
@@ -27,6 +30,8 @@ var ring_timer: float = 0.0
 var ring_flash_allowed: bool = true
 var strike_dir_x: float = 1.0
 var strike_count: int = 0
+var clapper_phase: float = 0.0
+var clapper_offset_x: float = 0.0
 
 
 class PogoBellContainer extends Node2D:
@@ -202,6 +207,50 @@ func get_pogo_surface_rect() -> Rect2:
 	return Rect2(global_position - SURFACE_HALF, SURFACE_HALF * 2.0)
 
 
+func _settle_rest() -> void:
+	sway_angle = 0.0
+	sway_velocity = 0.0
+	rebound_y = 0.0
+	ring_timer = 0.0
+	clapper_phase = 0.0
+	clapper_offset_x = 0.0
+	set_process(false)
+
+
+func trigger_ring(hit_dir: int = 1) -> void:
+	var dir := -1.0 if hit_dir < 0 else 1.0
+	strike_dir_x = dir
+	if not MOTION.enabled or not clock.active(self):
+		_settle_rest()
+		queue_redraw()
+		return
+	sway_velocity = clampf(sway_velocity + dir * 3.2, -4.6, 4.6)
+	sway_angle = clampf(sway_angle + dir * (MAX_SWAY_RAD * 0.65), -MAX_SWAY_RAD, MAX_SWAY_RAD)
+	rebound_y = 6.5
+	ring_timer = RING_DURATION
+	clapper_phase = 0.0
+	clapper_offset_x = dir * 3.4
+	set_process(true)
+	queue_redraw()
+
+
+func overtone_ring_radii() -> Array[float]:
+	var radii: Array[float] = []
+	if ring_timer <= 0.0:
+		return radii
+	var progress := 1.0 - clampf(ring_timer / RING_DURATION, 0.0, 1.0)
+	for ring_idx in range(OVERTONE_RING_COUNT):
+		var delay := 0.16 * float(ring_idx)
+		if progress < delay:
+			continue
+		var local_p := clampf((progress - delay) / maxf(0.05, 1.0 - delay), 0.0, 1.0)
+		var ease_r := 1.0 - pow(1.0 - local_p, 2.2)
+		var r_start := 12.0 if ring_idx == 0 else 9.0
+		var r_end := 46.0 if ring_idx == 0 else 36.0
+		radii.append(lerpf(r_start, r_end, ease_r))
+	return radii
+
+
 func on_pogo_struck(player: Node, contact: Vector2) -> void:
 	strike_count += 1
 	var dir := 1.0
@@ -213,40 +262,31 @@ func on_pogo_struck(player: Node, contact: Vector2) -> void:
 			dir = float(player.get("facing"))
 	elif absf(global_position.x - contact.x) > 1.0:
 		dir = signf(global_position.x - contact.x)
-	strike_dir_x = dir
 	ring_flash_allowed = true
 	if is_instance_valid(player) and player.has_method("_accessibility"):
 		var acc: Dictionary = player._accessibility()
 		ring_flash_allowed = bool(acc.get("flash_enabled", true))
-	if clock.active(self):
-		sway_velocity = clampf(sway_velocity + dir * 7.2, -11.0, 11.0)
-		sway_angle = clampf(sway_angle + dir * 0.14, -0.58, 0.58)
-		rebound_y = 6.5
-		ring_timer = RING_DURATION
-		set_process(true)
-	else:
-		sway_angle = 0.0
-		sway_velocity = 0.0
-		rebound_y = 0.0
-		ring_timer = 0.0
-		set_process(false)
-	queue_redraw()
+	trigger_ring(-1 if dir < 0.0 else 1)
 
 
 func _process(delta: float) -> void:
+	if not MOTION.enabled:
+		_settle_rest()
+		queue_redraw()
+		return
 	if not is_finite(delta) or delta <= 0.0 or not clock.active(self):
 		return
 	var dt := minf(delta, 0.05)
 	var accel := -SWAY_FREQ * SWAY_FREQ * sway_angle - 2.0 * SWAY_DAMP * sway_velocity
 	sway_velocity += accel * dt
-	sway_angle += sway_velocity * dt
-	rebound_y = move_toward(rebound_y, 0.0, dt * 32.0)
+	sway_angle = clampf(sway_angle + sway_velocity * dt, -MAX_SWAY_RAD, MAX_SWAY_RAD)
+	rebound_y = move_toward(rebound_y, 0.0, dt * 30.0)
 	ring_timer = maxf(0.0, ring_timer - dt)
+	clapper_phase += dt
+	var clapper_amp := clampf(ring_timer / RING_DURATION, 0.0, 1.0)
+	clapper_offset_x = sin(clapper_phase * 38.0 + (0.0 if strike_dir_x >= 0.0 else PI)) * 3.6 * clapper_amp
 	if ring_timer <= 0.0 and absf(sway_angle) < 0.003 and absf(sway_velocity) < 0.02 and rebound_y <= 0.05:
-		sway_angle = 0.0
-		sway_velocity = 0.0
-		rebound_y = 0.0
-		set_process(false)
+		_settle_rest()
 	queue_redraw()
 
 
@@ -268,8 +308,13 @@ func _draw() -> void:
 			_draw_crown_chime()
 		_:
 			_draw_bell_clapper()
+	if ring_timer > 0.0 and kind != "bell_clapper":
+		var chime_amp := clampf(ring_timer / RING_DURATION, 0.0, 1.0)
+		var pulse := 0.55 + 0.45 * absf(sin(clapper_phase * 32.0))
+		var gleam_a := minf(0.32, 0.32 * chime_amp) if not ring_flash_allowed else (0.78 * chime_amp * pulse)
+		draw_arc(Vector2(0.0, 2.0), 16.5, -PI * 0.85, -PI * 0.15, 16, Color(1.0, 0.94, 0.72, gleam_a), 2.4, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if ring_timer > 0.0 and ring_flash_allowed:
+	if ring_timer > 0.0:
 		_draw_strike_resonance(tip * 0.5)
 
 
@@ -323,15 +368,24 @@ func _draw_bell_clapper() -> void:
 	])
 	draw_colored_polygon(hood_inner, BRONZE_DARK)
 	draw_polyline(PackedVector2Array([Vector2(-10.0, -17.0), Vector2(0.0, -19.5), Vector2(9.0, -17.0)]), GOLD_RIM, 2.0, true)
-	# Heavy clapper shaft & striking pear
-	draw_line(Vector2(0.0, -10.0), Vector2(0.0, 14.0), INK, 8.0, true)
-	draw_line(Vector2(0.0, -9.0), Vector2(0.0, 13.0), BRONZE, 4.2, true)
-	draw_circle(Vector2(0.0, 13.0), 11.5, INK)
-	draw_circle(Vector2(0.0, 13.0), 9.0, BRONZE)
-	draw_circle(Vector2(-2.5, 10.5), 4.0, GOLD_RIM)
-	draw_arc(Vector2(0.0, 13.0), 8.5, 0.4, 2.5, 12, BRONZE_DARK, 2.4, true)
+	# Heavy vibrating bronze clapper shaft & striking pear
+	var pear := Vector2(clapper_offset_x, 13.0)
+	draw_line(Vector2(0.0, -10.0), pear, INK, 8.0, true)
+	draw_line(Vector2(0.0, -9.0), pear, BRONZE, 4.2, true)
+	draw_circle(pear, 11.5, INK)
+	draw_circle(pear, 9.0, BRONZE)
+	draw_circle(pear + Vector2(-2.5, -2.5), 4.0, GOLD_RIM)
+	draw_arc(pear, 8.5, 0.4, 2.5, 12, BRONZE_DARK, 2.4, true)
+	if ring_timer > 0.0:
+		var chime_amp := clampf(ring_timer / RING_DURATION, 0.0, 1.0)
+		var vib_pulse := 0.55 + 0.45 * absf(sin(clapper_phase * 38.0))
+		var gleam_a := minf(0.34, 0.34 * chime_amp) if not ring_flash_allowed else (0.88 * chime_amp * vib_pulse)
+		draw_arc(pear, 9.2, -PI * 0.85, PI * 0.25, 14, Color(1.0, 0.95, 0.72, gleam_a), 2.2, true)
+		draw_circle(pear + Vector2(-2.2, -2.6), 3.4 + 1.2 * chime_amp, Color(1.0, 0.98, 0.84, gleam_a))
+		# Resonating bronze rim flash along the fractured bell hood lip.
+		draw_line(Vector2(-12.0, -7.5), Vector2(12.5, -6.5), Color(1.0, 0.92, 0.64, gleam_a * 0.75), 1.8, true)
 	draw_circle(Vector2(4.0, -13.0), 2.2, PATINA)
-	draw_line(Vector2(0.0, 22.0), Vector2(0.0, 27.0), INK, 4.0, true)
+	draw_line(pear + Vector2(0.0, 9.0), pear + Vector2(0.0, 14.0), INK, 4.0, true)
 
 
 func _draw_valve_lantern() -> void:
@@ -472,13 +526,37 @@ func _draw_crown_chime() -> void:
 
 func _draw_strike_resonance(center: Vector2) -> void:
 	var progress := 1.0 - clampf(ring_timer / RING_DURATION, 0.0, 1.0)
-	var alpha := (1.0 - progress) * 0.82
-	var accent := Color("#ffd9e2") if kind == "thorn_bud" else (Color("#9ef7e8") if kind == "valve_lantern" else Color("#fff0c2"))
-	var radius := lerpf(12.0, 38.0, 1.0 - pow(1.0 - progress, 2.0))
-	draw_arc(center, radius, 0.0, TAU, 24, Color(accent.r, accent.g, accent.b, alpha), lerpf(3.0, 0.8, progress), true)
-	for i in 6:
-		var angle := -PI * 0.5 + (float(i) - 2.5) * 0.48 + strike_dir_x * 0.18
-		var dir := Vector2.from_angle(angle)
-		var r0 := lerpf(8.0, 26.0, progress)
-		var r1 := r0 + lerpf(9.0, 2.5, progress)
-		draw_line(center + dir * r0, center + dir * r1, Color(accent.r, accent.g, accent.b, alpha * 0.9), 2.0, true)
+	var accent := Color("#ffd9e2") if kind == "thorn_bud" else (Color("#9ef7e8") if kind == "valve_lantern" else Color("#ffea9e"))
+	const GOLD_DUST := Color("#ffdf78")
+	const IVORY_SPARK := Color("#fff9e2")
+	const INK_RING := Color("#1a1e26")
+	var alpha_cap := 0.34 if not ring_flash_allowed else 1.0
+	# Two concentric expanding acoustic overtone rings.
+	var radii := overtone_ring_radii()
+	for ring_idx in range(radii.size()):
+		var delay := 0.16 * float(ring_idx)
+		var local_p := clampf((progress - delay) / maxf(0.05, 1.0 - delay), 0.0, 1.0)
+		var ring_a := minf(alpha_cap, pow(1.0 - local_p, 1.45) * (0.82 if ring_idx == 0 else 0.64))
+		if ring_a <= 0.01:
+			continue
+		var r := radii[ring_idx]
+		var stroke := lerpf(3.0 if ring_idx == 0 else 2.0, 0.65, local_p)
+		var ring_col := accent if ring_idx == 0 else IVORY_SPARK
+		draw_arc(center, r + 1.4, 0.0, TAU, 28, Color(INK_RING.r, INK_RING.g, INK_RING.b, minf(alpha_cap, ring_a * 0.48)), stroke + 1.2, true)
+		draw_arc(center, r, 0.0, TAU, 28, Color(ring_col.r, ring_col.g, ring_col.b, ring_a), stroke, true)
+	# Six golden bell-dust sparks erupting from the strike rim.
+	var rim_origin := center + Vector2(0.0, 7.5)
+	var spark_fade := pow(1.0 - progress, 1.35)
+	if spark_fade > 0.01:
+		var dust_ease := 1.0 - pow(1.0 - progress, 2.1)
+		for i in range(BELL_DUST_SPARK_COUNT):
+			var angle := -PI * 0.5 + (float(i) - 2.5) * 0.52 + strike_dir_x * 0.22
+			var dir := Vector2.from_angle(angle)
+			var travel := lerpf(9.0, 32.0 + float(i % 2) * 7.0, dust_ease)
+			var drop_y := 13.0 * progress * progress
+			var head := rim_origin + dir * travel + Vector2(0.0, drop_y)
+			var tail := head - dir * lerpf(8.0, 2.2, progress)
+			var s_a := minf(alpha_cap, spark_fade * 0.90)
+			draw_line(tail, head, Color(GOLD_DUST.r, GOLD_DUST.g, GOLD_DUST.b, s_a), lerpf(2.2, 0.9, progress), true)
+			draw_circle(head, lerpf(2.3, 0.9, progress), Color(INK_RING.r, INK_RING.g, INK_RING.b, minf(alpha_cap, s_a * 0.65)))
+			draw_circle(head, lerpf(1.6, 0.6, progress), Color(IVORY_SPARK.r, IVORY_SPARK.g, IVORY_SPARK.b, s_a))
