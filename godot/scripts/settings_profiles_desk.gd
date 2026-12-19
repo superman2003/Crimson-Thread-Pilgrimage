@@ -1,7 +1,9 @@
 extends Node
+const CHROME_PATH:="res://scripts/codex_chronicle_chrome.gd"
 var ui: Control
 var model:=preload("res://scripts/settings_profiles.gd").new()
 var window: AcceptDialog
+var signet_banner: Control
 var list: ItemList
 var detail: RichTextLabel
 var name_input: LineEdit
@@ -11,6 +13,9 @@ var selected:=""
 var pending: Dictionary={}
 var transfer: ConfirmationDialog
 var comparison: AcceptDialog
+
+static func _chrome() -> GDScript:
+    return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
 
 static func install(shell: Control) -> void:
     var world: Variant=shell.level.get("world_mode")
@@ -26,9 +31,14 @@ func _build() -> void:
     window=preload("res://scripts/journey_desk_window.gd").new();window.name="SettingsProfilesWindow"
     ui.settings.add_child(window);window.title="命名设置方案";window.bind_overlay(ui,ui.settings)
     window.text(window.column,"最多六套跨旅途共享的阅读、画面、手柄与按键方案。先预览差异再确认；写入失败保留现有设置。",42)
+    var chrome:=_chrome()
+    if chrome!=null:
+        signet_banner=chrome.ProfileSignetBanner.new()
+        window.column.add_child(signet_banner)
     var columns: HBoxContainer=window.row(window.column)
-    list=ItemList.new();list.custom_minimum_size=Vector2(250,260);columns.add_child(list)
-    detail=RichTextLabel.new();detail.custom_minimum_size=Vector2(640,260);columns.add_child(detail)
+    var pane_h:=208 if signet_banner!=null else 260
+    list=ItemList.new();list.custom_minimum_size=Vector2(250,pane_h);columns.add_child(list)
+    detail=RichTextLabel.new();detail.custom_minimum_size=Vector2(640,pane_h);columns.add_child(detail)
     list.item_selected.connect(func(index: int):selected=String(model.profiles.keys()[index]);_preview())
     var input_row: HBoxContainer=window.row(window.column)
     name_input=window.search(input_row,"方案名称，最多24字",func(_value: String):pass);name_input.max_length=24
@@ -57,12 +67,13 @@ func _build() -> void:
         if not window.visible:
             confirm.hide();pending={}
             if is_instance_valid(transfer):transfer.hide()
-            if is_instance_valid(comparison):comparison.hide())
+            if is_instance_valid(comparison):comparison.hide()
+            if is_instance_valid(signet_banner):signet_banner.sync_profiles(0,-1,0,0,false,0))
 
 func open() -> void:
     if not ui.settings.is_visible_in_tree():return
     if not is_instance_valid(window):_build()
-    refresh();window.popup_centered();name_input.grab_focus()
+    refresh();window.popup_centered();window._fit_window();name_input.grab_focus()
 
 func refresh() -> void:
     list.clear()
@@ -77,6 +88,11 @@ func refresh() -> void:
 func _preview() -> void:
     var result: Dictionary=model.quote(selected,ui,scope.selected)
     detail.text=String(result.reason) if not result.ok else "方案「%s」\n\n%s" % [selected,"\n".join(result.lines) if not result.lines.is_empty() else "这个范围与当前设置一致。"]
+    if is_instance_valid(signet_banner):
+        var keys:=model.profiles.keys()
+        var sel_idx:=keys.find(selected)
+        var diff_lines: int=result.get("lines",[]).size() if result.get("ok",false) else 0
+        signet_banner.sync_profiles(model.profiles.size(),sel_idx,scope.selected,diff_lines,bool(result.get("ok",false)),model.rejected_profiles.size())
 
 func manage(command: String) -> void:
     var result: Dictionary=model.manage(command,selected,name_input.text,model.capture(ui))

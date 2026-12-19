@@ -1,7 +1,9 @@
 extends AcceptDialog
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const MODEL:=preload("res://scripts/resource_purpose_ledger.gd")
+const CHROME_PATH:="res://scripts/codex_chronicle_chrome.gd"
 var host: WeakRef
+var apothecary_banner: Control
 var report: Dictionary={}
 var selected:="currency"
 var resources: ItemList
@@ -14,6 +16,9 @@ var order: OptionButton
 var visible_resources: Array=[]
 var count_label: Label
 var thread_budget: AcceptDialog
+
+static func _chrome() -> GDScript:
+    return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
 
 func _ready() -> void:
     title="资源用途核对"
@@ -29,6 +34,12 @@ func ensure_built() -> void:
     var column:=VBoxContainer.new()
     column.add_theme_constant_override("separation",12)
     add_child(column)
+    var chrome:=_chrome()
+    if chrome!=null:
+        apothecary_banner=chrome.ResourceApothecaryBanner.new()
+        column.add_child(apothecary_banner)
+        visibility_changed.connect(func():
+            if not visible and is_instance_valid(apothecary_banner):apothecary_banner.sync_apothecary({},{},false,0))
     var explanation:=Label.new()
     explanation.text="核对当前资源与已解锁用途；不会购买、制作、补给或施放。"
     column.add_child(explanation)
@@ -57,14 +68,15 @@ func ensure_built() -> void:
     count_label=Label.new();column.add_child(count_label)
     var body:=HBoxContainer.new()
     column.add_child(body)
+    var pane_h:=266 if apothecary_banner!=null else 320
     resources=ItemList.new()
-    resources.custom_minimum_size=Vector2(250,320)
+    resources.custom_minimum_size=Vector2(250,pane_h)
     body.add_child(resources)
     resources.item_selected.connect(func(index: int):
         selected=String(resources.get_item_metadata(index))
         render_detail())
     detail=RichTextLabel.new()
-    detail.custom_minimum_size=Vector2(580,320)
+    detail.custom_minimum_size=Vector2(580,pane_h)
     detail.bbcode_enabled=false
     detail.scroll_active=true
     detail.focus_mode=Control.FOCUS_ALL
@@ -104,7 +116,7 @@ func render_resources() -> void:
     ensure_built()
     var ui: Variant=host.get_ref()
     resources.clear();visible_resources=[]
-    if not report.get("ok",false):detail.text=String(report.get("reason","资源暂不可读取。"));selected="";count_label.text="资源记录暂不可读取。";return
+    if not report.get("ok",false):detail.text=String(report.get("reason","资源暂不可读取。"));selected="";count_label.text="资源记录暂不可读取。";_sync_apothecary_banner({});return
     visible_resources=preload("res://scripts/resource_purpose_browser.gd").browse(report,func(id: String):return ui.level._item_display_name(id),query.text,scope.selected,order.selected)
     var selection:=0
     for row in visible_resources:
@@ -117,16 +129,23 @@ func render_resources() -> void:
     else:selected=""
     render_detail()
 
+func _sync_apothecary_banner(chosen: Dictionary = {}) -> void:
+    if not is_instance_valid(apothecary_banner):return
+    apothecary_banner.sync_apothecary(report,chosen,ready_only.button_pressed,visible_resources.size())
+
 func render_detail() -> void:
-    if not usable() or not report.get("ok",false):return
+    if not usable() or not report.get("ok",false):_sync_apothecary_banner({});return
     ensure_built()
     var ui: Variant=host.get_ref()
     detail.text="没有符合筛选的已知资源；请清空搜索或切换范围。"
+    var chosen: Dictionary={}
     for row in visible_resources:
         if row.id==selected:
             detail.text=preload("res://scripts/resource_purpose_browser.gd").summary(row)+"\n\n"+MODEL.describe(report,row,ready_only.button_pressed,func(id: String):return ui.level._item_display_name(id))
             detail.scroll_to_line(0)
-            return
+            chosen=row
+            break
+    _sync_apothecary_banner(chosen)
 
 func return_focus() -> void:
     if not usable():return
