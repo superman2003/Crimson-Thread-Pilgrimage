@@ -1,7 +1,9 @@
 extends Node
+const CHROME_PATH:="res://scripts/archive_tactics_chrome.gd"
 var ui: Control
 var ledger:=preload("res://scripts/combat_ledger.gd").new()
 var window: AcceptDialog
+var tally_banner: Control
 var list: ItemList
 var query: LineEdit
 var mode: OptionButton
@@ -33,9 +35,16 @@ func setup(shell: Control) -> void:
     hud=ui._label(ui,"",Vector2(895,345),Vector2(355,42),13,ui.MUTED)
     hud.clip_text=true
 
+static func _chrome() -> GDScript:
+    return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
+
 func _build() -> void:
     window=preload("res://scripts/journey_desk_window.gd").new();window.name="CombatDeskWindow"
     ui.bag.add_child(window);window.title="战斗观察与复盘";window.bind_overlay(ui,ui.bag)
+    var chrome:=_chrome()
+    if chrome!=null:
+        tally_banner=chrome.CombatTallyPlaqueBanner.new()
+        window.column.add_child(tally_banner)
     window.text(window.column,"手动开始一次观察，记录真实命中、承伤、格挡、疗伤与资源流动。倒下或界面退场结束，最多保留20次。",42)
     var filters: HBoxContainer=window.row(window.column)
     query=window.search(filters,"搜索已记录地区、日期或结束原因",func(_text: String):refresh())
@@ -43,8 +52,9 @@ func _build() -> void:
     for title_text in ["全部记录","倒下","主动结束","界面退场"]:mode.add_item(title_text)
     mode.item_selected.connect(func(_index: int):selected=0;refresh())
     var columns: HBoxContainer=window.row(window.column)
-    list=ItemList.new();list.custom_minimum_size=Vector2(285,270);columns.add_child(list)
-    detail=RichTextLabel.new();detail.custom_minimum_size=Vector2(605,270);columns.add_child(detail)
+    var body_height:=224 if tally_banner!=null else 270
+    list=ItemList.new();list.custom_minimum_size=Vector2(285,body_height);columns.add_child(list)
+    detail=RichTextLabel.new();detail.custom_minimum_size=Vector2(605,body_height);columns.add_child(detail)
     list.item_selected.connect(func(index: int):selected=index;_selection())
     live=window.text(window.column,"",42)
     var actions: HBoxContainer=window.row(window.column)
@@ -73,7 +83,7 @@ func _build() -> void:
 func open() -> void:
     if not ui.bag.is_visible_in_tree():return
     if not is_instance_valid(window):_build()
-    refresh();window.popup_centered();query.grab_focus()
+    refresh();window._fit_window();window.popup_centered(window.size);query.grab_focus()
 
 func refresh() -> void:
     visible_records=[]
@@ -90,18 +100,26 @@ func refresh() -> void:
     _selection()
     live.text="观察中：%.1f秒，针击%d，承伤%d。" % [float(ledger.active.seconds),int(ledger.active.hits),int(ledger.active.incoming)] if not ledger.active.is_empty() else "有待保存复盘，请重试。" if not ledger.pending.is_empty() else "没有正在进行的观察。"
     window.status.text="历史 %d/20 · %s" % [ledger.history.size(),ledger.store.error]
+    _sync_banner()
+
+func _sync_banner() -> void:
+    if not is_instance_valid(tally_banner) or not tally_banner.has_method("sync_ledger"):return
+    var record: Dictionary=visible_records[selected] if (not visible_records.is_empty() and selected>=0 and selected<visible_records.size()) else (ledger.active if not ledger.active.is_empty() else {})
+    var mode_idx: int=mode.selected if is_instance_valid(mode) else 0
+    var comparing: bool=not visible_records.is_empty() and ((compare and selected+1<visible_records.size()) or (not comparison_baseline.is_empty() and ledger.history.has(comparison_baseline)))
+    tally_banner.sync_ledger(ledger.history.size(),visible_records.size(),mode_idx,record,not ledger.active.is_empty(),not ledger.pending.is_empty(),comparing)
 
 func _selection() -> void:
     if visible_records.is_empty():
         detail.text="没有符合条件的复盘。开始观察后照常游玩，结束时保存。"
         comparison_anchor={};comparison_baseline={}
-        _analysis();return
+        _analysis();_sync_banner();return
     if comparison_anchor!=visible_records[selected]:comparison_anchor=visible_records[selected].duplicate(true);comparison_baseline={}
     var previous: Dictionary=visible_records[selected+1] if compare and selected+1<visible_records.size() else {}
     if not comparison_baseline.is_empty() and ledger.history.has(comparison_baseline):previous=comparison_baseline
     detail.text=ledger.report(visible_records[selected],previous)
     if not comparison_baseline.is_empty():detail.text=detail.text.replace("与较早所选记录比较","与指定同地区同契印记录比较")
-    _analysis()
+    _analysis();_sync_banner()
 
 func _analysis() -> void:
     var anchor: Dictionary=visible_records[selected] if not visible_records.is_empty() else {}
@@ -121,6 +139,7 @@ func _comparison() -> void:
     compare=false
     comparison_baseline=baseline.duplicate(true)
     detail.text=ledger.report(visible_records[selected],baseline).replace("与较早所选记录比较","与指定同地区同契印记录比较")
+    _sync_banner()
 
 func start_observation() -> void:
     if ui.level.world_loading or not is_instance_valid(ui.level.player) or ui.level.player.hp<=0:window.status.text="等待角色与地区就绪。";return
