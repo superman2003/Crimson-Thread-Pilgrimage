@@ -559,6 +559,7 @@ class EchoAfterimagePulse extends Node2D:
 	var hit_player := false
 	var cancelled := false
 	var armed_layer_applied := false
+	var _last_primitive_count := 0
 
 	func _ready() -> void:
 		add_to_group("hostile_attack")
@@ -633,42 +634,129 @@ class EchoAfterimagePulse extends Node2D:
 		for i in range(steps + 1):
 			var a := TAU * float(i) / float(steps)
 			pts[i] = center + Vector2(cos(a) * rx, sin(a) * ry)
-		draw_polyline(pts, col, width, true)
+		draw_polyline(pts, col, width, false)
+		_last_primitive_count += 1
+
+	func _draw_pilgrim_echo_silhouette(pulse: float, progress: float) -> void:
+		var dir_x := -1.0 if facing < 0 else 1.0
+		var float_y := -sin(progress * PI) * 2.5
+		var base := Vector2(0.0, float_y)
+		# Hooded gothic pilgrim mantle silhouette
+		var hood_pts := PackedVector2Array([
+			base + Vector2(dir_x * 2.0, -30.0),
+			base + Vector2(dir_x * 10.5, -20.0),
+			base + Vector2(dir_x * 14.0, -4.0),
+			base + Vector2(dir_x * 9.0, 9.0),
+			base + Vector2(dir_x * 2.0, 4.0),
+			base + Vector2(-dir_x * 5.0, 10.0),
+			base + Vector2(-dir_x * 13.5, 5.0),
+			base + Vector2(-dir_x * 11.0, -14.0),
+			base + Vector2(-dir_x * 5.0, -25.0),
+		])
+		draw_colored_polygon(hood_pts, Color(PALE_WARNING.r, PALE_WARNING.g, PALE_WARNING.b, pulse * 0.30))
+		var hood_outline := PackedVector2Array()
+		hood_outline.resize(hood_pts.size() + 1)
+		for idx in range(hood_pts.size()):
+			hood_outline[idx] = hood_pts[idx]
+		hood_outline[hood_pts.size()] = hood_pts[0]
+		draw_polyline(hood_outline, Color(SHADOW_INK, pulse * 0.68), 2.2, false)
+		draw_polyline(hood_outline, Color(PALE_CORE, pulse * 0.80), 1.2, false)
+		# Inner cowl fold & spectral crest
+		var cowl := PackedVector2Array([
+			base + Vector2(dir_x * 1.5, -25.0),
+			base + Vector2(dir_x * 6.5, -16.5),
+			base + Vector2(dir_x * 1.0, -10.5),
+			base + Vector2(-dir_x * 4.5, -16.0),
+		])
+		draw_colored_polygon(cowl, Color(PALE_CORE.r, PALE_CORE.g, PALE_CORE.b, pulse * 0.52))
+		# Diagonal needle-lance axis with eye-of-needle gold crossguard
+		var lance_tail := base + Vector2(-dir_x * 15.0, 4.0)
+		var lance_tip := base + Vector2(dir_x * 21.0, -22.0)
+		var lance_dir := (lance_tip - lance_tail).normalized()
+		var lance_perp := lance_dir.orthogonal()
+		var guard_c := lance_tail.lerp(lance_tip, 0.34)
+		var blade_pts := PackedVector2Array([
+			lance_tip,
+			guard_c + lance_perp * 2.2,
+			lance_tail,
+			guard_c - lance_perp * 2.2,
+		])
+		draw_colored_polygon(blade_pts, Color(PALE_CORE.r, PALE_CORE.g, PALE_CORE.b, pulse * 0.86))
+		draw_line(lance_tail, lance_tip, Color(SHADOW_INK, pulse * 0.55), 1.0, false)
+		draw_line(guard_c - lance_perp * 6.5, guard_c + lance_perp * 6.5, Color(PALE_GOLD, pulse * 0.90), 1.8, false)
+		draw_circle(guard_c, 2.0, Color(PALE_GOLD, pulse * 0.95))
+		_last_primitive_count += 8
 
 	func _draw() -> void:
+		_last_primitive_count = 0
 		if cancelled:
 			return
 		var reduced := is_inside_tree() and CONTACT_ART.reduced_for(get_tree())
 		if age < arm_delay:
 			var progress := clampf(age / maxf(0.001, arm_delay), 0.0, 1.0)
-			var pulse := 0.58 if reduced else (0.52 + 0.34 * (0.5 + 0.5 * sin(age * 18.0)))
+			var pulse := 0.58 if reduced else (0.54 + 0.34 * (0.5 + 0.5 * sin(age * 18.0)))
 			var warn_col := Color(PALE_WARNING.r, PALE_WARNING.g, PALE_WARNING.b, pulse)
-			var rim_col := Color(PALE_GOLD.r, PALE_GOLD.g, PALE_GOLD.b, pulse * 0.85)
+			var rim_col := Color(PALE_GOLD.r, PALE_GOLD.g, PALE_GOLD.b, pulse * 0.90)
 			if airborne_ring:
-				draw_arc(Vector2.ZERO, radius, 0.0, TAU, 32, SHADOW_INK, 4.0, true)
-				draw_arc(Vector2.ZERO, radius, 0.0, TAU, 32, warn_col, 2.2, true)
+				draw_arc(Vector2.ZERO, radius, 0.0, TAU, 32, Color(SHADOW_INK, pulse * 0.85), 4.2, false)
+				draw_arc(Vector2.ZERO, radius, 0.0, TAU, 32, warn_col, 2.2, false)
 				var inner_r := lerpf(radius * 1.18, maxf(8.0, radius * 0.24), progress)
-				draw_arc(Vector2.ZERO, inner_r, 0.0, TAU, 28, rim_col, 1.6, true)
+				draw_arc(Vector2.ZERO, inner_r, 0.0, TAU, 28, rim_col, 1.7, false)
+				_last_primitive_count += 3
+				for idx in range(8):
+					var ang := float(idx) * (TAU / 8.0) + (0.0 if reduced else progress * 0.35)
+					var radial := Vector2.from_angle(ang)
+					var major := (idx % 2) == 0
+					var t_in := radius * (0.80 if major else 0.88)
+					var t_out := radius * (1.12 if major else 1.05)
+					draw_line(radial * t_in, radial * t_out, rim_col if major else warn_col, 2.0 if major else 1.2, false)
+					_last_primitive_count += 1
 			else:
-				var floor_y := 12.0
-				_draw_ellipse(Vector2(0.0, floor_y), radius, 7.5, SHADOW_INK, 4.0)
-				_draw_ellipse(Vector2(0.0, floor_y), radius, 7.5, warn_col, 2.2)
+				var floor_c := Vector2(0.0, 12.0)
+				var floor_ry := 7.8
+				_draw_ellipse(floor_c, radius, floor_ry, Color(SHADOW_INK, pulse * 0.85), 4.2)
+				_draw_ellipse(floor_c, radius, floor_ry, warn_col, 2.2)
 				var converge_rx := lerpf(radius * 1.15, maxf(8.0, radius * 0.25), progress)
-				_draw_ellipse(Vector2(0.0, floor_y), converge_rx, 5.0 * (1.0 - progress * 0.55), rim_col, 1.6)
-				draw_arc(Vector2(0.0, -4.0), radius * 0.72, PI * 1.08, PI * 1.92, 20, Color(warn_col, pulse * 0.75), 1.8, true)
-			# Pale ghost silhouette spine at the origin so players read the echo remnant.
-			var tilt := float(facing) * 6.0
-			draw_line(Vector2(-tilt, 8.0), Vector2(tilt, -26.0), Color(PALE_CORE, pulse * 0.72), 2.4, true)
-			draw_line(Vector2(-12.0, -8.0), Vector2(12.0, -8.0), Color(rim_col, pulse * 0.68), 1.6, true)
+				var converge_ry := 5.2 * (1.0 - progress * 0.50)
+				_draw_ellipse(floor_c, converge_rx, converge_ry, rim_col, 1.7)
+				for idx in range(8):
+					var ang := float(idx) * (TAU / 8.0)
+					var major := (idx % 2) == 0
+					var unit := Vector2(cos(ang), sin(ang))
+					var p_in := floor_c + Vector2(unit.x * radius * (0.76 if major else 0.88), unit.y * floor_ry * (0.72 if major else 0.86))
+					var p_out := floor_c + Vector2(unit.x * radius * (1.14 if major else 1.06), unit.y * floor_ry * (1.22 if major else 1.10))
+					draw_line(p_in, p_out, rim_col if major else warn_col, 2.0 if major else 1.2, false)
+					_last_primitive_count += 1
+				draw_arc(Vector2(0.0, -4.0), radius * 0.74, PI * 1.08, PI * 1.92, 20, Color(warn_col, pulse * 0.78), 1.8, false)
+				_last_primitive_count += 1
+			_draw_pilgrim_echo_silhouette(pulse, progress)
 			return
 		var burst_t := clampf((age - arm_delay) / maxf(0.001, duration - arm_delay), 0.0, 1.0)
-		var fade := (1.0 - burst_t) * (0.68 if reduced else 0.95)
-		var expand_r := lerpf(radius * 0.55, radius * 1.12, 1.0 - pow(1.0 - burst_t, 2.0))
-		draw_circle(Vector2.ZERO, expand_r * 0.82, Color(PALE_WARNING.r, PALE_WARNING.g, PALE_WARNING.b, fade * 0.22))
-		draw_arc(Vector2.ZERO, expand_r, 0.0, TAU, 32, Color(SHADOW_INK, fade * 0.8), 4.4, true)
-		draw_arc(Vector2.ZERO, expand_r, 0.0, TAU, 32, Color(PALE_CORE, fade), 2.8, true)
-		draw_arc(Vector2.ZERO, expand_r * 0.68, 0.0, TAU, 24, Color(PALE_GOLD, fade * 0.85), 1.8, true)
-		for idx in range(4):
-			var ang := float(idx) * PI * 0.5 + PI * 0.25
+		var fade := (1.0 - burst_t) * (0.68 if reduced else 0.96)
+		var expand_r := lerpf(radius * 0.55, radius * 1.14, 1.0 - pow(1.0 - burst_t, 2.0))
+		draw_circle(Vector2.ZERO, expand_r * 0.80, Color(PALE_WARNING.r, PALE_WARNING.g, PALE_WARNING.b, fade * 0.24))
+		draw_arc(Vector2.ZERO, expand_r, 0.0, TAU, 32, Color(SHADOW_INK, fade * 0.82), 4.6, false)
+		draw_arc(Vector2.ZERO, expand_r, 0.0, TAU, 32, Color(PALE_CORE, fade), 2.8, false)
+		draw_arc(Vector2.ZERO, expand_r * 0.68, 0.0, TAU, 24, Color(PALE_GOLD, fade * 0.88), 1.9, false)
+		_last_primitive_count += 4
+		var petal_count := 6 if reduced else 8
+		for idx in range(petal_count):
+			var ang := float(idx) * (TAU / float(petal_count)) + (0.0 if reduced else burst_t * 0.28)
 			var dir := Vector2.from_angle(ang)
-			draw_line(dir * (expand_r * 0.35), dir * (expand_r * 1.08), Color(PALE_CORE, fade * 0.9), 2.0, true)
+			var perp := dir.orthogonal()
+			var major := (idx % 2) == 0
+			var r_base := expand_r * (0.28 if major else 0.42)
+			var r_mid := expand_r * (0.72 if major else 0.78)
+			var r_tip := expand_r * (1.16 if major else 0.98)
+			var half_w := expand_r * (0.14 if major else 0.08) * (1.0 - burst_t * 0.35)
+			var petal := PackedVector2Array([
+				dir * r_base,
+				dir * r_mid + perp * half_w,
+				dir * r_tip,
+				dir * r_mid - perp * half_w,
+			])
+			var fill_col := Color(PALE_GOLD, fade * 0.78) if major else Color(PALE_CORE, fade * 0.70)
+			draw_colored_polygon(petal, fill_col)
+			draw_polyline(PackedVector2Array([petal[0], petal[1], petal[2], petal[3], petal[0]]), Color(SHADOW_INK, fade * 0.62), 1.1, false)
+			draw_line(dir * (r_base * 0.95), dir * (r_tip * 0.92), Color(PALE_CORE, fade * 0.90), 1.3, false)
+			_last_primitive_count += 3
