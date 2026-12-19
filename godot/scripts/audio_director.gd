@@ -257,6 +257,12 @@ func release_region_audio() -> void:
             preload("res://scripts/audio_retirement.gd").watch_player(voice)
             voice.stop()
             voice.stream = null
+    for child in get_children():
+        if child is AudioStreamPlayer and (child.has_meta("ui_cue_kind") or bool(child.get_meta("retire_after_playback", false))):
+            preload("res://scripts/audio_retirement.gd").watch_player(child)
+            child.stop()
+            child.stream = null
+            child.queue_free()
 
 
 func _exit_tree() -> void:
@@ -927,3 +933,132 @@ func _stop_npc_landmarks() -> void:
 
 func foreground_warning(source: Node2D) -> void:
     AUDIO_NPC_VOICES.foreground_warning(self, source)
+
+
+# ---- Tactile Forged-Metal UI Micro-Acoustics & Spatial Viewport Pan ----
+
+const MAX_VIEWPORT_PAN := 0.55
+const UI_FOCUS_MIN_INTERVAL_MS := 48
+const UI_MICRO_PITCH_STEPS := [0.985, 1.018, 0.996, 1.028, 0.978, 1.010]
+const UI_CUE_PROFILES := {
+    "focus": {
+        "paths": [
+            "res://assets/audio/sfx/kenney/interface/tick_001.ogg",
+            "res://assets/audio/sfx/kenney/interface/tick_002.ogg",
+        ],
+        "volume_db": -19.0,
+        "base_pitch": 1.14,
+        "priority": 2,
+        "min_interval_ms": UI_FOCUS_MIN_INTERVAL_MS,
+        "max_voices": 1,
+    },
+    "press": {
+        "paths": [
+            "res://assets/audio/sfx/kenney/rpg/metalLatch.ogg",
+        ],
+        "volume_db": -13.5,
+        "base_pitch": 1.06,
+        "priority": 1,
+        "min_interval_ms": 35,
+        "max_voices": 2,
+    },
+    "medallion": {
+        "paths": [
+            "res://assets/audio/sfx/kenney/interface/pluck_001.ogg",
+        ],
+        "volume_db": -14.5,
+        "base_pitch": 1.08,
+        "priority": 1,
+        "min_interval_ms": 45,
+        "max_voices": 2,
+    },
+    "cancel": {
+        "paths": [
+            "res://assets/audio/sfx/kenney/interface/back_002.ogg",
+        ],
+        "volume_db": -15.5,
+        "base_pitch": 0.94,
+        "priority": 1,
+        "min_interval_ms": 40,
+        "max_voices": 2,
+    },
+}
+var _ui_focus_last_ms := -1000
+var _ui_cue_cursor := 0
+
+
+func play_ui_cue(kind: String, volume_offset_db: float = 0.0) -> AudioStreamPlayer:
+    if region_audio_released or not autoplay_enabled or not is_inside_tree() or is_queued_for_deletion():
+        return null
+    if not UI_CUE_PROFILES.has(kind):
+        return null
+    if get_user_volume("master") <= 0.0 or get_user_volume("sfx") <= 0.0:
+        return null
+    var master_idx := AudioServer.get_bus_index("Master")
+    if master_idx >= 0 and AudioServer.is_bus_mute(master_idx):
+        return null
+    var sfx_idx := AudioServer.get_bus_index("SFX")
+    if sfx_idx >= 0 and AudioServer.is_bus_mute(sfx_idx):
+        return null
+    var target_bus := _bus_or("SFXDry", "SFX")
+    var target_idx := AudioServer.get_bus_index(target_bus)
+    if target_idx >= 0 and AudioServer.is_bus_mute(target_idx):
+        return null
+    var now := Time.get_ticks_msec()
+    if kind == "focus" and now - _ui_focus_last_ms < UI_FOCUS_MIN_INTERVAL_MS:
+        return null
+    var profile: Dictionary = UI_CUE_PROFILES[kind]
+    var voice_key := "ui_cue_" + kind
+    var ticket := reserve_voice(voice_key, int(profile["priority"]), int(profile["min_interval_ms"]), int(profile["max_voices"]))
+    if ticket == 0:
+        return null
+    var paths: Array = profile["paths"]
+    var cursor := posmod(_ui_cue_cursor, maxi(paths.size(), 1))
+    var pitch_step := float(UI_MICRO_PITCH_STEPS[posmod(_ui_cue_cursor, UI_MICRO_PITCH_STEPS.size())])
+    _ui_cue_cursor += 1
+    var stream_path := String(paths[cursor])
+    var stream := load_cached(stream_path, false)
+    if stream == null:
+        release_ticket(ticket)
+        return null
+    var safe_offset := clampf(volume_offset_db, -24.0, 6.0) if is_finite(volume_offset_db) else 0.0
+    var voice := AudioStreamPlayer.new()
+    voice.name = "UICue_" + kind
+    voice.process_mode = Node.PROCESS_MODE_ALWAYS
+    voice.set_meta("retire_after_playback", true)
+    voice.set_meta("ui_cue_kind", kind)
+    voice.set_meta("ui_cue_stream_path", stream_path)
+    voice.bus = target_bus
+    voice.stream = stream
+    voice.volume_db = float(profile["volume_db"]) + safe_offset
+    voice.pitch_scale = float(profile["base_pitch"]) * pitch_step
+    add_child(voice)
+    voice.finished.connect(voice.queue_free)
+    if not start_reserved_voice(ticket, voice):
+        return null
+    if kind == "focus":
+        _ui_focus_last_ms = now
+    return voice
+
+
+static func compute_viewport_pan(world_node: Node, world_pos: Vector2) -> float:
+    if not world_pos.is_finite() or world_node == null or not is_instance_valid(world_node) or not world_node.is_inside_tree():
+        return 0.0
+    var viewport := world_node.get_viewport()
+    if viewport == null:
+        return 0.0
+    var vp_rect := viewport.get_visible_rect()
+    var half_w := vp_rect.size.x * 0.5
+    if half_w <= 1.0 or not is_finite(half_w):
+        return 0.0
+    var screen_x: float
+    if viewport.get_camera_2d() == null and world_node is Camera2D:
+        var cam := world_node as Camera2D
+        screen_x = half_w + (world_pos.x - cam.global_position.x) * cam.zoom.x
+    else:
+        screen_x = (viewport.get_canvas_transform() * world_pos).x - vp_rect.position.x
+    var normalized := (screen_x - half_w) / half_w
+    if not is_finite(normalized) or absf(normalized) <= 0.04:
+        return 0.0
+    var signed_norm := signf(normalized) * ((absf(normalized) - 0.04) / 0.96)
+    return clampf(signed_norm * MAX_VIEWPORT_PAN, -MAX_VIEWPORT_PAN, MAX_VIEWPORT_PAN)
