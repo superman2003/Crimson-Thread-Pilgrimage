@@ -28,7 +28,7 @@ func _ready() -> void:
         min_size=Vector2i(912,468)
         preferred_size=min_size
     text(column,"保存最多8份站点顺序草案，每份1至6站。载入会替换当前站序，清除该行程勾选/暂缓并保持暂停；不传送或补绘。",54)
-    name_input=search(column,"新草案名（1至24字）",func(_value: String):_clear_pending();_sync_banner())
+    name_input=search(column,"新草案名（1至24字）",func(_value: String):_clear_pending())
     name_input.max_length=24
     var panels:=row(column)
     var panel_h:=156 if draft_banner!=null else 230
@@ -71,6 +71,7 @@ func _clear_pending() -> void:
     pending={}
     action_error=""
     if is_instance_valid(confirm):confirm.hide()
+    _sync_banner()
 
 func _sync_banner() -> void:
     if not is_instance_valid(draft_banner):return
@@ -128,6 +129,7 @@ func ask_restore() -> void:
 
 func ask_remove() -> void:
     if not visible or _owned()==null or not model.drafts.has(selected):return
+    action_error="";_sync_banner()
     pending={"action":"remove","name":selected,"fingerprint":model.source_hash}
     confirm.dialog_text="删除草案「%s」？只删除这份具名站序，不改变当前行程或实际进度。" % selected
     confirm.popup_centered();confirm.get_cancel_button().grab_focus()

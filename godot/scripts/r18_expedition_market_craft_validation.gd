@@ -355,6 +355,26 @@ func production_dialog_checks() -> void:
 				await frames(2)
 				check(not rack.has_error and rack.selected_index == 0 and rack.draft_valid,
 					"DraftParchmentRackBanner clears stale error state immediately on list selection")
+				# Regression: failed save_new() -> ask_remove() -> confirm.canceled must never leave has_error latched.
+				press_button(draft_dlg, "保存当前站序为新草案")
+				await frames(2)
+				check(rack.has_error, "DraftParchmentRackBanner flags error before ask_remove()")
+				press_button(draft_dlg, "删除所选草案")
+				await frames(2)
+				check(draft_dlg.confirm.visible and not rack.has_error,
+					"DraftParchmentRackBanner clears stale error when ask_remove() opens confirmation")
+				draft_dlg.confirm.canceled.emit()
+				await frames(2)
+				check(not draft_dlg.confirm.visible and not rack.has_error and draft_dlg.action_error.is_empty(),
+					"DraftParchmentRackBanner stays synced and unlatched after confirm.canceled")
+				# Also verify confirm.canceled directly clears a latched error via _clear_pending().
+				press_button(draft_dlg, "保存当前站序为新草案")
+				await frames(2)
+				check(rack.has_error, "DraftParchmentRackBanner flags error before direct confirm.canceled")
+				draft_dlg.confirm.canceled.emit()
+				await frames(2)
+				check(not rack.has_error and draft_dlg.action_error.is_empty(),
+					"DraftParchmentRackBanner resyncs cleanly via _clear_pending() on confirm.canceled")
 				check(rack.last_primitive_count > 0 and rack.last_primitive_count < 42,
 					"Production DraftParchmentRackBanner stays under 42 primitives (%d)" % rack.last_primitive_count)
 				check_window_fit(draft_dlg, "ExpeditionDraftDialog")
