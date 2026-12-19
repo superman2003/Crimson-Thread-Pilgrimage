@@ -1,6 +1,7 @@
 extends RefCounted
 ## Steady warm shrine beacons shared across all six pilgrimage regions.
-## Keeps regional color temperature harmonized without blinking or pulse loops.
+## Keeps regional color temperature harmonized without blinking or pulse loops,
+## using a two-stage golden-ivory core -> amber mid-wash -> zero-edge radial spill.
 
 const FIRST_COURT_REGION := "demo_ch01_moss_bell_court"
 const FIRST_BELL_SHRINE := "save_first_bell"
@@ -10,48 +11,66 @@ const SHRINE_WARMTH_NODE := "ShrineWarmth"
 ## stone without hard clipping, while staying strictly behind the player (z=0)
 ## and the shrine's pedestal/halo/bell layers (z=5..8).
 const SHRINE_WARMTH_Z := -1
+
+const WARM_LIGHT_SIZE := 256
+const WARM_LIGHT_OFFSETS := [0.0, 0.10, 0.22, 0.38, 0.58, 0.80, 1.0]
+const WARM_LIGHT_COLORS := [
+    Color(1.00, 0.94, 0.74, 0.68), # Stage 1: luminous golden-ivory sanctuary core
+    Color(1.00, 0.84, 0.50, 0.54), # Stage 1: warm gold inner pedestal bloom
+    Color(0.96, 0.68, 0.33, 0.37), # Transition shoulder into painterly amber wash
+    Color(0.86, 0.52, 0.22, 0.21), # Stage 2: amber mid-wash spilling across floor rock
+    Color(0.70, 0.38, 0.16, 0.095), # Stage 2: soft atmospheric spread
+    Color(0.54, 0.28, 0.12, 0.024), # Outer feathering tail
+    Color(0.46, 0.24, 0.10, 0.00), # Zero-hard-edge outer extinction
+]
+
+const UNLIT_SCALE := Vector2(0.96, 0.73)
+const LIT_SCALE := Vector2(1.13, 0.86)
+const HIDDEN_UNLIT_SCALE := Vector2(0.85, 0.65)
+const HIDDEN_LIT_SCALE := Vector2(0.98, 0.75)
+
 const SHRINE_PALETTES := {
     "moss_cavern": {
         "tint": Color(1.00, 1.00, 1.00),
-        "unlit_halo": Color(0.81, 0.63, 0.35, 0.40),
-        "lit_halo": Color(0.96, 0.73, 0.38, 0.70),
-        "unlit_alpha": 0.57,
-        "lit_alpha": 0.90,
+        "unlit_halo": Color(0.81, 0.63, 0.35, 0.38),
+        "lit_halo": Color(0.96, 0.75, 0.40, 0.72),
+        "unlit_alpha": 0.48,
+        "lit_alpha": 0.92,
     },
     "rain_foundry": {
         "tint": Color(1.00, 0.84, 0.68),
-        "unlit_halo": Color(0.82, 0.56, 0.36, 0.40),
-        "lit_halo": Color(0.98, 0.69, 0.42, 0.72),
-        "unlit_alpha": 0.55,
-        "lit_alpha": 0.90,
+        "unlit_halo": Color(0.82, 0.56, 0.36, 0.38),
+        "lit_halo": Color(0.98, 0.71, 0.44, 0.74),
+        "unlit_alpha": 0.48,
+        "lit_alpha": 0.92,
     },
     "salt_archive": {
         "tint": Color(1.00, 0.95, 0.80),
-        "unlit_halo": Color(0.86, 0.76, 0.54, 0.38),
-        "lit_halo": Color(0.98, 0.88, 0.62, 0.70),
-        "unlit_alpha": 0.52,
-        "lit_alpha": 0.88,
+        "unlit_halo": Color(0.86, 0.76, 0.54, 0.36),
+        "lit_halo": Color(0.98, 0.89, 0.64, 0.72),
+        "unlit_alpha": 0.46,
+        "lit_alpha": 0.90,
     },
     "string_greenhouse": {
         "tint": Color(0.98, 0.94, 0.70),
-        "unlit_halo": Color(0.82, 0.72, 0.38, 0.40),
-        "lit_halo": Color(0.96, 0.84, 0.44, 0.72),
-        "unlit_alpha": 0.56,
-        "lit_alpha": 0.90,
+        "unlit_halo": Color(0.82, 0.72, 0.38, 0.38),
+        "lit_halo": Color(0.96, 0.85, 0.46, 0.74),
+        "unlit_alpha": 0.48,
+        "lit_alpha": 0.92,
     },
     "obsidian_pilgrim": {
         "tint": Color(1.00, 0.78, 0.66),
-        "unlit_halo": Color(0.84, 0.52, 0.42, 0.42),
-        "lit_halo": Color(0.98, 0.65, 0.50, 0.74),
-        "unlit_alpha": 0.58,
-        "lit_alpha": 0.92,
+        "unlit_halo": Color(0.84, 0.52, 0.42, 0.40),
+        "lit_halo": Color(0.98, 0.66, 0.52, 0.76),
+        "unlit_alpha": 0.50,
+        "lit_alpha": 0.94,
     },
     "silent_crown": {
         "tint": Color(0.98, 0.86, 0.76),
-        "unlit_halo": Color(0.82, 0.64, 0.50, 0.40),
-        "lit_halo": Color(0.96, 0.78, 0.60, 0.72),
-        "unlit_alpha": 0.54,
-        "lit_alpha": 0.90,
+        "unlit_halo": Color(0.82, 0.64, 0.50, 0.38),
+        "lit_halo": Color(0.96, 0.79, 0.62, 0.74),
+        "unlit_alpha": 0.47,
+        "lit_alpha": 0.92,
     },
 }
 
@@ -97,10 +116,11 @@ static func configure_shrine(area: Area2D, theme_id: String = "moss_cavern", reg
         light.texture = warm_light_texture()
         light.position = Vector2(0, -38)
         area.add_child(light)
+    else:
+        light.texture = warm_light_texture()
     light.name = expected_name
     light.material = warm_light_material()
     light.z_index = SHRINE_WARMTH_Z
-    light.scale = Vector2(1.85, 1.42) if hidden else Vector2(2.1, 1.6)
     var resolved_theme := theme_id if SHRINE_PALETTES.has(theme_id) else "moss_cavern"
     area.set_meta("shrine_warmth_theme", resolved_theme)
     area.set_meta("shrine_warmth_hidden", hidden)
@@ -118,8 +138,12 @@ static func set_shrine_lit(area: Area2D, lit: bool) -> void:
     var tint: Color = palette.tint
     var alpha := float(palette.lit_alpha) if lit else float(palette.unlit_alpha)
     if hidden:
-        alpha = clampf(alpha - (0.04 if lit else 0.09), 0.36, 0.92)
+        alpha = clampf(alpha - (0.04 if lit else 0.08), 0.36, 0.94)
     light.modulate = Color(tint.r, tint.g, tint.b, alpha)
+    if hidden:
+        light.scale = HIDDEN_LIT_SCALE if lit else HIDDEN_UNLIT_SCALE
+    else:
+        light.scale = LIT_SCALE if lit else UNLIT_SCALE
     area.modulate.a = 1.0
     var ring := area.get_node_or_null("SavePointHalo") as Line2D
     if ring != null:
@@ -129,18 +153,33 @@ static func set_shrine_lit(area: Area2D, lit: bool) -> void:
         ring.default_color = halo
         ring.scale = Vector2.ONE
         ring.modulate.a = 1.0
+    _notify_sanctuary_diorama(area, lit)
+
+
+static func _notify_sanctuary_diorama(area: Area2D, lit: bool) -> void:
+    if not is_instance_valid(area):
+        return
+    var parent := area.get_parent()
+    if not is_instance_valid(parent):
+        return
+    var flat := parent.get_node_or_null("FlatMapArt")
+    if not is_instance_valid(flat):
+        return
+    var diorama := flat.get_node_or_null("WorldSanctuaryDiorama")
+    if is_instance_valid(diorama) and diorama.has_method("set_shrine_lit"):
+        diorama.set_shrine_lit(String(area.name), lit)
 
 
 static func warm_light_texture() -> Texture2D:
     if _warm_light != null:
         return _warm_light
     var gradient := Gradient.new()
-    gradient.offsets = PackedFloat32Array([0.0, 0.25, 0.63, 1.0])
-    gradient.colors = PackedColorArray([Color(0.98, 0.69, 0.32, 0.54), Color(0.78, 0.50, 0.21, 0.28),
-        Color(0.57, 0.33, 0.15, 0.08), Color(0.57, 0.33, 0.15, 0.0)])
+    gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+    gradient.offsets = PackedFloat32Array(WARM_LIGHT_OFFSETS)
+    gradient.colors = PackedColorArray(WARM_LIGHT_COLORS)
     _warm_light = GradientTexture2D.new()
-    _warm_light.width = 128
-    _warm_light.height = 128
+    _warm_light.width = WARM_LIGHT_SIZE
+    _warm_light.height = WARM_LIGHT_SIZE
     _warm_light.fill = GradientTexture2D.FILL_RADIAL
     _warm_light.fill_from = Vector2(0.5, 0.5)
     _warm_light.fill_to = Vector2(1.0, 0.5)

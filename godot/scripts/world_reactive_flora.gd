@@ -11,6 +11,7 @@ const FRAME_SECONDS := 1.0 / 30.0
 const VIEWPORT_MARGIN := 180.0
 const MAX_CLUSTERS := 220
 const MAX_LANDMARK_SKEW := 0.035
+const DETACHED_RING_SIZE := 24
 const SOFT_LANDMARK_MOTIFS := {"bell": true, "leaf": true, "banner": true, "pages": true}
 
 const BIOME_STYLE := {
@@ -25,7 +26,7 @@ const BIOME_STYLE := {
 		"damp": 5.4,
 		"height": Vector2(12.0, 24.0),
 		"hanging_chance": 0.18,
-		"mode": 0, # moss grass + tiny bell tassels
+		"mode": 0, # bronze-tipped bell-grass & dew nodes
 	},
 	"rain_foundry": {
 		"base": Color(0.34, 0.47, 0.51, 0.90),
@@ -38,7 +39,7 @@ const BIOME_STYLE := {
 		"damp": 4.4,
 		"height": Vector2(14.0, 28.0),
 		"hanging_chance": 0.55,
-		"mode": 1, # dangling chains & drip strands
+		"mode": 1, # forged chain-links & falling condensate beads
 	},
 	"salt_archive": {
 		"base": Color(0.65, 0.58, 0.48, 0.88),
@@ -51,7 +52,7 @@ const BIOME_STYLE := {
 		"damp": 4.8,
 		"height": Vector2(13.0, 25.0),
 		"hanging_chance": 0.45,
-		"mode": 2, # pinned bookmarks & curled parchment clusters
+		"mode": 2, # wax-sealed bookmark ribbons
 	},
 	"string_greenhouse": {
 		"base": Color(0.30, 0.50, 0.34, 0.90),
@@ -64,7 +65,7 @@ const BIOME_STYLE := {
 		"damp": 4.6,
 		"height": Vector2(14.0, 28.0),
 		"hanging_chance": 0.34,
-		"mode": 3, # luminous spore-stems & tender tendrils
+		"mode": 3, # glowing bioluminescent pollen capsules
 	},
 	"obsidian_pilgrim": {
 		"base": Color(0.31, 0.25, 0.34, 0.92),
@@ -77,7 +78,7 @@ const BIOME_STYLE := {
 		"damp": 5.2,
 		"height": Vector2(14.0, 28.0),
 		"hanging_chance": 0.20,
-		"mode": 4, # tattered prayer pennants & ember reeds
+		"mode": 4, # ember-charred prayer pennants
 	},
 	"silent_crown": {
 		"base": Color(0.45, 0.22, 0.32, 0.90),
@@ -90,7 +91,7 @@ const BIOME_STYLE := {
 		"damp": 4.2,
 		"height": Vector2(16.0, 32.0),
 		"hanging_chance": 0.62,
-		"mode": 5, # draped crimson-gold silk ribbons
+		"mode": 5, # silver-thread tuning reeds & silk ribbons
 	},
 }
 
@@ -101,6 +102,8 @@ var cluster_count := 0
 var active_spring_count := 0
 var wind_impulse_count := 0
 var slash_impulse_count := 0
+var active_detached_count := 0
+var detached_launch_count := 0
 
 var _px := PackedFloat32Array()
 var _py := PackedFloat32Array()
@@ -120,6 +123,24 @@ var _cur_view_rect := Rect2()
 var _static_view_rect := Rect2()
 var _static_has_view := false
 var _static_vis_ready := false
+
+# Pre-allocated 24-slot ring buffer for detached blade-wind petals/spores/salt-flakes/embers.
+var _det_x := PackedFloat32Array()
+var _det_y := PackedFloat32Array()
+var _det_vx := PackedFloat32Array()
+var _det_vy := PackedFloat32Array()
+var _det_rot := PackedFloat32Array()
+var _det_spin := PackedFloat32Array()
+var _det_life := PackedFloat32Array()
+var _det_max_life := PackedFloat32Array()
+var _det_size := PackedFloat32Array()
+var _det_variant := PackedInt32Array()
+var _det_cursor := 0
+var _det_rng_state: int = 1337
+
+# Pre-allocated scratch polygon arrays to guarantee zero per-frame allocations in _draw().
+var _quad_pts := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+var _tri_pts := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 
 var _tips_drawer: FoliageTipsDrawer
 var _accum := 0.0
@@ -180,6 +201,38 @@ class FoliageTipsDrawer extends Node2D:
 func _init() -> void:
 	name = "WorldReactiveFoliage"
 	z_index = -2
+	_ensure_detached_buffers()
+
+
+func _ensure_detached_buffers() -> void:
+	if _det_x.size() == DETACHED_RING_SIZE:
+		return
+	_det_x.resize(DETACHED_RING_SIZE)
+	_det_y.resize(DETACHED_RING_SIZE)
+	_det_vx.resize(DETACHED_RING_SIZE)
+	_det_vy.resize(DETACHED_RING_SIZE)
+	_det_rot.resize(DETACHED_RING_SIZE)
+	_det_spin.resize(DETACHED_RING_SIZE)
+	_det_life.resize(DETACHED_RING_SIZE)
+	_det_max_life.resize(DETACHED_RING_SIZE)
+	_det_size.resize(DETACHED_RING_SIZE)
+	_det_variant.resize(DETACHED_RING_SIZE)
+	_clear_detached()
+
+
+func _clear_detached() -> void:
+	for k in _det_life.size():
+		_det_life[k] = 0.0
+		_det_max_life[k] = 1.0
+		_det_vx[k] = 0.0
+		_det_vy[k] = 0.0
+	_det_cursor = 0
+	active_detached_count = 0
+
+
+func _next_det_rand() -> float:
+	_det_rng_state = int((_det_rng_state * 1103515245 + 12345) & 0x7fffffff)
+	return float(_det_rng_state & 0x00ffffff) / 16777215.0
 
 
 func _ensure_tips_drawer() -> void:
@@ -199,6 +252,8 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
 	theme = theme_id if BIOME_STYLE.has(theme_id) else "moss_cavern"
 	region_id = String(chapter.get("id", ""))
 	z_index = -2
+	_ensure_detached_buffers()
+	_clear_detached()
 	_ensure_tips_drawer()
 	_links_resolved = false
 	_surface_vfx = null
@@ -215,6 +270,8 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
 	active_spring_count = 0
 	wind_impulse_count = 0
 	slash_impulse_count = 0
+	detached_launch_count = 0
+	_det_rng_state = int(abs(hash("%s|%s|detached_v1" % [theme, region_id])) & 0x7fffffff) | 1
 	_motion_settled_zero = false
 	_static_vis_ready = false
 	_last_sampled_physics_frame = -1
@@ -407,6 +464,26 @@ func visible_cluster_count() -> int:
 	return _visible_count
 
 
+func detached_ring_capacity() -> int:
+	return DETACHED_RING_SIZE
+
+
+func active_detached_particle_count() -> int:
+	return active_detached_count
+
+
+func detached_particle_position(slot: int) -> Vector2:
+	if slot < 0 or slot >= _det_x.size():
+		return Vector2.ZERO
+	return Vector2(_det_x[slot], _det_y[slot])
+
+
+func detached_particle_life(slot: int) -> float:
+	if slot < 0 or slot >= _det_life.size():
+		return 0.0
+	return _det_life[slot]
+
+
 func count_clusters_in_x_range(min_x: float, max_x: float, kind_filter: int = -1) -> int:
 	var n := 0
 	for i in cluster_count:
@@ -472,17 +549,48 @@ func _collect_art_peers(flat: Node2D) -> void:
 		_lm_center_y[i] = sp.position.y + sz.y * 0.5
 
 
+func _launch_detached(px: float, py: float, wind_vel: Vector2, is_slash: bool, kind_val: int) -> void:
+	var slot := _det_cursor
+	_det_cursor = (_det_cursor + 1) % DETACHED_RING_SIZE
+	var r0 := _next_det_rand()
+	var r1 := _next_det_rand()
+	var r2 := _next_det_rand()
+	var was_alive := _det_life[slot] > 0.0
+	var dir_x := signf(wind_vel.x) if absf(wind_vel.x) > 12.0 else (1.0 if r0 >= 0.5 else -1.0)
+	var spread_x := (r0 - 0.5) * (95.0 if is_slash else 60.0)
+	var lift_y := -42.0 - r1 * (82.0 if is_slash else 46.0)
+	if kind_val == 1:
+		lift_y *= 0.35
+	var push_scale := 0.24 if is_slash else 0.16
+	_det_x[slot] = px + (r0 - 0.5) * 8.0
+	_det_y[slot] = py + (r1 - 0.5) * 6.0
+	_det_vx[slot] = clampf(wind_vel.x * push_scale + dir_x * (36.0 + r2 * 48.0) + spread_x, -260.0, 260.0)
+	_det_vy[slot] = clampf(wind_vel.y * 0.14 + lift_y, -180.0, 120.0)
+	_det_rot[slot] = r0 * TAU
+	_det_spin[slot] = (r1 - 0.5) * 11.0
+	var max_l := (0.52 if is_slash else 0.42) + r2 * 0.44
+	_det_life[slot] = max_l
+	_det_max_life[slot] = max_l
+	_det_size[slot] = 2.4 + r1 * 1.9
+	_det_variant[slot] = int(r2 * 3.0) % 3
+	if not was_alive:
+		active_detached_count = mini(DETACHED_RING_SIZE, active_detached_count + 1)
+	detached_launch_count += 1
+
+
 func apply_wind_impulse(origin: Vector2, wind_velocity: Vector2, radius: float, is_slash: bool) -> int:
 	if not DECORATIVE_MOTION.enabled or not origin.is_finite():
 		return 0
 	var r := maxf(radius, 48.0)
 	var r_sq := r * r
 	var cut_r_sq := (r * 0.85) * (r * 0.85)
-	var speed := clampf(wind_velocity.length(), 140.0, 960.0)
+	var raw_speed := wind_velocity.length()
+	var speed := clampf(raw_speed, 140.0, 960.0)
 	var speed_norm := speed / 520.0
 	var base_dir := signf(wind_velocity.x) if absf(wind_velocity.x) > 12.0 else 0.0
 	var affected := 0
 	var debris_budget := 3 if is_slash else 0
+	var detached_budget := 6 if is_slash else (3 if raw_speed >= 520.0 else 0)
 
 	for i in cluster_count:
 		var fx := _px[i]
@@ -502,6 +610,11 @@ func apply_wind_impulse(origin: Vector2, wind_velocity: Vector2, radius: float, 
 		else:
 			_vel[i] = clampf(_vel[i] + push_dir * impulse, -18.0, 18.0)
 		affected += 1
+		if detached_budget > 0 and falloff >= 0.16:
+			var burst := 2 if (is_slash and detached_budget >= 2) else 1
+			for _bi in burst:
+				_launch_detached(fx, cy, wind_velocity, is_slash, _kind[i])
+			detached_budget -= burst
 		if is_slash and debris_budget > 0 and _cut_cd[i] <= 0.0 and dist_sq <= cut_r_sq:
 			_cut[i] = maxf(0.55, _cut[i] - 0.35)
 			_cut_cd[i] = 0.45
@@ -662,6 +775,7 @@ func _settle_zero_pose() -> void:
 		_lm_vel[i] = 0.0
 		if is_instance_valid(_soft_landmarks[i]):
 			_soft_landmarks[i].skew = 0.0
+	_clear_detached()
 	_refresh_static_visibility(true)
 
 
@@ -669,6 +783,7 @@ func _step_springs(dt: float) -> void:
 	var style: Dictionary = BIOME_STYLE[theme]
 	var breeze_amp := float(style.breeze_amp)
 	var breeze_freq := float(style.breeze_freq)
+	var mode := int(style.mode)
 	var has_view := _update_cur_view_rect()
 
 	var vis_n := 0
@@ -712,6 +827,55 @@ func _step_springs(dt: float) -> void:
 	_visible_count = vis_n
 	active_spring_count = sim_n
 	_has_visibility_pass = true
+
+	# Step pre-allocated detached micro-petal / spore / salt-flake / ember ring buffer.
+	if active_detached_count > 0:
+		var det_grav := 42.0
+		var det_drag := 2.4
+		var det_flutter := 26.0
+		var det_wind_x := 0.0
+		match mode:
+			1: # rain_foundry condensate droplets
+				det_grav = 185.0
+				det_drag = 0.9
+				det_flutter = 6.0
+			2: # salt_archive salt-flakes & wax shavings
+				det_grav = 28.0
+				det_drag = 2.8
+				det_flutter = 34.0
+			3: # string_greenhouse buoyant glowing spores
+				det_grav = -14.0
+				det_drag = 2.2
+				det_flutter = 30.0
+			4: # obsidian_pilgrim rising embers & ash
+				det_grav = -46.0
+				det_drag = 1.6
+				det_flutter = 24.0
+				det_wind_x = -28.0
+			5: # silent_crown silver-thread motes
+				det_grav = 12.0
+				det_drag = 2.5
+				det_flutter = 22.0
+		var drag_k := maxf(0.0, 1.0 - det_drag * dt)
+		var alive := 0
+		for k in DETACHED_RING_SIZE:
+			var life := _det_life[k]
+			if life <= 0.0:
+				continue
+			life -= dt
+			if life <= 0.0:
+				_det_life[k] = 0.0
+				continue
+			_det_life[k] = life
+			var vx := _det_vx[k] * drag_k + (det_wind_x + sin(elapsed * 5.2 + float(k) * 1.7) * det_flutter) * dt
+			var vy := _det_vy[k] * drag_k + det_grav * dt
+			_det_vx[k] = vx
+			_det_vy[k] = vy
+			_det_x[k] = _det_x[k] + vx * dt
+			_det_y[k] = _det_y[k] + vy * dt
+			_det_rot[k] = _det_rot[k] + _det_spin[k] * dt
+			alive += 1
+		active_detached_count = alive
 
 	# Soft landmark damped skew recovery (strictly <= 0.035 rad; position/scale/modulate.a untouched).
 	for i in _soft_landmarks.size():
@@ -875,6 +1039,14 @@ func _host_paused(host: Node) -> bool:
 	return false
 
 
+func _draw_diamond(target: CanvasItem, center: Vector2, rx: float, ry: float, col: Color) -> void:
+	_quad_pts[0] = Vector2(center.x, center.y - ry)
+	_quad_pts[1] = Vector2(center.x + rx, center.y)
+	_quad_pts[2] = Vector2(center.x, center.y + ry)
+	_quad_pts[3] = Vector2(center.x - rx, center.y)
+	target.draw_colored_polygon(_quad_pts, col)
+
+
 func _draw() -> void:
 	if cluster_count <= 0:
 		return
@@ -894,48 +1066,124 @@ func _draw() -> void:
 		var ang := _angle[i]
 		var kind := _kind[i]
 		if kind == 1:
-			# Hanging chain / bookmark / silk drape / vine strand.
 			var mid_p := root_pos + Vector2(sin(ang * 0.65) * h * 0.5, cos(ang * 0.65) * h * 0.5)
 			var tip_p := root_pos + Vector2(sin(ang) * h, cos(ang) * h)
-			draw_line(root_pos, mid_p, base_col, 2.0, true)
-			draw_line(mid_p, tip_p, mid_col, 1.5, true)
-			if mode == 1:
-				draw_circle(tip_p, 2.1, tip_col)
+			draw_line(root_pos, mid_p, base_col, 2.0, false)
+			draw_line(mid_p, tip_p, mid_col, 1.5, false)
+			if mode == 0:
+				# Moss cavern hanging vine with bronze bell-bud & glistening dew node.
+				_draw_diamond(self, mid_p, 2.2, 1.5, mid_col)
+				_quad_pts[0] = tip_p + Vector2(-1.6, -0.5)
+				_quad_pts[1] = tip_p + Vector2(1.6, -0.5)
+				_quad_pts[2] = tip_p + Vector2(2.8, 4.0)
+				_quad_pts[3] = tip_p + Vector2(-2.8, 4.0)
+				draw_colored_polygon(_quad_pts, accent_col)
+				draw_rect(Rect2(tip_p.x - 0.9, tip_p.y + 4.2, 1.8, 2.0), Color(0.88, 0.98, 0.90, 0.92))
+			elif mode == 1:
+				# Rain foundry forged chain-links & falling condensate bead.
+				for li in 3:
+					var u := (float(li) + 0.5) / 3.0
+					var lp := root_pos.lerp(tip_p, u)
+					draw_rect(Rect2(lp.x - 1.9, lp.y - 2.3, 3.8, 4.6), base_col, false, 1.1)
+					if li == 1:
+						draw_rect(Rect2(lp.x - 1.2, lp.y - 1.2, 2.4, 2.4), accent_col)
+				var drip_stretch := 1.0 + (0.28 * maxf(0.0, sin(elapsed * 2.4 + _phase[i])) if DECORATIVE_MOTION.enabled else 0.0)
+				_quad_pts[0] = tip_p + Vector2(0.0, -0.8)
+				_quad_pts[1] = tip_p + Vector2(2.1, 2.2 * drip_stretch)
+				_quad_pts[2] = tip_p + Vector2(0.0, 5.2 * drip_stretch)
+				_quad_pts[3] = tip_p + Vector2(-2.1, 2.2 * drip_stretch)
+				draw_colored_polygon(_quad_pts, tip_col)
+				draw_rect(Rect2(tip_p.x - 0.6, tip_p.y + 1.2, 1.2, 1.4), Color(0.94, 1.0, 1.0, 0.92))
 			elif mode == 2:
-				draw_line(tip_p, tip_p + Vector2(sin(ang + 0.3) * 5.0, 5.0), accent_col, 2.4, true)
-			elif mode == 5:
-				draw_line(mid_p, tip_p + Vector2(sin(ang) * 4.0, 4.0), accent_col, 1.4, true)
+				# Salt archive wax-sealed bookmark ribbon with forked swallowtail tips.
+				var seal_p := root_pos.lerp(mid_p, 0.72)
+				_draw_diamond(self, seal_p, 2.8, 2.8, accent_col)
+				draw_rect(Rect2(seal_p.x - 0.8, seal_p.y - 0.8, 1.6, 1.6), Color(0.98, 0.86, 0.82, 0.85))
+				draw_line(tip_p, tip_p + Vector2(sin(ang + 0.35) * 4.5 - 1.4, 5.2), tip_col, 1.6, false)
+				draw_line(tip_p, tip_p + Vector2(sin(ang - 0.25) * 4.5 + 1.4, 4.6), accent_col, 1.6, false)
+			elif mode == 3:
+				# String greenhouse hanging bioluminescent pollen capsule.
+				_draw_diamond(self, tip_p + Vector2(0.0, 2.2), 4.2, 4.8, Color(accent_col.r, accent_col.g, accent_col.b, 0.26))
+				_draw_diamond(self, tip_p + Vector2(0.0, 2.2), 2.1, 2.8, accent_col)
+				draw_rect(Rect2(tip_p.x - 0.8, tip_p.y + 1.2, 1.6, 1.8), Color(1.0, 1.0, 0.92, 0.96))
+			elif mode == 4:
+				# Obsidian pilgrim scorched prayer banner strip with ember-charred edge.
+				_tri_pts[0] = mid_p
+				_tri_pts[1] = tip_p + Vector2(3.6, 3.2)
+				_tri_pts[2] = tip_p + Vector2(-2.6, 5.0)
+				draw_colored_polygon(_tri_pts, mid_col)
+				draw_line(_tri_pts[1], _tri_pts[2], accent_col, 1.6, false)
 			else:
-				draw_circle(tip_p, 1.9, accent_col)
+				# Silent crown draped silk ribbon with silver-thread tuning filament & finial.
+				draw_line(root_pos + Vector2(1.4, 0.0), tip_p + Vector2(sin(ang) * 3.5 + 1.6, 3.8), accent_col, 1.2, false)
+				_draw_diamond(self, tip_p + Vector2(sin(ang) * 3.5 + 1.6, 4.4), 2.0, 2.8, accent_col)
 		else:
-			# Ground-rooted multi-strand biome tuft.
+			# Ground-rooted multi-strand biome tuft (zero antialiased lines).
 			for blade in [-1, 0, 1]:
 				var b_ang := ang + float(blade) * 0.24
 				var bh := h * (1.0 if blade == 0 else 0.76)
 				var bx := root_pos + Vector2(float(blade) * 3.8, 0.0)
 				var mid_p := bx + Vector2(sin(b_ang * 0.65) * bh * 0.52, -cos(b_ang * 0.65) * bh * 0.52)
 				var tip_p := bx + Vector2(sin(b_ang) * bh, -cos(b_ang) * bh)
-				draw_line(bx, mid_p, base_col, 2.2 if blade == 0 else 1.6, true)
-				draw_line(mid_p, tip_p, mid_col if blade != 0 else tip_col, 1.4, true)
+				draw_line(bx, mid_p, base_col, 2.2 if blade == 0 else 1.6, false)
+				draw_line(mid_p, tip_p, mid_col if blade != 0 else tip_col, 1.4, false)
+				if blade == -1 and mode == 0:
+					# Dew node perched on moss-cavern blade.
+					draw_rect(Rect2(mid_p.x - 1.0, mid_p.y - 1.0, 2.0, 2.0), Color(0.86, 0.98, 0.88, 0.86))
+				elif blade == 1 and mode == 1:
+					# Forged copper collar + condensate node on rain-foundry reed.
+					draw_rect(Rect2(mid_p.x - 1.3, mid_p.y - 1.0, 2.6, 2.0), accent_col)
 			if kind == 2:
 				var tip_accent := root_pos + Vector2(sin(ang) * h, -cos(ang) * h)
-				if mode == 3:
-					draw_circle(tip_accent, 2.8, Color(accent_col.r, accent_col.g, accent_col.b, 0.28))
-					draw_circle(tip_accent, 1.6, accent_col)
+				if mode == 0:
+					# Bronze-tipped nodding bell-grass cup + glistening dew bead.
+					_quad_pts[0] = tip_accent + Vector2(-1.6, -2.2)
+					_quad_pts[1] = tip_accent + Vector2(1.6, -2.2)
+					_quad_pts[2] = tip_accent + Vector2(3.0, 1.8)
+					_quad_pts[3] = tip_accent + Vector2(-3.0, 1.8)
+					draw_colored_polygon(_quad_pts, accent_col)
+					draw_rect(Rect2(tip_accent.x - 0.9, tip_accent.y + 2.0, 1.8, 1.8), Color(0.88, 0.98, 0.90, 0.94))
+				elif mode == 1:
+					# Forged foundry loop + suspended cyan condensate bead.
+					draw_rect(Rect2(tip_accent.x - 2.0, tip_accent.y - 2.0, 4.0, 3.6), accent_col, false, 1.2)
+					_draw_diamond(self, tip_accent + Vector2(0.0, 2.6), 1.8, 2.5, tip_col)
+				elif mode == 2:
+					# Wax-sealed parchment bookmark tag pinned to reed tip.
+					var tail := tip_accent + Vector2(sin(ang) * 5.0 + 4.5, 4.0)
+					draw_line(tip_accent, tail, tip_col, 2.0, false)
+					_draw_diamond(self, tip_accent, 2.6, 2.6, accent_col)
+				elif mode == 3:
+					# Glowing bioluminescent pollen capsule (translucent outer halo + luminous core).
+					_draw_diamond(self, tip_accent, 4.6, 4.6, Color(accent_col.r, accent_col.g, accent_col.b, 0.28))
+					_draw_diamond(self, tip_accent, 2.3, 2.7, accent_col)
+					draw_rect(Rect2(tip_accent.x - 0.8, tip_accent.y - 0.8, 1.6, 1.6), Color(1.0, 1.0, 0.94, 0.96))
 				elif mode == 4:
-					var flag_tip := tip_accent + Vector2(sin(ang) * 7.5 - 5.0, 3.0)
-					draw_line(tip_accent, flag_tip, accent_col, 2.2, true)
+					# Ember-charred prayer pennant streaming with wind + ember border.
+					var flag_tip := tip_accent + Vector2(sin(ang) * 8.0 - 7.0, 2.6)
+					var flag_low := tip_accent + Vector2(sin(ang) * 3.0 - 2.2, 5.4)
+					_tri_pts[0] = tip_accent
+					_tri_pts[1] = flag_tip
+					_tri_pts[2] = flag_low
+					draw_colored_polygon(_tri_pts, mid_col)
+					draw_line(flag_tip, flag_low, accent_col, 1.8, false)
 				else:
-					draw_circle(tip_accent, 1.8, accent_col)
+					# Silent crown silver-thread tuning-fork tines + harmonic pearl.
+					var left_tine := tip_accent + Vector2(-3.2 + sin(ang) * 2.0, -5.2)
+					var right_tine := tip_accent + Vector2(3.2 + sin(ang) * 2.0, -5.2)
+					draw_line(tip_accent, left_tine, accent_col, 1.3, false)
+					draw_line(tip_accent, right_tine, accent_col, 1.3, false)
+					_draw_diamond(self, tip_accent + Vector2(sin(ang) * 1.4, -3.2), 1.6, 1.6, Color(0.96, 0.97, 1.0, 0.95))
 
 
 func _draw_tips(target: CanvasItem) -> void:
-	if cluster_count <= 0:
+	if cluster_count <= 0 and active_detached_count <= 0:
 		return
 	if not _has_visibility_pass:
 		_populate_visibility_now()
 	var style: Dictionary = BIOME_STYLE[theme]
 	var tip_col: Color = style.tip
+	var accent_col: Color = style.accent
+	var mode := int(style.mode)
 	var subtle := Color(tip_col.r, tip_col.g, tip_col.b, 0.42)
 	var draw_count := _visible_count
 	for vi in draw_count:
@@ -947,4 +1195,41 @@ func _draw_tips(target: CanvasItem) -> void:
 		var ang := _angle[i] * 1.08
 		var mid_p := root_pos + Vector2(sin(ang * 0.6) * h * 0.5, -cos(ang * 0.6) * h * 0.5)
 		var tip_p := root_pos + Vector2(sin(ang) * h, -cos(ang) * h)
-		target.draw_line(mid_p, tip_p, subtle, 1.1, true)
+		target.draw_line(mid_p, tip_p, subtle, 1.1, false)
+
+	# Render pre-allocated detached blade-wind micro-petals / spores / salt-flakes / embers.
+	if active_detached_count <= 0:
+		return
+	var cull := _cur_view_rect.has_area()
+	for k in DETACHED_RING_SIZE:
+		var life := _det_life[k]
+		if life <= 0.0:
+			continue
+		var pos := Vector2(_det_x[k], _det_y[k])
+		if cull and not _cur_view_rect.has_point(pos):
+			continue
+		var max_l := maxf(0.05, _det_max_life[k])
+		var fade := clampf(life / max_l, 0.0, 1.0)
+		var alpha := minf(1.0, fade * 1.35) * 0.92
+		var sz := _det_size[k]
+		var rot := _det_rot[k]
+		var cs := cos(rot)
+		var sn := sin(rot)
+		var variant := _det_variant[k]
+		var rx := sz * (1.25 if mode in [2, 4, 5] else 1.0)
+		var ry := sz * (0.55 if mode in [0, 2, 5] else 0.85)
+		var col := accent_col if variant == 0 else tip_col
+		if mode == 3 or mode == 4:
+			# Soft luminescent halo around greenhouse pollen spores & pilgrim embers.
+			var hx := rx * 1.85
+			var hy := ry * 1.85
+			_quad_pts[0] = pos + Vector2(-sn * hy, cs * hy)
+			_quad_pts[1] = pos + Vector2(cs * hx, sn * hx)
+			_quad_pts[2] = pos + Vector2(sn * hy, -cs * hy)
+			_quad_pts[3] = pos + Vector2(-cs * hx, -sn * hx)
+			target.draw_colored_polygon(_quad_pts, Color(col.r, col.g, col.b, alpha * 0.28))
+		_quad_pts[0] = pos + Vector2(-sn * ry, cs * ry)
+		_quad_pts[1] = pos + Vector2(cs * rx, sn * rx)
+		_quad_pts[2] = pos + Vector2(sn * ry, -cs * ry)
+		_quad_pts[3] = pos + Vector2(-cs * rx, -sn * rx)
+		target.draw_colored_polygon(_quad_pts, Color(col.r, col.g, col.b, alpha))
