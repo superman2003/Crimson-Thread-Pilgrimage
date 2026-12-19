@@ -53,6 +53,176 @@
 | T04 | 第二新档已从原J前钟龛字节正常返程取得王冠共鸣，实际付费R接通工房、取得奖励与独立恢复通过；正式零死，校准与反向失败保留（[11-06共鸣报告](report/20261106_t04_crown_resonance_return.md)）；原西环校准1次死亡仍保留；尚未完成六区全流程 | 最终Boss与结局；当前版本完整双顺序、不同构筑与陌生玩家记录 |
 | T05 | 已有 Windows/Linux 打包、ZIP 校验、独立启动和读档写回门禁保留；发布引擎／模板增加官方 SHA512 校验重试与完整安装回执，17 项 HTTP／TLS／归档测试及摘要反向验证通过；入口场景与许可文件由 `build_release` 校验，说明里的键位与游戏默认绑定一致（`test_player_guide_bindings`）；玩家启动时先显示标题卡（继续旅途／新旅途／1–3 槽切换／设置与语言快捷入口／退出），期间世界暂停且隐藏游玩 HUD（`title_card`，11-13／11-26 `G-06`／12-03）；macOS 候选包（通用架构，未公证；已补齐 `Contents/Resources/legal/` 许可、ad-hoc `codesign` 与导出／存档合同烟测，11-15／11-26 `G-03`）；三端导出包已排除 ~682 MiB 废弃图集与 MetSys 编辑器插件（`audit_export_contents.py`，11-26 `G-02`）；设置 `config/version="1.0.0"` 与文件日志默认开启（11-26 `G-16`）；修复发行包 PCK `.remap` 六章局部环境音与普攻三音轮换（12-03／12-04）；CI 官方 action 升至 Node 24（11-15） | 最终三平台候选包的人工实机验收与签名公证（三平台候选包由 CI 自动重建）；结局说明待三结局人工验收后补写 |
 
+## 2026-12-19：六境敌怪击破切面飞屑、回响残影印记脉冲与第一章首庭圣路提灯工艺升级（R19-5）
+
+- **六境材质击破飞屑、Boss 三拍共鸣环与危险签名饰带（`godot/scripts/enemy_effects.gd`）**：
+  - 完整保留全部投射物/波浪/地面池/喷发/光束派生、远程炮口偏移（`ranged_muzzle_offset`）、`cancel_attack_effects`、`cancel_unarmed_attack_effects`、减闪（`reduced_flash`）与次级视觉预算管理；彻底移除全部抗锯齿绘制参数（零 `true` AA）。
+  - 将 `EnemyDeathBurst` 与 `spawn_stationary_hit_chips` 升级为六境原创切面轮廓（`death_moss` 苔石缺口鳞片、`death_copper` 锻铜斜角片、`death_salt` 盐晶棱柱、`death_fiber` 锯齿织丝花瓣、`death_obsidian` 熔裂黑曜玻璃刺片、`death_silent` 象牙瓷拱冠残片），每枚飞屑均配有高光切面与墨线倒角，并将丝线碎屑升级为带流金结点的解缕绯丝波带。
+  - 将 Boss 死亡三拍（`[0.0, 0.30, 0.62]`、`0.96s`）升级为墨线衬底 + 绯红与鎏金双层共鸣冲击波环、四段流金谐振断弧及沿波前散裂的丝结火星（减闪模式自动收敛结点密度）；为 `add_attack_type_signature` 与 `original_attack_arc` 增添非抗锯齿深墨衬底饰带，保留全部攻击类型签名几何与 5 点 `shockwave` 判别特征。
+- **回响残影朝圣剪影、符文罗盘与淡金共鸣花瓣（`godot/scripts/enemy_reactive_tactics.gd`）**：
+  - 完整保留全部反应战术时序（`evade_hop` / `riposte` / 防空判定 / 双槽协同）、回响 `0.45s` 延时、`40px` 半径与伤害判定、`cancel_echo_pulses`、`WARNING_Z -> DANGER_Z` 分层与减闪适配，全面移除抗锯齿绘制参数。
+  - 将 `EchoAfterimagePulse._draw()` 升级为兜帽朝圣者残影与斜持针枪轴心（含鎏金护手），地面模式绘出向心收束符文罗盘椭圆与八方位刻度，空中模式绘出同心符文罗盘环，并在引爆窗口展开淡金/苍白尖拱共鸣爆裂花瓣。
+- **第一章首庭苔钟庭院锻铁铜绿路灯（`godot/scripts/first_court_presentation.gd`）**：
+  - 保持零新增 `preload`（完全兼容独立 `run_map_pin_relocation_contract.py`）、`OpeningRouteLamps` / `BrambleLamp_*` 命名、`z_index = -3`、单 `Sprite2D` 暖光子节点（`get_child_count() == 1`）以及全部圣坛温暖接口（`configure_shrine` / `shrine_warmth_node` / `set_shrine_lit`）。
+  - 将 `PathLamp._draw()` 升级为苔石雕座、凹槽铜绿立柱与卷草托架、铆钉六角锻铁灯笼（双层暖色玻璃切面）、响应剑风摆动的分层余烬灯芯与尖顶锻铁顶环（零 `true` AA）；在 `DECORATIVE_MOTION.enabled == false` 下单次归零结算后实现零稳态重绘。
+- **专项回归与合同（`godot/scripts/r19_enemy_bursts_first_court_craft_validation.gd`、`.github/contracts/r19-enemy-bursts-first-court-craft.yml`）**：
+  - 覆盖六境材质切面飞屑、固定敌怪受击飞屑、Boss 三拍共鸣环与减闪收敛、非抗锯齿签名饰带、地/空回响残影脉冲与取消语义、首庭路灯工艺与低动效零稳态重绘；通过 Headless 与 OpenGL3 零报错零泄漏校验，以及首庭/圣坛/材质/技能美术/反应敌怪/低动效独立合同与全部静态门禁。
+
+## 2026-12-18：雕像厅三档陪练台建筑纹章与六区可选试炼钟碑／边界旗标／胜印工艺升级（R18-5）
+
+- **雕像厅三档陪练场工艺与六章建筑纹章（`godot/scripts/sparring_arena.gd`）**：
+  - 完整保留 `ORIGIN`、玩家与敌怪出生位、静态地板与边界墙碰撞体、高台与下劈钟坐标、轮次预告与到达保护计时、`story_flags` 三档印章落盘契约以及零新增外部 `preload` 的隔离运行兼容；清除文档注释中的旧外部术语并全面移除 GLES3 抗锯齿线框参数。
+  - 在 `_draw()` 与 `SparringPogoNode` 中升级 100% 原创《绯线巡礼》铜钟绯线祭坛建筑舞台：黑曜与锻青铜圆台地板镶嵌与中央罗盘钟纹玫瑰、后排石雕栏杆、东西主边界石柱、匹配六个所属章节（`moss` / `copper` / `salt` / `fiber` / `obsidian` / `crown`）的立柱细节与双侧纹章挂旗、逐档递进的三档试炼火盆与穹顶徽饰（青铜 → 霜银盐 → 鎏金绯红）、高台石饰托座、轮次预告召阵双环，以及遵循 `flash_enabled` 减闪开关与零稳态重绘纪律。
+- **六区可选试炼石碑、边界标准旗与蜡金胜印（`godot/scripts/optional_challenges.gd`）**：
+  - 完整保留各区可选试炼、追踪狩猎与动态悬赏（易碎信物速递／跨房大狩猎）的全部玩法规则、碰撞体、锁门推入、击退宽限、防刷奖与持久化契约，并全面移除抗锯齿线框参数。
+  - 升级 `EchoTrialBellVisual` 为六区配色的锻铜石雕试炼碑与双侧小火盆底座，顶饰镶嵌五类原创试炼浮雕纹（`combat_wave` / `aerial` / `no_heal` / `time_trial` / `precision`），战斗中实时呈现环形进度／宽限计时弧与条件完好／告警／失败视觉提示；新增 `ChallengeLockSealVisual` 绯丝封门印、`ChallengeBoundaryBannersVisual` 紧绷绯丝铜杆边界标准旗及 `ChallengeVictorySealBurst` 蜡金胜印爆裂，并同步润色 `HuntEmberTrackVisual`、`FragileCourierVesselVisual` 与 `GrandHuntCrimsonTrailVisual`。
+  - 严格遵守 `DECORATIVE_MOTION.enabled`（静态稳态 0 重绘、带包围盒相机漫游可见性安全、且减少动效下瞬态胜印／失败提示仍正常计时消退并清理）与 `flash_enabled` 减闪门控。
+- **专项校验与合同（`godot/scripts/r18_sparring_arena_challenges_validation.gd`、`.github/contracts/r18-sparring-arena-challenges.yml`）**：
+  - 覆盖六章主题×三档陪练台绘制、轮次预告召阵环、下劈钟稳态、六区试炼碑×五类浮雕纹、进度／宽限／失败状态环、减少动效稳态 0 重绘与瞬态胜印消退、相机平移可见性、减闪门控及真实 World 试炼全流程；通过 Headless 与原生 OpenGL3 `--verbose` 零报错零泄漏校验，以及既有陪练、可选挑战、动态悬赏、减少动效与全部静态门禁。
+
+## 2026-12-18：第二至六章地标建筑陈设与材质精修（WP-R18-4）
+
+- 升级 `godot/scripts/rain_foundry_service_art.gd`（Ch02 雨铸渠道）：保留既有 `FoundryServiceBackground`（`z_index = -83`）、`FoundryWheelAxleRef`（`z_index = -82`）与 `FoundryServiceTreads`（`z_index = -1`）节点结构、四段地形表面与零碰撞契约；为上层水泵压力表增补阶梯黄铜表圈、六枚表圈螺栓、主副双级压力刻度、红区告警弧、铆接盘绕波登管与法兰截止阀，为暗槽渡槽增补铆接悬架托架与垂滴高光水珠，为 `wheel_shaft` / `spillway_ladder` 桁架增补锻铁三角角撑与轴承盖，并在 `WheelAxleReference` 增补分体轴承盖、油杯、轮辐 T 形角撑与随轮轴同步旋转的键槽黄铜键；全量移除抗锯齿线绘制参数并确保减弱动效冻结时稳态重绘为 0。
+- 升级 `godot/scripts/archive_atrium_art.gd`（Ch03 盐白档案馆）：保留 `ArchiveAtriumDepth`、`ArchiveSaltReflectionAnchors` 与 `ArchiveAtriumBinding` 既有层级及未授权平台零挂载契约；在中庭双立柱凹槽增补哥特石拱花窗拱肩与圆窗浮雕，为 `atrium_shelf_a..e` 增补烫金皮面典籍书脊浮雕与锻铜 L 形书档扣，为 `atrium_f2_landing` / `atrium_f3_landing` 增补倒角石质阅读台托座线脚，并在 `secret_nook` / `sealed_stacks` 反射锚点细化多面盐晶棱镜微光（无剧透图标或假落脚台）；全量静态无视口裁切且零抗锯齿绘制。
+- 升级 `godot/scripts/greenhouse_rootrun_art.gd`（Ch04 断弦温室）：保留 `SouthRootBeds`、`SouthRootCanopyBreak`、`TreeCrownGlasshouseDepth` 与 6 枚 `TreeCrownBranchFlex_crown_up_a..f` 独立载荷弯曲节点及平台下缘净空契约；为 `terrain_garden_floor_0_0` 根床增补盘错铁木树皮纹脊与琥珀树脂微光结节，为东侧破顶天窗增补维多利亚锻铁花格窗棂、碎玻璃棱片与裂窗露珠高光，为 `tree_crown` 钢拱增补铆钉列、花格拱肩环与叶节芽点细节；严守 `MOTION.enabled == false` 零稳态重绘冻结。
+- 升级 `godot/scripts/obsidian_switchback_art.gd`（Ch05 黑曜巡礼道）：保留 `SwitchbackBasaltFaces`（含 18px 薄玄武岩深度）、`SwitchbackDistantButtress`、`SwitchbackBrazierBack`（风动响应与零子项）、`SwitchbackBrazierRimLight` 与 `SwitchbackTreadTies`（精确 2 枚非抗锯齿 `Line2D`）契约；为玄武岩柱面增补风蚀六角节理与裂隙高光，为西侧远景扶壁增补哥特垛口尖塔与箭窗微光，为三座区域火盆增补锻铁三足、竖肋火笼、炽热炭床与阶缘火光倒角（不抬高房间整体亮度，减弱动效归零且稳态 0 重绘）。
+- 升级 `godot/scripts/crown_runback_art.gd`（Ch06 无声王冠）：保留 `CrownRunbackLandmarks`（`z_index = -82`、零子项与精确两处 `anchors` 坐标）；为 `core_shaft` 与 `crown_ribs` 增补白骨鎏金哥特三层廊拱花格、圆花窗与肋拱撑杆，为 `save_late_runback` 增补锻铜圣所灯笼笼格与绯红灯芯，为首领门拱增补仪式音叉门楣浮雕与同心声纹弧；全量静态无裁切、零抗锯齿与零竞品 IP 术语。
+- 新增 `godot/scripts/r18_chapter_setpiece_architecture_validation.gd` 与 `.github/contracts/r18-chapter-setpiece-architecture.yml`，本地通过 Headless 与 Native OpenGL3 `--verbose`（Ch02–Ch06 零错误零泄漏）、`rain_foundry_experience`、`salt_archive_experience`、`greenhouse_experience`、`obsidian_experience`、`silent_crown_experience`、`vertical_ch03_ch04`、`spiral_crown_ch05_ch06`、`ch06_hidden_route`、`world_material`、`decorative_motion`、`run_decorative_motion_contract.py` 及全部 Python 静态门禁。
+
+## 2026-12-18：六区手绘地表生态与压顶石、1.36x/1.52x 虚焦前景柱悬与 64 槽材质触地特效工艺升级（R18-3）
+
+- **六区手绘压顶石与地表生态微景批渲染（`godot/scripts/world_surface_foliage.gd`）**：
+  - 完整保留 `SurfaceCopingStatic`（`z=-1`）、`SurfaceFoliageBack`（`z=-1`）与 `SurfaceFoliageFront`（绝对 `z=13`）节点名称、零子节点、零 `Polygon2D`、零碰撞及全部公开属性与接口；全量移除抗锯齿线框参数，将全部无贴图图元统一收敛至预分配 `TriBatch` 经单次 `RenderingServer.canvas_item_add_triangle_array()` 提交（每层稳定 `<= 1` 次 GL 绘制调用）。
+  - 精修六大区域手绘压顶石檐口（苔藓绒垫与地衣点、铸铁铆钉护板与凝露珠、盐白凹槽檐线与盐霜晶、温室藤蔓嵌槽与琥珀树脂滴、黑曜裂隙余烬纹、静冠镶银红丝嵌线），并丰富至 29 类原创地表生态母题（苔钟蕨类/三叶草/残钟杯/荧光菌露帽、铸雨渠法兰短管/铆钉板/凝露洼、盐白书馆撕角羊皮纸/盐晶棱柱/蜡封卷筒、断弦温室卷曲藤芽/琥珀孢子荚/钟铃花、黑曜朝圣路灰烬冢/灼边祈愿签/断戟残旗、静冠核心银音叉芦苇/绯红丝结饰）。
+  - 修复减动模式（`MOTION.enabled == false`）下的跨房可见性刷新与静态零重绘：`_process()` 始终在减动早退前执行 `refresh_view()` 并刷新三层可见视野，同时监听 `NOTIFICATION_VISIBILITY_CHANGED`，确保跨房探索不漏画压顶石与植被，镜头静止时稳态重绘数为 0。
+- **1.36x / 1.52x 虚焦前景建筑柱悬与散景光斑工艺（`godot/scripts/world_foreground_occluders.gd`）**：
+  - 保持普通 `Node2D` 挂载（绝不使用 `Parallax2D`）、零运行期动态子节点、零 `Polygon2D` 与 `DEFOCUS_SHADER` 全部材质参数及 155px 玩家/激战敌怪透视退让孔径（退至 `0.18`）；将 `ForegroundDoorwayPlane`（`1.36x z=16`）、`ForegroundUltraNearPlane`（`1.52x z=19`）与 `ForegroundBokehPlane` 全部改造为单批 `RenderingServer.canvas_item_add_triangle_array()` 提交。
+  - 新增静态挂接的 `ForegroundDoorwayArchPlane`（`z=16`）与 `ForegroundUltraArchPlane`（`z=19`）单批无贴图建筑剪影层，绘制六大区域原创虚焦前景建筑柱与吊悬剪影（雕石钟楼柱与青铜悬炉、铆接工字钢支柱与吊钩滑轮、哥特拱肋柱与卷轴垂幡、交织温室冠枝与孢子提灯、裂面玄武巨石与铁链火盆、镶银静冠飞扶壁与调音垂坠），同步遵循 155px 焦点退让孔径、视口裁剪及减动模式下镜头移动刷新与静止零稳态重绘。
+- **64 槽零 GC 材质触地特效与减动/减闪安全收尾（`godot/scripts/world_surface_vfx.gd`）**：
+  - 保留 `WorldSurfaceVfx`（`z=34`、`CAPACITY = 64`）、零子节点、全部材质映射与锻炉火星单次弹地冷却梯度；扩展 `stone`/`metal`/`water`/`wood`/`ash`/`bone` 材质别名与 `slash` 事件路由，引入雕刻石/骨/木多面飞屑（`SHAPE_CHIP`）、折射盐晶/琉璃棱屑（`SHAPE_SHARD`）、琥珀花粉与绯丝尘埃团（`SHAPE_POLLEN`）以及双环椭圆水波涟漪（`SHAPE_RIPPLE`），全量改写 `_draw()` 为预分配单批 `RenderingServer.canvas_item_add_triangle_array()`（0 抗锯齿参数、1 次绘制调用）。
+  - 严格钳制异常帧间隔 `delta`（拒收非有限值与 `<= 0`、单步上限 `<= 0.1s`），确保在 `DECORATIVE_MOTION.enabled == false` 或 `flash_enabled == false` 下瞬态飞溅、火星与静默印记均平滑衰减至 `active_particle_count() == 0`（零冻结残留）。
+- **专项校验与 CI 合同（`godot/scripts/r18_world_foliage_occluders_vfx_validation.gd`、`.github/contracts/r18-world-foliage-occluders-vfx.yml`）**：
+  - 通过 Headless 与 Native OpenGL3 `--verbose` 专项校验（零报错、零泄漏，实测真实 GL 绘制调用批合并、减动跨房刷新与静止零重绘、以及 64 槽减动/减闪粒子清零），并通过 `world_rim_validation.gd`、`world_material_validation.gd`、`parallax_layout_validation.gd`、`decorative_motion_validation.gd`、`rain_foundry_experience_validation.gd`、`ritual_setpieces_water_validation.gd`、`tools/run_decorative_motion_contract.py` 及全部 Python 静态门禁。
+
+## 2026-12-18：战记复盘铭牌、旅记查词光学尺、来源回看手抄册头与设置方案游标对照桥（U01 / U05 / U06 R18-2）
+
+- 新增 `godot/scripts/archive_tactics_chrome.gd`，以原创锻铁、黄铜游标、暗羊皮、绯线与青绿釉视觉语言实现四款轻量非交互程序化标头控件（`MOUSE_FILTER_IGNORE`、`FOCUS_NONE`，在 `_init()` 设定默认 `name` 且不在 `_ready()` 覆盖，严格限制单控件 `< 42` 非抗锯齿 GLES3 图元、顶层 `const PAL_*` 色板、`ui_type_scale.gd` 字号、`decorative_motion.gd` 动效冻结，且零新增未译中文字符串）：
+  - `CombatTallyPlaqueBanner`（`godot/scripts/combat_desk.gd`，42px）：实时映射已保存战斗观察总数/可见条目、筛选模式徽记、比较联环及所选记录的承伤与格挡/及时格挡节奏双条。
+  - `ScholarMagnifierFindBanner`（`godot/scripts/journal_find_dialog.gd`，40px）：黄铜光学透镜与手稿行位标尺，实时区分空查询、命中浏览（当前序号/总命中数与有界采样刻度）、零命中与超限拒绝状态，并同步区分大小写 `Aa` 铜印。
+  - `DetachedSourceFolioBanner`（`godot/scripts/journal_source_desk.gd`，40px）：独立回看锁扣徽记、绯线串联来源节点刻度与条目类别纹章，随上一条/下一条/下拉选择器及关闭清空实时联动。
+  - `ProfileDiffVernierBanner`（`godot/scripts/settings_comparison_dialog.gd`，42px）：左右方案双印记、比较范围徽记与十段游标差异/相同比例刻度，随方案切换、左右交换、范围筛选、仅看不同项及外部变更失效/重载实时刷新。
+- 四处弹窗均通过 `ResourceLoader.exists("res://scripts/archive_tactics_chrome.gd")` 与 `load(...)` 延迟加载并提供空回退，零侵入 `ui.settings` 启动构造预算（`settings_construction_validation.gd`），微调内容区最小高度并在 `journal_find_dialog.gd` / `journal_source_desk.gd` 打开时按视口约束 `min_size` 以完整通过 `1280x720` 与 `960x540` 视口适配。
+- 新增 `godot/scripts/r18_archive_tactics_craft_validation.gd` 与 `.github/contracts/r18-archive-tactics-craft.yml`，在 Headless 与原生 OpenGL3（`--verbose`）下验证全部四款标头状态机、动效冻结、视口适配与音频零泄漏回收，并通过 6 项隔离合同与全部 10 项静态门禁。
+
+## 2026-12-18：行程草案羊皮书架、排程交接铜规桥、钟龛补给天平与工匠坩埚清单（U01 / V04 R18-1）
+
+- 新增 `godot/scripts/expedition_market_chrome.gd`，以原创骨卷羊皮、锻铜罗盘、绯线桥拱、琥珀碎钱天平与炼金坩埚工艺语言实现四款轻量非交互程序化标头横幅（均设为 `MOUSE_FILTER_IGNORE` 与 `FOCUS_NONE`、在 `_init()` 设定默认节点名且不在 `_ready()` 覆盖、单控件高度 40–42px 且严格低于 42 个 GLES3 非抗锯齿图元、顶层 `const PAL_*` 色板、`ui_type_scale.gd` 字号、`decorative_motion.gd` 动效冻结单次脏重绘及零未译中文文本）：
+  - `DraftParchmentRackBanner`：挂载于 `godot/scripts/expedition_draft_dialog.gd`，以 8 格骨卷书架、所选草案 6 站绯线珠点与有效性火漆印实时反馈保存、载入、删除与选择状态，并在输入变更或重新选择列表项时立即清除过期错误态。
+  - `HandoffCompassBridgeBanner`：挂载于 `godot/scripts/itinerary_handoff_dialog.gd`，以锻铜测绘分规与绯线桥拱对比当前行程与候选排程的增补、保留、移除站点数，在确认交接后锁定为已提交态。
+  - `ResupplyScaleLedgerBanner`：挂载于 `godot/scripts/resupply_planner.gd`，以钟龛药房双盘黄铜天平、琥珀碎钱预算条、补给份数珠点与已存清单火漆印随数量、预设、排序、保存与读取实时联动。
+  - `CraftCartCrucibleBanner`：挂载于 `godot/scripts/craft_cart.gd`，以黄铜坩埚与 8 格分批清单条实时展示已选/可选方案数、碎钱与材料净消耗、可负担性与二次确认预备态。
+- 四处弹窗均通过 `ResourceLoader.exists("res://scripts/expedition_market_chrome.gd")` 与 `load(...)` 延迟加载并保留空回退，在挂载横幅时同步收紧内层列表/滚动区最小高度，确保 `1280x720`、`960x600` 与 `960x540` 视口完整适配且五项隔离沙箱合同零报错。
+- 新增 `godot/scripts/r18_expedition_market_craft_validation.gd` 与 `.github/contracts/r18-expedition-market-craft.yml`，在 Headless 与原生 OpenGL3（`--verbose`）下验证四款横幅全状态、动效冻结、视口适配与音频零泄漏回收，并通过 5 项隔离合同、`dialog_viewport_fit`、既有回归及全部静态门禁。
+
+## 2026-12-18：第 3–6 章九类空间行进机关机械与植物镂雕工艺升级（WP-R17-5）
+
+- **盐白档案库与断弦温室四类机关（`godot/scripts/kinetic_archive_greenhouse.gd`）**：
+  - 彻底清理旧注释中的外部参考词与全脚本 GLES3 抗锯齿线框参数，100% 保留 `AnimatableBody2D` / `StaticBody2D` 碰撞层、形状尺寸、组归属（严禁加入 `hazard` 或 `pogo_surface`）、位移速度、开花时序（`0.15s` 展开、`110px` 踏面、`3.5s` 盛开、`0.85s` 凋落预警）与公开接口；在容器 `_process` 与 `_physics_process` 早期同步视口可见性，确保减动效模式下镜头切入非出生房时机关始终可见。
+  - `sliding_bookcase` 升级带齿条轨道的黄铜滑轨终端挡块、旋转带轮缘黄铜滑轮、哥特雕花灰木檐口与绯红火漆典籍书脊，并在滑移期间喷射菱形盐晶屑与减闪安全摩擦火星；`counterweight_scale` 升级锻青铜桁架平衡梁、随双盘落差偏转的中央刻度盘指针、紧绷连环锁链节与带浮雕边铆的斜切双铜盘。
+  - `bloom_bud_platform` 升级多层绯丝与琥珀叶脉展开花萼花瓣、金色花蕊露珠冠，以及凋落预警窗口内清晰可辨的花瓣上卷与抖动提示；`silk_catapult` 升级雕骨镶铜弦轴桩、拨弦时呈现驻波谐振节点的多股缠绕绯红竖琴弦与减闪安全的瞬态金色共鸣波纹弧。
+- **黑曜朝圣道与静默王冠五类机关及尖塔饰层（`godot/scripts/kinetic_obsidian_crown.gd`）**：
+  - 全面移除 GLES3 抗锯齿线框参数并保持全部物理刚体与公开接口不变；`SkySpireBackdrop` 在 `DECORATIVE_MOTION.enabled` 早退前先追踪视口位移并刷新可见尖塔拱肋层，静态一次性饰层 `HighCrownBelfryDressing` 永不做视口剔除并升级柱头与钟冠雕饰。
+  - `gale_gust_zone` 升级区间边界玄武岩风标图腾（静风期亦常显标界）、随风相平滑缩放的墨灰气流丝带与减闪/减动效安全余烬火星；`funicular_carriage` 升级斜坡齿条铁轨枕木、车底啮合黄铜小齿轮、黑曜青铜护栏立柱与随运动摆动（减动效归零）的琥珀车灯。
+  - `clockwork_conveyor` 升级端轮擒纵链轮、上下回程联动黄铜履带板与张紧梁铆钉；`gear_pendulum_perch` 升级枢轴擒纵冠轮与叉瓦、配重铜锤尖饰及水平万向节朝圣踏台；`resonance_phase_bridge` 升级双端音叉共鸣桩、实相银骨谐振镂雕桥面、减闪安全的消逝前钟鸣闪烁提示与虚相半透幽丝交叉格栅。
+- **专项回归与合同（`godot/scripts/r17_late_chapter_kinetics_craft_validation.gd`、`.github/contracts/r17-late-chapter-kinetics-craft.yml`）**：
+  - 覆盖 9 类机关的物理/时序/非抗锯齿/零外部 IP 静态检查、减动效非出生房镜头移动与 Ch06 2400px 尖塔攀升可见性校验、以及减闪模式渲染；通过 Headless 与 Native OpenGL3（`--verbose` 零报错零泄漏），并回归 `vertical_ch03_ch04_validation.gd`、`spiral_crown_ch05_ch06_validation.gd`、`trap_free_world_validation.gd`、`decorative_motion_validation.gd`、`tools/run_decorative_motion_contract.py` 与全部 10 项静态门禁。
+
+## 2026-12-18：六域合批平台支撑柱廊、竖向岩壁角石壁柱与钟龛静憩仪式精修（WP-R17-4）
+
+- 升级 `godot/scripts/platform_structural_supports.gd`：保持 `z_index = -7`、零子节点、零碰撞体、100% 独立平台锚固与 `world_structural_ink_art.gd` 诊断统计兼容；彻底移除全部 `antialiased = true` 与逐帧视口裁剪 `_process()`，将六大巡礼域（苔钟庭雕钟柱头与阶梯石座/垂苔托架、沉雨铜渠铆接角板/交叉斜撑工字钢与管道卡箍、盐白书塔哥特肋拱飞扶壁与盐晶柱头、断弦花穹编织铁木根拱与暖琥珀树脂节、黑曜古道倒角六棱玄武岩柱与锻铁箍环、无声王冠骨金镶嵌尖拱柱廊）连同手绘黑墨轮廓与锻造铆钉统一编译为 `RenderingServer.canvas_item_add_triangle_array()` 静态合批，每域仅需 1 个 GL Draw Call 即可全图常驻显示。
+- 升级 `godot/scripts/cave_vertical_wall_dressing.gd`：保持 `z_index = 13`、零子节点、零碰撞体及 `VisibleRockMass`/`rim_descriptors` 零改动；移除逐帧视口裁剪并将六域竖向岩壁精修（苔钟庭倒角块石角石与灰缝凹口、沉雨铜渠铆接钢板与双螺栓、盐白书塔哥特书龛壁柱、断弦花穹苍老根皮脉络与琥珀节点、黑曜古道碎裂黑曜石棱楔、无声王冠骨银尖肋）合批为单次 `RenderingServer.canvas_item_add_triangle_array()` 绘制，离线离场房间在关闭装饰动效时仍完整着装。
+- 升级 `godot/scripts/ritual_setpieces.gd`：彻底清理注释中遗留的外部竞品措辞并替换为《绯线巡礼》原创仪式语境，移除全文件所有 `antialiased = true` 绘制调用；精修钟龛静憩（暖金圣堂光晕、雕铜钟纹细饰、双谐波脂金共鸣环、记忆回声丝缕与曳尾绯丝微尘）、织坛觉醒卷轴饰件与守门印流苏、败落首领残壳微光回声丝；修复首领败北瞬态丝束收束与装饰动效开关切换/相机位移时的重绘刷新，完整保留 1.08× 呼吸拉近及移动瞬时回正、降低动效冻结语义与 `flash_enabled` 闪光防护。
+- 新增 `godot/scripts/r17_world_supports_walls_ritual_validation.gd` 与 `.github/contracts/r17-world-supports-walls-ritual.yml`，本地通过 Headless 与 Native OpenGL3（0 错误、0 泄漏、六域支撑与岩壁单节点实测 GL Draw Call `<= 4`）以及 `ritual_setpieces_water_validation.gd`、`world_material_validation.gd`、`parallax_layout_validation.gd`、`decorative_motion_validation.gd`、`first_court_experience_validation.gd`、`creature_deboil_structural_validation.gd`、`tools/run_decorative_motion_contract.py` 和全部静态门禁。
+
+## 2026-12-18：来源卷首钟针饰带、六区心愿蜡牌架、资源炼药天平与设置方案蜡印案头（U01 / V04 R17-3）
+
+- 新增 `godot/scripts/codex_chronicle_chrome.gd`，以《绯线巡礼》原创古铜锻纹、暗羊皮、绯线封蜡与松脂琥珀视觉语言实现四款紧凑型纯程序化 `Control` 标头横幅（42px 高度，均设为 `MOUSE_FILTER_IGNORE` 与 `FOCUS_NONE`，默认 `name` 仅在 `_init()` 设定且不于 `_ready()` 覆写，严格保持单控件 `< 50` 个 GLES3 非抗锯齿图元、顶层 `const PAL_*` 命名色板、`ui_type_scale.gd` 字阶、全局字库解析、零新增未译中文与 `decorative_motion.gd` 动效冻结）：
+  - `CreditsMemorialHeader`：延迟挂载于 `godot/scripts/credits_reader.gd` 的 `_build()` 内，以哥特钟针卷首徽记、分类书签槽（全卷 / I–IV）与批量条目刻度实时呈现当前分类、检索状态、筛选/总条目数及所选条目位置。
+  - `KnownWishVotiveBanner`：挂载于 `godot/scripts/known_wish_dialog.gd` 的 `_ready()` 内，锻造六区悬吊蜡牌架（I–VI）与绯线进度标尺，按已登记的六区心愿实时区分未登记、待核对、已备齐与已完成状态，并联动显示另留一份出示信物的护印菱标。
+  - `ResourceApothecaryBanner`：延迟挂载于 `godot/scripts/resource_purpose_dialog.gd` 的 `ensure_built()` 内，绘制古铜研钵、随缺额/已备齐倾斜的松脂琥珀天平及四枚用途徽章（制作 `craft` / 补给兑换 `exchange` / 校习升级 `upgrade` / 线术仪轨 `quest`），与当前选中资源及只看已备齐筛选实时同步。
+  - `ProfileSignetBanner`：延迟挂载于 `godot/scripts/settings_profiles_desk.gd` 的 `_build()` 内（保持 `window.column.get_child(0)` 原有说明标签位置），呈现六枚雕纹蜡印方案槽（I–VI）、当前选中六角印章、应用范围刻度与双印对比及差异条数状态。
+- 四处窗口脚本均通过 `ResourceLoader.exists("res://scripts/codex_chronicle_chrome.gd")` 与 `load()` 延迟加载并提供空回退，零新增 `ui.settings` / `ui.bag` 初始控件，并同步微调列表/正文最小高度以确保 `1280×720` 与 `960×540` 视口适配及全部隔离沙箱合同通过。
+- 新增 `godot/scripts/r17_codex_chronicle_craft_validation.gd` 与 `.github/contracts/r17-codex-chronicle-craft.yml`，在 Headless 与原生 OpenGL3（`--disable-render-loop --fixed-fps 60 --verbose`）下验证全部四款横幅渲染差异、图元预算、动效冻结、实机弹窗联动与音频零泄漏回收，并通过全部隔离合同、既有回归与 10 项静态门禁。
+
+## 2026-12-18：织机圣匣构筑对比条、炼金兑换链蓝图、绯线线轴预留标尺与封蜡清单标头（U01 / V04 R17-1）
+
+- 新增 `godot/scripts/workshop_loom_chrome.gd`，以《绯线巡礼》原创锻铜、暗曜石板、绯线与封蜡视觉语言实现四款轻量纯程序化非交互 `Control` 工艺标头（默认 `name` 仅在 `_init()` 中设定、`MOUSE_FILTER_IGNORE`、`FOCUS_NONE`、高度 `42px`、单控件严格 `< 42` 非抗锯齿 GLES3 图元、顶层 `const PAL_*` 命名色板、`ui_type_scale.gd` 字号、零未译中文及 `decorative_motion.gd` 动效冻结）：
+  - `LoadoutReliquaryBanner`：挂载于 `godot/scripts/loadout_restore_dialog.gd`，按 `quote` 实时展示契印切换徽章、八槽位保留/替换/空槽/不可用节点、绯线连缀与生命/绯线容量截断提示。
+  - `ConversionBlueprintBanner`：挂载于 `godot/scripts/material_conversion_plan_dialog.gd`，以黄铜坩埚与四阶兑换室蓝图实时映射库存、分帧搜索进度、兑换步数与目标持有率/缺额。
+  - `ThreadBobbinGaugeBanner`：挂载于 `godot/scripts/thread_budget_dialog.gd`，以锻铜线轴、八项草案槽点与分段绯线预留标尺实时显示疗伤预留、各动作费用与可用余额/缺口。
+  - `BuildReceiptWaxBanner`：挂载于 `godot/scripts/build_receipt_dialog.gd`，以绯红封蜡印章、分桶随包文件核对点阵、字节进度轨、脏工作树标点与短提交号实时呈现随包清单核对状态。
+- 四处弹窗均通过 `ResourceLoader.exists("res://scripts/workshop_loom_chrome.gd")` + `load(...)` 延迟加载并带 `null` 安全回退，确保全部 6 项隔离沙箱合同（`run_loadout_restore_contract.py`、`run_material_conversion_plan_contract.py`、`run_material_exchange_maximum_contract.py`、`run_thread_budget_contract.py`、`run_build_receipt_contract.py`、`run_credits_reader_contract.py`）零报错，同时微调内部列表/文本区高度以严格适配 `1280×720` 与 `960×540` 视口。
+- 新增 `godot/scripts/r17_workshop_loom_craft_validation.gd` 与 `.github/contracts/r17-workshop-loom-craft.yml`，在 Headless 与原生 OpenGL3（`--verbose`）下通过全部状态矩阵、动效冻结、视口适配、音频零泄漏回收与 10 项静态门禁验收。
+
+## 2026-12-18：补齐《绯线巡礼》手绘美术图集（#1035 素材交付）
+
+按 [#1035 的美术清单](https://github.com/superman2003/Crimson-Thread-Pilgrimage/blob/f222bcab357460dbeafa35f9caf7fbda9a6c64af/docs/MISSING_ART_ASSETS_MANIFEST.md) 制作原创图集。成品按清单路径放在 `godot/assets/`，配套 Godot 4.6.1 导入文件。切片坐标、锚点和 SHA-256 见 `art_requests/missing_art_v1/manifest.json`。本次交付限于素材，游戏脚本、碰撞和交互逻辑保持原状。
+
+- P0 世界交互机关 59 项、P1 界面与图标 35 项、P2 场景与叙事 57 项、P3 前景与特效 22 项。共 173 项，交付 178 张 RGBA8 PNG、752 个切片，图像合计 28.18 MiB。全部成品图走 Git LFS。
+- `D-003` 采用清单建议的六张 1024×512 图集，每项线术一张。两行分别是 A、B 分支，各有四帧。按清单的 `id` 查找需求，按 `key` 区分文件。全套图集包含 27 个可重复取样的区域，位于 `tiles` 字段。
+- 以独立 Godot 4.6.1 项目按相同资源路径导入 178 张纹理，核验尺寸、透明度与 mipmap，并通过 `AtlasTexture` 读取 752 个切片。另校验了透明留白、越界、重叠、重复文件与 SHA-256。游戏内挂载、九宫格拉伸与实际战斗节奏仍需对应功能分支联调。
+
+## 2026-12-18：全量缺失美术素材与程序化线条/几何替代替换清单（GPT 批量生成版，V01 / V03 / V04 R15-6）
+
+- 新增独立美术生产清单文档 `docs/MISSING_ART_ASSETS_MANIFEST.md`，面向 GPT 批量生成 2D 精灵、圣匣 UI 框体、世界交互机关、场景生态与战斗序列特效，零改动游戏运行时代码与台账汇总文件（仅新增本清单与本条台账记录）。
+- 基于自动化全量代码审计，对 `origin/main` 全部 `461` 份运行时脚本（检出 `115` 份含 `_draw()` / `Line2D` / `Polygon2D` / `StyleBoxFlat` / `Image.create` 程序化绘图脚本，`godot/scenes/*.tscn` 为 `0` 处内嵌几何占位）以及 `R10–R15` 共 `31` 条分支（`18` 份新增纯程序化模块与 `30+` 份增强脚本）完成逐项排查，并与 `godot/assets/` 现有光栅资产（主角缠线小偶 32 状态 172 帧、6 位 Boss、47 种原创生物目录、25 位 NPC、基础 `original_interactables`/`original_items`/`flat_maps`/基础 VFX 图集）逐一比对去重。
+- 清单按《绯线巡礼》五材质体系（绯线、古青铜、盐白晶岩、琥珀松脂、黑曜玄武岩）与六章色板给出可直接复制的中英双语母版前缀 Prompt、技术交付红线及 Godot 4.6 `.import`/挂载回填指南，并逐项拆分 **173 项独立可直出素材条目**（零笼统合并，含落盘路径、尺寸帧数锚点、色值与单品 GPT Prompt）：
+  - **门类 A（81 项：59 项 P0 + 22 项 P2）**：涵盖升降轿厢/滑轮/悬灯、6 章下劈悬铃、物理捷径铁栅/放桥/棘轮拱、五大章节全套空间动力学机关与钟路站点、6 章 4 损态可破坏暗墙与 6 章隐蔽缝隙线索、8 能力封印石碑、3 座终局命运冠门与 3 座战后钟龛纪念碑、归途结丝茧与三阶收集圣台、Boss 封印钟门、可选试炼实体、全部 12 件场景叙事遗物、3 种路标支架与 7 区徽记、线术练针桩与战具发条木偶靶、实体掉落物、6 章穹顶悬挂摆件及 6 章生态小生物。
+  - **门类 B（43 项：35 项 P2 + 8 项 P3）**：涵盖休息钟龛织毯/蜡烛/香炉/暖光灯晕、6 章平台台沿线脚与拱心石、6 章承重拱托柱廊、6 章竖直岩壁切面镶边、全部 25 种地表生态植被与构件图集、6 章弹性摇曳植丛与落瓣、6 章视差前景剪影画框、6 章天象微粒与体积光束/散景/接触软影，以及 6 章特色房间线稿建筑专景。
+  - **门类 C（35 项：35 项 P1）**：涵盖标题剧场幕框与主徽标、战斗 HUD 锻铜底板/生命器皿/绯线丝轴/契印槽/Boss 血条、通用九宫格按钮、暂停圣匣与对话烛光画框、成就铭牌与危险预警横幅、羊皮堪舆地图与罗盘图钉路线箭、三大契印织机曼陀罗与四流派镶槽锁链、行囊标本台与旅记花边、演武厅 6 座 Boss 雕像与三阶勋章/四重枷锁、愿板通告卡/六区火漆与炼金天平、结局彩玻玫瑰窗、三槽存档锁扣与钟路归返拱门、双井设置校准器与摇杆游标仪、R15 巡礼行程链/目标星盘/目录八类索引/12 课练针勋章架/四圣所子弹窗，以及补齐 `hand_drawn_assets.gd` 回退的 7 件叙事物品、2 件新战具与 6 枚旧第三方占位图标。
+  - **门类 D（14 项：14 项 P3）**：涵盖主角胸结绯丝带条带、三契印新月刀光拖影、六大线术 × 12 分支专属序列、6 战具（含纯程序化 `tri_pin`/`spike_sphere`）、身法动效与突进/钩索、命中星芒/拼刀钟环与 4 材质受击碎屑、契印常驻环光/疗伤/格挡/受击层、Boss 失衡破防与 6 位 Boss 转阶段爆发、10 类精英怪绯焰光环与余烬消散、敌方预警与光束端盖、6 类敌体状态符印，以及水面飞溅水花柱与涟漪序列。
+- 已通过全量静态验证：`tools/build_ledger.py --validate`、`tools/test_build_ledger.py`、`tools/ci/contracts.py lint`、`tools/ci/test_contracts.py`、`tools/ci/check_binary_budget.py`，并经脚本核验 173 项条目编号连续、分类汇总零偏差、零竞品敏感词、工作树仅含两份新增文档。
+
+## 2026-12-18：难度誓印徽章、显示色觉棱镜校准条、追问骨针证言卷标头与钟龛收支蜡印天平（U01 / V04 R15-4）
+
+- 新增 `godot/scripts/sanctum_subdialogs_chrome.gd`，以原创青铜锻纹、暗羊皮、骨针绯线、光学棱镜色标与封蜡天平视觉语言实现四款紧凑型纯程序化 `Control` 标头横幅（均设为 `MOUSE_FILTER_IGNORE` 与 `FOCUS_NONE`，严格控制在单控件 `< 50` GLES3 非抗锯齿图元、顶层 `const PAL_*` 命名色板、`ui_type_scale.gd` 字阶、全局字库解析与 `decorative_motion.gd` 动效冻结）：
+  - `DifficultyOathBanner`：挂载于 `godot/scripts/difficulty_dialog.gd` 的 `ensure_window()` 内，按 `MODEL.ORDER` 排布三枚巡礼誓印徽章，实时点亮当前 `model.tier` 并以差异化锻铸纹章区分三档（从容：庇护提灯环；标准：交叉骨针与古铜钟；严苛：荆棘铁冠）。
+  - `DisplayCalibrationBanner`：挂载于 `godot/scripts/display_dialog.gd` 的 `ensure_window()` 内，左侧以锻铜光学棱镜槽实时呈现三枚高对比巡礼信号色标（绯红险兆三角、鎏金钟龛菱星、盐青护印环）与色觉模式棱镜角标（`off` / `protan` / `deutan`），右侧联动显示帧率上限刻度与垂直同步节拍摆锤。
+  - `InquiryThreadBanner`：挂载于 `godot/scripts/narrative_inquiry_desk.gd` 的 `_ready()` 内，在问题列表态呈现雕纹骨针与绯丝卷首徽记及已记/可问计数，进入逐句追问态切换为绷紧绯红证言丝线与逐句封蜡珠步进条（`line_index + 1` / `lines.size()`）。
+  - `ReceiptLedgerBanner`：挂载于 `godot/scripts/transaction_receipt_dialog.gd` 的 `_ready()` 内，绘制钟龛红蜡印、32 槽环形收支计数刻度（`report.rows.size() / 32`）及所选结算条目的支出/收入黄铜天平。
+- 四处子弹窗均通过 `ResourceLoader.exists("res://scripts/sanctum_subdialogs_chrome.gd")` 与 `load()` 延迟加载并支持空回退，零新增 `ui.settings` 初始控件，同步微调弹窗首选尺寸与列表/详情区最小高度以通过隔离沙箱合同与 `1280x720` / `960x600` / `960x540` 视口适配。
+- 新增 `godot/scripts/r15_sanctum_subdialogs_craft_validation.gd` 与 `.github/contracts/r15-sanctum-subdialogs-craft.yml`，在 Headless 与原生 OpenGL3（`--disable-render-loop --fixed-fps 60 --verbose`）下验证全部四款横幅渲染差异、图元预算、动效冻结、实机弹窗联动与音频零泄漏回收，并通过全部既有回归与 10 项静态门禁。
+
+## 2026-12-18：十二课程试炼徽章架、练针架共鸣基座与守钟摆针、战具机偶提线工艺（WP-R15-3）
+
+- 新增 `godot/scripts/practice_rack_chrome.gd` 并升级 `godot/scripts/practice_desk.gd`：在 `practice_desk.gd` 中通过 `ResourceLoader.exists("res://scripts/practice_rack_chrome.gd")` 与 `load(...)` 懒加载并保留 `null` 降级，确保独立合同沙盒 `tools/run_practice_review_contract.py` 零缺失报错；在 `PracticeDeskWindow` 内挂载 44px 紧凑高度且 `MOUSE_FILTER_IGNORE` / `FOCUS_NONE` 的 `PracticeMasteryBanner`（同步平衡列表与详情最小高度），呈现 12 枚锻铜绯丝试炼徽章（已开放且完成金印、已开放未完成锻铜环、未开放凹嵌冷铁且不泄露未获能力名称，并高亮当前选中课程）、贴近真实练习架 520px 范围时点亮琥珀火光的庇护灯徽，以及受 `decorative_motion.gd` 30Hz 门控的训练计时表盘脉冲。
+- 升级 `godot/scripts/seal_training_target.gd`：严格保持 `collision_mask = 0`、`seal_training_target` 元数据、`take_hit` / `report_skill_contact` / `_report_guard_practice` / `_refresh_practice_caption` 与 `training_reset` / `guard_practice_clock` 判定和时机完全不变；为 `_draw()` 增加视口裁剪与 `< 35` 非抗锯齿图元绘制——补全锻铁箍木基座与同心靶环、状态响应颈环辉光（`snare_timer` 绯琥珀束丝环、`salt_mark_timer` 淡盐晶菱面、`training_reset` 绯线重织进度弧），并将 `seal_training_ward` 升级为 `0.0 -> 1.5s` 锻铜摆锤蓄势弧与 `> 1.5s` 指向性鎏金守钟破针矛徽与双折翼。
+- 升级 `godot/scripts/tool_training_target.gd`：严格保持 `collision_mask = 0`、`tool_training_target` 元数据、完整 `super._physics_process(delta)` 敌人 AI 委派、零伤害与 `training_reset = 1.5s` 击倒复位机制不变；新增视口裁剪与 `< 30` 非抗锯齿图元 `_draw()`，绘制铸铜发条弹簧底座、站立态战具状态微标识，以及击倒复位期（`hp <= 0` / `training_reset > 0`）旋转上链黄铜擒纵轮弧与上方紧绷拉起机偶的绯线提线横杆。
+- 新增 `godot/scripts/r15_practice_training_craft_validation.gd` 与 `.github/contracts/r15-practice-training-craft.yml`：覆盖 Headless 与 Native OpenGL3 `--rendering-driver opengl3 --disable-render-loop --fixed-fps 60 --audio-driver Dummy --verbose`（`checks=67 failures=0`，0 错误、0 泄漏、音频干净回收），并通过 `practice_curriculum_validation.gd`（22/0）、`practice_coach_validation.gd`（30/0）、`practice_review_validation.gd` 及独立沙盒 `run_practice_review_contract.py`（19/0）、`tool_practice_validation.gd`（OpenGL3 `--fixed-fps 60` 98/0）、`skill_branches_validation.gd`（40/0）、`dialog_viewport_fit_validation.gd`（253/0、42 弹窗）及全部 10 项 Python 静态门禁。
+
+## 2026-12-18：六站巡礼行程链标头、目标追踪黄铜星盘与已补绘目录刻纹索引（U01 / V04 R15-2）
+
+- 新增 `godot/scripts/expedition_goal_chrome.gd`，以原创青铜锻纹、黑曜凹槽、绯线丝路与封蜡印记视觉语言实现三款紧凑型纯程序化 `Control` 标头横幅（均设为 `MOUSE_FILTER_IGNORE` 与 `FOCUS_NONE`，严格限制单控件 `< 55` GLES3 非抗锯齿图元、顶层 `const PAL_*` 命名色板、`ui_type_scale.gd` 字号、全局字体与 `decorative_motion.gd` 动效冻结）：
+  - `ItineraryChainBanner`：挂载于 `godot/scripts/expedition_desk.gd` 的 `ExpeditionDeskWindow`，绘制 `I..VI` 六站巡礼路线链与绯线/黄铜连线，按实时 `plan.state` 区分已完成站点（鎏金封蜡印）、当前推进站（绯金罗盘信标）、暂缓站（旧铜空心斜杠环）与空槽（黑曜石凹槽），并在左侧呈现进行中/暂停/已完成/空行程封蜡态。
+  - `GoalAstrolabeBanner`：挂载于 `godot/scripts/goal_desk.gd` 的 `GoalDeskWindow`，绘制锻造黄铜星盘弧、三枚置顶追踪槽位宝石、`hud_option` 提灯态，以及主线（冠星）、委托（绯线轴）、契约（铜蜡印）三类目标计数徽章与完成/进行比例条。
+  - `AtlasDirectoryBanner`：挂载于 `godot/scripts/map_directory_dialog.gd` 主目录窗，绘制带八类制图微纹（`all`、`room`、`gate`、`shortcut`、`hazard`、`pin`、`clue`、`exit`，高亮当前筛选类别）的刻纹黄铜索引栏与筛选/总数补绘占比标尺。
+- 三处弹窗均采用 `ResourceLoader.exists("res://scripts/expedition_goal_chrome.gd")` + `load(...)` 延迟加载并在缺失时安静跳过，保证隔离沙箱合同零依赖报错；同步按横幅高度微调 `catalog`/`itinerary`/`detail`/`list` 最小高度，保持原有节点名、回调、默认焦点、只读预览语义以及 `1280x720` 与 `960x540` 视口适配。
+- 新增 `godot/scripts/r15_expedition_goal_atlas_craft_validation.gd` 与 `.github/contracts/r15-expedition-goal-atlas-craft.yml`，在 Headless 与原生 OpenGL3（`--disable-render-loop --verbose`）下验证全部三款横幅状态、动效冻结、视口适配与音频零泄漏回收，并通过既有行程/目标/目录回归、隔离沙箱合同与全部 10 项静态门禁。
+
+## 2026-12-18：六区玄石铜导览铭牌、伪装暗缝微砌与图册铜针路标工艺精修（WP-R15-1）
+
+- 精修 `godot/scripts/world_wayfinding.gd`：完整保留 `caption_for`、`region_symbol`、`configure_portal`、`Caption` 层级（`z_index >= 20`、`not z_as_relative`、仅 `save_first_bell` 保留 `-48.0` 抬升）与全部交互/门禁不变量，清除全部 GLES3 `antialiased = true` 折线/弧线调用；升级石座（阶梯玄武岩底座 + 倒角玄石牌 + 四角铜铆钉）、壁架（锻铁悬臂 + 卷草斜撑 + 悬链环）、提灯（锻铜庇护灯笼 + 琥珀暖芯 + 底部铜矛尖）三种物理支架与六区手锻浮雕徽记、锻铜方向箭头、未开锁门闩铁横栓徽章，以及 `Caption` 丝绒胶囊双层铜丝角括饰。
+- 精修 `godot/scripts/hidden_route_clue.gd`：完整保留 `z_index = 3`、零剧透光环（`has_spoiler_glow_rings() == false`、`max_glow_radius() == 0.0`）、`found` 降亮停更与 `DECORATIVE_MOTION` 冻结，清除全部 `antialiased = true` 绘制；为六章材质暗缝（`moss` / `steam` / `paper` / `root` / `ash` / `thread`）补充沿主裂缝分布的倒角石屑/铁片/纸边/树皮/黑曜石碎棱与内凹灰缝暗影深度，并在未发现状态下提供 2 颗确定性缝隙微尘（距裂缝严格 `<= 14px`）。
+- 精修 `godot/scripts/atlas_route_cue.gd`：完整保留 `start`/`finish`/`forward`/`reverse`/`tint`、`state(a, b)`、`configure(...)` 与 `arrow_tip(...)` 接口，清除全部 `antialiased = true` 绘制，在严格 `< 20` 个非抗锯齿图元预算内实现图册锻铜罗盘箭头（含羽尾横槽与双面铜光斜棱）、通行虚铜导引脊线，以及双向闭锁时的锻铁双栓菱形门封。
+- 新增 `godot/scripts/r15_wayfinding_clues_craft_validation.gd` 与 `.github/contracts/r15-wayfinding-clues-craft.yml`，在 Headless 与原生 OpenGL3（`--disable-render-loop --fixed-fps 60 --audio-driver Dummy --verbose`）双环境下完成零报错、零资源泄漏验收，并复验 `world_wayfinding_validation.gd`、`hidden_routes_validation.gd`、`ch06_hidden_route_validation.gd` 及全部 10 项 Python 静态门禁。
+
+## 2026-12-17：钟龛烛火香篆精雕、双段暖光过渡与六生态剑风微植被（WP-R14-5）
+
+- 升级 `godot/scripts/world_sanctuary_diorama.gd`：在不新增 `ART.textures` 且不改动 `Area2D` 子节点结构、保留全部六区 `THEME_PALETTES` 键与视口裁剪的前提下，深化 20 处休息钟龛与 25 处 NPC 居所布景——为织毯增加金线菱格编织纹样与四角结穗流苏，为蜡烛丛加入锻铜烛盘、柱身流蜡垂滴与外层琥珀晕/中层暖金/内层象牙烛芯三层泪滴火苗，为点亮钟龛新增受 `decorative_motion.gd` 冻结约束的 30Hz 袅袅升腾线香烟丝，并为悬灯链顶与龛壁补全锻铁/青铜小钟托架；全脚本消除 GLES3 `antialiased=true` 线段与圆弧绘制。
+- 升级 `godot/scripts/shrine_presentation.gd`：严格保持 `FirstBellWarmth` / `ShrineWarmth` 单一 `Sprite2D` 子节点与 `z_index = -1` 契约，将 `warm_light_texture()` 升级为 256×256 七段三次平滑径向梯度（暖金象牙中心核经琥珀中段漫射平滑羽化至边缘零硬边），点亮与未点亮状态在亮度与扩散半径上形成更温润的画意层次，并同步通知同级 `WorldSanctuaryDiorama` 切换钟龛香炉点亮态。
+- 升级 `godot/scripts/world_reactive_flora.gd`：保持 30Hz 预分配 `PackedFloat32Array` SoA 零帧分配架构、`VIEWPORT_MARGIN = 180.0`、`MAX_CLUSTERS = 220`、`MAX_LANDMARK_SKEW = 0.035` 与 `decorative_motion.gd` 冻结归零规范，全面强化六大生态模式（苔钟窟铜铃草与露珠节、雨铸渠锻铁链环与冷凝水珠、盐白书库火漆书签绶带、断弦温室荧光花粉囊、黑曜朝圣道焦边祈祷小幡、无声冠冕银丝调音芦苇），新增 24 槽预分配 `PackedFloat32Array` 环形缓冲以在剑风斩击或高速冲刺脉冲时飞散生态花瓣/孢子/盐屑/余烬，全脚本移除 `antialiased=true`。
+- 新增 `godot/scripts/r14_sanctuary_flora_craft_validation.gd` 与 `.github/contracts/r14-sanctuary-flora-craft.yml`：覆盖 Headless 与 Native OpenGL3 `--rendering-driver opengl3 --disable-render-loop --fixed-fps 60 --audio-driver Dummy --verbose`（305 项全通过、0 错误、0 泄漏、音频干净回收），并通过 `decorative_motion_validation.gd`（98/0）、`shrine_exit_probe_validation.gd`（8/0）、`rest_point_safety_validation.gd`（20 处钟龛 45 处安全点 398/0）、`first_court_experience_validation.gd`（502/0）、`world_material_validation.gd`（6 章 9476/0）及全部 10 项 Python 静态门禁。
+
 ## 2026-12-17：拼刀交锋十字星芒与泛音连环、敌怪六系状态印记及纹章式危险字幕框工艺升级（R14-4）
 
 - **拼刀交锋星芒与材质飞屑（`godot/scripts/combat_blade_clash.gd`）**：
@@ -119,6 +289,13 @@
 - 在 `godot/scripts/material_exchange_desk.gd` 新增紧凑型 `AlchemyBalanceTray`（`880x96`），左侧绘制响应 `quote.ok` 与 `amount.value`（`1..10`）平滑或确定性倾斜的黄铜药房天平（左盘 `3×本区材料 + 8松脂` 砝码，右盘 `1×目标材料` 遗物坩埚），右侧绘制同步实时松脂串持有量与碎钱余额的琥珀色 `封蜡松脂串`（`120→1→100`）蜡线串珠徽章；完整保留既有节点名、按钮文案、二次确认流程与 `1280x720` / `960x600` 视口适配。
 - 新增验证脚本 `godot/scripts/r13_wishboard_alchemy_craft_validation.gd` 与合同 `.github/contracts/r13-wishboard-alchemy-craft.yml`，在 Headless 与 Native OpenGL3（`--disable-render-loop --verbose`）双环境下验证全部契约状态、六区纹章、减动效冻结、天平倾角与松脂串封拆同步、既有回归及零泄漏退出。
 
+## 2026-12-16：雕像殿堂三档祭坛与万神殿束缚／中场钟龛剧场（WP-R13-1）
+
+- 新增可复用哥特／神居仪式控件 `godot/scripts/pantheon_hall_chrome.gd`（`StatueAltarShowcase`、`PantheonBindingPlaque`、`MidRushSanctuaryBackdrop`），严格采用顶层 `PAL_*` 命名色板与 `ui_type_scale.gd` 字号标尺，零粒子节点、零 `antialiased = true` 批绘（单控件图元 `< 70`），并遵循 `decorative_motion.gd` 动效开关。
+- `godot/scripts/sparring_desk.gd` 嵌入紧凑版 `StatueAltarShowcase`：左侧按章主题绘制锻石青铜雕像底座与首领冠冕／区域轮战双枪徽，中央展示三档神居印章徽章（标准青铜、进阶双环白银、无瑕炽金冠冕与光芒）并随 `story_flags` 真实印章与当前 `selected_tier` 联动高亮，右侧镌刻基于 `history` 最快通关记录的计时怀表徽记；完整保留 `SparringDesk`、`SparringButton`、`StatueTierSelector`、`PantheonButton` 与 `1280×720` / `960×600` 视口适配。
+- `godot/scripts/boss_rush.gd` 在万神殿备战弹窗挂载 `PantheonBindingPlaque`（实时联动四枚铁金锁链束缚徽记 `needle`/`shell`/`silk`/`craft` 的勾选辉光、持久化通关印记与全束缚金冕中徽），并在 `MidRushShrineRoom` 及连战顶部阶段栏集成 `MidRushSanctuaryBackdrop`（悬吊青铜圣钟与哥特尖拱剪影、暖烛光晕、可冻结的浮金尘埃、三破金门—中场钟龛—三待铁门六门进度链），保留 `ContinueRushButton` 焦点及全部原有流程与 `story_flags` 契约。
+- 新增 `godot/scripts/r13_pantheon_hall_craft_validation.gd` 与合同 `.github/contracts/r13-pantheon-hall-craft.yml`，并通过全部 Python UI／合同／台账／粒子／体积检查以及 Godot Headless、Native OpenGL3（`--verbose` 零错误零泄漏）与 `sparring_hall` / `boss_rush` / `pantheon_and_dynamic_wishes` / `dialog_viewport_fit` 回归验证。
+
 ## 2026-12-16：抬升 GLES3 二维实例缓冲上限防 16384 越界崩溃
 
 - 根因：上游 Godot 4.6.1 GLES3 2D 渲染路径（`drivers/gles3/rasterizer_canvas_gles3.cpp` L663/L1336/L1553，见 `godotengine/godot#117602`）在单帧累计 2D `InstanceData` 恰好触及默认 `item_buffer_size=16384` 并发生批次切块（rollover）时，会在 `core/templates/cowdata.h:193` 抛出 `Index p_index = 1 is out of bounds (size() = 1)` 致命越界错误并触发 SIGILL。
@@ -132,6 +309,14 @@
 - 升级 `godot/scripts/ending_gates.gd`：在严格保留既有 4 层深度顺序、`EndingGateCraft.elapsed` 冻结策略（界面覆盖层、区域加载、角色死亡与减弱动效均冻结）与类/节点命名的前提下，深化无声王冠三扇结局巨门的哥特石刻、门槛光柱与纹章拱顶拱心石——`ending_a` 青铜钟楼共鸣拱与金色谐振光环、`ending_b` 黑曜绯红断裂剪刃拱与崩断绯线余烬火花、`ending_c` 象牙绯红织机玫瑰拱与攀升交织挂毯丝线。
 - 新增 `godot/scripts/r12_lifts_seals_endings_validation.gd` 与 `.github/contracts/r12-lifts-seals-endings.yml`，并在本地通过 Godot 4.6 无头与 OpenGL3 专项验证、`lift_service` / `ability_gate_signs` / `world_wayfinding`（含 `interaction_targeting`） / `ending_doors_beat` / `ending_aftermath` / `decorative_motion` 既有回归，以及全部 Python 静态审计门禁。
 
+## 2026-12-16：三档落地尘浪、盾弹火花、谐振钟摆下劈钟与磁吸晶珠升级（WP-R12-4）
+
+- 升级 `player_movement_art.gd` 移动触地反馈：保留原有 `paint(...)` 静帧像素与 1 单位 `SECONDARY_GROUP` 预算（零粒子、零额外子节点），在 `MotionVisual._draw()` 与 `SkidDustVisual._draw()` 叠加三档落地压缩烟尘（Tier 1 轻逸尘缕、Tier 2 双层贴地气垫弧与碎石粒、Tier 3 重落与荆棘下刺水平压缩冲击椭圆及卷浪尘柱）、二段跳双翼绯白丝缕、贴墙滑行边缘摩擦火花、蹬墙反弹新月弧，以及急停变向脚跟刮地尘痕（低闪烁模式叠层透明度严格限制 `<= 0.36`）。
+- 升级 `player_contact_art.gd` 命中与盾弹层级：在 `Engine.time_scale = 0.05` 顿帧期间保持真实墙钟推进与暂停冻结，强化普通命中方向性双刃裂斩丝线与丝滴微火花、重击与终结技双光环冲击王冠，并新增冷铁护盾弹反双同心圆环与 7 向跳弹火花（`spawn_guard_deflect` / `paint_guard_deflect`），静音下亦可瞬间区分肉质/甲壳命中与盾面弹反。
+- 升级 `pogo_bell.gd` 谐振钟摆工艺：保持零碰撞体、`pogo_bell` 分组与 `56×56` 弹跳判定完全不变，新增 `trigger_ring(hit_dir)` 接口与 `0.65s` 衰减 `±14°` 阻尼钟摆摆动、高频振颤铜舌高光、6 粒钟口金尘火花及 2 道同心扩散泛音环，并在 `DECORATIVE_MOTION.enabled = false` 时洁净归位静止。
+- 升级 `physical_drop_pickup.gd` 物理掉落观感：严格保持 `POOL_CAPACITY = 16`、弹跳物理与退房自动回收不变，为树脂念珠补齐多切面琥珀绯红高光与贴地微阴影，为甲壳碎片补齐旋转金属切面闪光，并为 `pilgrim_braid` 磁吸锁定时绘制渐细金绯丝线拖尾且在回收时清零复用。
+- 新增验证脚本 `r12_traversal_contact_bells_validation.gd` 与 CI 合同 `.github/contracts/r12-traversal-contact-bells.yml`，通过 headless 与 opengl3 零泄漏验证，以及 `ability_movement`、`blade_clash_hit_physics`、`player_melee_feedback`、`player_idle_motion`、`combat_visual_budget`、`shards_economy`、`boss_ch01_ch02_overhaul`、`trap_free_world` 和全部 Python 静态门禁。
+
 ## 2026-12-16：制图界面钟骨罗盘徽章、归途结丝茧信标与镌刻地标微章（WP-R12-3）
 
 - 新增 `godot/scripts/map_marker_craft.gd`，在 `SurveyMapView` 内挂载单个持久化 `MOUSE_FILTER_IGNORE` 自定义绘制层 `MapMarkerCraftOverlay`，于静止帧与视图重绘间保持 0 新增子节点、不修改 `map_draw_root` 既有标签坐标或 `map_pin_layout_checks` 排版边界，所有色值均使用顶层命名常量。
@@ -140,6 +325,14 @@
   - **归途结丝茧信标**：在 `death_recovery_map.gd` 保留既有文字、坐标与回收契约的同时同步落点元数据，于未取回的归途结坐标绘制悬垂于双微丝刻度间的绯金织丝茧徽与琥珀金扩散定位波纹，取回后即刻清除。
   - **镌刻地标与玩家图钉微章**：在已补绘区域与世界总览上按严格地图知识门控与筛选模式绘制钟龛铜钟拱、工匠锤针徽、制图师罗盘卷轴、锁闭铁栅/已通双箭门径与三类玩家图钉（目标/留意/回访）金属蜡封钉头，不泄露未购底图或未补绘房间。
 - 新增验证脚本 `godot/scripts/r12_map_compass_pins_validation.gd` 与合同 `.github/contracts/r12-map-compass-pins.yml`，通过 Godot 4.6 无头与 OpenGL3 零泄漏校验、既有地图与图钉回归套件以及 Python 静态与契约检查。
+
+## 2026-12-16：行囊圣物标本台、分类骨针徽记与旅记彩饰卷页工艺（WP-R12-2）
+
+- 新增纯矢量自定义绘制模块 `godot/scripts/bag_journal_chrome.gd`（全部色彩使用顶层命名 `const PAL_*` 调色板常量），在 `BackpackOverlay` 内挂载 `MOUSE_FILTER_IGNORE` 且位于图标与文本层之下的 `BagReliquaryChrome` 与 `JournalFolioChrome`，接入 `interface_bag.gd` 与 `interface_journal.gd`：
+  - **巡礼行囊标本台与分类徽记**：为右侧详情井 `Rect2(724, 136, 356, 444)` 增加冷铁与古铜双层哥特圣物框、铆钉角饰、随分类自适应着色的暖琥珀标本台光晕（`织具` 绯丝、`遗物` 古金、`材料` 铜岩、`要物` 象牙封印、`碎钱` 暖琥珀）及骨针菱扣分割线；在 `bag_tabs` 下方渲染追踪全部 6 个分类的锻造骨针底线与分类微徽记；为右上角 `bag_currency` 增添松脂珠与绯丝绳八角框饰。
+  - **旅记与图鉴彩饰卷页**：切入「旅记」时显现 `JournalFolioChrome`，在右侧阅读页绘制缝线羊皮卷页边距、哥特羽笔冠饰与非重叠右上角绯金火漆完成印章（区分已完成委托、已击败首领/普通敌人图鉴、已拾得证词与主线/结局完成态），在收藏或书签标记时于左上角垂挂织金绯丝书签带，并在 `journal_filters` 当前筛选按钮下方绘制同步指示条。
+  - **行为与无障碍零回归**：100% 保留按钮尺寸位置、`#972`/`#914` 网格方向键预览同步、`#991`/`#992` 材料与碎壳详情折叠、`U06` 中英切换、`N01` 回看来源弹窗与 `reading_scroll` 右摇杆滚动；`DECORATIVE_MOTION.enabled = false` 或面板隐藏时稳态严格零重绘。
+- 新增验证脚本 `godot/scripts/r12_bag_journal_craft_validation.gd` 与 CI 合同 `.github/contracts/r12-bag-journal-craft.yml`，本地在 Godot 4.6 无头模式与 OpenGL3 `--verbose` 模式下全部通过且 0 泄漏，同时通过 `inventory_map`、`reading_scroll`、`journal_desk`、`ui_redesign`、`ui_world_integration`、`page_type_scale`、`ui_text_order` 回归与全部 UI/导出/合同/台账 Python 门禁。
 
 ## 2026-12-16：契印织机盘、四家族锻铸槽框与冷铁锁链覆层（WP-R12-1）
 
@@ -164,6 +357,19 @@
 - **专项校验与 CI 合同**：
   - 新增 `godot/scripts/r11_kinetic_bellway_craft_validation.gd` 与 `.github/contracts/r11-kinetic-bellway-craft.yml`，通过 Godot 4.6 Headless 与 OpenGL3 `--verbose` 零错误零泄漏校验，同步通过既有 R8 动态机关、纵向/螺旋塔、物理捷径、无缝通道网络与像素探针及无陷阱回归，并全绿通过全部 Python 静态门禁。
 
+## 2026-12-16：六区差异化手绘地域天气现象与台沿裁剪双层本影接触影（WP-R11-4）
+
+- 此前六个章节虽有 `WorldAtmosphereMotes` 飘浮粒子，但多个章节退化为同质圆点或简单线段，未充分回应 A6「每区可一眼辨认的地域生态现象」；同时角色或敌人立于平台悬崖边缘时，`WorldContactShadows` 的固定宽度投影会悬空探出台沿，且落地与微起跳缺少紧致内层本影与柔和外层半影的层次对比。
+- 升级 `godot/scripts/world_atmosphere_motes.gd`：保持 48 槽位零 GC SoA 数组、零粒子节点、`z=-81`/`z=11` 双层视差、Boss 房密度减半、暗房轮廓光与 `DECORATIVE_MOTION` 全冻结规则不变，新增 `_angle`/`_spin`/`_stretch` 与预分配几何缓冲，使六区各自呈现高辨识度手绘矢量天气（苔钟庭热升发光苔孢子与钟尘光环、铸雨渠斜刺银青雨针与卷升锻汽、盐白书库 3D 透视翻卷羊皮纸屑与四角盐晶星芒、断弦温室摇曳花瓣与金琥珀花粉簇、黑曜朝圣道疾风斜掠炭火余烬与冷却灰片、静默王冠上浮金色谐丝与六芒冷星尘），并在玩家高速奔跑/冲刺经过前景尘埃时叠加零分配尾流扰动（减弱动态或暂停时完全冻结）。
+- 升级 `godot/scripts/world_contact_shadows.gd`：新增静态预烘焙双层阴影贴图（外层柔和半影 `shadow_texture` + 内层紧致深色本影 `umbra_texture`），落地与 `drop_distance < 18px` 时在脚底呈现紧致内层本影并响应 `land_timer` 压扁加深及坡面倾角，起跳升高后外层半影自然扩散柔化并在超过最大落差后归零；新增沿地面切线的快速左右探针与四步二分台沿裁剪，将主角、敌人与 NPC 投影严格收敛到实体支撑面内，消除悬崖边悬空阴影，同时保持 `Player.sprite` 与 `EnemyActor` 节点树零新增子节点。
+- 新增验证脚本 `godot/scripts/r11_biome_weather_shadows_validation.gd` 与合同 `.github/contracts/r11-biome-weather-shadows.yml`，在 Godot 4.6 Headless 与 OpenGL3 `--verbose` 下通过专项验证（0 报错、0 泄漏），并回归通过 `decorative_motion_validation.gd`、`world_material_validation.gd`、`parallax_layout_validation.gd`、`trap_free_world_validation.gd` 及全部 Python 静态门禁。
+
+## 2026-12-16：六章精英红线余烬威压光环、敌方弹幕拖尾与射线冠层（WP-R11-3）
+
+- 新增零分配 `EnemyEliteAura`（`godot/scripts/enemy_elite_aura.gd`），并通过 `level_residents.gd` 在预制与直接生成两条路径自动挂载到六章全部 10 名精英敌人（作为 `EnemyActor` 同级底层子节点，零碰撞体、零粒子节点，不触碰 `EnemyActor.sprite` 材质/缩放/调制，亦不占用 `SECONDARY_GROUP` 命中火花预算）：包含脚底暗绯赤金威压纹环（高空飞行精英自动切换为背部光晕）、6 缕零 GC 缓升红线余烬丝缕与躯干后上方锯齿荆冠徽记，在 `windup`/`active` 阶段增强威压并在 `dying`/`hp<=0` 时平滑消散，完整遵守 `flash_enabled == false`（alpha `<= 0.35`）、`DECORATIVE_MOTION` 冻结、视口裁剪与 `world_residency_active()` 休眠约束。
+- 升级 `godot/scripts/enemy_attack_effect.gd` 的 `_draw()` 与物理步进，为 `projectile` 与 `wave` 增加 7 槽位零 GC 环形轨迹缓冲，绘制双色渐细刀锋拖尾缎带与弹头微光，并在 `blockable == false` 时附加暗绯锯齿内环以强化不可格挡识别；为武装后的 `beam` 叠加外层大气光晕、中层预警能鞘与象牙白炽热细芯，并在触墙截断（`length < beam_max_length - 2.0`）处渲染贴壁终结星芒与回弹火花，同时 100% 保留既有碰撞箱、伤痕回执、返回速度和静态像素契约，且在低闪模式下收敛光晕强度。
+- 新增验证脚本 `godot/scripts/r11_elite_projectile_craft_validation.gd` 与 CI 合同 `.github/contracts/r11-elite-projectile-craft.yml`，经 Godot 4.6 Headless 与 OpenGL3 `--verbose` 零报错零泄漏验证，并回归通过既有精英动作矩阵、弹道发射、战斗视觉预算、普通敌/Boss 技能美术、特效生命周期、帧校正与受击反馈及全部 Python 静态门禁。
+
 ## 2026-12-16：锻铁圣匣暂停菜单、火漆成就铭牌与烛光肖像舞台（WP-R11-2）
 
 - 暂停菜单原为平铺遮罩与默认 `PanelContainer`，成就通知为悬浮无边框纯文字 `Label`，NPC 对话框左侧肖像槽与铭文区之间缺少仪式感装帧与分隔层次。
@@ -178,6 +384,48 @@
 - 归途结（`DeathRecoveryKnot`）保留原有节点名、`CircleShape2D(54.0)`、元数据、路标及原子找回事务语义，挂载 `SilkCocoonVisual`：含地面锚点与对角绷紧绯红/古金锚丝、向上悬丝、双层织茧与交叉绯线缠带、随缓存碎钱量柔和缩放的琥珀松脂内芯呼吸光及 5 枚绕行松脂微尘；`DeathCacheRecoveryHalo` 升级为 8 股退卷丝带与 10 粒飞散松脂液滴，在 `reduced_flash` 下严格限幅 `alpha <= 0.38`。全部静态/浮动节律受 `DECORATIVE_MOTION` 与 `active_overlay` / `world_loading` / `chapter_transitioning` / `ui_input_locked` / 死亡冻结治理。
 - 场景拾取物保留原有 `CircleShape2D(18)`、单 `Sprite2D` 32px 贴图缩放、`manual_pickup`、`world_pickup_leases` 与 `metsys_bridge` 语义，在其后方挂载视口 ±200px 裁剪的 `CollectibleReliquaryVisual` 并为图标提供 ±2.5px 轻柔浮动（关闭装饰动效时归零复位），按类别呈现三阶台座：Tier A 永久织线能力锻铜绯丝织台与双反向旋转针印光环、Tier B 心结/纺锤容量碎片 45° 旋转黄铜冷银镂空圣匣、Tier C 证词/钥匙与六区遗物的六大生态雕刻石铁台座及浮尘微光。
 - 新增 `godot/scripts/r11_cocoon_reliquary_craft_validation.gd` 与 CI 合同 `.github/contracts/r11-cocoon-reliquary-craft.yml`，验证 Headless 与 OpenGL3 `--verbose` 零报错零泄漏及归途结、拾取、装饰动效和无陷阱全回归通过。
+
+## 2026-12-16：三级速度地表材质共鸣落地、丝袍运动微拟音、契印收招泛音与锻铜界面微声学升级（R10 WP-5）
+
+- **三级落地重量 × 地表材质尾音共鸣与防机关枪循环微变调（`godot/scripts/player_audio.gd`）**：
+  - 将 `play_land_sfx` 升级为与视觉落地压缩对齐的三档触觉拟音层级：轻落（`< 620`）在 `land_soft` 之上叠加细腻的地表材质微语层 `Sfx_land_surface_whisper`（`-20..-17 dB`），中落（`620..1050`）叠加清脆地表材质共鸣层 `Sfx_land_surface_resonance`（`-16..-13.5 dB`），重砸（`>= 1050` 或 `thorn_downstrike` 棘线下劈触地）叠加低频踏击与明亮材质余响尾音（`-13..-10.5 dB`），并按接触碰撞体 `footstep_surface`（如 `moss_stone`、`bronze_bridge`、`wet_metal`、`salt_marble`、`crown_bone`）塑造差异化音高与增益包络，错位选取采样变体防止同相梳状滤波。
+  - 引入 8 阶低差异 `±3.5%` 循环音高步进（`FOLEY_PITCH_CYCLE`）与互质步长变体轮换，使连续脚步与连续跳跃达到 40 步不重样，同时 100% 保持显式音高（如 `pogo` 半音阶递进）与既有帧零同步契约不变。
+- **丝袍披风运动摩擦微拟音与三契印收招泛音层（`godot/scripts/player_audio.gd`）**：
+  - 新增 `play_silk_cloth_foley` 与运动态边沿检测：在高速持续奔跑（`hold_sprinting`）、急停反向滑步（`sprint_skid_timer > 0`）、攀缘翻上（`ledge_mantle`）与贴墙摩擦下滑（`wall_sliding`）时叠加按速度缩放的丝袍摩擦微声，严格限定为 P2 声部优先级与单通道节流，满 24 声部时绝不抢占战斗或预警声部。
+  - 新增 `play_crest_attack_harmonic` 契印泛音润色：`crimson` 在三段突刺收招与冲刺斩叠加紧绷高 Q 丝针破风哨音，`bell` 在收割下砸与冲刺挑斩叠加温润青铜钟泛音共鸣，`salt` 在 140px 贯通收招与闪刺叠加清冽盐晶鸣响；全部复用既有已就绪音源并通过 `retire_after_playback` 零泄漏退场。
+- **锻铜界面微声学接口与视口立体声声像辅助（`godot/scripts/audio_director.gd`、`godot/scripts/pilgrimage_button.gd`）**：
+  - 在 `AudioDirector` 新增 `play_ui_cue(kind, volume_offset_db)`，支持 `"focus"`（`>= 45ms` 冷却的 `-19 dB` 锻针微响）、`"press"`（`-13.5 dB` 黄铜锁舌叩击）、`"medallion"`（HUD 快捷章牌温润拨弦音）与 `"cancel"`（柔和退回释锁音），路由至干声 `SFXDry` / `SFX` 链路以 100% 遵循用户 `SFX` / `Master` 音量与静音设置，并在 `release_region_audio()` 中接入 `audio_retirement.gd` 统一排空回收；同时新增 `compute_viewport_pan(world_node, world_pos)` 将偏心交互声像平滑钳制在 `[-0.55, +0.55]`。
+  - 在 `PilgrimageButton` 接入 `_ready` 延后武装与面板首帧可见静默守卫，确保界面构建、面板初开与自动化布局首帧 `grab_focus()` 保持零误触静默，仅在真实交互焦点切换与点击时触发微声并自动区分 `hud_medallion` 章牌按钮。
+- **专项回归套件与 CI 合同（`godot/scripts/r10_tactile_foley_acoustics_validation.gd`、`.github/contracts/r10-tactile-foley-acoustics.yml`）**：
+  - 新增 `r10_tactile_foley_acoustics_validation.gd` 与 `.github/contracts/r10-tactile-foley-acoustics.yml`，覆盖五种跨章地表三档落地共鸣、连续脚步去机关枪化、丝袍运动拟音与三契印泛音 24 声部预算保护、零退役素材引用校验、`PilgrimageButton` 挂载静默/焦点冷却/静音遵循/零节点泄漏排空，以及 `compute_viewport_pan` 边界钳制验证。
+
+## 2026-12-16：六域惊飞微生灵、阻尼垂吊景物与刃风水花动态（WP-R10-4）
+
+- 对标《空洞骑士：丝之歌》可呼吸的鲜活生态触感，在 `level_scenery.gd` 按区域挂载两套零碰撞、零粒子节点、零 `Polygon2D`、零每帧分配且带 `±240px` 视锥剔除的环境生态层：
+  - `godot/scripts/world_ambient_critters.gd`（`WorldAmbientCritters`）：避开首领房与试炼区，在六章安全石台与钟龛檐角确定性栖息 10–18 只手绘水墨剪影小生灵（苔钟庭苔羽蛾、铸雨渠铜星甲虫、盐白书库折页纸蛾、断弦温室荧光粉灵、黑曜巡礼路灰崖雨燕、寂冠核心发条丝蜻）。缓步远行时保持各自栖息习性；玩家高速冲刺/奔跑（`<= 165px`）或挥刃施法（`<= 195px`）时沿三次贝塞尔上升轨迹惊飞消散（`0.85..1.35s`），直至玩家退远超过 `680px` 后才安静归巢。
+  - `godot/scripts/world_kinetic_props.gd`（`WorldKineticProps`）：在拱顶下缘与圣所檐底挂载六域垂吊物（青铜苔钟绳、铆铁吊链、黄铜卷灯、垂藤种荚、锻铁风炉、金丝钟摆），以二阶阻尼单摆（`acc = -k * angle - c * omega`）模拟微风轻摆及 `96px` 尾流框内冲刺、疾跑、起跳与挥刃的方向性角冲量。
+- 升级 `godot/scripts/planar_water_reflections.gd`：在保留双层平面倒影、主角姿态镜像同步与静止水面契约的前提下，新增固定容量零 GC 水滴飞沫与对称水冠缓冲；浅水近距挥刃或释放技能会劈出顺向双涟漪与 5–8 颗弧线水珠尾流，高速重落（`prev_vy >= 480`）或 43° 斜下劈入水会激起对称 V 字皇冠水花与双重同心冲击涟漪。所有动态严格受 `DECORATIVE_MOTION`、界面遮罩、`ui_input_locked` 与死亡冻结约束，关闭装饰动态时立即清空飞沫与涟漪并归零摆角。
+- 新增 `godot/scripts/r10_living_biome_ecology_validation.gd` 与 `.github/contracts/r10-living-biome-ecology.yml`，并通过无头与 OpenGL3 `--verbose` 零泄漏验证及既有水面、装饰动态、无陷阱世界、材质与静态门禁回归。
+
+## 2026-12-16：首领架势崩解演出、跨章相变觉醒剧场与哥特铁艺首领血条（R10-3）
+
+- 新增只读观察型首领剧场控制器 `godot/scripts/boss_climax_theater.gd`（零碰撞节点、零粒子节点、纯 `Node2D._draw()`），通过 `godot/scripts/level_boss.gd` 在首领生成及门禁锁闭/解封时幂等挂载，并提供 `attach_to_boss(host, boss_actor, level)` 供独立试炼舞台直接绑定而不改动任何首领 AI 计时器、受击盒、位移、伤害或 `wound_receipt`。
+- 实装三段高光剧场演出：（A）架势击破跪地（`trip_timer` 跃升且 `boss_stagger_cooldown > 0`）触发锻造黄铜与绯丝双层冲击环、10 枚三次减速飞散破印碎片、覆盖 `1.85s` 安全处决/缚丝窗口的脉动金象牙跪地光环与余息微雾，以及受 `camera_shake` 与 `flash_enabled` 约束的 `player.feel` 微震；（B）六章首领相变（`1 -> 2` 及 `silent_crown_core` `2 -> 3` 三重奏强化）各自迸发章节专属觉醒波纹；（C）竞技场闸门落锁与击败解封分别呈现金属尘浪绯印与礼仪解封铜丝火花，并在 `flash_enabled == false` 或减动效下严格将峰值透明度钳制在 `<= 0.38` 且在弹窗叠加层或动效关闭时冻结计时。
+- 升级 `godot/scripts/pilgrimage_chrome.gd` 的 `_boss_trail()` 与 `_boss_frame()`：打造深曜石内凹斜切底槽与白金至绯红灼伤余晖渐变刀口，以及带左右矛尖花饰翼、铆接角托、顶部高光细线与相变锁扣徽章（未跨阈值金骨封缄、跨阈值裂开双半铜纹）的哥特冷铁古铜双层首领血条框，稳态 `trail_ratio == hp_ratio` 下保持 `has_active_motion() == false` 零空转重绘。
+- 新增验证套件 `godot/scripts/r10_boss_climax_theater_validation.gd` 与合同 `.github/contracts/r10-boss-climax-theater.yml`，覆盖无头模式与 OpenGL3 `--verbose` 零泄漏回归验证。
+
+## 2026-12-16：主角零分配 Verlet 胸结绯线飘带与三契印终结弧、线技校习丝缕及战具金工叠层（V04 / C03 / C04）
+
+- 新增 `godot/scripts/player_silk_ribbon.gd`（`PlayerSilkRibbon`）：直接挂载于 `Player` 下（`Player.sprite` 子节点数保持为 `0`，不改动主精灵变换、材质或透明度，零 `Line2D` 与零粒子节点），在世界空间以预分配 `PackedVector2Array` 模拟 7 节点胸结主绯线与 5 节点织布短尾；支持待机垂落、364.8 px/s 疾奔拉直增亮、冲刺/43°斜刺/贴墙滑/急停后空翻流向、缝补疗伤向胸结收拢为 8 字编织环并在完成时外弹、战斗针叉/钩索紧绷高频震颤牵引线与抵达跃升环，并随 `crimson`/`bell`/`salt` 切换配色，遵循减弱闪光（`alpha <= 0.40`）、`ui_input_locked`、`DECORATIVE_MOTION.enabled` 与死亡隐藏约束。
+- 扩展 `godot/scripts/player_blade_arc.gd` 与 `godot/scripts/player_effects.gd`：在完整保留 `attack_1` 原有 6 帧刀弧契约的基础上，为重击 `attack_2`（`1.22x` 宽幅新月与加厚双尾丝带）以及 R6-2 三契印标志招式（缝名三段突刺终结与冲刺斩的细长矛锋汇聚双绯线与针尖星芒、司铸收割下砸与冲刺升斩的宽幅鎏金双弧及同心铜震波、校录三段与冲刺闪刺的 `148px` 银白穿刺窄束与轴向六角盐晶折射面）提供专属程序化+着色器刀弧。
+- 升级 `godot/scripts/player_skill_art.gd` 与 `godot/scripts/player_tool_art.gd`：在不增加子节点、粒子节点或 `SECONDARY_GROUP` 预算槽位且完整保留原图逐像素校验的前提下，为 `needle`、`shockwave`、`snare` 按 C04 校习分支（基础/`a`/`b`）绘制差异化丝缕几何叠层，并为全部战具（`shard`、`mine`、`fog`、`lure`、`tri_pin`、`spike_sphere`）补充金属高光菱芒、引线与落地稳固细节。
+- 新增 `godot/scripts/r10_silk_ribbon_crest_vfx_validation.gd` 与 `.github/contracts/r10-silk-ribbon-crest-vfx.yml`，通过 headless 与 OpenGL3 `--verbose` 零泄漏验证及既有战斗视觉回归。
+
+## 2026-12-16：标题圣所剧场与手绘羊皮卷测绘地图（WP-R10-1 / U01·U04·T05）
+
+- **标题圣所剧场（`godot/scripts/title_card.gd`）**：将 `TitleCard` 升级为对标《空洞骑士：丝之歌》的沉浸式圣所剧场，同时 100% 保留原有节点命名、按钮键值、焦点链路、`SettingsReturnWatcher` 与非 2D 最小夹具回退契约。在实时 2D 圣所世界上采用深黑曜石半透帷幕 `Shade`（`alpha = 0.72`）透出背后微光，并在 `Shade` 与 `CenterContainer` 之间挂载 `MOUSE_FILTER_IGNORE` 的自定义绘制层 `TitleTheaterBackdrop`（四层椭圆天鹅绒边缘暗角、两侧哥特尖拱肋骨剪影、上隅悬垂绯丝线缕，以及零 GC 定长 22 粒 30Hz 浮游金钟尘与绯丝余烬，`DECORATIVE_MOTION.enabled == false` 时完全静止冻结且零动态重绘）；在 `Heading`（`绯线巡礼`）上下对称增设锻铁黄铜骨针绯丝线轴纹章 `TitleCrestEmblem`（`>= 360×64`）与镌刻黄铜分界线 `TitleDividerRule`；新增不改动容器间距尺度的 `TitleFocusCursor` 双内指骨针绯丝结焦点游标。
+- **手绘羊皮卷测绘地图（`godot/scripts/survey_map_surface.gd`）**：在完整保留 `base_rooms`、`charted_rooms`、`terrain`、`base_edges`、`charted_edges`、`prepare()`、`boundaries(...)` 公开接口与零子控件预算的前提下，于 `prepare()` 预计算全部笔触几何：未踏勘底图房间（`base_rooms` / `base_edges`）绘制暗石板羊皮底洗、自动扣除已补绘分段的 `45°` 建筑师交叉排线与炭笔虚线草稿框；已补绘房间（`charted_rooms` / `charted_edges`）绘制外侧浮雕投影、暖羊皮内发光、双线书法墨边（外侧浓墨晕边 + 内侧暖骨金细线内嵌）以及水平与垂直边界交汇处的 `3px` 建筑衬线角标与铆点；实心岩体切块（`terrain`）保持深苔炭岩填充并仅为厚岩体预计算严格内缩的岩层刻线（细薄平台保持 0 周界描边与 0 排线，杜绝平台变小梯子）；在有效地图画布角落绘制低透明度八向罗盘玫瑰与比例尺纹章水印（纯矢量无文字字面量，多层叠放自动去重）。
+- **专项合同与验证（`godot/scripts/r10_title_map_craft_validation.gd`、`.github/contracts/r10-title-map-craft.yml`）**：新增 `r10_title_map_craft_validation.gd` 与 `r10-title-map-craft.yml` 合同，在 Headless 与 OpenGL3 `--verbose`（零报错、零实例/资源泄漏）下通过全部专项断言，并通过 `title_card`（含最小隔离合同）、`world_map`、`cartography`、`map_control_layout`、`page_type_scale`、`ui_redesign` 回归以及 `test_ui_text_colors.py`、`test_ui_type_scale.py`、`test_ui_spacing_scale.py`、`audit_ui_translations.py`、`audit_export_contents.py`、`audit_unreferenced_code.py`、`build_ledger.py --validate`、`contracts.py lint`。
 
 ## 2026-12-16：钟摆吊架两侧乘员的上行与下行
 
