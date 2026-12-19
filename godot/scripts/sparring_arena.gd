@@ -1,7 +1,7 @@
 extends Node2D
-## A disposable copy of the fighter and build. The real journey is suspended.
-## Boss statues support three tiers (attuned / ascended / radiant) with
-## chapter-themed elevated ledges & pogo bells and persistent story_flags seals.
+## A disposable trial copy of the pilgrim and build inside the Hall of Statues.
+## Bronze-bell trial sanctum supporting three seal tiers (standard / elevated / flawless),
+## chapter-themed elevated ledges & pogo bells, and persistent story_flags seals.
 const ORIGIN := Vector2(1000000, 1000000)
 const WAVE_PREVIEW_SECONDS := 0.6
 const SAFE_SPAWN_DISTANCE := 220.0
@@ -13,13 +13,124 @@ const STATUE_TIER_LABELS := {
 	"ascended": "进阶",
 	"radiant": "无瑕",
 }
+const CHAPTER_THEMES: Array[String] = ["moss", "copper", "salt", "fiber", "obsidian", "crown"]
 const THEME_PALETTES := {
-	"moss": {"bg": Color("18201d"), "floor": Color("6a7866"), "trim": Color("a6be92"), "pogo": Color("d6b265")},
-	"copper": {"bg": Color("181f25"), "floor": Color("7d6250"), "trim": Color("c99268"), "pogo": Color("df9b58")},
-	"salt": {"bg": Color("1d2028"), "floor": Color("858b99"), "trim": Color("d8dce6"), "pogo": Color("e2d8be")},
-	"fiber": {"bg": Color("1a211b"), "floor": Color("725f4d"), "trim": Color("9ebd7b"), "pogo": Color("d27d92")},
-	"obsidian": {"bg": Color("17161c"), "floor": Color("595360"), "trim": Color("b86b58"), "pogo": Color("e37c4d")},
-	"crown": {"bg": Color("191a24"), "floor": Color("797387"), "trim": Color("dec585"), "pogo": Color("f0d88b")},
+	"moss": {
+		"bg": Color("141b18"),
+		"vault": Color("1c2621"),
+		"column": Color("2a362e"),
+		"column_hi": Color("4d6253"),
+		"banner": Color("273a2f"),
+		"banner_trim": Color("a6be92"),
+		"floor": Color("333a34"),
+		"floor_hi": Color("586658"),
+		"trim": Color("a6be92"),
+		"pogo": Color("d6b265"),
+		"accent": Color("77a885"),
+	},
+	"copper": {
+		"bg": Color("141a20"),
+		"vault": Color("1d262f"),
+		"column": Color("2c343d"),
+		"column_hi": Color("5c6b78"),
+		"banner": Color("3a2924"),
+		"banner_trim": Color("c99268"),
+		"floor": Color("3c332e"),
+		"floor_hi": Color("6e5648"),
+		"trim": Color("c99268"),
+		"pogo": Color("df9b58"),
+		"accent": Color("6ea4ba"),
+	},
+	"salt": {
+		"bg": Color("181b22"),
+		"vault": Color("232732"),
+		"column": Color("3c414d"),
+		"column_hi": Color("7c8394"),
+		"banner": Color("323642"),
+		"banner_trim": Color("d8dce6"),
+		"floor": Color("434752"),
+		"floor_hi": Color("7a8090"),
+		"trim": Color("d8dce6"),
+		"pogo": Color("e2d8be"),
+		"accent": Color("d4b46f"),
+	},
+	"fiber": {
+		"bg": Color("151c17"),
+		"vault": Color("1f2920"),
+		"column": Color("33392c"),
+		"column_hi": Color("636e51"),
+		"banner": Color("2d3826"),
+		"banner_trim": Color("9ebd7b"),
+		"floor": Color("3c342b"),
+		"floor_hi": Color("6a5948"),
+		"trim": Color("9ebd7b"),
+		"pogo": Color("d27d92"),
+		"accent": Color("c9b363"),
+	},
+	"obsidian": {
+		"bg": Color("131118"),
+		"vault": Color("1d1824"),
+		"column": Color("2b2333"),
+		"column_hi": Color("5b4963"),
+		"banner": Color("3d1d24"),
+		"banner_trim": Color("b86b58"),
+		"floor": Color("2d2833"),
+		"floor_hi": Color("564d5e"),
+		"trim": Color("b86b58"),
+		"pogo": Color("e37c4d"),
+		"accent": Color("d66052"),
+	},
+	"crown": {
+		"bg": Color("151520"),
+		"vault": Color("201d2e"),
+		"column": Color("342e42"),
+		"column_hi": Color("6f6282"),
+		"banner": Color("3d1b2c"),
+		"banner_trim": Color("dec585"),
+		"floor": Color("3a3545"),
+		"floor_hi": Color("6e6780"),
+		"trim": Color("dec585"),
+		"pogo": Color("f0d88b"),
+		"accent": Color("cc485a"),
+	},
+}
+const TIER_HERALDRY := {
+	"attuned": {
+		"rank": 1,
+		"style": "bronze",
+		"metal_dark": Color("4e3924"),
+		"metal_mid": Color("966f42"),
+		"metal_hi": Color("cfa768"),
+		"crest_ring": Color("b88952"),
+		"flame_outer": Color("c66a34"),
+		"flame_core": Color("f0c979"),
+		"silk": Color("8e3240"),
+		"silk_hi": Color("b84c5c"),
+	},
+	"ascended": {
+		"rank": 2,
+		"style": "silvered_salt",
+		"metal_dark": Color("475061"),
+		"metal_mid": Color("93a0b5"),
+		"metal_hi": Color("e0e7f2"),
+		"crest_ring": Color("cfd8e6"),
+		"flame_outer": Color("84b2cc"),
+		"flame_core": Color("edf7ff"),
+		"silk": Color("a83448"),
+		"silk_hi": Color("d45a6e"),
+	},
+	"radiant": {
+		"rank": 3,
+		"style": "gilded_crimson",
+		"metal_dark": Color("694a1c"),
+		"metal_mid": Color("d6a447"),
+		"metal_hi": Color("f7e096"),
+		"crest_ring": Color("f2cf74"),
+		"flame_outer": Color("d63b4b"),
+		"flame_core": Color("fff1ba"),
+		"silk": Color("c8283e"),
+		"silk_hi": Color("f05b6d"),
+	},
 }
 const UI_LANGUAGE := preload("res://scripts/ui_language.gd")
 
@@ -32,8 +143,10 @@ class SparringTerrain extends Node:
 
 class SparringPogoNode extends Node2D:
 	var ring_color := Color("d6b265")
+	var reduced_flash := false
 	var _ring_timer := 0.0
 	var strike_count := 0
+	var _draw_count := 0
 
 	func _ready() -> void:
 		add_to_group("pogo_bell")
@@ -55,16 +168,43 @@ class SparringPogoNode extends Node2D:
 		queue_redraw()
 
 	func _draw() -> void:
+		_draw_count += 1
 		var pulse := _ring_timer / 0.32 if _ring_timer > 0.0 else 0.0
-		draw_line(Vector2(0.0, -44.0), Vector2(0.0, -14.0), Color("5e554e"), 2.0)
+		var bronze_dark := ring_color.darkened(0.45)
+		var bronze_hi := ring_color.lightened(0.28)
+		var silk := Color("b83c48")
+		# Forged suspension bracket & crimson tie cord
+		draw_rect(Rect2(-9.0, -48.0, 18.0, 5.0), Color("3c3633"))
+		draw_line(Vector2(-9.0, -48.0), Vector2(9.0, -48.0), bronze_hi, 1.5)
+		draw_line(Vector2(0.0, -43.0), Vector2(0.0, -16.0), silk, 2.2)
+		draw_circle(Vector2(0.0, -16.0), 3.0, bronze_hi)
 		if pulse > 0.01:
-			draw_arc(Vector2.ZERO, 20.0 + (1.0 - pulse) * 10.0, 0.0, TAU, 24, Color(ring_color.r, ring_color.g, ring_color.b, 0.55 * pulse), 2.2, true)
-		draw_arc(Vector2.ZERO, 15.0, 0.0, TAU, 20, Color(ring_color.r, ring_color.g, ring_color.b, 0.42), 1.6, true)
+			var flash_alpha := (0.28 if reduced_flash else 0.58) * pulse
+			draw_arc(Vector2.ZERO, 20.0 + (1.0 - pulse) * 12.0, 0.0, TAU, 24, Color(ring_color.r, ring_color.g, ring_color.b, flash_alpha), 2.2)
+			if not reduced_flash:
+				draw_arc(Vector2.ZERO, 14.0 + (1.0 - pulse) * 6.0, 0.0, TAU, 20, Color(1.0, 0.94, 0.78, 0.42 * pulse), 1.6)
+		var halo_alpha := 0.24 if reduced_flash else 0.40
+		draw_arc(Vector2.ZERO, 16.0, 0.0, TAU, 20, Color(ring_color.r, ring_color.g, ring_color.b, halo_alpha), 1.6)
+		# Multi-faceted cast bronze pogo bell
+		var bell := PackedVector2Array([
+			Vector2(-5.5, -14.0), Vector2(5.5, -14.0),
+			Vector2(12.5, 2.0), Vector2(9.0, 12.0),
+			Vector2(-9.0, 12.0), Vector2(-12.5, 2.0)
+		])
+		draw_colored_polygon(bell, ring_color)
 		draw_colored_polygon(PackedVector2Array([
-			Vector2(0.0, -14.0), Vector2(12.0, 2.0), Vector2(8.0, 12.0),
-			Vector2(-8.0, 12.0), Vector2(-12.0, 2.0)
-		]), ring_color)
-		draw_circle(Vector2(0.0, 14.0), 3.2, Color("f5e9c9"))
+			Vector2(-4.5, -13.0), Vector2(-0.5, -13.0),
+			Vector2(-4.0, 11.0), Vector2(-9.5, 2.0)
+		]), bronze_hi)
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(2.0, -13.0), Vector2(5.0, -13.0),
+			Vector2(11.0, 2.0), Vector2(7.5, 11.0)
+		]), bronze_dark)
+		draw_line(Vector2(-10.5, 2.0), Vector2(10.5, 2.0), bronze_dark, 1.8)
+		draw_polyline(bell, bronze_dark, 1.5)
+		draw_line(Vector2(0.0, 12.0), Vector2(0.0, 18.0), Color("3c3633"), 1.8)
+		draw_circle(Vector2(0.0, 15.0), 3.2, Color("f5e9c9"))
+		draw_line(Vector2(0.0, 18.0), Vector2(0.0, 24.0), silk, 1.8)
 
 var chapter_terrain: Node
 var level: Node
@@ -100,12 +240,40 @@ var hits := 0
 var last_hp := 0
 var record: Dictionary = {}
 var on_return: Callable
+var _draw_count := 0
+var _last_draw_theme := "moss"
+var _last_draw_tier := "attuned"
+var _last_draw_tier_style := "bronze"
+var _last_draw_primitives := 0
+var _last_draw_sigil_count := 0
+var _last_draw_reduced_flash := false
 
 static func normalize_tier(raw: Variant, is_boss_bout: bool = true) -> String:
 	if not is_boss_bout:
 		return "attuned"
 	var clean := String(raw).strip_edges().to_lower()
 	return clean if STATUE_TIERS.has(clean) else "attuned"
+
+static func resolve_chapter_theme(bout_plan: Dictionary) -> String:
+	var explicit := String(bout_plan.get("arena_theme", "")).strip_edges().to_lower()
+	if THEME_PALETTES.has(explicit):
+		return explicit
+	var region := String(bout_plan.get("region", "")).strip_edges().to_lower()
+	if region.contains("rain") or region.contains("foundry") or region.contains("ch02"):
+		return "copper"
+	if region.contains("salt") or region.contains("archive") or region.contains("ch03"):
+		return "salt"
+	if region.contains("greenhouse") or region.contains("string") or region.contains("ch04"):
+		return "fiber"
+	if region.contains("obsidian") or region.contains("pilgrim") or region.contains("ch05"):
+		return "obsidian"
+	if region.contains("crown") or region.contains("ch06"):
+		return "crown"
+	return "moss"
+
+static func tier_heraldry(tier: String) -> Dictionary:
+	var normalized := normalize_tier(tier, true)
+	return TIER_HERALDRY.get(normalized, TIER_HERALDRY["attuned"])
 
 static func statue_seal_flag(bout_id: String, tier: String) -> String:
 	return "statue_seal_%s_%s" % [bout_id, normalize_tier(tier, true)]
@@ -151,7 +319,7 @@ func begin(real_level: Node, plan: Dictionary, callback: Callable) -> void:
 	source = preload("res://scripts/sparring_policy.gd").sources(bout)
 	on_return = callback
 	statue_tier = normalize_tier(bout.get("statue_tier", "attuned"), bool(bout.get("boss", false)))
-	arena_theme = String(bout.get("arena_theme", "moss"))
+	arena_theme = resolve_chapter_theme(bout)
 	old_mode = level.process_mode
 	old_visible = level.visible
 	for group in ["enemy", "player"]:
@@ -184,6 +352,7 @@ func begin(real_level: Node, plan: Dictionary, callback: Callable) -> void:
 		var accessibility: Variant = level.player.get_meta("accessibility", {})
 		if accessibility is Dictionary:
 			player.set_meta("accessibility", accessibility.duplicate(true))
+	_sync_pogo_accessibility()
 	_apply_statue_tier_to_player()
 	player.hp = player.max_hp
 	player.energy = player.max_energy
@@ -274,26 +443,459 @@ func _toast(message: String) -> void:
 	if is_instance_valid(toast_panel):
 		toast_panel.visible = true
 
-func _draw() -> void:
-	var palette: Dictionary = THEME_PALETTES.get(arena_theme, THEME_PALETTES["moss"])
-	var use_themed := bool(bout.get("boss", false)) and statue_tier != "attuned"
-	draw_rect(Rect2(ORIGIN - Vector2(680, 520), Vector2(1360, 1200)), palette["bg"] if use_themed else Color("191e26"))
-	draw_rect(Rect2(ORIGIN + Vector2(-600, 0), Vector2(1200, 20)), palette["floor"] if use_themed else Color("846b66"))
-	var seam_col: Color = palette["trim"] if use_themed else Color("b99d7e")
+func _is_reduced_flash() -> bool:
+	if is_instance_valid(player) and player.has_meta("accessibility"):
+		var acc: Variant = player.get_meta("accessibility", {})
+		if acc is Dictionary:
+			return not bool(acc.get("flash_enabled", true))
+	return false
+
+func _sync_pogo_accessibility() -> void:
+	var reduced := _is_reduced_flash()
+	for node in pogo_nodes:
+		if is_instance_valid(node) and node is SparringPogoNode:
+			(node as SparringPogoNode).reduced_flash = reduced
+			(node as SparringPogoNode).queue_redraw()
+
+func _ellipse_polyline(center: Vector2, rx: float, ry: float, segments: int = 24) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	pts.resize(segments + 1)
+	for i in range(segments + 1):
+		var angle := TAU * float(i) / float(segments)
+		pts[i] = center + Vector2(cos(angle) * rx, sin(angle) * ry)
+	return pts
+
+func _draw_sanctum_backdrop(palette: Dictionary, heraldry: Dictionary, use_themed: bool, reduced_flash: bool) -> int:
+	var prims := 0
+	var bg_col: Color = palette["bg"] if use_themed else Color("14171f")
+	var vault_col: Color = palette["vault"] if use_themed else Color("1c202a")
+	var trim_col: Color = palette["trim"] if use_themed else heraldry["metal_mid"]
+	var stone_dark := Color("0f1116")
+	# Outer sanctuary chamber & recessed gothic arcade wall (local to ORIGIN via draw_set_transform)
+	draw_rect(Rect2(Vector2(-720.0, -560.0), Vector2(1440.0, 1240.0)), bg_col)
+	prims += 1
+	# Recessed arched bays spanning the trial sanctum
+	for bay_x: float in [-480.0, -300.0, -120.0, 120.0, 300.0, 480.0]:
+		var arch := PackedVector2Array([
+			Vector2(bay_x - 56.0, 0.0),
+			Vector2(bay_x - 56.0, -310.0),
+			Vector2(bay_x - 32.0, -356.0),
+			Vector2(bay_x, -374.0),
+			Vector2(bay_x + 32.0, -356.0),
+			Vector2(bay_x + 56.0, -310.0),
+			Vector2(bay_x + 56.0, 0.0),
+		])
+		draw_colored_polygon(arch, vault_col)
+		draw_polyline(arch, Color(trim_col.r, trim_col.g, trim_col.b, 0.16), 1.6)
+		prims += 2
+	# Central zenith sanctuary apse shaft
+	var apse_alpha := 0.08 if reduced_flash else (0.18 if int(heraldry["rank"]) == 3 else 0.12)
+	var crest_ring: Color = heraldry["crest_ring"]
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(-92.0, 0.0),
+		Vector2(-68.0, -384.0),
+		Vector2(68.0, -384.0),
+		Vector2(92.0, 0.0),
+	]), Color(crest_ring.r, crest_ring.g, crest_ring.b, apse_alpha))
+	prims += 1
+	# Upper carved gallery frieze & molding beam
+	draw_rect(Rect2(Vector2(-620.0, -404.0), Vector2(1240.0, 30.0)), stone_dark.lerp(vault_col, 0.45))
+	draw_line(Vector2(-620.0, -404.0), Vector2(620.0, -404.0), heraldry["metal_mid"], 2.4)
+	draw_line(Vector2(-620.0, -374.0), Vector2(620.0, -374.0), Color(trim_col.r, trim_col.g, trim_col.b, 0.55), 2.0)
+	prims += 3
+	return prims
+
+func _draw_chapter_emblem(center: Vector2, theme_key: String, emblem_col: Color, accent_col: Color) -> int:
+	var prims := 0
+	match theme_key:
+		"copper":
+			# Rain Foundry Canal: sunken anvil & twin raindrop chevrons
+			draw_rect(Rect2(center + Vector2(-13.0, -10.0), Vector2(26.0, 7.0)), emblem_col)
+			draw_line(center + Vector2(0.0, -3.0), center + Vector2(0.0, 14.0), emblem_col, 3.2)
+			draw_line(center + Vector2(-11.0, 13.0), center + Vector2(11.0, 13.0), accent_col, 2.2)
+			draw_polyline(PackedVector2Array([
+				center + Vector2(-9.0, -17.0), center + Vector2(0.0, -23.0), center + Vector2(9.0, -17.0)
+			]), accent_col, 1.8)
+			prims += 4
+		"salt":
+			# Saltwhite Archive: faceted crystalline ledger diamond & vertical spine
+			draw_polyline(PackedVector2Array([
+				center + Vector2(0.0, -18.0), center + Vector2(14.0, 0.0),
+				center + Vector2(0.0, 18.0), center + Vector2(-14.0, 0.0),
+				center + Vector2(0.0, -18.0)
+			]), emblem_col, 2.4)
+			draw_line(center + Vector2(0.0, -13.0), center + Vector2(0.0, 13.0), accent_col, 2.0)
+			draw_line(center + Vector2(-8.0, 0.0), center + Vector2(8.0, 0.0), accent_col, 1.6)
+			prims += 3
+		"fiber":
+			# Broken String Greenhouse: severed conservatory harp strings & vine arc
+			for sx: float in [-8.0, 0.0, 8.0]:
+				if is_zero_approx(sx):
+					draw_line(center + Vector2(sx, -15.0), center + Vector2(sx, -3.0), emblem_col, 2.0)
+					draw_line(center + Vector2(sx, 4.0), center + Vector2(sx, 15.0), emblem_col, 2.0)
+					prims += 2
+				else:
+					draw_line(center + Vector2(sx, -15.0), center + Vector2(sx, 15.0), emblem_col, 1.8)
+					prims += 1
+			draw_arc(center, 15.0, PI * 0.15, PI * 0.85, 14, accent_col, 2.2)
+			prims += 1
+		"obsidian":
+			# Obsidian Pilgrim Road: cleft basalt pennant & volcanic ember diamond
+			draw_colored_polygon(PackedVector2Array([
+				center + Vector2(-11.0, -16.0), center + Vector2(11.0, -16.0),
+				center + Vector2(11.0, 13.0), center + Vector2(0.0, 5.0),
+				center + Vector2(-11.0, 13.0)
+			]), emblem_col)
+			draw_colored_polygon(PackedVector2Array([
+				center + Vector2(0.0, -9.0), center + Vector2(6.0, -2.0),
+				center + Vector2(0.0, 5.0), center + Vector2(-6.0, -2.0)
+			]), accent_col)
+			prims += 2
+		"crown":
+			# Silent Crown Core: three-pronged silent crown & crimson silk loop
+			draw_polyline(PackedVector2Array([
+				center + Vector2(-13.0, 10.0), center + Vector2(-15.0, -6.0),
+				center + Vector2(-5.0, 2.0), center + Vector2(0.0, -15.0),
+				center + Vector2(5.0, 2.0), center + Vector2(15.0, -6.0),
+				center + Vector2(13.0, 10.0), center + Vector2(-13.0, 10.0)
+			]), emblem_col, 2.4)
+			draw_arc(center + Vector2(0.0, 16.0), 5.0, 0.0, TAU, 12, accent_col, 1.8)
+			prims += 2
+		_:
+			# Moss Bell Court: twin hanging sanctuary chime bells & ivy arc
+			for bx: float in [-8.0, 8.0]:
+				draw_colored_polygon(PackedVector2Array([
+					center + Vector2(bx - 4.0, -9.0), center + Vector2(bx + 4.0, -9.0),
+					center + Vector2(bx + 7.0, 6.0), center + Vector2(bx - 7.0, 6.0)
+				]), emblem_col)
+				draw_circle(center + Vector2(bx, 9.0), 2.2, accent_col)
+				prims += 2
+			draw_line(center + Vector2(-13.0, -12.0), center + Vector2(13.0, -12.0), accent_col, 2.0)
+			prims += 1
+	return prims
+
+func _draw_chapter_columns_and_banners(palette: Dictionary, heraldry: Dictionary, theme_key: String, use_themed: bool) -> int:
+	var prims := 0
+	var col_body: Color = palette["column"] if use_themed else Color("252832")
+	var col_hi: Color = palette["column_hi"] if use_themed else Color("4a5163")
+	var trim_col: Color = palette["trim"] if use_themed else heraldry["metal_mid"]
+	var accent_col: Color = palette["accent"] if use_themed else heraldry["metal_hi"]
+	# 4 fluted chapter architectural backdrop columns
+	for cx: float in [-420.0, -180.0, 180.0, 420.0]:
+		var base := Vector2(cx, 0.0)
+		draw_rect(Rect2(base + Vector2(-18.0, -374.0), Vector2(36.0, 374.0)), col_body)
+		draw_rect(Rect2(base + Vector2(-24.0, -374.0), Vector2(48.0, 18.0)), col_hi)
+		draw_rect(Rect2(base + Vector2(-23.0, -20.0), Vector2(46.0, 20.0)), col_hi)
+		draw_line(base + Vector2(-9.0, -354.0), base + Vector2(-9.0, -22.0), Color(col_hi.r, col_hi.g, col_hi.b, 0.55), 1.6)
+		draw_line(base + Vector2(9.0, -354.0), base + Vector2(9.0, -22.0), Color(0.05, 0.06, 0.08, 0.45), 1.6)
+		prims += 5
+		# Chapter-specific architectural detailing on each column shaft
+		match theme_key:
+			"copper":
+				for ry: float in [-290.0, -195.0, -100.0]:
+					draw_rect(Rect2(base + Vector2(-20.0, ry), Vector2(40.0, 8.0)), heraldry["metal_dark"])
+					draw_line(base + Vector2(-19.0, ry + 1.0), base + Vector2(19.0, ry + 1.0), trim_col, 1.5)
+					prims += 2
+			"salt":
+				draw_polyline(PackedVector2Array([
+					base + Vector2(0.0, -330.0), base + Vector2(12.0, -260.0),
+					base + Vector2(0.0, -190.0), base + Vector2(-12.0, -260.0),
+					base + Vector2(0.0, -330.0)
+				]), Color(trim_col.r, trim_col.g, trim_col.b, 0.52), 1.6)
+				prims += 1
+			"fiber":
+				for sx: float in [-12.0, -4.0, 4.0, 12.0]:
+					draw_line(base + Vector2(sx, -350.0), base + Vector2(sx, -64.0), Color(accent_col.r, accent_col.g, accent_col.b, 0.30), 1.2)
+					prims += 1
+			"obsidian":
+				for ny: float in [-310.0, -230.0, -150.0]:
+					draw_colored_polygon(PackedVector2Array([
+						base + Vector2(-18.0, ny), base + Vector2(-26.0, ny + 8.0), base + Vector2(-18.0, ny + 16.0)
+					]), col_hi)
+					draw_colored_polygon(PackedVector2Array([
+						base + Vector2(18.0, ny), base + Vector2(26.0, ny + 8.0), base + Vector2(18.0, ny + 16.0)
+					]), col_hi)
+					prims += 2
+			"crown":
+				draw_arc(base + Vector2(0.0, -280.0), 13.0, 0.0, TAU, 16, Color(trim_col.r, trim_col.g, trim_col.b, 0.45), 1.6)
+				draw_line(base + Vector2(0.0, -266.0), base + Vector2(0.0, -90.0), Color(heraldry["silk_hi"].r, heraldry["silk_hi"].g, heraldry["silk_hi"].b, 0.38), 2.0)
+				prims += 2
+			_:
+				# Moss Bell Court: hanging moss-ivy ribbons along capital
+				for ivx: float in [-12.0, 0.0, 11.0]:
+					draw_line(base + Vector2(ivx, -356.0), base + Vector2(ivx - 3.0, -310.0 + absf(ivx) * 1.6), Color(accent_col.r, accent_col.g, accent_col.b, 0.50), 2.0)
+					prims += 1
+	# Twin homeland heraldic tapestry banners hanging between columns
+	var banner_bg: Color = palette["banner"] if use_themed else Color("2b1b24")
+	var banner_trim: Color = palette["banner_trim"] if use_themed else heraldry["metal_hi"]
+	for bx: float in [-300.0, 300.0]:
+		var top := Vector2(bx, -356.0)
+		draw_line(top + Vector2(-34.0, 0.0), top + Vector2(34.0, 0.0), heraldry["metal_hi"], 3.2)
+		draw_circle(top + Vector2(-34.0, 0.0), 3.4, heraldry["metal_mid"])
+		draw_circle(top + Vector2(34.0, 0.0), 3.4, heraldry["metal_mid"])
+		var cloth := PackedVector2Array([
+			top + Vector2(-28.0, 3.0), top + Vector2(28.0, 3.0),
+			top + Vector2(28.0, 134.0), top + Vector2(0.0, 162.0),
+			top + Vector2(-28.0, 134.0)
+		])
+		draw_colored_polygon(cloth, banner_bg)
+		draw_polyline(cloth, banner_trim, 1.8)
+		draw_line(top + Vector2(-22.0, 10.0), top + Vector2(22.0, 10.0), heraldry["silk_hi"], 2.0)
+		prims += 6
+		prims += _draw_chapter_emblem(top + Vector2(0.0, 74.0), theme_key, banner_trim, accent_col)
+	return prims
+
+func _draw_rear_balustrade(palette: Dictionary, heraldry: Dictionary, use_themed: bool) -> int:
+	var prims := 0
+	var rail_stone: Color = palette["floor"] if use_themed else Color("2b2d36")
+	var rail_hi: Color = palette["floor_hi"] if use_themed else Color("565a6b")
+	var bronze: Color = heraldry["metal_mid"]
+	draw_rect(Rect2(Vector2(-596.0, -14.0), Vector2(1192.0, 14.0)), rail_stone.darkened(0.32))
+	draw_rect(Rect2(Vector2(-596.0, -56.0), Vector2(1192.0, 8.0)), rail_stone)
+	draw_line(Vector2(-596.0, -56.0), Vector2(596.0, -56.0), Color(bronze.r, bronze.g, bronze.b, 0.72), 2.0)
+	prims += 3
+	for bx in range(-560, 580, 48):
+		var px := float(bx)
+		draw_rect(Rect2(px - 4.0, -48.0, 8.0, 34.0), rail_stone.lerp(rail_hi, 0.25))
+		draw_line(Vector2(px - 2.0, -46.0), Vector2(px - 2.0, -16.0), Color(rail_hi.r, rail_hi.g, rail_hi.b, 0.45), 1.2)
+		prims += 2
+	return prims
+
+func _draw_compass_bell_rosette(center: Vector2, radius: float, heraldry: Dictionary, reduced_flash: bool, include_sunburst: bool = false) -> int:
+	var prims := 0
+	var rank: int = int(heraldry["rank"])
+	var metal_dark: Color = heraldry["metal_dark"]
+	var metal_mid: Color = heraldry["metal_mid"]
+	var metal_hi: Color = heraldry["metal_hi"]
+	var silk: Color = heraldry["silk"]
+	var ring_col: Color = heraldry["crest_ring"]
+	draw_circle(center, radius, Color("15141b"))
+	draw_arc(center, radius, 0.0, TAU, 28, metal_mid, 2.4)
+	prims += 2
+	if rank >= 2:
+		draw_arc(center, radius * 0.80, 0.0, TAU, 24, metal_hi, 1.8)
+		prims += 1
+	if rank >= 3:
+		var outer_alpha := 0.34 if reduced_flash else 0.70
+		draw_arc(center, radius + 6.0, 0.0, TAU, 28, Color(ring_col.r, ring_col.g, ring_col.b, outer_alpha), 2.0)
+		prims += 1
+	# 8 compass needle spikes (4 cardinal + 4 intercardinal)
+	for i in range(8):
+		var ang := float(i) * PI * 0.25
+		var is_cardinal := (i % 2) == 0
+		var inner_r := radius * 0.36
+		var outer_r := radius * (0.98 if is_cardinal else 0.74)
+		var dir := Vector2(cos(ang), sin(ang))
+		draw_line(center + dir * inner_r, center + dir * outer_r, metal_hi if is_cardinal else metal_dark, 2.2 if is_cardinal else 1.5)
+		prims += 1
+	if include_sunburst and rank >= 3 and not reduced_flash:
+		for i in range(12):
+			var ang := float(i) * (TAU / 12.0)
+			var dir := Vector2(cos(ang), sin(ang))
+			draw_line(center + dir * (radius + 8.0), center + dir * (radius + 17.0), Color(metal_hi.r, metal_hi.g, metal_hi.b, 0.55), 1.6)
+			prims += 1
+	# Central embossed crimson sanctuary bell silhouette
+	var bell_s := radius * 0.34
+	draw_colored_polygon(PackedVector2Array([
+		center + Vector2(-bell_s * 0.45, -bell_s * 0.85),
+		center + Vector2(bell_s * 0.45, -bell_s * 0.85),
+		center + Vector2(bell_s * 0.92, bell_s * 0.70),
+		center + Vector2(-bell_s * 0.92, bell_s * 0.70),
+	]), silk)
+	draw_circle(center + Vector2(0.0, bell_s * 0.85), maxf(2.0, bell_s * 0.24), metal_hi)
+	prims += 2
+	return prims
+
+func _draw_colosseum_floor_and_rosette(palette: Dictionary, heraldry: Dictionary, use_themed: bool, reduced_flash: bool) -> int:
+	var prims := 0
+	var floor_col: Color = palette["floor"] if use_themed else Color("342d33")
+	var floor_hi: Color = palette["floor_hi"] if use_themed else Color("6b5957")
+	var seam_col: Color = palette["trim"] if use_themed else heraldry["metal_mid"]
+	var bronze_hi: Color = heraldry["metal_hi"]
+	draw_rect(Rect2(Vector2(-640.0, 26.0), Vector2(1280.0, 220.0)), Color("111016"))
+	draw_rect(Rect2(Vector2(-600.0, 0.0), Vector2(1200.0, 26.0)), floor_col)
+	draw_rect(Rect2(Vector2(-600.0, 26.0), Vector2(1200.0, 16.0)), floor_col.darkened(0.35))
+	draw_rect(Rect2(Vector2(-600.0, 0.0), Vector2(1200.0, 4.0)), bronze_hi.lerp(seam_col, 0.45))
+	draw_line(Vector2(-600.0, 26.0), Vector2(600.0, 26.0), floor_hi, 2.0)
+	draw_line(Vector2(-600.0, 42.0), Vector2(600.0, 42.0), heraldry["metal_dark"], 2.0)
+	prims += 6
+	var idx := 0
 	for x in range(-560, 600, 80):
-		draw_line(ORIGIN + Vector2(x, 0), ORIGIN + Vector2(x, 20), seam_col, 2)
+		var px := float(x)
+		draw_line(Vector2(px, 4.0), Vector2(px, 26.0), seam_col, 2.0)
+		draw_line(Vector2(px + 40.0, 26.0), Vector2(px + 40.0, 42.0), Color(seam_col.r, seam_col.g, seam_col.b, 0.45), 1.6)
+		prims += 2
+		if abs(x) >= 80 and (idx % 2 == 0):
+			var d_c := Vector2(px + 40.0, 15.0)
+			draw_colored_polygon(PackedVector2Array([
+				d_c + Vector2(0.0, -5.0), d_c + Vector2(7.0, 0.0),
+				d_c + Vector2(0.0, 5.0), d_c + Vector2(-7.0, 0.0),
+			]), Color(bronze_hi.r, bronze_hi.g, bronze_hi.b, 0.65))
+			prims += 1
+		idx += 1
+	var floor_center := Vector2(0.0, 15.0)
+	draw_polyline(_ellipse_polyline(floor_center, 66.0, 10.5, 24), bronze_hi, 2.0)
+	draw_polyline(_ellipse_polyline(floor_center, 44.0, 7.0, 20), heraldry["silk_hi"], 1.8)
+	draw_line(floor_center + Vector2(-74.0, 0.0), floor_center + Vector2(74.0, 0.0), heraldry["metal_mid"], 1.8)
+	draw_colored_polygon(PackedVector2Array([
+		floor_center + Vector2(0.0, -6.5), floor_center + Vector2(10.0, 0.0),
+		floor_center + Vector2(0.0, 6.5), floor_center + Vector2(-10.0, 0.0)
+	]), heraldry["silk_hi"])
+	prims += 4
+	prims += _draw_compass_bell_rosette(Vector2(0.0, -328.0), 34.0, heraldry, reduced_flash, true)
+	return prims
+
+func _draw_tier_brazier(anchor: Vector2, heraldry: Dictionary, reduced_flash: bool, scale_factor: float = 1.0) -> int:
+	var prims := 0
+	var rank: int = int(heraldry["rank"])
+	var metal_dark: Color = heraldry["metal_dark"]
+	var metal_mid: Color = heraldry["metal_mid"]
+	var metal_hi: Color = heraldry["metal_hi"]
+	var flame_outer: Color = heraldry["flame_outer"]
+	var flame_core: Color = heraldry["flame_core"]
+	var s := scale_factor
+	# Forged stone corbel & tiered bronze/silvered/gilded bowl
+	draw_colored_polygon(PackedVector2Array([
+		anchor + Vector2(-14.0 * s, 0.0), anchor + Vector2(14.0 * s, 0.0),
+		anchor + Vector2(8.0 * s, 14.0 * s), anchor + Vector2(-8.0 * s, 14.0 * s)
+	]), metal_dark)
+	draw_colored_polygon(PackedVector2Array([
+		anchor + Vector2(-18.0 * s, -12.0 * s), anchor + Vector2(18.0 * s, -12.0 * s),
+		anchor + Vector2(13.0 * s, 0.0), anchor + Vector2(-13.0 * s, 0.0)
+	]), metal_mid)
+	draw_line(anchor + Vector2(-19.0 * s, -12.0 * s), anchor + Vector2(19.0 * s, -12.0 * s), metal_hi, 2.4)
+	prims += 3
+	# Flame plume scales with trial tier (bronze -> silvered-salt -> gilded crimson-gold)
+	var flame_h := (26.0 + float(rank) * 7.0) * s
+	var halo_alpha := 0.14 if reduced_flash else (0.28 if rank == 3 else 0.20)
+	draw_circle(anchor + Vector2(0.0, -14.0 * s - flame_h * 0.35), 20.0 * s + float(rank) * 3.5, Color(flame_outer.r, flame_outer.g, flame_outer.b, halo_alpha))
+	draw_colored_polygon(PackedVector2Array([
+		anchor + Vector2(-11.0 * s, -12.0 * s),
+		anchor + Vector2(-6.0 * s, -12.0 * s - flame_h * 0.62),
+		anchor + Vector2(0.0, -12.0 * s - flame_h),
+		anchor + Vector2(6.0 * s, -12.0 * s - flame_h * 0.62),
+		anchor + Vector2(11.0 * s, -12.0 * s),
+	]), flame_outer)
+	draw_colored_polygon(PackedVector2Array([
+		anchor + Vector2(-5.5 * s, -12.0 * s),
+		anchor + Vector2(0.0, -12.0 * s - flame_h * 0.68),
+		anchor + Vector2(5.5 * s, -12.0 * s),
+	]), flame_core)
+	prims += 3
+	return prims
+
+func _draw_boundary_pillars_and_braziers(palette: Dictionary, heraldry: Dictionary, use_themed: bool, reduced_flash: bool) -> int:
+	var prims := 0
+	var rank: int = int(heraldry["rank"])
+	var pillar_col: Color = palette["column"] if use_themed else Color("232530")
+	var pillar_hi: Color = palette["column_hi"] if use_themed else Color("4a4e61")
+	var metal_mid: Color = heraldry["metal_mid"]
+	var metal_hi: Color = heraldry["metal_hi"]
+	var silk: Color = heraldry["silk"]
+	for side: float in [-1.0, 1.0]:
+		var edge_x := side * 600.0
+		var body_left := edge_x - (28.0 if side < 0.0 else 0.0)
+		draw_rect(Rect2(body_left, -476.0, 28.0, 524.0), pillar_col)
+		draw_line(Vector2(edge_x, -476.0), Vector2(edge_x, 48.0), metal_hi, 2.4)
+		draw_line(Vector2(edge_x - side * 12.0, -460.0), Vector2(edge_x - side * 12.0, 32.0), pillar_hi, 1.6)
+		prims += 3
+		for cy: float in [-380.0, -240.0, -108.0, 0.0]:
+			draw_rect(Rect2(body_left - 2.0, cy - 5.0, 32.0, 10.0), metal_mid)
+			draw_line(Vector2(body_left - 2.0, cy - 5.0), Vector2(body_left + 30.0, cy - 5.0), metal_hi, 1.4)
+			prims += 2
+		var tassel_x := edge_x - side * 10.0
+		draw_line(Vector2(tassel_x, -375.0), Vector2(tassel_x, -318.0), silk, 3.0)
+		draw_circle(Vector2(tassel_x, -318.0), 3.6, metal_hi)
+		prims += 2
+		var brazier_x := edge_x - side * 34.0
+		prims += _draw_tier_brazier(Vector2(brazier_x, -108.0), heraldry, reduced_flash, 1.0)
+		if rank >= 2:
+			prims += _draw_tier_brazier(Vector2(brazier_x, -246.0), heraldry, reduced_flash, 0.78 if rank == 2 else 0.92)
+	return prims
+
+func _draw_elevated_ledges(palette: Dictionary, heraldry: Dictionary) -> int:
+	var prims := 0
+	var floor_col: Color = palette["floor"]
+	var trim_col: Color = palette["trim"]
+	var metal_hi: Color = heraldry["metal_hi"]
+	var metal_dark: Color = heraldry["metal_dark"]
+	var tier_cap := trim_col.lerp(metal_hi, 0.45 if int(heraldry["rank"]) >= 2 else 0.20)
+	for world_rect: Rect2 in elevated_platform_rects:
+		var rect := Rect2(world_rect.position - ORIGIN, world_rect.size)
+		draw_line(Vector2(rect.position.x + 14.0, rect.end.y), Vector2(rect.position.x + 14.0, 0.0), Color(trim_col.r, trim_col.g, trim_col.b, 0.20), 3.0)
+		draw_line(Vector2(rect.end.x - 14.0, rect.end.y), Vector2(rect.end.x - 14.0, 0.0), Color(trim_col.r, trim_col.g, trim_col.b, 0.20), 3.0)
+		# Main carved stone ledge body + metallic upper coping + underside shadow trim
+		draw_rect(rect, floor_col)
+		draw_rect(Rect2(rect.position, Vector2(rect.size.x, 4.5)), tier_cap)
+		draw_line(Vector2(rect.position.x, rect.end.y), Vector2(rect.end.x, rect.end.y), metal_dark, 2.2)
+		# Twin forged underside corbel brackets
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(rect.position.x + 8.0, rect.end.y),
+			Vector2(rect.position.x + 28.0, rect.end.y),
+			Vector2(rect.position.x + 14.0, rect.end.y + 12.0),
+		]), metal_dark)
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(rect.end.x - 28.0, rect.end.y),
+			Vector2(rect.end.x - 8.0, rect.end.y),
+			Vector2(rect.end.x - 14.0, rect.end.y + 12.0),
+		]), metal_dark)
+		# Center heraldic rivet stud
+		draw_circle(Vector2(rect.get_center().x, rect.position.y + rect.size.y * 0.55), 2.5, metal_hi)
+		prims += 8
+	return prims
+
+func _draw_wave_preview_sigils(heraldry: Dictionary, reduced_flash: bool) -> int:
+	var prims := 0
+	var ratio := clampf(1.0 - pending_wave_timer / WAVE_PREVIEW_SECONDS, 0.0, 1.0)
+	var base_alpha := (0.34 + 0.28 * ratio) if reduced_flash else (0.48 + 0.46 * ratio)
+	var sigil_col := Color(0.95, 0.74, 0.38, base_alpha)
+	var crimson_col := Color(0.86, 0.26, 0.36, base_alpha * 0.92)
+	var metal_hi: Color = heraldry["metal_hi"]
+	for world_spawn_x: float in pending_wave_positions:
+		var spawn_x := world_spawn_x - ORIGIN.x
+		var floor_pt := Vector2(spawn_x, -2.0)
+		var outer_rx := 34.0 + (1.0 - ratio) * 14.0
+		var inner_rx := 12.0 + ratio * 20.0
+		draw_polyline(_ellipse_polyline(floor_pt, outer_rx, 7.5, 24), sigil_col, 2.2)
+		draw_polyline(_ellipse_polyline(floor_pt, inner_rx, 4.5, 20), crimson_col, 2.0)
+		draw_line(Vector2(spawn_x - 30.0, -2.0), Vector2(spawn_x + 30.0, -2.0), Color(metal_hi.r, metal_hi.g, metal_hi.b, base_alpha), 3.0)
+		draw_line(Vector2(spawn_x, -4.0), Vector2(spawn_x, -48.0 - 30.0 * ratio), sigil_col, 2.4)
+		var apex_y := -48.0 - 30.0 * ratio
+		draw_polyline(PackedVector2Array([
+			Vector2(spawn_x - 9.0, apex_y + 10.0),
+			Vector2(spawn_x, apex_y),
+			Vector2(spawn_x + 9.0, apex_y + 10.0),
+		]), crimson_col, 2.0)
+		prims += 5
+	return prims
+
+func _draw() -> void:
+	_draw_count += 1
+	var theme_key := arena_theme if THEME_PALETTES.has(arena_theme) else resolve_chapter_theme(bout)
+	var palette: Dictionary = THEME_PALETTES.get(theme_key, THEME_PALETTES["moss"])
+	var heraldry: Dictionary = tier_heraldry(statue_tier)
+	var use_themed := bool(bout.get("boss", false)) and statue_tier != "attuned"
+	var reduced_flash := _is_reduced_flash()
+	var prims := 0
+	draw_set_transform(ORIGIN, 0.0, Vector2.ONE)
+	prims += _draw_sanctum_backdrop(palette, heraldry, use_themed, reduced_flash)
+	prims += _draw_chapter_columns_and_banners(palette, heraldry, theme_key, use_themed)
+	prims += _draw_rear_balustrade(palette, heraldry, use_themed)
+	prims += _draw_colosseum_floor_and_rosette(palette, heraldry, use_themed, reduced_flash)
+	prims += _draw_boundary_pillars_and_braziers(palette, heraldry, use_themed, reduced_flash)
 	if use_themed:
-		for rect: Rect2 in elevated_platform_rects:
-			draw_rect(rect, palette["floor"])
-			draw_line(rect.position, Vector2(rect.end.x, rect.position.y), seam_col, 3.0)
-			draw_line(Vector2(rect.position.x + 12.0, rect.end.y), Vector2(rect.position.x + 12.0, ORIGIN.y), Color(seam_col.r, seam_col.g, seam_col.b, 0.22), 2.0)
-			draw_line(Vector2(rect.end.x - 12.0, rect.end.y), Vector2(rect.end.x - 12.0, ORIGIN.y), Color(seam_col.r, seam_col.g, seam_col.b, 0.22), 2.0)
+		prims += _draw_elevated_ledges(palette, heraldry)
+	var sigil_count := 0
 	if pending_wave_timer > 0.0:
-		var ratio := clampf(1.0 - pending_wave_timer / WAVE_PREVIEW_SECONDS, 0.0, 1.0)
-		var marker_color := Color(0.95, 0.72, 0.36, 0.45 + 0.45 * ratio)
-		for spawn_x: float in pending_wave_positions:
-			draw_line(Vector2(spawn_x - 28.0, ORIGIN.y - 2.0), Vector2(spawn_x + 28.0, ORIGIN.y - 2.0), marker_color, 4.0)
-			draw_line(Vector2(spawn_x, ORIGIN.y - 4.0), Vector2(spawn_x, ORIGIN.y - 42.0 - 24.0 * ratio), marker_color, 2.0)
+		sigil_count = pending_wave_positions.size()
+		prims += _draw_wave_preview_sigils(heraldry, reduced_flash)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_last_draw_theme = theme_key
+	_last_draw_tier = statue_tier
+	_last_draw_tier_style = String(heraldry["style"])
+	_last_draw_primitives = prims
+	_last_draw_sigil_count = sigil_count
+	_last_draw_reduced_flash = reduced_flash
 
 func _floor(offset: Vector2, extent: Vector2) -> void:
 	var body := StaticBody2D.new()

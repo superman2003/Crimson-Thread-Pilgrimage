@@ -5,19 +5,162 @@ const FIELD_CONTRACTS := preload("res://scripts/field_contracts.gd")
 const DEFAULT_SPAWN_CONTACT_GRACE_SECONDS := 0.2
 const OVERHEAD_DODGE_MAX_SECONDS := 2.0
 const OVERHEAD_HORIZONTAL_MARGIN := 32.0
+const TRIAL_GLYPH_TYPES: Array[String] = ["combat_wave", "aerial", "no_heal", "time_trial", "precision"]
+const REGION_THEMES: Array[String] = ["moss", "rain", "salt", "greenhouse", "obsidian", "crown"]
+const REGION_PALETTES := {
+    "moss": {"stone": Color("#273028"), "stone_hi": Color("#4a5d4d"), "iron": Color("#1d231e"), "bronze_dark": Color("#4c3c27"), "bronze_mid": Color("#8e6d3e"), "bronze_hi": Color("#d8b66c"), "silk": Color("#b83c48"), "accent": Color("#79aa86"), "wax": Color("#9c2332"), "gold": Color("#ebd082")},
+    "rain": {"stone": Color("#232b34"), "stone_hi": Color("#475866"), "iron": Color("#192026"), "bronze_dark": Color("#543826"), "bronze_mid": Color("#9f6640"), "bronze_hi": Color("#e09f63"), "silk": Color("#b83b46"), "accent": Color("#6ea4ba"), "wax": Color("#a12432"), "gold": Color("#ebb973")},
+    "salt": {"stone": Color("#30333b"), "stone_hi": Color("#6d7280"), "iron": Color("#1e2027"), "bronze_dark": Color("#4b4c57"), "bronze_mid": Color("#9498a6"), "bronze_hi": Color("#dfe3ec"), "silk": Color("#b53746"), "accent": Color("#d8be7c"), "wax": Color("#9e2234"), "gold": Color("#f0d890")},
+    "greenhouse": {"stone": Color("#272e23"), "stone_hi": Color("#535e43"), "iron": Color("#1b2118"), "bronze_dark": Color("#4f4127"), "bronze_mid": Color("#947842"), "bronze_hi": Color("#dbc370"), "silk": Color("#ba3b4b"), "accent": Color("#94b572"), "wax": Color("#a32436"), "gold": Color("#edd47e")},
+    "obsidian": {"stone": Color("#221c28"), "stone_hi": Color("#4a3d54"), "iron": Color("#16121b"), "bronze_dark": Color("#533429"), "bronze_mid": Color("#995843"), "bronze_hi": Color("#e08f65"), "silk": Color("#c43344"), "accent": Color("#df9d66"), "wax": Color("#ad2132"), "gold": Color("#f0c678")},
+    "crown": {"stone": Color("#251f2c"), "stone_hi": Color("#5b4c63"), "iron": Color("#18131d"), "bronze_dark": Color("#5c4424"), "bronze_mid": Color("#b58c44"), "bronze_hi": Color("#f0d484"), "silk": Color("#c93046"), "accent": Color("#d45368"), "wax": Color("#b01f36"), "gold": Color("#f7df94")},
+}
+
+
+class VisualCraft:
+    static func canonical_region_theme(region_id: String) -> String:
+        var low := region_id.strip_edges().to_lower()
+        if low.contains("rain") or low.contains("foundry") or low.contains("ch02"):
+            return "rain"
+        if low.contains("salt") or low.contains("archive") or low.contains("ch03"):
+            return "salt"
+        if low.contains("greenhouse") or low.contains("string") or low.contains("ch04"):
+            return "greenhouse"
+        if low.contains("obsidian") or low.contains("pilgrim") or low.contains("ch05"):
+            return "obsidian"
+        if low.contains("crown") or low.contains("ch06"):
+            return "crown"
+        return "moss"
+
+    static func resolve_trial_glyph_type(challenge: Dictionary) -> String:
+        var raw := String(challenge.get("trial_glyph", challenge.get("rule", challenge.get("trial_rule", "")))).strip_edges().to_lower()
+        if TRIAL_GLYPH_TYPES.has(raw):
+            return raw
+        if raw.contains("aerial") or raw.contains("airborne") or raw.contains("pogo"):
+            return "aerial"
+        if raw.contains("no_heal") or raw.contains("unscathed") or raw.contains("fragile"):
+            return "no_heal"
+        if raw.contains("time") or raw.contains("timed") or raw.contains("sprint"):
+            return "time_trial"
+        if raw.contains("precision") or raw.contains("duel"):
+            return "precision"
+        var kind := String(challenge.get("kind", "")).strip_edges().to_lower()
+        if kind == "fragile_courier" or bool(challenge.get("no_heal", false)):
+            return "no_heal"
+        if float(challenge.get("time_limit_seconds", 0.0)) > 0.0:
+            return "time_trial"
+        var overhead: Variant = challenge.get("airborne_overhead_rooms", [])
+        if overhead is Array and not overhead.is_empty():
+            return "aerial"
+        if kind == "optional_boss" or kind == "tracking_hunt":
+            return "precision"
+        return "combat_wave"
+
+    static func is_reduced_flash(node: Node) -> bool:
+        if node == null or not is_instance_valid(node):
+            return false
+        var host := LEVEL_HOST.of(node)
+        var candidate: Variant = host.get("player") if (host != null and is_instance_valid(host)) else null
+        if not (candidate is Node and is_instance_valid(candidate)):
+            var parent := node.get_parent()
+            if parent != null and is_instance_valid(parent) and parent.has_meta("accessibility"):
+                candidate = parent
+        if candidate is Node and is_instance_valid(candidate) and (candidate as Node).has_meta("accessibility"):
+            var acc: Variant = (candidate as Node).get_meta("accessibility", {})
+            if acc is Dictionary:
+                return not bool(acc.get("flash_enabled", true))
+        return false
+
+    static func draw_relief_glyph(canvas: CanvasItem, center: Vector2, glyph: String, primary: Color, accent: Color, s: float = 1.0) -> int:
+        match glyph:
+            "aerial":
+                canvas.draw_polyline(PackedVector2Array([
+                    center + Vector2(-8.0 * s, 2.0 * s), center + Vector2(0.0, -7.0 * s), center + Vector2(8.0 * s, 2.0 * s)
+                ]), primary, 2.0)
+                canvas.draw_polyline(PackedVector2Array([
+                    center + Vector2(-5.5 * s, 6.5 * s), center + Vector2(0.0, -1.0 * s), center + Vector2(5.5 * s, 6.5 * s)
+                ]), accent, 1.8)
+                return 2
+            "no_heal":
+                canvas.draw_polyline(PackedVector2Array([
+                    center + Vector2(-5.5 * s, -6.5 * s), center + Vector2(5.5 * s, -6.5 * s),
+                    center + Vector2(4.0 * s, 2.0 * s), center + Vector2(0.0, 6.5 * s),
+                    center + Vector2(-4.0 * s, 2.0 * s), center + Vector2(-5.5 * s, -6.5 * s)
+                ]), primary, 1.8)
+                canvas.draw_line(center + Vector2(-7.0 * s, 6.5 * s), center + Vector2(7.0 * s, -6.5 * s), accent, 2.2)
+                return 2
+            "time_trial":
+                canvas.draw_polyline(PackedVector2Array([
+                    center + Vector2(-6.0 * s, -6.5 * s), center + Vector2(6.0 * s, -6.5 * s),
+                    center + Vector2(-6.0 * s, 6.5 * s), center + Vector2(6.0 * s, 6.5 * s),
+                    center + Vector2(-6.0 * s, -6.5 * s)
+                ]), primary, 1.8)
+                canvas.draw_line(center + Vector2(0.0, -4.0 * s), center + Vector2(0.0, 4.0 * s), accent, 1.8)
+                return 2
+            "precision":
+                canvas.draw_polyline(PackedVector2Array([
+                    center + Vector2(0.0, -7.5 * s), center + Vector2(7.0 * s, 0.0),
+                    center + Vector2(0.0, 7.5 * s), center + Vector2(-7.0 * s, 0.0),
+                    center + Vector2(0.0, -7.5 * s)
+                ]), primary, 1.8)
+                canvas.draw_line(center + Vector2(0.0, -8.5 * s), center + Vector2(0.0, 8.5 * s), accent, 1.6)
+                return 2
+            _:
+                canvas.draw_line(center + Vector2(-6.5 * s, -6.5 * s), center + Vector2(6.5 * s, 6.5 * s), primary, 2.0)
+                canvas.draw_line(center + Vector2(6.5 * s, -6.5 * s), center + Vector2(-6.5 * s, 6.5 * s), primary, 2.0)
+                canvas.draw_line(center + Vector2(-5.0 * s, 7.0 * s), center + Vector2(5.0 * s, 7.0 * s), accent, 1.8)
+                return 3
+
+
+static func canonical_region_theme(region_id: String) -> String:
+    return VisualCraft.canonical_region_theme(region_id)
+
+
+static func region_palette(region_id: String) -> Dictionary:
+    return REGION_PALETTES.get(VisualCraft.canonical_region_theme(region_id), REGION_PALETTES["moss"])
+
+
+static func resolve_trial_glyph_type(challenge: Dictionary) -> String:
+    return VisualCraft.resolve_trial_glyph_type(challenge)
 
 
 class EchoTrialBellVisual extends Node2D:
+    const VICTORY_BURST_DURATION := 0.85
+    const FAIL_CUE_DURATION := 0.65
     var state := "ready" # "ready", "pending", "cleared"
     var challenge_kind := "arena"
+    var region_theme := "moss"
+    var glyph_type := "combat_wave"
+    var trial_active := false
+    var progress_ratio := 0.0
+    var grace_ratio := 0.0
+    var condition_state := "idle" # "idle", "intact", "warning", "failed", "cleared"
     var motion := DECORATIVE_MOTION.new()
     var _strike_amp := 0.0
     var _sway_angle := 0.0
+    var _victory_burst_timer := 0.0
+    var _fail_cue_timer := 0.0
     var _static_settled := false
+    var _local_bounds: Array[Rect2] = [Rect2(-88.0, -96.0, 176.0, 168.0)]
+    var _draw_count := 0
+    var _last_draw_primitives := 0
+    var _last_draw_reduced_flash := false
+    var _last_draw_glyph := "combat_wave"
+    var _last_draw_condition := "idle"
+    var _last_victory_burst_active := false
 
-    func configure(initial_state: String, kind_value: String = "arena") -> void:
+    func configure(initial_state: String, kind_value: String = "arena", region_id: String = "", glyph_override: String = "") -> void:
         state = initial_state
         challenge_kind = kind_value
+        region_theme = VisualCraft.canonical_region_theme(region_id)
+        if TRIAL_GLYPH_TYPES.has(glyph_override):
+            glyph_type = glyph_override
+        else:
+            glyph_type = VisualCraft.resolve_trial_glyph_type({"kind": kind_value})
+        condition_state = "cleared" if state == "cleared" else "idle"
+        progress_ratio = 1.0 if state == "cleared" else 0.0
+        grace_ratio = 0.0
+        trial_active = false
         queue_redraw()
 
     func set_state(new_state: String) -> void:
@@ -25,6 +168,15 @@ class EchoTrialBellVisual extends Node2D:
         if state == "cleared":
             _strike_amp = 0.0
             _sway_angle = 0.0
+            trial_active = false
+            progress_ratio = 1.0
+            grace_ratio = 0.0
+            condition_state = "cleared"
+        elif state == "pending":
+            trial_active = false
+            progress_ratio = 1.0
+            grace_ratio = 0.0
+            condition_state = "intact"
         queue_redraw()
 
     func strike() -> void:
@@ -32,16 +184,63 @@ class EchoTrialBellVisual extends Node2D:
             _strike_amp = 1.0
         queue_redraw()
 
+    func set_trial_progress(ratio: float, cond_state: String = "intact", grace_val: float = 0.0, active: bool = true) -> void:
+        var next_ratio := clampf(ratio, 0.0, 1.0)
+        var next_grace := clampf(grace_val, 0.0, 1.0)
+        if trial_active == active and condition_state == cond_state and absf(progress_ratio - next_ratio) < 0.002 and absf(grace_ratio - next_grace) < 0.002:
+            return
+        trial_active = active
+        progress_ratio = next_ratio
+        grace_ratio = next_grace
+        condition_state = cond_state
+        queue_redraw()
+
+    func trigger_victory_seal() -> void:
+        _victory_burst_timer = VICTORY_BURST_DURATION
+        _fail_cue_timer = 0.0
+        trial_active = false
+        progress_ratio = 1.0
+        grace_ratio = 0.0
+        condition_state = "cleared"
+        queue_redraw()
+
+    func trigger_condition_failed() -> void:
+        _fail_cue_timer = FAIL_CUE_DURATION
+        trial_active = false
+        grace_ratio = 0.0
+        condition_state = "failed"
+        queue_redraw()
+
     func _process(delta: float) -> void:
+        var step_dt := clampf(delta, 0.0, 0.1) if (is_finite(delta) and delta > 0.0) else 0.0
+        var transient_dirty := false
+        if _victory_burst_timer > 0.0 and step_dt > 0.0:
+            _victory_burst_timer = maxf(0.0, _victory_burst_timer - step_dt)
+            transient_dirty = true
+        if _fail_cue_timer > 0.0 and step_dt > 0.0:
+            _fail_cue_timer = maxf(0.0, _fail_cue_timer - step_dt)
+            if _fail_cue_timer <= 0.0 and state == "ready" and not trial_active:
+                condition_state = "idle"
+                progress_ratio = 0.0
+            transient_dirty = true
         if not DECORATIVE_MOTION.enabled:
             if not _static_settled or not is_zero_approx(_sway_angle) or not is_zero_approx(_strike_amp):
                 _static_settled = true
                 _sway_angle = 0.0
                 _strike_amp = 0.0
                 queue_redraw()
+            elif transient_dirty:
+                queue_redraw()
             return
         _static_settled = false
-        if not motion.step(self, delta):
+        if transient_dirty:
+            queue_redraw()
+        if state == "cleared" and not trial_active and _strike_amp <= 0.01 and _victory_burst_timer <= 0.0 and _fail_cue_timer <= 0.0:
+            if not is_zero_approx(_sway_angle):
+                _sway_angle = 0.0
+                queue_redraw()
+            return
+        if not motion.step(self, delta, _local_bounds):
             return
         var next_angle := 0.0
         if _strike_amp > 0.01:
@@ -54,49 +253,124 @@ class EchoTrialBellVisual extends Node2D:
             queue_redraw()
 
     func _draw() -> void:
-        var iron := Color("#232528")
-        var iron_hi := Color("#4e5359")
-        var stone := Color("#2b2d2b")
-        var bronze_dark := Color("#4c3c27") if state != "cleared" else Color("#35403b")
-        var bronze_mid := Color("#8a6a3c") if state != "cleared" else Color("#54665c")
-        var bronze_hi := Color("#d8b66c") if state != "cleared" else Color("#879c8f")
-        var cord_col := Color("#b83c48") if state != "cleared" else Color("#6e4348")
-        var glow_col := Color("#e8c872") if state == "pending" else Color("#d29b54")
+        _draw_count += 1
+        var pal: Dictionary = REGION_PALETTES.get(region_theme, REGION_PALETTES["moss"])
+        var reduced_flash := VisualCraft.is_reduced_flash(self)
+        var prims := 0
+        var iron: Color = pal["iron"]
+        var stone: Color = pal["stone"]
+        var stone_hi: Color = pal["stone_hi"]
+        var bronze_dark: Color = pal["bronze_dark"] if state != "cleared" else Color("#35403b")
+        var bronze_mid: Color = pal["bronze_mid"] if state != "cleared" else Color("#54665c")
+        var bronze_hi: Color = pal["bronze_hi"] if state != "cleared" else Color("#95aa9d")
+        var silk_col: Color = pal["silk"] if state != "cleared" else Color("#784850")
+        var accent: Color = pal["accent"]
+        var gold: Color = pal["gold"]
+        var wax: Color = pal["wax"]
+        var pulse := 0.58 if (not DECORATIVE_MOTION.enabled or state == "cleared") else 0.58 + 0.28 * sin(motion.elapsed * 2.6)
 
-        # Stone plinth & wrought-iron hanging gallows arch
-        draw_rect(Rect2(-24.0, 28.0, 48.0, 10.0), stone)
-        draw_line(Vector2(-24.0, 28.0), Vector2(24.0, 28.0), iron_hi, 1.8)
-        draw_polyline(PackedVector2Array([
-            Vector2(-19.0, 28.0), Vector2(-19.0, -34.0), Vector2(-11.0, -44.0),
-            Vector2(11.0, -44.0), Vector2(19.0, -34.0), Vector2(19.0, 28.0)
-        ]), iron, 4.5, true)
-        draw_polyline(PackedVector2Array([
-            Vector2(-18.0, 26.0), Vector2(-18.0, -33.0), Vector2(-10.0, -43.0),
-            Vector2(10.0, -43.0), Vector2(18.0, -33.0), Vector2(18.0, 26.0)
-        ]), iron_hi, 1.3, true)
-        # Decorative upper finial crossbeam
-        draw_line(Vector2(-15.0, -36.0), Vector2(15.0, -36.0), iron, 3.0)
+        # Stepped forged stone-and-bronze trial stele plinth & backing tablet
+        draw_rect(Rect2(-28.0, 28.0, 56.0, 12.0), stone)
+        draw_rect(Rect2(-24.0, 24.0, 48.0, 5.0), stone_hi)
+        draw_line(Vector2(-28.0, 28.0), Vector2(28.0, 28.0), bronze_hi, 1.8)
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(-21.0, 24.0), Vector2(-21.0, -34.0), Vector2(-12.0, -46.0),
+            Vector2(12.0, -46.0), Vector2(21.0, -34.0), Vector2(21.0, 24.0)
+        ]), stone.darkened(0.22))
+        prims += 4
+        # Wrought-iron & bronze gallows arch framing the trial bell
+        var arch_pts := PackedVector2Array([
+            Vector2(-20.0, 26.0), Vector2(-20.0, -34.0), Vector2(-11.0, -45.0),
+            Vector2(11.0, -45.0), Vector2(20.0, -34.0), Vector2(20.0, 26.0)
+        ])
+        draw_polyline(arch_pts, iron, 4.5)
+        draw_polyline(arch_pts, stone_hi, 1.5)
+        draw_line(Vector2(-16.0, -36.0), Vector2(16.0, -36.0), iron, 3.0)
+        prims += 3
 
-        # Acoustic resonance ring behind ready/pending bell
-        if state != "cleared":
-            var pulse := 0.55 if not DECORATIVE_MOTION.enabled else 0.55 + 0.30 * sin(motion.elapsed * 2.6)
-            var ring_r := 22.0 if state == "ready" else 25.0
-            draw_arc(Vector2(0.0, -10.0), ring_r, 0.0, TAU, 28, Color(glow_col.r, glow_col.g, glow_col.b, 0.32 * pulse), 2.0, true)
+        # Pediment relief medallion with distinct challenge-type glyph
+        draw_circle(Vector2(0.0, -56.0), 11.5, iron)
+        draw_arc(Vector2(0.0, -56.0), 11.5, 0.0, TAU, 20, bronze_hi, 1.8)
+        prims += 2 + VisualCraft.draw_relief_glyph(self, Vector2(0.0, -56.0), glyph_type, gold if state != "cleared" else bronze_hi, silk_col if glyph_type == "no_heal" else accent, 0.88)
 
-        # Hanging bell pivoted at top crossbeam
-        var pivot := Vector2(0.0, -36.0)
-        draw_set_transform(pivot, _sway_angle, Vector2.ONE)
-        # Crimson suspension cord & crown loop
-        draw_line(Vector2(0.0, 0.0), Vector2(0.0, 10.0), cord_col, 2.5)
-        draw_arc(Vector2(0.0, 11.0), 4.2, PI, TAU, 10, bronze_hi, 2.0, true)
-        # Flared bronze bell silhouette
+        # Twin flanking forged bronze brazier bowls
+        var flame_outer := Color("#d4783b")
+        var flame_core := Color("#f5d682")
+        if condition_state == "failed" or _fail_cue_timer > 0.0:
+            flame_outer = Color("#6e4c52")
+            flame_core = Color("#a8646a")
+        elif condition_state == "warning":
+            flame_outer = Color("#e05e34")
+            flame_core = Color("#ffd98a")
+        elif trial_active:
+            flame_outer = silk_col.lerp(gold, 0.35)
+            flame_core = Color("#fff0bc")
+        elif state == "cleared":
+            flame_outer = Color("#5f8a78")
+            flame_core = Color("#a6cbb9")
+        var flame_h := 13.0 if trial_active else (7.0 if state == "cleared" else 10.0)
+        if DECORATIVE_MOTION.enabled and state != "cleared":
+            flame_h += sin(motion.elapsed * 5.2) * 1.6
+        for side: float in [-1.0, 1.0]:
+            var bx := side * 26.0
+            draw_colored_polygon(PackedVector2Array([
+                Vector2(bx - 6.0, -14.0), Vector2(bx + 6.0, -14.0),
+                Vector2(bx + 4.0, -8.0), Vector2(bx - 4.0, -8.0)
+            ]), bronze_mid)
+            draw_line(Vector2(bx - 6.5, -14.0), Vector2(bx + 6.5, -14.0), bronze_hi, 1.6)
+            draw_colored_polygon(PackedVector2Array([
+                Vector2(bx - 4.0, -14.0), Vector2(bx, -14.0 - flame_h), Vector2(bx + 4.0, -14.0)
+            ]), flame_outer)
+            draw_colored_polygon(PackedVector2Array([
+                Vector2(bx - 2.0, -14.0), Vector2(bx, -14.0 - flame_h * 0.58), Vector2(bx + 2.0, -14.0)
+            ]), flame_core)
+            prims += 4
+
+        # Radial progress / timer arc ring & condition-intact vs warning vs failed cues
+        var ring_center := Vector2(0.0, -10.0)
+        if trial_active or grace_ratio > 0.01 or _fail_cue_timer > 0.0:
+            var track_alpha := 0.28 if reduced_flash else 0.42
+            draw_arc(ring_center, 33.0, 0.0, TAU, 32, Color(bronze_hi.r, bronze_hi.g, bronze_hi.b, track_alpha), 2.2)
+            prims += 1
+            if _fail_cue_timer > 0.0 or condition_state == "failed":
+                var fail_ratio := clampf(_fail_cue_timer / FAIL_CUE_DURATION, 0.25, 1.0)
+                var fail_col := Color(0.84, 0.24, 0.30, (0.45 if reduced_flash else 0.80) * fail_ratio)
+                draw_arc(ring_center, 33.0, 0.0, TAU, 24, fail_col, 2.8)
+                draw_line(ring_center + Vector2(-13.0, -13.0), ring_center + Vector2(13.0, 13.0), fail_col, 2.4)
+                draw_line(ring_center + Vector2(13.0, -13.0), ring_center + Vector2(-13.0, 13.0), fail_col, 2.4)
+                prims += 3
+            else:
+                var sweep := maxf(0.18, TAU * progress_ratio)
+                var prog_col := Color("#54c98f") if condition_state == "intact" else Color("#f0a642")
+                if reduced_flash:
+                    prog_col.a = 0.72
+                draw_arc(ring_center, 33.0, -PI * 0.5, -PI * 0.5 + sweep, 28, prog_col, 3.0)
+                # Top condition-intact diamond pip
+                draw_colored_polygon(PackedVector2Array([
+                    ring_center + Vector2(0.0, -38.0), ring_center + Vector2(4.0, -33.0),
+                    ring_center + Vector2(0.0, -28.0), ring_center + Vector2(-4.0, -33.0)
+                ]), prog_col)
+                prims += 2
+                if grace_ratio > 0.01:
+                    var timer_col := Color(0.95, 0.58, 0.26, 0.62 if reduced_flash else 0.92)
+                    draw_arc(ring_center, 39.0, -PI * 0.5, -PI * 0.5 - TAU * grace_ratio, 28, timer_col, 2.6)
+                    prims += 1
+        elif state != "cleared":
+            var ring_r := 23.0 if state == "ready" else 27.0
+            var ring_alpha := (0.20 if reduced_flash else 0.34) * pulse
+            draw_arc(ring_center, ring_r, 0.0, TAU, 28, Color(gold.r, gold.g, gold.b, ring_alpha), 2.0)
+            prims += 1
+
+        # Hanging flared bronze echo bell pivoted at top crossbeam
+        draw_set_transform(Vector2(0.0, -36.0), _sway_angle, Vector2.ONE)
+        draw_line(Vector2(0.0, 0.0), Vector2(0.0, 10.0), silk_col, 2.5)
+        draw_arc(Vector2(0.0, 11.0), 4.2, PI, TAU, 10, bronze_hi, 2.0)
         var bell_body := PackedVector2Array([
             Vector2(-7.0, 13.0), Vector2(7.0, 13.0),
             Vector2(11.0, 28.0), Vector2(16.0, 39.0),
             Vector2(-16.0, 39.0), Vector2(-11.0, 28.0)
         ])
         draw_colored_polygon(bell_body, bronze_mid)
-        # Left bevel highlight & right shade
         draw_colored_polygon(PackedVector2Array([
             Vector2(-6.0, 14.0), Vector2(-1.5, 14.0),
             Vector2(-4.5, 38.0), Vector2(-13.0, 38.0)
@@ -105,26 +379,253 @@ class EchoTrialBellVisual extends Node2D:
             Vector2(3.0, 14.0), Vector2(6.5, 14.0),
             Vector2(14.5, 38.0), Vector2(7.0, 38.0)
         ]), bronze_dark)
-        # Acoustic waist bands & rim lip
         draw_line(Vector2(-10.0, 25.0), Vector2(10.0, 25.0), bronze_dark, 2.0)
         draw_line(Vector2(-15.5, 38.5), Vector2(15.5, 38.5), bronze_hi, 2.2)
-        draw_polyline(bell_body, bronze_dark, 1.6, true)
-        # Clapper + braided crimson trial tassel
+        draw_polyline(bell_body, bronze_dark, 1.6)
         draw_line(Vector2(0.0, 38.0), Vector2(0.0, 45.0), iron, 2.2)
-        draw_circle(Vector2(0.0, 46.0), 3.4, bronze_hi if state != "cleared" else iron_hi)
+        draw_circle(Vector2(0.0, 46.0), 3.4, bronze_hi if state != "cleared" else stone_hi)
         if challenge_kind == "tracking_hunt" or challenge_kind == "optional_boss":
-            draw_line(Vector2(0.0, 49.0), Vector2(0.0, 56.0), cord_col, 2.0)
+            draw_line(Vector2(0.0, 49.0), Vector2(0.0, 56.0), silk_col, 2.0)
         draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+        prims += 11
 
-        # Cleared seal mark on plinth
+        # Permanent ceremonial wax-and-gold completion seal on plinth when cleared
         if state == "cleared":
-            draw_rect(Rect2(-12.0, 31.0, 24.0, 3.0), Color("#7d9b89"))
+            draw_line(Vector2(-4.0, 35.0), Vector2(-10.0, 45.0), gold, 2.2)
+            draw_line(Vector2(4.0, 35.0), Vector2(10.0, 45.0), silk_col, 2.2)
+            draw_circle(Vector2(0.0, 33.0), 7.0, wax)
+            draw_arc(Vector2(0.0, 33.0), 7.0, 0.0, TAU, 16, gold, 1.8)
+            draw_circle(Vector2(0.0, 33.0), 2.5, gold)
+            prims += 5
+
+        # Transient ceremonial wax-and-gold victory seal burst (expires cleanly even under reduced motion)
+        var burst_active := _victory_burst_timer > 0.0
+        if burst_active:
+            var t := 1.0 - clampf(_victory_burst_timer / VICTORY_BURST_DURATION, 0.0, 1.0)
+            var fade := clampf(1.0 - t, 0.0, 1.0)
+            var calm := reduced_flash or not DECORATIVE_MOTION.enabled
+            var burst_r := 38.0 if calm else (18.0 + t * 50.0)
+            var burst_alpha := (0.42 if calm else 0.85) * fade
+            draw_arc(ring_center, burst_r, 0.0, TAU, 28, Color(gold.r, gold.g, gold.b, burst_alpha), 2.6)
+            draw_arc(ring_center, burst_r * 0.72, 0.0, TAU, 24, Color(wax.r, wax.g, wax.b, burst_alpha), 2.2)
+            for ray_i in range(8):
+                var ang := float(ray_i) * PI * 0.25
+                var dir := Vector2(cos(ang), sin(ang))
+                var r0 := burst_r * 0.55
+                var r1 := burst_r + (6.0 if calm else 12.0 * fade)
+                draw_line(ring_center + dir * r0, ring_center + dir * r1, Color(gold.r, gold.g, gold.b, burst_alpha * 0.9), 2.0)
+            prims += 10
+
+        _last_draw_primitives = prims
+        _last_draw_reduced_flash = reduced_flash
+        _last_draw_glyph = glyph_type
+        _last_draw_condition = condition_state
+        _last_victory_burst_active = burst_active
+
+
+class ChallengeLockSealVisual extends Node2D:
+    var lock_size := Vector2(42.0, 220.0)
+    var region_theme := "moss"
+    var _draw_count := 0
+
+    func _init() -> void:
+        name = "ChallengeLockSealVisual"
+
+    func configure(size_value: Vector2, region_id: String = "") -> void:
+        lock_size = size_value
+        region_theme = VisualCraft.canonical_region_theme(region_id)
+        z_index = 7
+        queue_redraw()
+
+    func _draw() -> void:
+        _draw_count += 1
+        var pal: Dictionary = REGION_PALETTES.get(region_theme, REGION_PALETTES["moss"])
+        var half := lock_size * 0.5
+        var bronze_mid: Color = pal["bronze_mid"]
+        var bronze_hi: Color = pal["bronze_hi"]
+        var silk: Color = pal["silk"]
+        var wax: Color = pal["wax"]
+        var gold: Color = pal["gold"]
+        # Forged bronze cross-clamps & taut crimson-silk barrier cords
+        draw_rect(Rect2(-half.x, -half.y, lock_size.x, lock_size.y), Color(0.10, 0.06, 0.08, 0.42))
+        draw_line(Vector2(-half.x + 2.0, -half.y), Vector2(-half.x + 2.0, half.y), bronze_hi, 2.2)
+        draw_line(Vector2(half.x - 2.0, -half.y), Vector2(half.x - 2.0, half.y), bronze_hi, 2.2)
+        for frac: float in [-0.34, 0.0, 0.34]:
+            var y := half.y * frac * 2.0
+            draw_rect(Rect2(-half.x - 2.0, y - 4.0, lock_size.x + 4.0, 8.0), bronze_mid)
+            draw_line(Vector2(-half.x - 2.0, y - 4.0), Vector2(half.x + 2.0, y - 4.0), bronze_hi, 1.5)
+        draw_line(Vector2(-half.x + 3.0, -half.y * 0.68), Vector2(half.x - 3.0, half.y * 0.68), silk, 2.6)
+        draw_line(Vector2(half.x - 3.0, -half.y * 0.68), Vector2(-half.x + 3.0, half.y * 0.68), silk, 2.6)
+        # Central crimson wax lock seal
+        draw_circle(Vector2.ZERO, 10.5, wax)
+        draw_arc(Vector2.ZERO, 10.5, 0.0, TAU, 16, gold, 2.0)
+        draw_circle(Vector2.ZERO, 3.2, gold)
+
+
+class ChallengeVictorySealBurst extends Node2D:
+    const DURATION := 0.85
+    var region_theme := "moss"
+    var glyph_type := "combat_wave"
+    var _remaining := DURATION
+    var _draw_count := 0
+    var _last_draw_reduced_flash := false
+
+    func _init() -> void:
+        name = "ChallengeVictorySealBurst"
+
+    func configure(region_id: String = "", glyph_value: String = "combat_wave") -> void:
+        region_theme = VisualCraft.canonical_region_theme(region_id)
+        glyph_type = glyph_value if TRIAL_GLYPH_TYPES.has(glyph_value) else "combat_wave"
+        _remaining = DURATION
+        z_index = 12
+        queue_redraw()
+
+    func _process(delta: float) -> void:
+        var step_dt := clampf(delta, 0.0, 0.1) if (is_finite(delta) and delta > 0.0) else 0.0
+        if step_dt <= 0.0:
+            return
+        _remaining = maxf(0.0, _remaining - step_dt)
+        if _remaining <= 0.0:
+            queue_free()
+            return
+        queue_redraw()
+
+    func _draw() -> void:
+        _draw_count += 1
+        var pal: Dictionary = REGION_PALETTES.get(region_theme, REGION_PALETTES["moss"])
+        var reduced_flash := VisualCraft.is_reduced_flash(self)
+        _last_draw_reduced_flash = reduced_flash
+        var calm := reduced_flash or not DECORATIVE_MOTION.enabled
+        var t := 1.0 - clampf(_remaining / DURATION, 0.0, 1.0)
+        var fade := clampf(1.0 - t, 0.0, 1.0)
+        var gold: Color = pal["gold"]
+        var wax: Color = pal["wax"]
+        var silk: Color = pal["silk"]
+        var outer_r := 44.0 if calm else (18.0 + t * 56.0)
+        var alpha := (0.45 if calm else 0.90) * fade
+        draw_arc(Vector2.ZERO, outer_r, 0.0, TAU, 28, Color(gold.r, gold.g, gold.b, alpha), 2.8)
+        draw_arc(Vector2.ZERO, outer_r * 0.68, 0.0, TAU, 24, Color(silk.r, silk.g, silk.b, alpha * 0.92), 2.2)
+        draw_circle(Vector2.ZERO, 13.0 * (0.9 + 0.15 * fade), Color(wax.r, wax.g, wax.b, alpha))
+        draw_arc(Vector2.ZERO, 13.0, 0.0, TAU, 18, Color(gold.r, gold.g, gold.b, alpha), 2.0)
+        VisualCraft.draw_relief_glyph(self, Vector2.ZERO, glyph_type, Color(gold.r, gold.g, gold.b, alpha), Color(1.0, 0.92, 0.78, alpha * 0.85), 0.78)
+        for ray_i in range(8):
+            var ang := float(ray_i) * PI * 0.25
+            var dir := Vector2(cos(ang), sin(ang))
+            draw_line(dir * (outer_r * 0.58), dir * (outer_r + (6.0 if calm else 14.0 * fade)), Color(gold.r, gold.g, gold.b, alpha * 0.88), 2.0)
+
+
+class ChallengeBoundaryBannersVisual extends Node2D:
+    var left_pole_x := -180.0
+    var right_pole_x := 180.0
+    var region_theme := "moss"
+    var glyph_type := "combat_wave"
+    var progress_ratio := 0.0
+    var grace_ratio := 0.0
+    var condition_state := "intact"
+    var motion := DECORATIVE_MOTION.new()
+    var _static_settled := false
+    var _local_bounds: Array[Rect2] = [Rect2(-240.0, -160.0, 480.0, 200.0)]
+    var _draw_count := 0
+    var _last_draw_primitives := 0
+    var _last_draw_reduced_flash := false
+
+    func _init() -> void:
+        name = "ChallengeBoundaryBanners"
+
+    func configure(left_x_local: float, right_x_local: float, region_id: String = "", glyph_value: String = "combat_wave") -> void:
+        left_pole_x = minf(left_x_local, right_x_local)
+        right_pole_x = maxf(left_x_local, right_x_local)
+        if right_pole_x - left_pole_x < 96.0:
+            var mid := (left_pole_x + right_pole_x) * 0.5
+            left_pole_x = mid - 48.0
+            right_pole_x = mid + 48.0
+        region_theme = VisualCraft.canonical_region_theme(region_id)
+        glyph_type = glyph_value if TRIAL_GLYPH_TYPES.has(glyph_value) else "combat_wave"
+        _local_bounds = [Rect2(left_pole_x - 48.0, -152.0, (right_pole_x - left_pole_x) + 96.0, 196.0)]
+        z_index = 5
+        queue_redraw()
+
+    func set_trial_state(ratio: float, cond_state: String = "intact", grace_val: float = 0.0) -> void:
+        var next_ratio := clampf(ratio, 0.0, 1.0)
+        var next_grace := clampf(grace_val, 0.0, 1.0)
+        if condition_state == cond_state and absf(progress_ratio - next_ratio) < 0.002 and absf(grace_ratio - next_grace) < 0.002:
+            return
+        progress_ratio = next_ratio
+        grace_ratio = next_grace
+        condition_state = cond_state
+        queue_redraw()
+
+    func _process(delta: float) -> void:
+        if not DECORATIVE_MOTION.enabled:
+            if not _static_settled:
+                _static_settled = true
+                queue_redraw()
+            return
+        _static_settled = false
+        if motion.step(self, delta, _local_bounds):
+            queue_redraw()
+
+    func _draw() -> void:
+        _draw_count += 1
+        var pal: Dictionary = REGION_PALETTES.get(region_theme, REGION_PALETTES["moss"])
+        var reduced_flash := VisualCraft.is_reduced_flash(self)
+        var prims := 0
+        var iron: Color = pal["iron"]
+        var stone: Color = pal["stone"]
+        var bronze_mid: Color = pal["bronze_mid"]
+        var bronze_hi: Color = pal["bronze_hi"]
+        var silk: Color = pal["silk"]
+        var gold: Color = pal["gold"]
+        var state_col := Color("#54c98f") if condition_state == "intact" else (Color("#f0a642") if condition_state == "warning" else Color("#d63d4a"))
+        var flutter := 0.0 if not DECORATIVE_MOTION.enabled else sin(motion.elapsed * 3.0) * 3.2
+        # Taut crimson-silk & brass ground threshold line across active trial zone
+        var cord_alpha := 0.55 if reduced_flash else 0.82
+        draw_line(Vector2(left_pole_x, 34.0), Vector2(right_pole_x, 34.0), Color(silk.r, silk.g, silk.b, cord_alpha), 2.2)
+        draw_line(Vector2(left_pole_x, 37.0), Vector2(right_pole_x, 37.0), Color(bronze_hi.r, bronze_hi.g, bronze_hi.b, cord_alpha * 0.72), 1.4)
+        prims += 2
+        # Forged brass & crimson-silk boundary standard poles marking both flanks
+        for pole_idx in range(2):
+            var px := left_pole_x if pole_idx == 0 else right_pole_x
+            var inward := 1.0 if pole_idx == 0 else -1.0
+            draw_rect(Rect2(px - 10.0, 26.0, 20.0, 12.0), stone)
+            draw_line(Vector2(px - 10.0, 26.0), Vector2(px + 10.0, 26.0), bronze_hi, 1.8)
+            draw_line(Vector2(px, 26.0), Vector2(px, -112.0), iron, 4.6)
+            draw_line(Vector2(px - 1.0, 24.0), Vector2(px - 1.0, -110.0), bronze_hi, 1.5)
+            # Bell-spearhead brass finial & crossbar
+            draw_colored_polygon(PackedVector2Array([
+                Vector2(px, -126.0), Vector2(px + 5.5, -112.0), Vector2(px - 5.5, -112.0)
+            ]), bronze_hi)
+            draw_line(Vector2(px - 6.0, -96.0), Vector2(px + inward * 30.0, -96.0), bronze_mid, 2.8)
+            # Crimson-silk boundary pennant bearing trial relief glyph
+            var cloth := PackedVector2Array([
+                Vector2(px + inward * 3.0, -94.0),
+                Vector2(px + inward * 28.0, -94.0),
+                Vector2(px + inward * (28.0 + flutter), -32.0),
+                Vector2(px + inward * (15.5 + flutter * 0.7), -44.0),
+                Vector2(px + inward * (3.0 + flutter * 0.35), -32.0),
+            ])
+            draw_colored_polygon(cloth, silk.darkened(0.18))
+            draw_polyline(cloth, gold, 1.6)
+            prims += 8
+            prims += VisualCraft.draw_relief_glyph(self, Vector2(px + inward * (15.5 + flutter * 0.35), -68.0), glyph_type, gold, bronze_hi, 0.72)
+            # Boundary integrity beacon lantern + timer grace halo
+            var lantern_pos := Vector2(px, -104.0)
+            draw_circle(lantern_pos, 4.6, state_col)
+            if grace_ratio > 0.01:
+                var arc_a := 0.52 if reduced_flash else 0.90
+                draw_arc(lantern_pos, 10.5, -PI * 0.5, -PI * 0.5 - TAU * grace_ratio, 18, Color(state_col.r, state_col.g, state_col.b, arc_a), 2.2)
+                prims += 1
+            prims += 1
+        _last_draw_primitives = prims
+        _last_draw_reduced_flash = reduced_flash
 
 
 class HuntEmberTrackVisual extends Node2D:
     var traced := false
     var motion := DECORATIVE_MOTION.new()
     var _static_settled := false
+    var _local_bounds: Array[Rect2] = [Rect2(-32.0, -24.0, 64.0, 60.0)]
+    var _draw_count := 0
 
     func configure(found_value: bool) -> void:
         traced = found_value
@@ -143,48 +644,47 @@ class HuntEmberTrackVisual extends Node2D:
                 queue_redraw()
             return
         _static_settled = false
-        if motion.step(self, delta):
+        if motion.step(self, delta, _local_bounds):
             queue_redraw()
 
     func _draw() -> void:
+        _draw_count += 1
+        var reduced_flash := VisualCraft.is_reduced_flash(self)
         var scorch := Color("#1c1718")
         var ash := Color("#4c4544")
         var ember_core := Color("#e87a42") if not traced else Color("#6e534a")
         var ember_hi := Color("#f5c26b") if not traced else Color("#9e8074")
         var thread_col := Color("#c44552") if not traced else Color("#8a4650")
-        var breath := 0.72 if (traced or not DECORATIVE_MOTION.enabled) else 0.70 + 0.30 * sin(motion.elapsed * 2.8)
-
-        # Grounded scorch crater & claw drag marks
+        var breath := 0.68 if (traced or reduced_flash or not DECORATIVE_MOTION.enabled) else 0.70 + 0.30 * sin(motion.elapsed * 2.8)
         draw_colored_polygon(PackedVector2Array([
             Vector2(-24.0, 22.0), Vector2(-14.0, 12.0), Vector2(12.0, 11.0),
             Vector2(24.0, 21.0), Vector2(16.0, 28.0), Vector2(-18.0, 28.0)
         ]), scorch)
         for offset: float in [-10.0, -2.0, 7.0]:
             draw_line(Vector2(offset - 5.0, 24.0), Vector2(offset + 5.0, 14.0), ash, 2.0)
-
-        # Charred hunter ember core & torn crimson thread remnants
-        draw_circle(Vector2(0.0, 17.0), 8.5, Color(ember_core.r, ember_core.g, ember_core.b, 0.42 * breath))
+        draw_circle(Vector2(0.0, 17.0), 8.5, Color(ember_core.r, ember_core.g, ember_core.b, (0.28 if reduced_flash else 0.42) * breath))
         draw_colored_polygon(PackedVector2Array([
             Vector2(-7.0, 20.0), Vector2(-2.0, 12.0), Vector2(5.0, 14.0), Vector2(8.0, 21.0), Vector2(0.0, 23.0)
         ]), ember_core)
         draw_circle(Vector2(-1.0, 17.0), 3.0, Color(ember_hi.r, ember_hi.g, ember_hi.b, breath))
         draw_polyline(PackedVector2Array([
             Vector2(-14.0, 19.0), Vector2(-4.0, 14.0), Vector2(6.0, 18.0), Vector2(15.0, 13.0)
-        ]), thread_col, 2.0, true)
-
+        ]), thread_col, 2.0)
         if not traced:
-            # Floating ember flecks above uninspected trail
             var lift := 0.0 if not DECORATIVE_MOTION.enabled else sin(motion.elapsed * 2.2) * 3.5
             draw_circle(Vector2(-9.0, 3.0 - lift), 2.0, Color(ember_hi.r, ember_hi.g, ember_hi.b, 0.82 * breath))
             draw_circle(Vector2(7.0, -3.0 + lift * 0.7), 1.8, Color(ember_core.r, ember_core.g, ember_core.b, 0.78 * breath))
             draw_circle(Vector2(1.0, -10.0 - lift * 0.5), 1.5, Color(ember_hi.r, ember_hi.g, ember_hi.b, 0.65 * breath))
         else:
-            # Small tied crimson knot marking traced clue
-            draw_arc(Vector2(0.0, 6.0), 4.5, 0.0, TAU, 12, thread_col, 1.8, true)
+            draw_line(Vector2(0.0, 2.0), Vector2(0.0, 20.0), Color("#8e6d3e"), 2.0)
+            draw_arc(Vector2(0.0, 6.0), 4.5, 0.0, TAU, 12, thread_col, 1.8)
 
 
 class FragileCourierVesselVisual extends Node2D:
     var motion := DECORATIVE_MOTION.new()
+    var _static_settled := false
+    var _local_bounds: Array[Rect2] = [Rect2(-24.0, -24.0, 48.0, 48.0)]
+    var _draw_count := 0
 
     func _ready() -> void:
         name = "FragileCourierVessel"
@@ -193,49 +693,70 @@ class FragileCourierVesselVisual extends Node2D:
         queue_redraw()
 
     func _process(delta: float) -> void:
-        if DECORATIVE_MOTION.enabled and motion.step(self, delta):
+        if not DECORATIVE_MOTION.enabled:
+            if not _static_settled:
+                _static_settled = true
+                queue_redraw()
+            return
+        _static_settled = false
+        if motion.step(self, delta, _local_bounds):
             queue_redraw()
 
     func _draw() -> void:
+        _draw_count += 1
+        var reduced_flash := VisualCraft.is_reduced_flash(self)
         var bob := sin(motion.elapsed * 3.2) * 2.5 if DECORATIVE_MOTION.enabled else 0.0
         var center := Vector2(0.0, bob)
-        draw_circle(center, 11.0, Color(0.72, 0.94, 0.88, 0.22))
+        draw_circle(center, 11.5, Color(0.72, 0.94, 0.88, 0.14 if reduced_flash else 0.24))
+        draw_arc(center, 11.5, 0.0, TAU, 16, Color(0.84, 0.72, 0.42, 0.55), 1.4)
         draw_colored_polygon(PackedVector2Array([
             center + Vector2(0.0, -10.0), center + Vector2(7.0, -2.0),
             center + Vector2(4.0, 8.0), center + Vector2(-4.0, 8.0), center + Vector2(-7.0, -2.0)
         ]), Color(0.86, 0.97, 0.94, 0.92))
+        draw_rect(Rect2(center + Vector2(-3.0, -13.0), Vector2(6.0, 3.5)), Color("#d8b66c"))
         draw_polyline(PackedVector2Array([
             center + Vector2(-5.0, -2.0), center + Vector2(0.0, -6.0), center + Vector2(5.0, -2.0)
-        ]), Color("#c44552"), 1.6, true)
+        ]), Color("#c44552"), 1.6)
 
 
 class GrandHuntCrimsonTrailVisual extends Node2D:
     var lair_direction := 1
     var motion := DECORATIVE_MOTION.new()
+    var _static_settled := false
+    var _local_bounds: Array[Rect2] = [Rect2(-34.0, 0.0, 68.0, 36.0)]
+    var _draw_count := 0
 
     func configure(dir_value: int) -> void:
         lair_direction = -1 if dir_value < 0 else 1
         queue_redraw()
 
     func _process(delta: float) -> void:
-        if DECORATIVE_MOTION.enabled and motion.step(self, delta):
+        if not DECORATIVE_MOTION.enabled:
+            if not _static_settled:
+                _static_settled = true
+                queue_redraw()
+            return
+        _static_settled = false
+        if motion.step(self, delta, _local_bounds):
             queue_redraw()
 
     func _draw() -> void:
+        _draw_count += 1
+        var reduced_flash := VisualCraft.is_reduced_flash(self)
         var dir_f := float(lair_direction)
-        var pulse := 0.78 if not DECORATIVE_MOTION.enabled else 0.72 + 0.26 * sin(motion.elapsed * 3.4)
+        var pulse := 0.72 if (reduced_flash or not DECORATIVE_MOTION.enabled) else 0.72 + 0.26 * sin(motion.elapsed * 3.4)
         var crimson := Color(0.86, 0.18, 0.26, pulse)
-        var bright := Color(1.0, 0.44, 0.48, pulse)
+        var bright := Color(1.0, 0.44, 0.48, pulse * (0.8 if reduced_flash else 1.0))
         draw_colored_polygon(PackedVector2Array([
             Vector2(-22.0, 22.0), Vector2(22.0, 22.0), Vector2(18.0, 27.0), Vector2(-18.0, 27.0)
         ]), Color(0.18, 0.06, 0.08, 0.76))
         draw_polyline(PackedVector2Array([
             Vector2(-18.0 * dir_f, 22.0), Vector2(-4.0 * dir_f, 17.0),
             Vector2(10.0 * dir_f, 19.0), Vector2(24.0 * dir_f, 14.0)
-        ]), crimson, 2.8, true)
+        ]), crimson, 2.8)
         draw_polyline(PackedVector2Array([
             Vector2(14.0 * dir_f, 10.0), Vector2(25.0 * dir_f, 14.0), Vector2(15.0 * dir_f, 20.0)
-        ]), bright, 2.2, true)
+        ]), bright, 2.2)
         draw_circle(Vector2(-8.0 * dir_f, 20.0), 3.0, bright)
         draw_circle(Vector2(6.0 * dir_f, 18.0), 2.4, crimson)
 ## Optional challenges: shrines, hunt tracks, the locked arena, and first-clear rewards.
@@ -283,7 +804,8 @@ static func challenge_shrine(level: Node, challenge: Dictionary) -> void:
     area.add_child(shape)
     var visual := EchoTrialBellVisual.new()
     visual.name = "ChallengeShrineVisual"
-    visual.configure("cleared" if cleared else ("pending" if claim_pending else "ready"), String(challenge.get("kind", "arena")))
+    var region_id := String(level.config.get("id", "")) if level.get("config") is Dictionary else ""
+    visual.configure("cleared" if cleared else ("pending" if claim_pending else "ready"), String(challenge.get("kind", "arena")), region_id, resolve_trial_glyph_type(challenge))
     visual.z_index = 6
     area.add_child(visual)
     level._add_wayfinding(area)
@@ -456,6 +978,97 @@ static func is_optional_challenge_spawn(level: Node, spawn_id: String) -> bool:
     return false
 
 
+static func _level_region_id(level: Node) -> String:
+    return String(level.config.get("id", "")) if (level != null and level.get("config") is Dictionary) else ""
+
+
+static func _active_shrine_visual(level: Node, challenge: Dictionary) -> EchoTrialBellVisual:
+    if level == null or challenge.is_empty():
+        return null
+    var shrine_data: Dictionary = challenge.get("shrine", {})
+    var shrine_id := String(shrine_data.get("id", "challenge_shrine_%s" % String(challenge.get("id", ""))))
+    if shrine_id.is_empty():
+        return null
+    var shrine_node := LEVEL_HOST.find(level, NodePath(shrine_id))
+    if shrine_node != null and is_instance_valid(shrine_node):
+        return shrine_node.get_node_or_null("ChallengeShrineVisual") as EchoTrialBellVisual
+    return null
+
+
+static func _clear_challenge_boundary_banners(level: Node) -> void:
+    if level == null:
+        return
+    var parent := LEVEL_HOST.region_parent(level)
+    if parent == null or not is_instance_valid(parent):
+        return
+    var existing := parent.get_node_or_null("ChallengeBoundaryBanners")
+    if existing != null and is_instance_valid(existing):
+        existing.queue_free()
+
+
+static func _mount_challenge_boundary_banners(level: Node, challenge: Dictionary, lock_rect: Rect2, inside_x: float) -> void:
+    _clear_challenge_boundary_banners(level)
+    var parent := LEVEL_HOST.region_parent(level)
+    if parent == null or not is_instance_valid(parent):
+        return
+    var shrine_data: Dictionary = challenge.get("shrine", {})
+    var anchor: Vector2 = level._vec2(shrine_data.get("position", [0, 0]))
+    var bounds := _trial_room_x_bounds(level, String(challenge.get("room_id", "")))
+    var left_x := anchor.x - 160.0
+    var right_x := anchor.x + 160.0
+    if is_finite(bounds.x) and is_finite(bounds.y) and bounds.y - bounds.x >= 96.0:
+        left_x = bounds.x + 28.0
+        right_x = bounds.y - 28.0
+    if lock_rect.size != Vector2.ZERO and not is_nan(inside_x):
+        if inside_x < lock_rect.position.x:
+            right_x = lock_rect.position.x - 14.0
+        else:
+            left_x = lock_rect.position.x + lock_rect.size.x + 14.0
+    var banners := ChallengeBoundaryBannersVisual.new()
+    banners.position = Vector2(anchor.x, anchor.y)
+    banners.configure(left_x - anchor.x, right_x - anchor.x, _level_region_id(level), resolve_trial_glyph_type(challenge))
+    parent.add_child(banners)
+
+
+static func _sync_active_challenge_visuals(level: Node, challenge: Dictionary) -> void:
+    if level == null or challenge.is_empty():
+        return
+    var total := maxi(1, (challenge.get("enemies", []) as Array).size())
+    var alive_n := clampi(level.challenge_alive_ids.size(), 0, total)
+    var ratio := float(total - alive_n) / float(total)
+    var cond := "intact"
+    var grace := 0.0
+    if float(level.challenge_exit_grace_remaining) > 0.0:
+        cond = "warning"
+        grace = clampf(float(level.challenge_exit_grace_remaining) / maxf(0.1, float(challenge.get("knockback_return_seconds", 0.55))), 0.0, 1.0)
+    elif not level.challenge_overhead_dodge.is_empty():
+        cond = "warning"
+        var max_air := maxf(0.1, float(challenge.get("overhead_dodge_max_seconds", OVERHEAD_DODGE_MAX_SECONDS)))
+        grace = clampf(1.0 - float(level.challenge_overhead_dodge.get("elapsed", 0.0)) / max_air, 0.0, 1.0)
+    var bell := _active_shrine_visual(level, challenge)
+    if bell != null:
+        bell.set_trial_progress(ratio, cond, grace, true)
+    var parent := LEVEL_HOST.region_parent(level)
+    if parent != null and is_instance_valid(parent):
+        var banners := parent.get_node_or_null("ChallengeBoundaryBanners") as ChallengeBoundaryBannersVisual
+        if banners != null:
+            banners.set_trial_state(ratio, cond, grace)
+
+
+static func _spawn_victory_seal_burst(level: Node, challenge: Dictionary) -> void:
+    if level == null or challenge.is_empty():
+        return
+    var parent := LEVEL_HOST.region_parent(level)
+    if parent == null or not is_instance_valid(parent):
+        return
+    var shrine_data: Dictionary = challenge.get("shrine", {})
+    var pos: Vector2 = level._vec2(shrine_data.get("position", [0, 0]))
+    var burst := ChallengeVictorySealBurst.new()
+    burst.position = pos + Vector2(0.0, -10.0)
+    burst.configure(_level_region_id(level), resolve_trial_glyph_type(challenge))
+    parent.add_child(burst)
+
+
 static func start_optional_challenge(level: Node, challenge: Dictionary) -> void:
     var challenge_id := String(challenge.get("id", ""))
     if challenge_id.is_empty():
@@ -474,9 +1087,12 @@ static func start_optional_challenge(level: Node, challenge: Dictionary) -> void
         if bell != null:
             bell.strike()
     var lock_rect_value = challenge.get("lock_rect", [])
+    var lock_rect := Rect2()
+    var lock_inside := NAN
     if lock_rect_value is Array and lock_rect_value.size() >= 4:
-        var lock_rect: Rect2 = level._rect2(lock_rect_value)
-        set_challenge_arena_locked(level, true, lock_rect, level._challenge_lock_inside_x(challenge, lock_rect))
+        lock_rect = level._rect2(lock_rect_value)
+        lock_inside = level._challenge_lock_inside_x(challenge, lock_rect)
+        set_challenge_arena_locked(level, true, lock_rect, lock_inside)
     var kind_label := challenge_kind_label(level, challenge)
     level._toast("%s · %s" % [kind_label, String(challenge.get("name", "余响试炼"))])
     var spawn_contact_grace := clampf(float(challenge.get("spawn_contact_grace_seconds", DEFAULT_SPAWN_CONTACT_GRACE_SECONDS)), 0.0, 0.5)
@@ -507,8 +1123,11 @@ static func start_optional_challenge(level: Node, challenge: Dictionary) -> void
     if level.challenge_alive_ids.is_empty():
         level._clear_active_challenge(false)
         level._toast("试炼钟空响了一声。")
-    elif skipped_spawns > 0:
-        level._toast("有试炼之敌没有显形。")
+    else:
+        _mount_challenge_boundary_banners(level, challenge, lock_rect, lock_inside)
+        _sync_active_challenge_visuals(level, challenge)
+        if skipped_spawns > 0:
+            level._toast("有试炼之敌没有显形。")
 
 
 static func set_challenge_arena_locked(level: Node, locked: bool, lock_rect: Rect2 = Rect2(), inside_x: float = NAN) -> void:
@@ -519,6 +1138,9 @@ static func set_challenge_arena_locked(level: Node, locked: bool, lock_rect: Rec
             return
         level.challenge_arena_lock_body = level._platform("challenge_arena_lock_wall", lock_rect, level._color("2a1715"), level._theme_boss_material())
         level.challenge_arena_lock_body.set_meta("temporary_challenge_lock", true)
+        var seal_vis := ChallengeLockSealVisual.new()
+        seal_vis.configure(lock_rect.size, _level_region_id(level))
+        level.challenge_arena_lock_body.add_child(seal_vis)
         if level.player != null and is_instance_valid(level.player):
             var safe_x := inside_x
             if is_nan(safe_x):
@@ -539,9 +1161,15 @@ static func set_challenge_arena_locked(level: Node, locked: bool, lock_rect: Rec
 
 
 static func clear_active_challenge(level: Node, grant_if_empty: bool) -> void:
+    var prev_challenge: Dictionary = level._optional_challenge(level.active_challenge_id) if not level.active_challenge_id.is_empty() else {}
     if grant_if_empty and not level.active_challenge_id.is_empty() and level.challenge_alive_ids.is_empty():
-        level._grant_optional_challenge_reward(level._optional_challenge(level.active_challenge_id))
+        level._grant_optional_challenge_reward(prev_challenge)
     set_challenge_arena_locked(level, false)
+    _clear_challenge_boundary_banners(level)
+    if not prev_challenge.is_empty():
+        var bell := _active_shrine_visual(level, prev_challenge)
+        if bell != null and bell.state == "ready" and bell._fail_cue_timer <= 0.0:
+            bell.set_trial_progress(0.0, "idle", 0.0, false)
     level.active_challenge_id = ""
     level.challenge_exit_grace_remaining = 0.0
     level.challenge_overhead_dodge.clear()
@@ -689,12 +1317,15 @@ static func tick_knockback_exit(level: Node, delta: float) -> void:
         if not room_id.is_empty() and level.current_room_id == room_id:
             level.challenge_overhead_dodge.clear()
             level.challenge_exit_grace_remaining = 0.0
+            _sync_active_challenge_visuals(level, challenge)
             return
         if not _is_airborne_overhead_room(challenge, level.current_room_id):
             var was_kb_room := _overhead_knockback_active(level.challenge_overhead_dodge, challenge, player)
             level.challenge_overhead_dodge.clear()
             if not _try_begin_knockback_return(level, challenge, player, was_kb_room):
                 _abort_outside_challenge(level)
+            else:
+                _sync_active_challenge_visuals(level, challenge)
             return
         var elapsed := float(level.challenge_overhead_dodge.get("elapsed", 0.0)) + maxf(delta, 0.0)
         level.challenge_overhead_dodge["elapsed"] = elapsed
@@ -710,14 +1341,19 @@ static func tick_knockback_exit(level: Node, delta: float) -> void:
             level.challenge_overhead_dodge.clear()
             if not _try_begin_knockback_return(level, challenge, player, was_kb):
                 _abort_outside_challenge(level)
+            else:
+                _sync_active_challenge_visuals(level, challenge)
             return
     if level.challenge_exit_grace_remaining <= 0.0:
+        _sync_active_challenge_visuals(level, challenge)
         return
     # Room-visit callbacks don't repeat if the player stays in the same
     # outside room. Expire the original deadline without extending it on hits.
     level.challenge_exit_grace_remaining = maxf(0.0, level.challenge_exit_grace_remaining - delta)
     if level.challenge_exit_grace_remaining <= 0.0:
         _abort_outside_challenge(level)
+    else:
+        _sync_active_challenge_visuals(level, challenge)
 
 
 static func _abort_outside_challenge(level: Node) -> void:
@@ -731,6 +1367,10 @@ static func _abort_outside_challenge(level: Node) -> void:
         if enemy_node.has_method("_cancel_attack_effects"):
             enemy_node._cancel_attack_effects()
         enemy_node.queue_free()
+    var aborted_challenge: Dictionary = level._optional_challenge(level.active_challenge_id)
+    var aborted_bell := _active_shrine_visual(level, aborted_challenge)
+    if aborted_bell != null:
+        aborted_bell.trigger_condition_failed()
     level._clear_active_challenge(false)
     level._toast("离开试炼")
 
@@ -744,10 +1384,13 @@ static func on_challenge_enemy_died(level: Node, spawn_id: String) -> void:
     if level.challenge_alive_ids.is_empty() and not level.active_challenge_id.is_empty():
         var challenge: Dictionary = level._optional_challenge(level.active_challenge_id)
         set_challenge_arena_locked(level, false)
+        _clear_challenge_boundary_banners(level)
         level._grant_optional_challenge_reward(challenge)
         level.active_challenge_id = ""
         level.challenge_exit_grace_remaining = 0.0
         level.challenge_overhead_dodge.clear()
+    elif not level.active_challenge_id.is_empty():
+        _sync_active_challenge_visuals(level, level._optional_challenge(level.active_challenge_id))
 
 
 static func challenge_pending_flag(level: Node, challenge: Dictionary) -> String:
@@ -763,6 +1406,9 @@ static func refresh_challenge_claim_label(level: Node, challenge: Dictionary, pe
     var visual := area.get_node_or_null("ChallengeShrineVisual") as EchoTrialBellVisual
     if visual != null:
         visual.set_state("pending" if pending else "cleared")
+        if not pending:
+            visual.trigger_victory_seal()
+            _spawn_victory_seal_burst(level, challenge)
 
 
 static func grant_optional_challenge_reward(level: Node, challenge: Dictionary) -> void:
@@ -838,6 +1484,8 @@ static func grant_optional_challenge_reward_legacy(level: Node, challenge: Dicti
         var visual := area.get_node_or_null("ChallengeShrineVisual") as EchoTrialBellVisual
         if visual != null:
             visual.set_state("cleared")
+            visual.trigger_victory_seal()
+            _spawn_victory_seal_burst(level, challenge)
     level._save_world()
 
 
