@@ -15,6 +15,15 @@ const WARNING_WIDTH := 3.0
 const OUTLINE_COLOR := Color(0.07,0.05,0.04,0.85)
 const OUTLINE_WIDTH := 1.5
 const ORB_CORE_SCALE := 0.73
+const TRAIL_CAPACITY := 7
+const WAKE_MIN_SAMPLE_DIST_SQ := 4.0
+const WAKE_WAVE_MIN_SAMPLE_DIST_SQ := 16.0
+const WAKE_IVORY_CORE := Color(1.0, 0.96, 0.84, 1.0)
+const WAKE_GOLD_REFLECT := Color(0.98, 0.87, 0.54, 1.0)
+const UNBLOCKABLE_CRIMSON := Color(0.78, 0.15, 0.19, 1.0)
+const UNBLOCKABLE_DARK_CRIMSON := Color(0.38, 0.05, 0.08, 1.0)
+const BEAM_CORE_IVORY := Color(1.0, 0.97, 0.88, 1.0)
+const BEAM_WALL_SPARK_ANGLES := [-2.42, -2.02, -1.62, 1.62, 2.02, 2.42]
 
 var effect_kind := "projectile"
 var velocity := Vector2.ZERO
@@ -55,6 +64,83 @@ var owner_required := false
 var shared_wound_receipt: Array[bool] = []
 # A two-pass fan can wire a separate receipt for the physically returning leg.
 var return_leg_wound_receipt: Array[bool] = []
+var _trail_points := PackedVector2Array()
+var _trail_head := 0
+var _trail_count := 0
+var _wake_quad := PackedVector2Array()
+var _rim_pts := PackedVector2Array()
+var _beam_stepped := false
+var last_wake_alpha := 0.0
+var last_beam_corona_alpha := 0.0
+var last_beam_wall_impact_drawn := false
+
+func _init() -> void:
+    _trail_points.resize(TRAIL_CAPACITY)
+    _wake_quad.resize(4)
+    _rim_pts.resize(25)
+
+func _clear_trail() -> void:
+    _trail_head = 0
+    _trail_count = 0
+
+func _record_trail_point(world_pos: Vector2, min_dist_sq: float) -> void:
+    if not world_pos.is_finite():
+        return
+    if _trail_count > 0 and min_dist_sq > 0.0:
+        var prev_idx := (_trail_head - 1 + TRAIL_CAPACITY) % TRAIL_CAPACITY
+        if _trail_points[prev_idx].distance_squared_to(world_pos) < min_dist_sq:
+            return
+    _trail_points[_trail_head] = world_pos
+    _trail_head = (_trail_head + 1) % TRAIL_CAPACITY
+    if _trail_count < TRAIL_CAPACITY:
+        _trail_count += 1
+
+func _trail_point_at(order_idx: int) -> Vector2:
+    var oldest := (_trail_head - _trail_count + TRAIL_CAPACITY) % TRAIL_CAPACITY
+    return _trail_points[(oldest + order_idx) % TRAIL_CAPACITY]
+
+func trail_point_count() -> int:
+    return _trail_count
+
+func is_beam_wall_clipped() -> bool:
+    return effect_kind == "beam" and length > 0.0 and beam_max_length > 0.0 and length < beam_max_length - 2.0
+
+func wake_peak_alpha() -> float:
+    if age < arm_delay or effect_kind not in ["projectile", "wave"]:
+        return 0.0
+    var alpha := clampf((duration - age) / 0.18, 0.0, 1.0)
+    if alpha <= 0.01:
+        return 0.0
+    var reduced := _is_reduced_flash()
+    var blockable := bool(get_meta("blockable", true))
+    var peak := 0.0
+    if _trail_count >= 2:
+        peak = maxf(peak, (0.36 if reduced else 0.78) * alpha)
+        if effect_kind == "projectile":
+            peak = maxf(peak, (0.28 if reduced else 0.80) * alpha)
+    if effect_kind == "projectile" and not blockable and not reflected:
+        peak = maxf(peak, (0.40 if reduced else 0.86) * alpha)
+    return peak
+
+func beam_corona_peak_alpha() -> float:
+    if effect_kind != "beam" or age < arm_delay or length <= 0.0:
+        return 0.0
+    var alpha := clampf((duration - age) / 0.18, 0.0, 1.0)
+    if alpha <= 0.01:
+        return 0.0
+    var reduced := _is_reduced_flash()
+    var has_art := not BEAM_ART.family_for(skin, owner_actor).is_empty()
+    var peak := 0.0
+    if has_art:
+        if _beam_stepped:
+            peak = maxf(peak, (0.52 if reduced else 0.92) * alpha)
+        elif is_beam_wall_clipped():
+            peak = maxf(peak, (0.24 if reduced else 0.44) * alpha)
+    else:
+        peak = maxf(peak, (0.58 if reduced else 0.96) * alpha)
+    if is_beam_wall_clipped():
+        peak = maxf(peak, (0.36 if reduced else 0.90) * alpha)
+    return peak
 
 func _ready() -> void:
     owner_required = is_instance_valid(owner_actor)
@@ -123,8 +209,11 @@ func _physics_process(delta: float) -> void:
             var desired := (target.global_position-Vector2(0,42)-global_position).normalized()*velocity.length()
             velocity=velocity.move_toward(desired,steering*delta)
         velocity.y += gravity*delta
+        if _trail_count == 0:
+            _record_trail_point(previous, 0.0)
         position += velocity*delta
         travelled += global_position.distance_to(previous)
+        _record_trail_point(global_position, WAKE_MIN_SAMPLE_DIST_SQ)
         if effect_kind == "wave":
             var level := LEVEL_HOST.of(self)
             var terrain: Node = level.get("chapter_terrain")
@@ -206,6 +295,9 @@ func _hits_player(center: Vector2) -> bool:
     return center.distance_to(global_position)<radius+23
 
 func _draw() -> void:
+    last_wake_alpha = 0.0
+    last_beam_corona_alpha = 0.0
+    last_beam_wall_impact_drawn = false
     if age < arm_delay and (BOSS_SKILL_ART.draw_hazard_warning(self) or MINOR_SKILL_ART.draw_hazard_warning(self)):
         # Authored warning pixels communicate the footprint; add only the fine
         # converging timing cue for delayed ground traps so arming stays readable.
@@ -222,9 +314,12 @@ func _draw() -> void:
             if TERRAIN_ART.draw_frame(self,family,maxi(0,frame),radius,direction,Color(tint,.55)):
                 _draw_trap_countdown_cue()
                 return
-        elif TERRAIN_ART.draw_frame(self,family,frame,radius,direction,Color(tint,1)):
-            _draw_trap_arm_flash()
-            return
+        else:
+            if effect_kind == "wave" and _trail_count >= 2:
+                _draw_motion_wake(clampf((duration - age) / 0.18, 0.0, 1.0))
+            if TERRAIN_ART.draw_frame(self,family,frame,radius,direction,Color(tint,1)):
+                _draw_trap_arm_flash()
+                return
     if effect_kind == "pool":
         var family := GROUND_ART.family_for(skin, owner_actor)
         var frame := GROUND_ART.frame_for(age, arm_delay)
@@ -255,17 +350,33 @@ func _draw() -> void:
     var active_color := tint
     active_color.a=clampf((duration-age)/.18,0,1)
     if effect_kind == "beam":
-        if BEAM_ART.draw_frame(self,BEAM_ART.family_for(skin,owner_actor),length,radius,heading,age-arm_delay):
-            return
+        var beam_family := BEAM_ART.family_for(skin, owner_actor)
+        if not beam_family.is_empty():
+            if length > 0.0 and (_beam_stepped or is_beam_wall_clipped()):
+                _draw_beam_outer_corona(active_color)
+            if BEAM_ART.draw_frame(self, beam_family, length, radius, heading, age - arm_delay):
+                if length > 0.0:
+                    if _beam_stepped:
+                        _draw_beam_hot_core(active_color.a)
+                    if is_beam_wall_clipped():
+                        _draw_beam_wall_impact(active_color)
+                return
     if effect_kind == "projectile":
         var axis := velocity.normalized() if velocity.length() > 1.0 else heading
+        var blockable := bool(get_meta("blockable", true))
+        if _trail_count >= 2:
+            _draw_motion_wake(active_color.a)
+        if not blockable and not reflected:
+            _draw_unblockable_rim(active_color.a)
         if PROJECTILE_ART.draw_frame(self, PROJECTILE_ART.family_for(skin, owner_actor), PROJECTILE_ART.flight_frame(age - arm_delay), radius, axis, active_color.a, reflected):
+            if _trail_count >= 2:
+                _draw_leading_glint(axis, active_color.a)
             return
     if effect_kind=="beam":
-        draw_line(Vector2.ZERO,heading*length,Color(active_color,.15),radius*2+9,true)
-        draw_line(Vector2.ZERO,heading*length,active_color,radius*2,true)
-        draw_line(Vector2.ZERO,heading*length,Color(0.95,0.85,0.62,active_color.a),1.5,true)
-        _draw_beam_channel_outline(_beam_channel_corners(),Color(0.99,0.91,0.71,active_color.a*.9),1.5)
+        if length > 0.0:
+            _draw_procedural_beam_corona(active_color)
+            if is_beam_wall_clipped():
+                _draw_beam_wall_impact(active_color)
     elif effect_kind=="eruption":
         for i in range(5):
             var x := (i-2)*radius*.36
@@ -313,6 +424,148 @@ func _draw() -> void:
             _draw_polygon_outline(points,outline)
             draw_colored_polygon(points,active_color)
             draw_line(-axis*radius,axis*radius*1.4,Color(.95,.87,.67,active_color.a),1,true)
+        if _trail_count >= 2:
+            _draw_leading_glint(axis, active_color.a)
+
+func _draw_motion_wake(alpha: float) -> void:
+    if _trail_count < 2 or alpha <= 0.01:
+        return
+    var reduced := _is_reduced_flash()
+    var blockable := bool(get_meta("blockable", true))
+    var outer_base := WAKE_GOLD_REFLECT if reflected else (UNBLOCKABLE_CRIMSON if not blockable else tint)
+    var core_base := WAKE_GOLD_REFLECT if reflected else WAKE_IVORY_CORE
+    var outer_cap := (0.28 if reduced else 0.56) * alpha
+    var core_cap := (0.36 if reduced else 0.78) * alpha
+    var base_half_w := maxf(3.0, radius * (0.66 if effect_kind == "wave" else 0.76))
+    var core_half_w := maxf(1.2, radius * 0.24)
+    var count := _trail_count
+    var denom := float(count - 1)
+    var last_idx := count - 2
+    for i in range(count - 1):
+        var p0 := _trail_point_at(i) - global_position
+        var p1 := Vector2.ZERO if i == last_idx else (_trail_point_at(i + 1) - global_position)
+        var seg := p1 - p0
+        if seg.length_squared() < 0.25:
+            continue
+        var normal := seg.normalized().orthogonal()
+        var t0 := float(i) / denom
+        var t1 := float(i + 1) / denom
+        var w0 := base_half_w * pow(t0, 1.15)
+        var w1 := base_half_w * pow(t1, 1.15)
+        var seg_a := outer_cap * (t1 * t1)
+        last_wake_alpha = maxf(last_wake_alpha, seg_a)
+        _wake_quad[0] = p0 + normal * w0
+        _wake_quad[1] = p1 + normal * w1
+        _wake_quad[2] = p1 - normal * w1
+        _wake_quad[3] = p0 - normal * w0
+        draw_colored_polygon(_wake_quad, Color(outer_base, seg_a))
+        if not blockable and not reflected and i >= 1:
+            var mid := (p0 + p1) * 0.5
+            var barb_len := (w1 + 2.8) * (0.75 if reduced else 1.0)
+            var barb_a := (0.30 if reduced else 0.68) * alpha * t1
+            last_wake_alpha = maxf(last_wake_alpha, barb_a)
+            var back_dir := -seg.normalized()
+            draw_line(mid + normal * w1 * 0.5, mid + normal * barb_len + back_dir * 3.5, Color(UNBLOCKABLE_DARK_CRIMSON, barb_a), 1.6, true)
+            draw_line(mid - normal * w1 * 0.5, mid - normal * barb_len + back_dir * 3.5, Color(UNBLOCKABLE_DARK_CRIMSON, barb_a), 1.6, true)
+        var core_a := core_cap * pow(t1, 1.35)
+        last_wake_alpha = maxf(last_wake_alpha, core_a)
+        draw_line(p0, p1, Color(core_base, core_a), maxf(1.2, core_half_w * 2.0 * t1), true)
+
+func _draw_unblockable_rim(alpha: float) -> void:
+    if alpha <= 0.01:
+        return
+    var reduced := _is_reduced_flash()
+    var inner_r := maxf(4.0, radius * 0.92)
+    var outer_r := maxf(6.0, radius * 1.24)
+    var spin := 0.0 if reduced else age * 4.2
+    for i in range(24):
+        var a := spin + TAU * float(i) / 24.0
+        var r := outer_r if (i % 2 == 0) else inner_r
+        _rim_pts[i] = Vector2(cos(a) * r, sin(a) * r)
+    _rim_pts[24] = _rim_pts[0]
+    var dark_a := (0.36 if reduced else 0.78) * alpha
+    var rim_a := (0.40 if reduced else 0.86) * alpha
+    last_wake_alpha = maxf(last_wake_alpha, rim_a)
+    draw_polyline(_rim_pts, Color(UNBLOCKABLE_DARK_CRIMSON, dark_a), 2.8, true)
+    draw_polyline(_rim_pts, Color(UNBLOCKABLE_CRIMSON, rim_a), 1.45, true)
+
+func _draw_leading_glint(axis: Vector2, alpha: float) -> void:
+    if alpha <= 0.01:
+        return
+    var reduced := _is_reduced_flash()
+    var dir := axis.normalized() if axis.length_squared() > 0.0001 else Vector2.RIGHT
+    var side := dir.orthogonal()
+    var tip := dir * (radius * 0.98)
+    var glint_a := (0.28 if reduced else 0.80) * alpha
+    var glint_col := Color(WAKE_GOLD_REFLECT if reflected else WAKE_IVORY_CORE, glint_a)
+    last_wake_alpha = maxf(last_wake_alpha, glint_a)
+    var span := clampf(radius * 0.42, 3.2, 8.0)
+    draw_line(tip - dir * span * 0.7, tip + dir * span * 1.15, glint_col, 1.5, true)
+    draw_line(tip - side * span * 0.6, tip + side * span * 0.6, Color(glint_col, glint_a * 0.8), 1.2, true)
+
+func _draw_beam_outer_corona(active_color: Color) -> void:
+    var axis := heading.normalized() if heading.length_squared() > 0.0001 else Vector2.RIGHT
+    var pad := minf(2.0, length * 0.15)
+    var start_pt := axis * pad
+    var end_pt := axis * maxf(pad, length - pad)
+    var reduced := _is_reduced_flash()
+    var shimmer := 1.0 if reduced else (0.90 + 0.10 * sin((age - arm_delay) * 26.0))
+    var bloom_a := (0.14 if reduced else 0.25) * active_color.a * shimmer
+    var sheath_a := (0.24 if reduced else 0.44) * active_color.a
+    last_beam_corona_alpha = maxf(last_beam_corona_alpha, maxf(bloom_a, sheath_a))
+    draw_line(start_pt, end_pt, Color(active_color, bloom_a), radius * 2.0 + 14.0, true)
+    draw_line(start_pt, end_pt, Color(active_color, sheath_a), radius * 2.0 + 3.0, true)
+
+func _draw_beam_hot_core(alpha: float) -> void:
+    var axis := heading.normalized() if heading.length_squared() > 0.0001 else Vector2.RIGHT
+    var pad := minf(3.0, length * 0.20)
+    var start_pt := axis * pad
+    var end_pt := axis * maxf(pad, length - pad)
+    var reduced := _is_reduced_flash()
+    var shimmer := 1.0 if reduced else (0.92 + 0.08 * sin((age - arm_delay) * 32.0))
+    var core_a := (0.52 if reduced else 0.92) * alpha * shimmer
+    last_beam_corona_alpha = maxf(last_beam_corona_alpha, core_a)
+    draw_line(start_pt, end_pt, Color(BEAM_CORE_IVORY, core_a), maxf(1.8, radius * 0.22), true)
+
+func _draw_procedural_beam_corona(active_color: Color) -> void:
+    var axis := heading.normalized() if heading.length_squared() > 0.0001 else Vector2.RIGHT
+    var end_pt := axis * length
+    var reduced := _is_reduced_flash()
+    var shimmer := 1.0 if reduced else (0.90 + 0.10 * sin((age - arm_delay) * 26.0))
+    var bloom_a := (0.14 if reduced else 0.24) * active_color.a * shimmer
+    var sheath_a := (0.58 if reduced else 0.88) * active_color.a
+    var jacket_a := (0.45 if reduced else 0.78) * active_color.a
+    var core_a := (0.58 if reduced else 0.96) * active_color.a * shimmer
+    last_beam_corona_alpha = maxf(last_beam_corona_alpha, maxf(bloom_a, core_a))
+    draw_line(Vector2.ZERO, end_pt, Color(active_color, bloom_a), radius * 2.0 + 14.0, true)
+    draw_line(Vector2.ZERO, end_pt, Color(active_color, sheath_a), radius * 2.0, true)
+    draw_line(Vector2.ZERO, end_pt, Color(active_color.lerp(BEAM_CORE_IVORY, 0.55), jacket_a), maxf(3.5, radius * 0.68), true)
+    draw_line(Vector2.ZERO, end_pt, Color(BEAM_CORE_IVORY, core_a), maxf(1.8, radius * 0.24), true)
+    _draw_beam_channel_outline(_beam_channel_corners(), Color(0.99, 0.91, 0.71, active_color.a * (0.55 if reduced else 0.9)), 1.5)
+
+func _draw_beam_wall_impact(active_color: Color) -> void:
+    last_beam_wall_impact_drawn = true
+    var axis := heading.normalized() if heading.length_squared() > 0.0001 else Vector2.RIGHT
+    var side := axis.orthogonal()
+    var tip := axis * length
+    var reduced := _is_reduced_flash()
+    var elapsed_active := maxf(0.0, age - arm_delay)
+    var pulse := 1.0 if reduced else (0.86 + 0.14 * sin(elapsed_active * 34.0))
+    var impact_a := (0.36 if reduced else 0.90) * active_color.a
+    last_beam_corona_alpha = maxf(last_beam_corona_alpha, impact_a)
+    var flare_r := clampf(radius * 0.95, 8.0, 22.0) * pulse
+    draw_circle(tip - axis * 2.0, flare_r, Color(active_color, impact_a * 0.34))
+    draw_line(tip - side * flare_r * 1.45, tip + side * flare_r * 1.45, Color(active_color, impact_a * 0.85), 3.0, true)
+    draw_line(tip - side * flare_r * 1.05, tip + side * flare_r * 1.05, Color(BEAM_CORE_IVORY, impact_a), 1.5, true)
+    draw_line(tip, tip - axis * flare_r * 1.15, Color(BEAM_CORE_IVORY, impact_a * 0.92), 2.0, true)
+    for i in range(BEAM_WALL_SPARK_ANGLES.size()):
+        var phase := 0.35 if reduced else fposmod(elapsed_active * 4.4 + float(i) * 0.19, 1.0)
+        var spark_dir := axis.rotated(float(BEAM_WALL_SPARK_ANGLES[i]))
+        var dist := (4.0 + phase * (flare_r * 1.55))
+        var tail_dist := maxf(1.5, dist - (5.5 + 3.0 * (1.0 - phase)))
+        var spark_a := impact_a * (1.0 - phase * 0.72)
+        var col := Color(BEAM_CORE_IVORY if (i % 2 == 0) else active_color, spark_a)
+        draw_line(tip + spark_dir * tail_dist, tip + spark_dir * dist, col, 1.6 if (i % 2 == 0) else 1.25, true)
 
 func _outline_color(alpha: float) -> Color:
     return Color(OUTLINE_COLOR,OUTLINE_COLOR.a*alpha)
@@ -432,6 +685,7 @@ func _draw_terrain_boundary() -> void:
 
 func _terrain_impact(hit: Dictionary) -> void:
     if impact_pool:
+        _clear_trail()
         global_position=hit.position-Vector2(0,5)
         effect_kind="pool";velocity=Vector2.ZERO;gravity=0.0;radius=32.0;age=0.0;arm_delay=.55;duration=1.4
         queue_redraw();return
@@ -506,6 +760,8 @@ func _resolve_swept_projectile(target: Node2D,start: Vector2,finish: Vector2,wal
             var contact:=start.lerp(finish,time)
             if _in_deflect_sector(contact, center, attack_dir):
                 global_position=contact;reflected=true
+                _clear_trail()
+                _record_trail_point(contact, 0.0)
                 var speed := maxf(250.0, velocity.length())
                 if absf(attack_dir.y) > 0.5:
                     velocity = Vector2(velocity.x * 0.35, signf(attack_dir.y) * speed)
@@ -547,6 +803,8 @@ func _advance_wave(delta: float, target: Node2D) -> void:
         for index in range(steps):
             if cancelled or is_queued_for_deletion(): return
             var start := global_position
+            if _trail_count == 0:
+                _record_trail_point(start, 0.0)
             velocity.y += gravity * step
             var finish := start + velocity * step
             var terrain: Node = LEVEL_HOST.of(self).get("chapter_terrain")
@@ -568,6 +826,7 @@ func _advance_wave(delta: float, target: Node2D) -> void:
                 return
             global_position = finish
             travelled += start.distance_to(finish)
+            _record_trail_point(finish, WAKE_WAVE_MIN_SAMPLE_DIST_SQ)
     if age >= duration:
         if duration > arm_delay and seconds > 0 and observed_active:
             TERRAIN_ART.spawn_fade(get_parent(), global_position, TERRAIN_ART.family_for(effect_kind, skin, owner_actor), radius, velocity.x, tint)
@@ -597,6 +856,7 @@ func _wave_wall(start: Vector2, finish: Vector2) -> Dictionary:
 
 
 func _advance_beam(delta: float, target: Node2D) -> void:
+    _beam_stepped = true
     var maximum := beam_max_length if beam_max_length >= 0 else length
     length = preload("res://scripts/beam_channel.gd").reach(self, maximum)
     if length < 0:

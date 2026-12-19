@@ -5,6 +5,7 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## methods of the same names, so callers and validations are unaffected.
 const ENEMY_PLACEMENT := preload("res://scripts/enemy_placement.gd")
 const BLADE_CLASH := preload("res://scripts/combat_blade_clash.gd")
+const ENEMY_ELITE_AURA := preload("res://scripts/enemy_elite_aura.gd")
 
 static func platform_under_position(level: Node, position_value: Vector2, clearance: float = 40.0) -> String:
     var expected_top := position_value.y + clearance
@@ -65,6 +66,7 @@ static func make_enemy_prefab(level: Node, data: Dictionary, profile: Dictionary
     var kind := String(data.get("kind", "moss_larva"))
     enemy.configure(data, level.SPRITES.get(kind, level.SPRITES["moss_larva"]), false, profile)
     enemy.prepare_presentation()
+    ENEMY_ELITE_AURA.ensure_attached(enemy)
     return enemy
 
 
@@ -167,6 +169,7 @@ static func enemy(level: Node, data: Dictionary) -> Area2D:
                     enemy.position.x=candidate.x
                     break
     LEVEL_HOST.region_parent(level).add_child(enemy)
+    ENEMY_ELITE_AURA.ensure_attached(enemy)
     if level.world_mode and level.world_gameplay_residency != null:
         level.world_gameplay_residency.adopt_enemy(enemy)
     return enemy
