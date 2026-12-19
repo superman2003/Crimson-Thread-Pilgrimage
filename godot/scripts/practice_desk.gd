@@ -9,6 +9,9 @@ var start_button: Button
 var detail: RichTextLabel
 var progress_label: Label
 var hud: Label
+var mastery_banner: Control
+var _chrome_script: Script = null
+var _chrome_checked := false
 var available: Array=[]
 var selected:=""
 var origin:=Vector2.ZERO
@@ -37,18 +40,32 @@ func near_rack() -> Node2D:
         if target.global_position.distance_to(ui.level.player.global_position)<=520.0:return target
     return null
 
+func _load_chrome() -> Script:
+    if _chrome_checked:return _chrome_script
+    _chrome_checked=true
+    if ResourceLoader.exists("res://scripts/practice_rack_chrome.gd"):
+        _chrome_script=load("res://scripts/practice_rack_chrome.gd") as Script
+    return _chrome_script
+
 func _build() -> void:
     window=preload("res://scripts/journey_desk_window.gd").new();window.name="PracticeDeskWindow"
     ui.build_panel.add_child(window);window.title="分阶段训练课程";window.bind_overlay(ui,ui.build_panel)
     window.text(window.column,"十二项单项/组合课程随已获能力开放。需在真实练习架520像素范围内开始；离场、倒下或五分钟超时会结束。",48)
+    var chrome:=_load_chrome()
+    if chrome!=null and chrome.has_method("create_mastery_banner"):
+        mastery_banner=chrome.call("create_mastery_banner") as Control
+        if mastery_banner!=null:
+            mastery_banner.name="PracticeMasteryBanner"
+            window.column.add_child(mastery_banner)
     var filters: HBoxContainer=window.row(window.column)
     search=window.search(filters,"搜索已开放课程与操作说明",func(_value: String):refresh())
     completion_filter=OptionButton.new();filters.add_child(completion_filter)
     for title_text in ["全部已开放","尚未完成","已有完成记录"]:completion_filter.add_item(title_text)
     completion_filter.item_selected.connect(func(_index: int):refresh())
+    var body_height:=224 if mastery_banner!=null else 275
     var columns: HBoxContainer=window.row(window.column)
-    list=ItemList.new();list.custom_minimum_size=Vector2(310,275);columns.add_child(list)
-    detail=RichTextLabel.new();detail.custom_minimum_size=Vector2(580,275);columns.add_child(detail)
+    list=ItemList.new();list.custom_minimum_size=Vector2(310,body_height);columns.add_child(list)
+    detail=RichTextLabel.new();detail.custom_minimum_size=Vector2(580,body_height);columns.add_child(detail)
     list.item_selected.connect(func(index: int):selected=String(available[index].id);_selection())
     progress_label=window.text(window.column,"",52)
     var controls: HBoxContainer=window.row(window.column)
@@ -76,6 +93,21 @@ func refresh() -> void:
     _selection()
     progress_label.text=curriculum.progress()
     window.status.text="符合筛选%d / 已开放%d。" % [available.size(),curriculum.available(ui.level.inventory_counts).size()]+("附近有可用练习架。" if near_rack()!=null else "附近没有练习架；本页可先阅读，前往练习区后开始。")+curriculum.store.error
+    _sync_mastery_banner()
+
+func _sync_mastery_banner() -> void:
+    if not is_instance_valid(mastery_banner) or not mastery_banner.has_method("sync_state"):return
+    var inventory: Dictionary=ui.level.inventory_counts if (is_instance_valid(ui) and is_instance_valid(ui.level)) else {}
+    var unlocked_ids: Dictionary={}
+    for course in curriculum.available(inventory):unlocked_ids[String(course.id)]=true
+    var active_id: String=String(curriculum.active.course.id) if (not curriculum.active.is_empty() and curriculum.active.get("course") is Dictionary) else ""
+    var courses_state: Array=[]
+    for course in curriculum.courses:
+        var cid:=String(course.id)
+        var is_unlocked:=unlocked_ids.has(cid)
+        var best_sec: float=curriculum.best(cid) if is_unlocked else INF
+        courses_state.append({"id":cid,"unlocked":is_unlocked,"completed":is_unlocked and best_sec<INF,"selected":is_unlocked and cid==selected,"active":is_unlocked and cid==active_id,"best_seconds":best_sec})
+    mastery_banner.call("sync_state",{"courses":courses_state,"selected_course_id":selected,"rack_nearby":near_rack()!=null,"session_active":not curriculum.active.is_empty(),"active_course_id":active_id,"active_seconds":float(curriculum.active.get("seconds",0.0)) if not curriculum.active.is_empty() else 0.0,"pending_save":not curriculum.pending.is_empty()})
 
 func _selection() -> void:
     var keys:={}
@@ -93,6 +125,7 @@ func _selection() -> void:
             lines.append("· %s · %.1f秒 · %s" % ["完成" if record.complete else "未完成",float(record.seconds),String(record.reason)])
             lines.append(preload("res://scripts/practice_attempt_review.gd").describe(record))
         detail.text="\n".join(lines)
+    _sync_mastery_banner()
 
 func start_selected() -> void:
     if selected.is_empty() or not available.any(func(course):return course.id==selected):
@@ -146,7 +179,9 @@ func _process(delta: float) -> void:
     elapsed+=delta
     if elapsed>=0.25:
         elapsed=0.0
-        if is_instance_valid(window) and window.visible:progress_label.text=curriculum.progress()
+        if is_instance_valid(window) and window.visible:
+            progress_label.text=curriculum.progress()
+            _sync_mastery_banner()
 
 func _exit_tree() -> void:
     if not curriculum.active.is_empty():curriculum.finish(false,"练习界面退场")
