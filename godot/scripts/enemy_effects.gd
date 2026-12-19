@@ -181,8 +181,12 @@ static func show_telegraph(actor: Node, command: Dictionary) -> void:
 static func add_attack_type_signature(actor: Node, parent: Node2D, command: Dictionary, center: Vector2, width: float, height: float, dir: int) -> Line2D:
     var signature := Line2D.new()
     signature.name = "AttackTypeSignature"
-    signature.width = 2.0
-    signature.default_color = Color(1.0, 0.93, 0.72, 0.92)
+    signature.width = 2.2
+    signature.default_color = Color(1.0, 0.93, 0.72, 0.94)
+    signature.antialiased = false
+    signature.joint_mode = Line2D.LINE_JOINT_SHARP
+    signature.begin_cap_mode = Line2D.LINE_CAP_ROUND
+    signature.end_cap_mode = Line2D.LINE_CAP_ROUND
     signature.z_index = 1
     var mark_width := minf(width * 0.18, 24.0)
     var mark_height := minf(height * 0.18, 14.0)
@@ -266,6 +270,17 @@ static func add_attack_type_signature(actor: Node, parent: Node2D, command: Dict
     if String(command.get("type", "melee")) not in ["melee", "lunge", "aoe", "wave", "shockwave", "retreat", "feint"]:
         for index in range(signature.points.size()):
             signature.set_point_position(index, center + signature.points[index] * Vector2(mark_width * dir, mark_height))
+    var ink_backing := Line2D.new()
+    ink_backing.name = "SignatureInkBacking"
+    ink_backing.width = 4.4
+    ink_backing.default_color = Color(0.08, 0.05, 0.07, 0.84)
+    ink_backing.antialiased = false
+    ink_backing.joint_mode = Line2D.LINE_JOINT_SHARP
+    ink_backing.begin_cap_mode = Line2D.LINE_CAP_ROUND
+    ink_backing.end_cap_mode = Line2D.LINE_CAP_ROUND
+    ink_backing.z_index = -1
+    ink_backing.points = signature.points
+    signature.add_child(ink_backing)
     parent.add_child(signature)
     return signature
 
@@ -300,8 +315,12 @@ static func original_attack_arc(actor: Node, command: Dictionary, warning: bool)
     if type in ["beam", "pool", "rootline"] and not warning: return
     var line := Line2D.new()
     line.name = "OriginalAttackWarning" if warning else "OriginalAttackArc"
-    line.width = 1.6 if warning else 3.5
-    line.default_color = Color(.95,.77,.45,.68) if warning else Color(.86,.33,.25,.85)
+    line.width = 1.8 if warning else 3.6
+    line.default_color = Color(.95,.77,.45,.76) if warning else Color(.86,.33,.25,.88)
+    line.antialiased = false
+    line.joint_mode = Line2D.LINE_JOINT_SHARP
+    line.begin_cap_mode = Line2D.LINE_CAP_ROUND
+    line.end_cap_mode = Line2D.LINE_CAP_ROUND
     VISUAL_POLICY.place_danger(line, warning)
     var points := PackedVector2Array()
     var reach := float(command.get("hit_width",80))*.62
@@ -316,6 +335,18 @@ static func original_attack_arc(actor: Node, command: Dictionary, warning: bool)
             var angle := lerpf(-1.25,1.25,float(i)/17)
             points.append(Vector2(actor.attack_direction*(20+cos(angle)*reach),-26+sin(angle)*float(command.get("hit_height",70))*.55))
     line.points=points
+    if points.size() >= 2:
+        var arc_ink := Line2D.new()
+        arc_ink.name = "AttackArcInkRibbon"
+        arc_ink.width = 3.8 if warning else 6.2
+        arc_ink.default_color = Color(0.08, 0.05, 0.07, 0.72 if warning else 0.78)
+        arc_ink.antialiased = false
+        arc_ink.joint_mode = Line2D.LINE_JOINT_SHARP
+        arc_ink.begin_cap_mode = Line2D.LINE_CAP_ROUND
+        arc_ink.end_cap_mode = Line2D.LINE_CAP_ROUND
+        arc_ink.z_index = -1
+        arc_ink.points = points
+        line.add_child(arc_ink)
     if warning:
         var attack_type := String(command.get("type", "melee"))
         var width := float(command.get("hit_width", 80.0))
@@ -384,6 +415,8 @@ static func spawn_windup_vfx(actor: Node, command: Dictionary) -> void:
     ])
     warning.width = 3.0 if actor.is_boss else 2.0
     warning.default_color = Color(1.0, 0.72, 0.28, 0.92)
+    warning.antialiased = false
+    warning.joint_mode = Line2D.LINE_JOINT_SHARP
     VISUAL_POLICY.place_danger(warning, true)
     actor.add_child(warning)
     actor.windup_vfx_tween = actor._combat_tween()
@@ -423,6 +456,10 @@ static func spawn_attack_burst_vfx(actor: Node, command: Dictionary) -> void:
         height = float(command.get("hit_height", 72.0))
     burst.width = 5.0 if actor.is_boss else 3.0
     burst.default_color = Color(1.0, 0.34, 0.22, 0.88) if actor.is_boss else Color(1.0, 0.78, 0.34, 0.86)
+    burst.antialiased = false
+    burst.joint_mode = Line2D.LINE_JOINT_SHARP
+    burst.begin_cap_mode = Line2D.LINE_CAP_ROUND
+    burst.end_cap_mode = Line2D.LINE_CAP_ROUND
     VISUAL_POLICY.place_danger(burst)
     if attack_type == "aoe":
         var points := PackedVector2Array()
@@ -498,7 +535,10 @@ static func spawn_death_burst(actor: Node, hit_direction: int = 1) -> Node2D:
     burst.reduced_flash = CONTACT_ART.reduced_for(actor.get_tree())
     var raw_material: Variant = actor.get("death_sfx_key")
     var material_key := String(raw_material) if raw_material is String else ""
-    burst.palette = DEATH_BURST_PALETTES.get(material_key, DEATH_BURST_PALETTES["death_moss"])
+    var resolved_material := material_key if DEATH_BURST_PALETTES.has(material_key) else "death_moss"
+    burst.material_key = resolved_material
+    burst.is_chip_burst = false
+    burst.palette = DEATH_BURST_PALETTES[resolved_material]
     burst.lifetime = 0.96 if burst.is_boss else 0.46
     var raw_spawn: Variant = actor.get("spawn_id")
     var raw_kind: Variant = actor.get("kind")
@@ -522,10 +562,13 @@ static func spawn_stationary_hit_chips(actor: Node, hit_direction: int = 1) -> N
     chips.z_index = 56
     chips.top_level = true
     chips.is_boss = false
+    chips.is_chip_burst = true
     chips.reduced_flash = CONTACT_ART.reduced_for(actor.get_tree())
     var raw_material: Variant = actor.get("death_sfx_key")
     var material_key := String(raw_material) if raw_material is String else ""
-    chips.palette = DEATH_BURST_PALETTES.get(material_key, DEATH_BURST_PALETTES["death_moss"])
+    var resolved_material := material_key if DEATH_BURST_PALETTES.has(material_key) else "death_moss"
+    chips.material_key = resolved_material
+    chips.palette = DEATH_BURST_PALETTES[resolved_material]
     chips.lifetime = 0.28
     var raw_spawn: Variant = actor.get("spawn_id")
     var seed_val := hash((String(raw_spawn) if raw_spawn is String else "") + ":chip:" + str(Engine.get_physics_frames()))
@@ -541,16 +584,20 @@ static func spawn_stationary_hit_chips(actor: Node, hit_direction: int = 1) -> N
 class EnemyDeathBurst extends Node2D:
     const RING_BEATS := [0.0, 0.30, 0.62]
     const RING_LIFE := 0.34
-    const INK := Color(0.08, 0.06, 0.08, 0.80)
+    const INK := Color(0.08, 0.06, 0.08, 0.84)
     const BOSS_CRIMSON := Color(0.88, 0.28, 0.24, 0.90)
     const BOSS_GOLD := Color(0.95, 0.78, 0.44, 0.92)
+    const SILK_EMBER := Color(0.98, 0.88, 0.64, 0.94)
 
     var is_boss := false
+    var is_chip_burst := false
+    var material_key := "death_moss"
     var reduced_flash := false
     var palette: Array = []
     var lifetime := 0.52
     var age := 0.0
     var sampled := false
+    var _last_primitive_count := 0
     var _positions: PackedVector2Array = PackedVector2Array()
     var _velocities: PackedVector2Array = PackedVector2Array()
     var _sizes: PackedFloat32Array = PackedFloat32Array()
@@ -611,20 +658,85 @@ class EnemyDeathBurst extends Node2D:
             return
         queue_redraw()
 
+    static func _transform_pts(pos: Vector2, ang: float, sz: float, local_pts: Array) -> PackedVector2Array:
+        var out := PackedVector2Array()
+        out.resize(local_pts.size())
+        for idx in range(local_pts.size()):
+            out[idx] = pos + (local_pts[idx] as Vector2).rotated(ang) * sz
+        return out
+
+    func _material_shard_facets(pos: Vector2, ang: float, sz: float) -> Dictionary:
+        match material_key:
+            "death_copper":
+                return {
+                    "outer": _transform_pts(pos, ang, sz, [Vector2(1.18, -0.34), Vector2(0.84, 0.62), Vector2(-0.96, 0.50), Vector2(-0.78, -0.58)]),
+                    "facet": _transform_pts(pos, ang, sz, [Vector2(1.18, -0.34), Vector2(0.32, 0.08), Vector2(-0.78, -0.58)]),
+                }
+            "death_salt":
+                return {
+                    "outer": _transform_pts(pos, ang, sz, [Vector2(1.36, 0.0), Vector2(0.36, 0.56), Vector2(-1.12, 0.24), Vector2(-0.88, -0.36), Vector2(0.32, -0.54)]),
+                    "facet": _transform_pts(pos, ang, sz, [Vector2(1.36, 0.0), Vector2(0.32, -0.54), Vector2(-0.34, -0.06)]),
+                }
+            "death_fiber":
+                return {
+                    "outer": _transform_pts(pos, ang, sz, [Vector2(1.26, -0.18), Vector2(0.46, 0.66), Vector2(-0.38, 0.34), Vector2(-1.18, 0.52), Vector2(-0.62, -0.44), Vector2(0.28, -0.60)]),
+                    "facet": _transform_pts(pos, ang, sz, [Vector2(1.26, -0.18), Vector2(0.28, -0.60), Vector2(-0.24, -0.04)]),
+                }
+            "death_obsidian":
+                return {
+                    "outer": _transform_pts(pos, ang, sz, [Vector2(1.48, -0.06), Vector2(0.18, 0.52), Vector2(-1.12, 0.72), Vector2(-0.56, -0.08), Vector2(-0.98, -0.56)]),
+                    "facet": _transform_pts(pos, ang, sz, [Vector2(1.48, -0.06), Vector2(-0.56, -0.08), Vector2(-0.98, -0.56)]),
+                }
+            "death_silent":
+                return {
+                    "outer": _transform_pts(pos, ang, sz, [Vector2(1.20, 0.0), Vector2(0.54, 0.68), Vector2(-0.52, 0.64), Vector2(-1.04, 0.0), Vector2(-0.52, -0.64), Vector2(0.54, -0.68)]),
+                    "facet": _transform_pts(pos, ang, sz, [Vector2(1.20, 0.0), Vector2(0.54, -0.68), Vector2(-0.30, -0.28), Vector2(0.18, 0.04)]),
+                }
+            _:
+                # death_moss: notched lichen-limestone flake
+                return {
+                    "outer": _transform_pts(pos, ang, sz, [Vector2(1.12, -0.12), Vector2(0.42, 0.74), Vector2(-0.74, 0.58), Vector2(-1.02, -0.26), Vector2(-0.18, -0.78)]),
+                    "facet": _transform_pts(pos, ang, sz, [Vector2(1.12, -0.12), Vector2(-0.18, -0.78), Vector2(-0.46, -0.04)]),
+                }
+
     func _draw() -> void:
+        _last_primitive_count = 0
         var t := clampf(age / maxf(0.001, lifetime), 0.0, 1.0)
-        var alpha_fade := clampf((1.0 - t) / 0.35, 0.0, 1.0) * (0.58 if reduced_flash else 0.92)
+        var alpha_fade := clampf((1.0 - t) / 0.35, 0.0, 1.0) * (0.58 if reduced_flash else 0.94)
         if is_boss:
-            for beat_start in RING_BEATS:
-                var local_age: float = age - float(beat_start)
+            for beat_idx in range(RING_BEATS.size()):
+                var local_age: float = age - float(RING_BEATS[beat_idx])
                 if local_age < 0.0 or local_age > RING_LIFE:
                     continue
                 var rt := clampf(local_age / RING_LIFE, 0.0, 1.0)
-                var ring_alpha := (1.0 - rt) * (0.45 if reduced_flash else 0.88)
-                var r_outer := lerpf(24.0, 128.0, 1.0 - pow(1.0 - rt, 2.0))
-                var r_inner := r_outer * 0.78
-                draw_arc(Vector2.ZERO, r_outer, 0.0, TAU, 36, Color(BOSS_CRIMSON, ring_alpha), 3.0 * (1.0 - rt * 0.4), true)
-                draw_arc(Vector2.ZERO, r_inner, 0.0, TAU, 28, Color(BOSS_GOLD, ring_alpha * 0.85), 1.6, true)
+                var ring_alpha := (1.0 - rt) * (0.45 if reduced_flash else 0.90)
+                var ease_out := 1.0 - pow(1.0 - rt, 2.0)
+                var r_outer := lerpf(24.0, 132.0 + float(beat_idx) * 14.0, ease_out)
+                var r_inner := r_outer * 0.76
+                draw_arc(Vector2.ZERO, r_outer, 0.0, TAU, 36, Color(INK, ring_alpha * 0.72), 5.2 * (1.0 - rt * 0.35), false)
+                draw_arc(Vector2.ZERO, r_outer, 0.0, TAU, 36, Color(BOSS_CRIMSON, ring_alpha), 3.0 * (1.0 - rt * 0.4), false)
+                draw_arc(Vector2.ZERO, r_inner, 0.0, TAU, 28, Color(BOSS_GOLD, ring_alpha * 0.88), 1.7, false)
+                _last_primitive_count += 3
+                var spin_base := float(beat_idx) * 0.72 + rt * 0.95
+                for seg in range(4):
+                    var a0 := spin_base + float(seg) * (PI * 0.5)
+                    draw_arc(Vector2.ZERO, r_outer * 0.89, a0, a0 + 0.56, 10, Color(SILK_EMBER, ring_alpha * 0.76), 1.4, false)
+                    _last_primitive_count += 1
+                var knot_count := 4 if reduced_flash else 6
+                for k in range(knot_count):
+                    var ka := spin_base * 0.7 + TAU * float(k) / float(knot_count)
+                    var radial := Vector2.from_angle(ka)
+                    var tang := radial.orthogonal()
+                    var knot_pos := radial * (r_outer * (0.96 + 0.06 * sin(rt * PI)))
+                    var tail_mid := knot_pos - tang * (8.0 + rt * 10.0) - radial * 3.5
+                    var tail_end := tail_mid - tang * (6.0 + rt * 8.0) + radial * 4.0
+                    draw_polyline(PackedVector2Array([knot_pos, tail_mid, tail_end]), Color(BOSS_CRIMSON if k % 2 == 0 else BOSS_GOLD, ring_alpha * 0.88), 1.5, false)
+                    var ks := lerpf(3.4, 1.5, rt)
+                    draw_colored_polygon(PackedVector2Array([
+                        knot_pos + radial * ks, knot_pos + tang * (ks * 0.75),
+                        knot_pos - radial * ks, knot_pos - tang * (ks * 0.75),
+                    ]), Color(SILK_EMBER, ring_alpha))
+                    _last_primitive_count += 2
         if alpha_fade <= 0.01:
             return
         for i in range(_positions.size()):
@@ -633,15 +745,44 @@ class EnemyDeathBurst extends Node2D:
             var col: Color = palette[_color_indices[i]] if not palette.is_empty() else Color.WHITE
             col.a = alpha_fade
             if _threads[i] == 1:
-                var dir := Vector2.from_angle(_angles[i])
-                draw_line(pos - dir * sz * 1.5, pos + dir * sz * 1.5, col, 1.8, true)
+                var ang := _angles[i]
+                var dir := Vector2.from_angle(ang)
+                var perp := dir.orthogonal()
+                var wave := sin(age * 16.0 + float(i) * 1.3) * sz * 0.42
+                var pts := PackedVector2Array([
+                    pos - dir * sz * 1.65 - perp * (wave * 0.4),
+                    pos - dir * sz * 0.55 + perp * wave,
+                    pos + dir * sz * 0.55 - perp * (wave * 0.8),
+                    pos + dir * sz * 1.65 + perp * (wave * 0.3),
+                ])
+                draw_polyline(pts, Color(INK, INK.a * alpha_fade * 0.85), 3.0, false)
+                draw_polyline(pts, col, 1.7, false)
+                draw_colored_polygon(PackedVector2Array([
+                    pos + dir * 2.0, pos + perp * 1.6, pos - dir * 2.0, pos - perp * 1.6,
+                ]), Color(SILK_EMBER, alpha_fade * 0.92))
+                _last_primitive_count += 3
             else:
                 var ang := _angles[i]
-                var p0 := pos + Vector2(sz, 0.0).rotated(ang)
-                var p1 := pos + Vector2(-sz * 0.65, sz * 0.72).rotated(ang)
-                var p2 := pos + Vector2(-sz * 0.82, -sz * 0.55).rotated(ang)
-                draw_colored_polygon(PackedVector2Array([p0, p1, p2]), col)
-                draw_polyline(PackedVector2Array([p0, p1, p2, p0]), Color(INK, INK.a * alpha_fade), 1.0, true)
+                var facets := _material_shard_facets(pos, ang, sz)
+                var outer: PackedVector2Array = facets["outer"]
+                var facet: PackedVector2Array = facets["facet"]
+                draw_colored_polygon(outer, col)
+                var spec_col := col.lightened(0.42 if material_key in ["death_salt", "death_copper", "death_silent"] else 0.30)
+                if material_key == "death_obsidian":
+                    spec_col = Color(0.98, 0.54, 0.30, alpha_fade * 0.88) if i % 2 == 0 else col.lightened(0.44)
+                spec_col.a = alpha_fade * (0.90 if is_chip_burst else 0.82)
+                draw_colored_polygon(facet, spec_col)
+                var closed := PackedVector2Array()
+                closed.resize(outer.size() + 1)
+                for vi in range(outer.size()):
+                    closed[vi] = outer[vi]
+                closed[outer.size()] = outer[0]
+                draw_polyline(closed, Color(INK, INK.a * alpha_fade), 1.15, false)
+                _last_primitive_count += 3
+                if is_chip_burst:
+                    var glint_dir := Vector2.from_angle(ang)
+                    draw_line(pos - glint_dir * (sz * 0.95), pos + glint_dir * (sz * 1.35), Color(SILK_EMBER, alpha_fade * 0.72), 1.2, false)
+                    _last_primitive_count += 1
 
 
 static func cancel_attack_effects(actor: Node) -> void:

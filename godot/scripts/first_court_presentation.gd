@@ -177,12 +177,27 @@ static func warm_light_texture() -> Texture2D:
 
 
 class PathLamp extends Node2D:
+    const INK := Color(0.07, 0.07, 0.06, 0.92)
+    const IRON := Color(0.13, 0.14, 0.12, 1.0)
+    const IRON_HI := Color(0.24, 0.25, 0.22, 1.0)
+    const BRONZE := Color(0.46, 0.36, 0.21, 1.0)
+    const PATINA := Color(0.32, 0.44, 0.36, 0.92)
+    const STONE := Color(0.26, 0.28, 0.24, 1.0)
+    const STONE_HI := Color(0.40, 0.43, 0.36, 1.0)
+    const MOSS := Color(0.34, 0.48, 0.29, 0.95)
+    const GLASS_WARM := Color(0.88, 0.56, 0.22, 0.58)
+    const GLASS_CORE := Color(0.98, 0.74, 0.36, 0.78)
+    const EMBER_CORE := Color(1.00, 0.92, 0.68, 0.98)
+
     static var _lamp_additive_material: CanvasItemMaterial
     var glow_texture: Texture2D
     var glow_material: CanvasItemMaterial
     var flame_lean := 0.0
     var _flame_vel := 0.0
+    var _ember_phase := 0.0
     var _motion := DECORATIVE_MOTION.new()
+    var _redraw_requests := 0
+    var _last_primitive_count := 0
 
     func _ready() -> void:
         var light := Sprite2D.new()
@@ -195,7 +210,7 @@ class PathLamp extends Node2D:
                 _lamp_additive_material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
             light.material = _lamp_additive_material
         light.scale = Vector2(0.54, 0.45)
-        light.position = Vector2(0, -20)
+        light.position = Vector2(0, -22)
         light.z_index = -1
         add_child(light)
 
@@ -206,33 +221,85 @@ class PathLamp extends Node2D:
 
     func _process(delta: float) -> void:
         if not DECORATIVE_MOTION.enabled:
-            if flame_lean != 0.0 or _flame_vel != 0.0:
+            if flame_lean != 0.0 or _flame_vel != 0.0 or _ember_phase != 0.0:
                 flame_lean = 0.0
                 _flame_vel = 0.0
+                _ember_phase = 0.0
+                _redraw_requests += 1
                 queue_redraw()
-            return
-        if absf(flame_lean) < 0.01 and absf(_flame_vel) < 0.01:
             return
         var prev_elapsed := _motion.elapsed
         if not _motion.step(self, delta):
             return
         var dt := maxf(_motion.elapsed - prev_elapsed, 1.0 / 30.0)
-        var acc := -46.0 * flame_lean - 6.8 * _flame_vel
-        _flame_vel += acc * dt
-        flame_lean = clampf(flame_lean + _flame_vel * dt, -4.2, 4.2)
-        if absf(flame_lean) < 0.01 and absf(_flame_vel) < 0.01:
-            flame_lean = 0.0
-            _flame_vel = 0.0
+        _ember_phase = fmod(_ember_phase + dt * 4.4, TAU)
+        if absf(flame_lean) >= 0.01 or absf(_flame_vel) >= 0.01:
+            var acc := -46.0 * flame_lean - 6.8 * _flame_vel
+            _flame_vel += acc * dt
+            flame_lean = clampf(flame_lean + _flame_vel * dt, -4.2, 4.2)
+            if absf(flame_lean) < 0.01 and absf(_flame_vel) < 0.01:
+                flame_lean = 0.0
+                _flame_vel = 0.0
+        _redraw_requests += 1
         queue_redraw()
 
     func _draw() -> void:
-        var iron := Color(0.10, 0.10, 0.08)
-        var bronze := Color(0.39, 0.31, 0.18)
-        draw_line(Vector2(-8, -1), Vector2(8, -1), iron, 5.0, true)
-        draw_line(Vector2(0, -2), Vector2(0, -17), bronze, 3.0, true)
-        draw_colored_polygon(PackedVector2Array([Vector2(-7, -19), Vector2(-5, -29),
-            Vector2(5, -29), Vector2(7, -19), Vector2(0, -16)]), iron)
-        draw_line(Vector2(-6, -28), Vector2(6, -28), bronze, 2.0, true)
-        var lean := flame_lean if DECORATIVE_MOTION.enabled else 0.0
-        draw_colored_polygon(PackedVector2Array([Vector2(-3, -20), Vector2(lean, -27 - absf(lean) * 0.25),
-            Vector2(3, -20), Vector2(0, -18)]), Color(0.98, 0.77, 0.40))
+        _last_primitive_count = 0
+        var active_motion := DECORATIVE_MOTION.enabled
+        var lean := flame_lean if active_motion else 0.0
+        var flicker := (0.5 + 0.5 * sin(_ember_phase + position.x * 0.03)) if active_motion else 0.5
+        # 1. Carved moss-stone plinth with beveled highlight & lichen shoulders
+        var plinth := PackedVector2Array([Vector2(-9.5, 0.5), Vector2(-8.0, -4.5), Vector2(8.0, -4.5), Vector2(9.5, 0.5)])
+        draw_colored_polygon(plinth, STONE)
+        draw_colored_polygon(PackedVector2Array([Vector2(-8.0, -4.5), Vector2(7.0, -4.5), Vector2(5.5, -2.5), Vector2(-6.5, -2.5)]), STONE_HI)
+        draw_colored_polygon(PackedVector2Array([Vector2(-8.4, -3.5), Vector2(-5.2, -5.2), Vector2(-2.5, -4.0), Vector2(-6.0, -2.6)]), MOSS)
+        draw_colored_polygon(PackedVector2Array([Vector2(3.6, -4.2), Vector2(7.8, -5.0), Vector2(8.6, -3.2), Vector2(4.8, -2.8)]), MOSS)
+        draw_polyline(PackedVector2Array([plinth[0], plinth[1], plinth[2], plinth[3], plinth[0]]), INK, 1.2, false)
+        _last_primitive_count += 5
+        # 2. Fluted patina-bronze stem with base collar & upper capital brackets
+        draw_colored_polygon(PackedVector2Array([Vector2(-2.6, -4.2), Vector2(-1.9, -16.8), Vector2(1.9, -16.8), Vector2(2.6, -4.2)]), IRON)
+        draw_line(Vector2(-0.8, -4.6), Vector2(-0.6, -16.4), BRONZE, 1.4, false)
+        draw_line(Vector2(0.8, -4.6), Vector2(0.6, -16.4), PATINA, 1.1, false)
+        draw_line(Vector2(-4.4, -5.0), Vector2(4.4, -5.0), BRONZE, 2.0, false)
+        draw_line(Vector2(-4.0, -15.6), Vector2(4.0, -15.6), BRONZE, 1.8, false)
+        draw_polyline(PackedVector2Array([Vector2(-1.8, -12.5), Vector2(-5.0, -15.0), Vector2(-3.8, -16.8)]), IRON_HI, 1.3, false)
+        draw_polyline(PackedVector2Array([Vector2(1.8, -12.5), Vector2(5.0, -15.0), Vector2(3.8, -16.8)]), IRON_HI, 1.3, false)
+        _last_primitive_count += 7
+        # 3. Riveted hexagonal lantern cage with warm glass facets
+        var cage := PackedVector2Array([Vector2(-5.4, -17.0), Vector2(-7.8, -23.5), Vector2(-5.8, -30.2), Vector2(5.8, -30.2), Vector2(7.8, -23.5), Vector2(5.4, -17.0)])
+        draw_colored_polygon(cage, IRON)
+        var glass_a := 0.56 + flicker * 0.16
+        draw_colored_polygon(PackedVector2Array([Vector2(-4.4, -18.2), Vector2(-6.4, -23.5), Vector2(-4.8, -29.0), Vector2(4.8, -29.0), Vector2(6.4, -23.5), Vector2(4.4, -18.2)]), Color(GLASS_WARM.r, GLASS_WARM.g, GLASS_WARM.b, glass_a))
+        draw_colored_polygon(PackedVector2Array([Vector2(-2.5, -18.6), Vector2(-3.4, -23.6), Vector2(-2.4, -28.6), Vector2(2.4, -28.6), Vector2(3.4, -23.6), Vector2(2.5, -18.6)]), Color(GLASS_CORE.r, GLASS_CORE.g, GLASS_CORE.b, 0.72 + flicker * 0.18))
+        _last_primitive_count += 3
+        # 4. Ember-wick cup & flickering multi-layer flame core
+        draw_line(Vector2(-2.6, -18.4), Vector2(2.6, -18.4), IRON, 1.8, false)
+        var flame_tip_y := -27.4 - absf(lean) * 0.25 - (flicker - 0.5) * 1.4
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(-3.0, -20.2), Vector2(-2.2 + lean * 0.45, -24.0),
+            Vector2(lean, flame_tip_y),
+            Vector2(2.2 + lean * 0.45, -24.0), Vector2(3.0, -20.2), Vector2(0.0, -18.6),
+        ]), Color(0.98, 0.74, 0.34, 0.94))
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(-1.4, -20.2), Vector2(lean * 0.65, flame_tip_y + 2.4),
+            Vector2(1.4, -20.2), Vector2(0.0, -19.2),
+        ]), EMBER_CORE)
+        _last_primitive_count += 3
+        # 5. Wrought-iron mullions, bronze riveted cornice bands, pitched roof hood & finial ring
+        draw_line(Vector2(-2.8, -17.6), Vector2(-3.6, -23.5), IRON, 1.3, false)
+        draw_line(Vector2(-3.6, -23.5), Vector2(-2.8, -29.6), IRON, 1.3, false)
+        draw_line(Vector2(2.8, -17.6), Vector2(3.6, -23.5), IRON, 1.3, false)
+        draw_line(Vector2(3.6, -23.5), Vector2(2.8, -29.6), IRON, 1.3, false)
+        draw_polyline(PackedVector2Array([cage[0], cage[1], cage[2], cage[3], cage[4], cage[5], cage[0]]), INK, 1.4, false)
+        draw_line(Vector2(-6.2, -17.2), Vector2(6.2, -17.2), BRONZE, 1.8, false)
+        draw_line(Vector2(-7.2, -30.2), Vector2(7.2, -30.2), BRONZE, 2.0, false)
+        for rx in [-5.2, 0.0, 5.2]:
+            draw_circle(Vector2(rx, -30.2), 0.9, PATINA)
+            _last_primitive_count += 1
+        var hood := PackedVector2Array([Vector2(-8.6, -30.2), Vector2(-4.4, -33.6), Vector2(0.0, -35.6), Vector2(4.4, -33.6), Vector2(8.6, -30.2)])
+        draw_colored_polygon(hood, IRON)
+        draw_line(Vector2(-7.4, -30.8), Vector2(0.0, -34.8), IRON_HI, 1.1, false)
+        draw_polyline(PackedVector2Array([hood[0], hood[1], hood[2], hood[3], hood[4], hood[0]]), INK, 1.2, false)
+        draw_arc(Vector2(0.0, -37.8), 2.1, 0.0, TAU, 14, BRONZE, 1.5, false)
+        draw_arc(Vector2(0.0, -37.8), 2.8, 0.0, TAU, 14, INK, 0.9, false)
+        _last_primitive_count += 12
