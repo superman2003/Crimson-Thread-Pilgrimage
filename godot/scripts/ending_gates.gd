@@ -1,6 +1,7 @@
 extends RefCounted
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const MOTION := preload("res://scripts/decorative_motion.gd")
+const SECRET_SEAL_ART := preload("res://scripts/world_secret_seal_art.gd")
 ## Ending gates: placing them after the final gatekeeper, what each still needs, choosing one, and the aftermath.
 ## Each gate renders a bespoke crown-craftsmanship silhouette (sealed bell-crown,
 ## fractured split-crown arch, or woven loom-crown gateway) readable even in greyscale.
@@ -30,6 +31,8 @@ class EndingGateCraft extends Node2D:
     var glow_node: Line2D = null
     var elapsed := 0.0
     var clock := MOTION.new()
+    var gate_ready := false
+    var _ready_override := -1
 
     func configure(ending_id: String, gate_tint: Color, glow: Line2D) -> void:
         ending = ending_id
@@ -104,15 +107,78 @@ class EndingGateCraft extends Node2D:
             "halo_rings": 3,
         }
 
+    func using_hand_drawn_art() -> bool:
+        return SECRET_SEAL_ART.has_ending_gate_art(ending)
+
+    func set_gate_ready_override(value: int) -> void:
+        _ready_override = value
+        gate_ready = _evaluate_gate_ready()
+        queue_redraw()
+
+    func refresh_gate_state() -> void:
+        gate_ready = _evaluate_gate_ready()
+        queue_redraw()
+
+    func is_gate_ready() -> bool:
+        return _evaluate_gate_ready()
+
+    func _evaluate_gate_ready() -> bool:
+        if _ready_override >= 0:
+            return _ready_override == 1
+        var host := LEVEL_HOST.of(self)
+        if host == null or not is_instance_valid(host):
+            return false
+        var flags_val: Variant = host.get("story_flags")
+        if not (flags_val is Dictionary):
+            return false
+        var flags: Dictionary = flags_val
+        var inv_val: Variant = host.get("inventory_counts")
+        var inv: Dictionary = inv_val if inv_val is Dictionary else {}
+        var world_mode := bool(host.get("world_mode"))
+        var narrative: Variant = host.get("world_narrative")
+        var chosen := String(flags.get("ending_chosen", ""))
+        if world_mode and narrative != null:
+            chosen = String(narrative.restored_ending_flags(flags).get("ending_chosen", ""))
+        if not chosen.is_empty():
+            if chosen == ending:
+                return true
+            if world_mode and narrative != null:
+                var probe_flags: Dictionary = flags.duplicate(true)
+                probe_flags.erase("ending_chosen")
+                for eid in ["ending_a", "ending_b", "ending_c"]:
+                    probe_flags.erase(eid + "_done")
+                return bool(narrative.evaluate_ending(ending, inv, probe_flags).get("available", false))
+            return false
+        if world_mode and narrative != null:
+            return bool(narrative.evaluate_ending(ending, inv, flags).get("available", false))
+        var area := get_parent() as Area2D
+        if area != null:
+            var req: Variant = area.get_meta("requires", {})
+            if req is Dictionary:
+                for item_value in req.get("items", []):
+                    var item_id := String(item_value)
+                    if not item_id.is_empty() and int(inv.get(item_id, 0)) <= 0:
+                        return false
+                for flag_value in req.get("flags", []):
+                    var flag := String(flag_value)
+                    if not flag.is_empty() and not bool(flags.get(flag, false)):
+                        return false
+                return true
+        return false
+
     func _process(delta: float) -> void:
         if not clock.step(self, delta):
             return
         elapsed = clock.elapsed
+        var next_ready := _evaluate_gate_ready()
+        if next_ready != gate_ready:
+            gate_ready = next_ready
         if is_instance_valid(glow_node):
             var pulse := 0.5 + 0.5 * sin(elapsed * 2.4)
             var scale_factor := lerpf(0.98, 1.05, pulse)
             glow_node.scale = Vector2(scale_factor, scale_factor)
-            glow_node.modulate.a = lerpf(0.62, 1.0, pulse)
+            var base_alpha := (0.50 if gate_ready else 0.24) if using_hand_drawn_art() else 1.0
+            glow_node.modulate.a = lerpf(0.62, 1.0, pulse) * base_alpha
         queue_redraw()
 
     func _draw() -> void:
@@ -122,12 +188,32 @@ class EndingGateCraft extends Node2D:
         var inner_stone := STONE_MID.lerp(tint.darkened(0.68), 0.28)
         var pulse := 0.5 + 0.5 * sin(elapsed * 2.4)
         var pillar_col: Color = profile.pillar_color
+        gate_ready = _evaluate_gate_ready()
+        var slice := SECRET_SEAL_ART.ending_gate_slice(ending, gate_ready)
+        if not slice.is_empty():
+            _draw_hand_drawn_ending_gate(slice, pillar_col, pulse)
+            return
         if ending == "ending_a":
             _draw_sealed_bell_crown(inner_stone, accent, highlight, pillar_col, pulse, int(profile.halo_rings))
         elif ending == "ending_b":
             _draw_severed_crown_arch(inner_stone, accent, highlight, pillar_col, pulse)
         else:
             _draw_woven_loom_crown(inner_stone, accent, highlight, pillar_col, pulse)
+
+    func _draw_hand_drawn_ending_gate(slice: Dictionary, pillar_col: Color, pulse: float) -> void:
+        var tex := slice.get("texture") as Texture2D
+        var src_rect: Rect2 = slice.get("region", Rect2())
+        if tex == null or src_rect.size.x <= 0.0 or src_rect.size.y <= 0.0:
+            return
+        var art_scale := 0.68 if ending == "ending_c" else 0.65
+        var draw_size := src_rect.size * art_scale
+        var ground_y := 68.0
+        var dst := Rect2(Vector2(-draw_size.x * 0.5, ground_y - draw_size.y), draw_size)
+        if gate_ready:
+            var glow_col := Color(pillar_col.r, pillar_col.g, pillar_col.b, pillar_col.a * lerpf(0.75, 1.15, pulse))
+            _draw_threshold_light_pillar(draw_size.x * 0.22, dst.position.y + draw_size.y * 0.26, ground_y - 4.0, glow_col, pulse)
+        var mod_col := Color(1.0, 1.0, 1.0, 0.98) if gate_ready else Color(0.86, 0.87, 0.91, 0.96)
+        draw_texture_rect_region(tex, dst, src_rect, mod_col)
 
     func _draw_threshold_light_pillar(half_w: float, top_y: float, bottom_y: float, base_col: Color, pulse: float) -> void:
         var breath := lerpf(0.76, 1.08, pulse)
@@ -142,13 +228,13 @@ class EndingGateCraft extends Node2D:
                 Vector2(-w, bottom_y),
             ]), col)
         # Luminous threshold sill strip anchoring the portal floor
-        draw_line(Vector2(-half_w * 1.15, bottom_y), Vector2(half_w * 1.15, bottom_y), Color(base_col.r, base_col.g, base_col.b, minf(0.85, base_col.a * 2.6 * breath)), 2.6, true)
+        draw_line(Vector2(-half_w * 1.15, bottom_y), Vector2(half_w * 1.15, bottom_y), Color(base_col.r, base_col.g, base_col.b, minf(0.85, base_col.a * 2.6 * breath)), 2.6, false)
 
     func _draw_stepped_gothic_plinth(half_w: float, accent: Color, stone: Color) -> void:
         draw_rect(Rect2(-half_w - 6.0, 62.0, (half_w + 6.0) * 2.0, 8.0), stone)
         draw_rect(Rect2(-half_w - 2.0, 56.0, (half_w + 2.0) * 2.0, 6.5), stone.lightened(0.08))
-        draw_line(Vector2(-half_w - 6.0, 62.0), Vector2(half_w + 6.0, 62.0), Color(accent.r, accent.g, accent.b, 0.56), 1.6, true)
-        draw_line(Vector2(-half_w - 2.0, 56.0), Vector2(half_w + 2.0, 56.0), Color(accent.r, accent.g, accent.b, 0.42), 1.3, true)
+        draw_line(Vector2(-half_w - 6.0, 62.0), Vector2(half_w + 6.0, 62.0), Color(accent.r, accent.g, accent.b, 0.56), 1.6, false)
+        draw_line(Vector2(-half_w - 2.0, 56.0), Vector2(half_w + 2.0, 56.0), Color(accent.r, accent.g, accent.b, 0.42), 1.3, false)
 
     func _draw_sealed_bell_crown(inner_stone: Color, accent: Color, highlight: Color, pillar_col: Color, pulse: float, halo_rings: int) -> void:
         # 1. Golden resonance halo behind the bronze cathedral carillon arch
@@ -156,16 +242,16 @@ class EndingGateCraft extends Node2D:
         for ring_i in halo_rings:
             var radius := 36.0 + float(ring_i) * 10.5
             var alpha := lerpf(0.32, 0.11, float(ring_i) / float(maxi(1, halo_rings - 1))) * lerpf(0.84, 1.14, pulse)
-            draw_arc(halo_c, radius, PI * 1.06, PI * 1.94, 24, Color(BRONZE_GOLD.r, BRONZE_GOLD.g, BRONZE_GOLD.b, alpha), 1.8 - float(ring_i) * 0.2, true)
+            draw_arc(halo_c, radius, PI * 1.06, PI * 1.94, 24, Color(BRONZE_GOLD.r, BRONZE_GOLD.g, BRONZE_GOLD.b, alpha), 1.8 - float(ring_i) * 0.2, false)
         for ray_i in 7:
             var ang := lerpf(PI * 1.12, PI * 1.88, float(ray_i) / 6.0)
             var dir := Vector2.from_angle(ang)
-            draw_line(halo_c + dir * 42.0, halo_c + dir * (58.0 + 4.0 * pulse), Color(BRONZE_GOLD.r, BRONZE_GOLD.g, BRONZE_GOLD.b, 0.24), 1.3, true)
+            draw_line(halo_c + dir * 42.0, halo_c + dir * (58.0 + 4.0 * pulse), Color(BRONZE_GOLD.r, BRONZE_GOLD.g, BRONZE_GOLD.b, 0.24), 1.3, false)
 
         # 2. Solid closed bronze cathedral carillon stonework & stepped plinth
         draw_colored_polygon(silhouette_polygon, STONE_DARK)
-        draw_polyline(silhouette_polygon, accent, 2.6, true)
-        draw_line(silhouette_polygon[silhouette_polygon.size() - 1], silhouette_polygon[0], accent, 2.6, true)
+        draw_polyline(silhouette_polygon, accent, 2.6, false)
+        draw_line(silhouette_polygon[silhouette_polygon.size() - 1], silhouette_polygon[0], accent, 2.6, false)
         _draw_stepped_gothic_plinth(54.0, accent, STONE_DARK)
 
         # Carved gothic stone relief: lancet blind-arches on left/right buttress piers + arch voussoir seams
@@ -176,23 +262,23 @@ class EndingGateCraft extends Node2D:
                 Vector2(px, -22.0), Vector2(px + 4.5, -10.0), Vector2(px + 4.5, 48.0)
             ])
             draw_colored_polygon(lancet, inner_stone.darkened(0.28))
-            draw_polyline(lancet, Color(accent, 0.56), 1.4, true)
+            draw_polyline(lancet, Color(accent, 0.56), 1.4, false)
             # Carved stone masonry courses & pier capital molding
             for course_y: float in [-14.0, 6.0, 26.0, 44.0]:
-                draw_line(Vector2(side * 31.0, course_y), Vector2(side * 45.0, course_y), Color(accent, 0.30), 1.2, true)
+                draw_line(Vector2(side * 31.0, course_y), Vector2(side * 45.0, course_y), Color(accent, 0.30), 1.2, false)
             # Flanking miniature carillon chime bells set into upper arch spandrels
             var mini_c := Vector2(side * 24.0, -34.0)
             draw_colored_polygon(PackedVector2Array([
                 mini_c + Vector2(-4.0, -8.0), mini_c + Vector2(4.0, -8.0),
                 mini_c + Vector2(7.0, 4.0), mini_c + Vector2(-7.0, 4.0)
             ]), Color(BRONZE_GOLD.darkened(0.26), 0.82))
-            draw_line(mini_c + Vector2(-7.0, 4.0), mini_c + Vector2(7.0, 4.0), highlight, 1.4, true)
+            draw_line(mini_c + Vector2(-7.0, 4.0), mini_c + Vector2(7.0, 4.0), highlight, 1.4, false)
             draw_circle(mini_c + Vector2(0.0, 6.5), 1.6, highlight)
         # Carved arch voussoir joints radiating around cupola curve
         for v_i in 7:
             var va := lerpf(PI * 1.14, PI * 1.86, float(v_i) / 6.0)
             var vdir := Vector2.from_angle(va)
-            draw_line(Vector2(0.0, -18.0) + vdir * 34.0, Vector2(0.0, -18.0) + vdir * 45.0, Color(accent, 0.36), 1.3, true)
+            draw_line(Vector2(0.0, -18.0) + vdir * 34.0, Vector2(0.0, -18.0) + vdir * 45.0, Color(accent, 0.36), 1.3, false)
 
         # 3. Closed twin bronze-shutter door leaves + golden threshold light pillar
         var door_panel := PackedVector2Array([
@@ -201,29 +287,29 @@ class EndingGateCraft extends Node2D:
         ])
         draw_colored_polygon(door_panel, inner_stone)
         _draw_threshold_light_pillar(26.0, -46.0, 58.0, pillar_col, pulse)
-        draw_polyline(door_panel, Color(accent, 0.78), 2.1, true)
+        draw_polyline(door_panel, Color(accent, 0.78), 2.1, false)
         # Draw shutter seams and forged bronze strapwork hinges around/below the bell niche
-        draw_line(Vector2(0, -48), Vector2(0, -36), STONE_DARK, 3.0, true)
-        draw_line(Vector2(0, 10), Vector2(0, 58), STONE_DARK, 3.0, true)
-        draw_line(Vector2(0, 12), Vector2(0, 56), Color(BRONZE_GOLD, 0.48 * lerpf(0.75, 1.15, pulse)), 1.4, true)
-        draw_line(Vector2(-30, -6.0), Vector2(-18, -6.0), Color(accent, 0.72), 2.4, true)
-        draw_line(Vector2(18, -6.0), Vector2(30, -6.0), Color(accent, 0.72), 2.4, true)
+        draw_line(Vector2(0, -48), Vector2(0, -36), STONE_DARK, 3.0, false)
+        draw_line(Vector2(0, 10), Vector2(0, 58), STONE_DARK, 3.0, false)
+        draw_line(Vector2(0, 12), Vector2(0, 56), Color(BRONZE_GOLD, 0.48 * lerpf(0.75, 1.15, pulse)), 1.4, false)
+        draw_line(Vector2(-30, -6.0), Vector2(-18, -6.0), Color(accent, 0.72), 2.4, false)
+        draw_line(Vector2(18, -6.0), Vector2(30, -6.0), Color(accent, 0.72), 2.4, false)
         for strap_y: float in [24.0, 44.0]:
-            draw_line(Vector2(-30, strap_y), Vector2(30, strap_y), Color(accent, 0.72), 2.4, true)
+            draw_line(Vector2(-30, strap_y), Vector2(30, strap_y), Color(accent, 0.72), 2.4, false)
             for rx: float in [-24.0, -12.0, 12.0, 24.0]:
                 draw_circle(Vector2(rx, strap_y), 1.5, highlight)
 
         # 4. Heraldic Gilded Bell-Crown Keystone & Cupola Diadem
-        draw_polyline(crown_points, highlight, 2.6, true)
+        draw_polyline(crown_points, highlight, 2.6, false)
         var keystone := PackedVector2Array([
             Vector2(-10.0, -62.0), Vector2(-7.0, -78.0), Vector2(0.0, -88.0),
             Vector2(7.0, -78.0), Vector2(10.0, -62.0), Vector2(0.0, -56.0)
         ])
         draw_colored_polygon(keystone, Color(BRONZE_GOLD.darkened(0.24), 0.92))
-        draw_polyline(keystone, highlight, 1.8, true)
-        draw_circle(Vector2(0, -70), 3.2, highlight, true, -1.0, true)
-        draw_circle(Vector2(0, -88), 5.0, highlight, true, -1.0, true)
-        draw_arc(Vector2(0, -88), 8.2, 0.0, TAU, 16, Color(BRONZE_GOLD, 0.56), 1.3, true)
+        draw_polyline(keystone, highlight, 1.8, false)
+        draw_circle(Vector2(0, -70), 3.2, highlight, true, -1.0, false)
+        draw_circle(Vector2(0, -88), 5.0, highlight, true, -1.0, false)
+        draw_arc(Vector2(0, -88), 8.2, 0.0, TAU, 16, Color(BRONZE_GOLD, 0.56), 1.3, false)
 
         # 5. Great central cast-bronze cathedral bell body (EndingGateCrest provides bright rim/clapper above)
         var bell := PackedVector2Array([
@@ -231,11 +317,11 @@ class EndingGateCraft extends Node2D:
             Vector2(16, -6), Vector2(7, -36)
         ])
         draw_colored_polygon(bell, Color(accent.darkened(0.18), 0.92))
-        draw_line(Vector2(-17, 2), Vector2(17, 2), Color(highlight, 0.55), 1.4, true)
-        draw_circle(Vector2(0, 22), 3.8, highlight, true, -1.0, true)
+        draw_line(Vector2(-17, 2), Vector2(17, 2), Color(highlight, 0.55), 1.4, false)
+        draw_circle(Vector2(0, 22), 3.8, highlight, true, -1.0, false)
         # Quiet concentric resonance arcs engraved in the closed tympanum
-        draw_arc(Vector2(0, -18), 38.0, PI * 1.15, PI * 1.85, 20, Color(accent, 0.48), 1.6, true)
-        draw_arc(Vector2(0, -18), 46.0, PI * 1.22, PI * 1.78, 18, Color(accent, 0.34), 1.4, true)
+        draw_arc(Vector2(0, -18), 38.0, PI * 1.15, PI * 1.85, 20, Color(accent, 0.48), 1.6, false)
+        draw_arc(Vector2(0, -18), 46.0, PI * 1.22, PI * 1.78, 18, Color(accent, 0.34), 1.4, false)
 
     func _draw_severed_crown_arch(inner_stone: Color, accent: Color, highlight: Color, pillar_col: Color, pulse: float) -> void:
         # 1. Left and right split obsidian pillars & jagged fractured crown wings derived from silhouette_polygon
@@ -265,23 +351,23 @@ class EndingGateCraft extends Node2D:
                 Vector2(side * 27.0, 12.0),
             ])
             draw_colored_polygon(shear_blade, inner_stone.darkened(0.18))
-            draw_polyline(shear_blade, Color(highlight, 0.72), 1.6, true)
+            draw_polyline(shear_blade, Color(highlight, 0.72), 1.6, false)
             # Jagged fracture fault lines across each obsidian stone pier
             draw_polyline(PackedVector2Array([
                 Vector2(side * 50.0, -14.0), Vector2(side * 40.0, -4.0), Vector2(side * 44.0, 8.0), Vector2(side * 34.0, 16.0)
-            ]), Color(CRIMSON, 0.52), 1.4, true)
+            ]), Color(CRIMSON, 0.52), 1.4, false)
             draw_polyline(PackedVector2Array([
                 Vector2(side * 52.0, 32.0), Vector2(side * 41.0, 42.0), Vector2(side * 46.0, 52.0)
-            ]), Color(accent, 0.42), 1.3, true)
+            ]), Color(accent, 0.42), 1.3, false)
 
         # Stroke outer pillar flanks and inner breach jambs
-        draw_polyline(silhouette_polygon.slice(0, 5), accent, 2.6, true)
-        draw_polyline(silhouette_polygon.slice(10, 15), accent, 2.6, true)
-        draw_polyline(PackedVector2Array([silhouette_polygon[6], Vector2(-26, -12), Vector2(-32, 58)]), accent, 2.4, true)
-        draw_polyline(PackedVector2Array([silhouette_polygon[8], Vector2(26, -10), Vector2(32, 58)]), accent, 2.4, true)
+        draw_polyline(silhouette_polygon.slice(0, 5), accent, 2.6, false)
+        draw_polyline(silhouette_polygon.slice(10, 15), accent, 2.6, false)
+        draw_polyline(PackedVector2Array([silhouette_polygon[6], Vector2(-26, -12), Vector2(-32, 58)]), accent, 2.4, false)
+        draw_polyline(PackedVector2Array([silhouette_polygon[8], Vector2(26, -10), Vector2(32, 58)]), accent, 2.4, false)
         # Exposed stepped shear-crack facets rendered directly from crown_points
-        draw_polyline(crown_points.slice(0, 4), highlight, 2.8, true)
-        draw_polyline(crown_points.slice(4, 8), highlight, 2.8, true)
+        draw_polyline(crown_points.slice(0, 4), highlight, 2.8, false)
+        draw_polyline(crown_points.slice(4, 8), highlight, 2.8, false)
 
         # 2. Cloven Crown Keystone Halves clinging separately to the left & right fractured cusps
         for side: float in [-1.0, 1.0]:
@@ -291,7 +377,7 @@ class EndingGateCraft extends Node2D:
                 Vector2(side * 19.0, -28.0)
             ])
             draw_colored_polygon(half_key, Color(CRIMSON.darkened(0.45), 0.90))
-            draw_polyline(half_key, highlight, 1.7, true)
+            draw_polyline(half_key, highlight, 1.7, false)
 
         # 3. Severed iron chain links & taut severed crimson threads snapping with ember sparks (zero bridge!)
         var sway := sin(elapsed * 2.4) * 1.4
@@ -306,25 +392,25 @@ class EndingGateCraft extends Node2D:
                 var anchor_y := -18.0 + float(thread_i) * 34.0
                 var snap_pt := Vector2(side * (13.0 + float(thread_i) * 4.0), anchor_y + 7.0)
                 var wall_pt := Vector2(side * 46.0, anchor_y - 4.0)
-                draw_line(wall_pt, snap_pt, CRIMSON, 1.8, true)
+                draw_line(wall_pt, snap_pt, CRIMSON, 1.8, false)
                 var spark_s := lerpf(2.8, 5.2, 0.5 + 0.5 * sin(elapsed * 4.2 + side * 1.1 + float(thread_i) * 1.7))
                 var spark_col := Color(EMBER_SPARK.r, EMBER_SPARK.g, EMBER_SPARK.b, lerpf(0.65, 1.0, pulse))
-                draw_line(snap_pt + Vector2(-spark_s, 0.0), snap_pt + Vector2(spark_s, 0.0), spark_col, 1.6, true)
-                draw_line(snap_pt + Vector2(0.0, -spark_s), snap_pt + Vector2(0.0, spark_s), spark_col, 1.6, true)
+                draw_line(snap_pt + Vector2(-spark_s, 0.0), snap_pt + Vector2(spark_s, 0.0), spark_col, 1.6, false)
+                draw_line(snap_pt + Vector2(0.0, -spark_s), snap_pt + Vector2(0.0, spark_s), spark_col, 1.6, false)
                 draw_circle(snap_pt, 1.8, highlight)
 
         # 4. Cracked obsidian stone threshold sill split across the bottom of the open breach
         draw_rect(Rect2(-56.0, 62.0, 48.0, 7.0), STONE_OBSIDIAN)
         draw_rect(Rect2(10.0, 62.0, 46.0, 7.0), STONE_OBSIDIAN)
-        draw_line(Vector2(-52, 62), Vector2(-8, 62), accent, 3.0, true)
-        draw_line(Vector2(10, 62), Vector2(52, 62), accent, 3.0, true)
-        draw_polyline(PackedVector2Array([Vector2(-6, 56), Vector2(1, 63), Vector2(-3, 70)]), EMBER_SPARK, 2.2, true)
+        draw_line(Vector2(-52, 62), Vector2(-8, 62), accent, 3.0, false)
+        draw_line(Vector2(10, 62), Vector2(52, 62), accent, 3.0, false)
+        draw_polyline(PackedVector2Array([Vector2(-6, 56), Vector2(1, 63), Vector2(-3, 70)]), EMBER_SPARK, 2.2, false)
 
     func _draw_woven_loom_crown(inner_stone: Color, accent: Color, highlight: Color, pillar_col: Color, pulse: float) -> void:
         # 1. Tall luminous ivory-crimson loom rose-arch backing & stepped alabaster plinth
         draw_colored_polygon(silhouette_polygon, Color(STONE_DARK, 0.88))
-        draw_polyline(silhouette_polygon, Color(IVORY_STONE, 0.62), 2.4, true)
-        draw_polyline(silhouette_polygon, Color(accent, 0.72), 1.4, true)
+        draw_polyline(silhouette_polygon, Color(IVORY_STONE, 0.62), 2.4, false)
+        draw_polyline(silhouette_polygon, Color(accent, 0.72), 1.4, false)
         _draw_stepped_gothic_plinth(56.0, IVORY_STONE, inner_stone.darkened(0.32))
 
         # Radiant luminous ivory-crimson threshold light pillar ascending through the open loom doorway
@@ -333,13 +419,13 @@ class EndingGateCraft extends Node2D:
 
         # 2. Gothic Loom Rose-Arch Tracery (8-petal carved rose medallion behind the diamond crown halo)
         var rose_c := Vector2(0.0, -40.0)
-        draw_arc(rose_c, 28.0, 0.0, TAU, 28, Color(IVORY_STONE, 0.56), 1.8, true)
-        draw_arc(rose_c, 20.0, 0.0, TAU, 24, Color(accent, 0.46), 1.4, true)
+        draw_arc(rose_c, 28.0, 0.0, TAU, 28, Color(IVORY_STONE, 0.56), 1.8, false)
+        draw_arc(rose_c, 20.0, 0.0, TAU, 24, Color(accent, 0.46), 1.4, false)
         for petal_i in 8:
             var p_ang := float(petal_i) * (TAU / 8.0)
             var p_dir := Vector2.from_angle(p_ang)
             var petal_tip := rose_c + p_dir * 27.0
-            draw_line(rose_c + p_dir * 9.0, petal_tip, Color(IVORY_STONE, 0.50), 1.3, true)
+            draw_line(rose_c + p_dir * 9.0, petal_tip, Color(IVORY_STONE, 0.50), 1.3, false)
             draw_circle(rose_c + p_dir * 23.0, 2.4, Color(accent, 0.42))
 
         # 3. Fluted ivory-stone loom spindle piers & outstretched shuttle arms
@@ -350,33 +436,33 @@ class EndingGateCraft extends Node2D:
                 Vector2(sx + 4.0, -52), Vector2(sx + 6.0, 68)
             ])
             draw_colored_polygon(spindle, inner_stone.lerp(IVORY_STONE, 0.22))
-            draw_polyline(spindle, IVORY_STONE, 2.0, true)
-            draw_line(Vector2(sx, -56), Vector2(sx, -44), STONE_DARK, 2.6, true)
+            draw_polyline(spindle, IVORY_STONE, 2.0, false)
+            draw_line(Vector2(sx, -56), Vector2(sx, -44), STONE_DARK, 2.6, false)
             # Carved bobbin rings along each spindle shaft
             for ring_y: float in [-10.0, 16.0, 42.0]:
-                draw_line(Vector2(sx - 6.5, ring_y), Vector2(sx + 6.5, ring_y), Color(IVORY_STONE, 0.72), 1.8, true)
+                draw_line(Vector2(sx - 6.5, ring_y), Vector2(sx + 6.5, ring_y), Color(IVORY_STONE, 0.72), 1.8, false)
             # Outstretched horizontal loom shuttle arms
             draw_polyline(PackedVector2Array([
                 Vector2(side * 34.0, -34.0), Vector2(side * 64.0, -34.0), Vector2(side * 44.0, -24.0)
-            ]), highlight, 2.4, true)
+            ]), highlight, 2.4, false)
 
         # 4. Radiant upper diamond-crown loom halo & Loom-Crown Rose Keystone
-        draw_polyline(crown_points, highlight, 2.4, true)
-        draw_line(crown_points[crown_points.size() - 1], crown_points[0], highlight, 2.4, true)
+        draw_polyline(crown_points, highlight, 2.4, false)
+        draw_line(crown_points[crown_points.size() - 1], crown_points[0], highlight, 2.4, false)
         var rose_keystone := PackedVector2Array([
             Vector2(0.0, -96.0), Vector2(8.0, -82.0), Vector2(0.0, -70.0), Vector2(-8.0, -82.0)
         ])
         draw_colored_polygon(rose_keystone, Color(IVORY_STONE, 0.88))
-        draw_polyline(rose_keystone, highlight, 1.8, true)
-        draw_circle(Vector2(0.0, -82.0), 3.0, CRIMSON, true, -1.0, true)
-        draw_circle(Vector2(0.0, -96.0), 3.4, highlight, true, -1.0, true)
+        draw_polyline(rose_keystone, highlight, 1.8, false)
+        draw_circle(Vector2(0.0, -82.0), 3.0, CRIMSON, true, -1.0, false)
+        draw_circle(Vector2(0.0, -96.0), 3.4, highlight, true, -1.0, false)
 
         # Six radial testimony-stitch pins set around the upper loom crown arc
         for i in 6:
             var angle := lerpf(PI * 1.12, PI * 1.88, float(i) / 5.0)
             var dir := Vector2.from_angle(angle)
-            draw_line(rose_c + dir * 24.0, rose_c + dir * 37.0, IVORY_STONE, 1.9, true)
-            draw_circle(rose_c + dir * 39.0, 2.3, highlight, true, -1.0, true)
+            draw_line(rose_c + dir * 24.0, rose_c + dir * 37.0, IVORY_STONE, 1.9, false)
+            draw_circle(rose_c + dir * 39.0, 2.3, highlight, true, -1.0, false)
 
         # 5. Ascending interwoven ivory-and-crimson tapestry threads converging on the central rewoven knot
         var knot := Vector2(0, -38)
@@ -384,23 +470,23 @@ class EndingGateCraft extends Node2D:
             Vector2(-58, -34), Vector2(58, -34), Vector2(-46, -50), Vector2(46, -50),
             Vector2(-32, 18), Vector2(32, 18), Vector2(0, -86)
         ]:
-            draw_line(anchor, knot, CRIMSON, 1.9, true)
+            draw_line(anchor, knot, CRIMSON, 1.9, false)
         # Ascending interwoven doorway warp threads & subtle rising luminous stitch beads
         for side: float in [-1.0, 1.0]:
             var base_pt := Vector2(side * 34.0, 58.0)
             var mid_pt := Vector2(side * 24.0, 18.0)
             var top_pt := Vector2(side * 12.0, -8.0)
-            draw_polyline(PackedVector2Array([base_pt, mid_pt, top_pt, knot]), Color(CRIMSON, 0.78), 2.0, true)
+            draw_polyline(PackedVector2Array([base_pt, mid_pt, top_pt, knot]), Color(CRIMSON, 0.78), 2.0, false)
             draw_polyline(PackedVector2Array([
                 Vector2(side * 28.0, 58.0), Vector2(side * 16.0, 22.0), Vector2(side * 22.0, -6.0), Vector2(0.0, -70.0)
-            ]), Color(IVORY_STONE, 0.56), 1.4, true)
+            ]), Color(IVORY_STONE, 0.56), 1.4, false)
             # Gentle ascending light-stitch bead moving smoothly with elapsed (frozen when elapsed freezes)
             var bead_t := fposmod(elapsed * 0.35 + (0.0 if side < 0.0 else 0.5), 1.0)
             var bead_pos := base_pt.lerp(knot, bead_t)
             draw_circle(bead_pos, 2.2, Color(IVORY_STONE.r, IVORY_STONE.g, IVORY_STONE.b, 0.85 * sin(bead_t * PI)))
-        draw_circle(knot, 6.0, STONE_DARK, true, -1.0, true)
-        draw_circle(knot, 4.0, CRIMSON, true, -1.0, true)
-        draw_circle(knot, 1.8, highlight, true, -1.0, true)
+        draw_circle(knot, 6.0, STONE_DARK, true, -1.0, false)
+        draw_circle(knot, 4.0, CRIMSON, true, -1.0, false)
+        draw_circle(knot, 1.8, highlight, true, -1.0, false)
 
 
 static func spawn_ending_aftermath(level: Node) -> void:
@@ -484,19 +570,20 @@ static func spawn_ending_gates(level: Node, announce: bool = false) -> void:
         area.add_child(shape)
 
         var tint: Color = level.ENDING_GATE_TINTS.get(ending, Color(0.82, 0.90, 1.0, 0.90))
+        var has_art := SECRET_SEAL_ART.has_ending_gate_art(ending)
         var sprite := Sprite2D.new()
         sprite.name = "EndingGateSprite"
         sprite.z_index = GATE_SPRITE_Z
         level._apply_original_prop(sprite, "gate_closed" if ending == "ending_a" else "gate_open", 150.0)
-        sprite.modulate = Color(tint.r * 0.52 + 0.22, tint.g * 0.52 + 0.22, tint.b * 0.52 + 0.22, 0.68)
+        sprite.modulate = Color(tint.r * 0.52 + 0.22, tint.g * 0.52 + 0.22, tint.b * 0.52 + 0.22, 0.08 if has_art else 0.68)
         area.add_child(sprite)
 
         var glow := Line2D.new()
         glow.name = "EndingGateGlow"
         glow.width = 2.8
-        glow.antialiased = true
+        glow.antialiased = false
         glow.closed = ending != "ending_b"
-        glow.default_color = Color(tint.r, tint.g, tint.b, 0.72)
+        glow.default_color = Color(tint.r, tint.g, tint.b, 0.34 if has_art else 0.72)
         if ending == "ending_a":
             glow.points = PackedVector2Array([
                 Vector2(-48, 56), Vector2(-48, -16), Vector2(-42, -44), Vector2(-26, -68),
@@ -527,8 +614,8 @@ static func spawn_ending_gates(level: Node, announce: bool = false) -> void:
         var crest := Line2D.new()
         crest.name = "EndingGateCrest"
         crest.width = 2.2
-        crest.antialiased = true
-        crest.default_color = Color(minf(1.0, tint.r + 0.14), minf(1.0, tint.g + 0.14), minf(1.0, tint.b + 0.14), 0.86)
+        crest.antialiased = false
+        crest.default_color = Color(minf(1.0, tint.r + 0.14), minf(1.0, tint.g + 0.14), minf(1.0, tint.b + 0.14), 0.26 if has_art else 0.86)
         if ending == "ending_a":
             crest.points = PackedVector2Array([
                 Vector2(-16, 8), Vector2(-12, -20), Vector2(0, -36), Vector2(12, -20),
@@ -552,6 +639,7 @@ static func spawn_ending_gates(level: Node, announce: bool = false) -> void:
         area.body_entered.connect(level._on_interactable_entered.bind(area))
         area.body_exited.connect(level._on_interactable_exited.bind(area))
         LEVEL_HOST.region_parent(level).add_child(area)
+        craft.refresh_gate_state()
     level._toast("守门者陨落 · 结局之门显现")
 
 
@@ -677,6 +765,10 @@ static func activate_ending_gate(level: Node, area: Area2D) -> void:
     for child in LEVEL_HOST.children(level):
         if child is Area2D and String(child.get_meta("kind", "")) == "npc":
             level._apply_world_npc_state(child)
+        elif child is Area2D and String(child.get_meta("kind", "")) == "ending_gate":
+            var gate_craft := child.get_node_or_null("EndingGateCraft") as Node2D
+            if gate_craft != null and gate_craft.has_method("refresh_gate_state"):
+                gate_craft.refresh_gate_state()
     level._refresh_wish_board_overlay()
     level._play_sfx("interact", -6.0)
     # 结局确认音 + 终止式 stinger（音频规格 §3.8）：stinger 挂 root 防演出切场截断。

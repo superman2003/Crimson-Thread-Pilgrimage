@@ -17,6 +17,7 @@ const VIEW_CULL_MARGIN := 220.0
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 const SWEEP := preload("res://scripts/attack_sweep.gd")
+const SECRET_SEAL_ART := preload("res://scripts/world_secret_seal_art.gd")
 
 const MATERIAL_PROFILES := {
 	"ch01": {
@@ -241,6 +242,16 @@ func seam_draft_active() -> bool:
 
 func has_breached_arch_framing() -> bool:
 	return is_broken and curtain_reveal_alpha <= 0.35
+
+
+func using_hand_drawn_art() -> bool:
+	return SECRET_SEAL_ART.has_secret_wall_art(material_kind)
+
+
+func current_art_stage() -> int:
+	if is_broken and curtain_reveal_alpha <= 0.35:
+		return 3
+	return clampi(hits_taken, 0, 2)
 
 
 func _local_draw_bounds() -> Rect2:
@@ -876,7 +887,32 @@ func _draw_foreground_curtain_on(canvas: CanvasItem, profile: Dictionary, alpha:
 		canvas.draw_rect(inner, Color(mid.r, mid.g, mid.b, alpha * 0.42), true)
 
 
+func _draw_secret_wall_texture_slice(slice: Dictionary, origin_offset: Vector2, alpha: float) -> void:
+	var tex := slice.get("texture") as Texture2D
+	if tex == null:
+		return
+	var region: Rect2 = slice.get("region", Rect2())
+	var tint := Color(1.0, 1.0, 1.0, clampf(alpha, 0.0, 1.0))
+	if wall_orientation == "floor_seam":
+		var dst := Rect2(Vector2(-_facade_half.y - 3.0, -_facade_half.x - 3.0), Vector2((_facade_half.y + 3.0) * 2.0, (_facade_half.x + 3.0) * 2.0))
+		draw_set_transform(origin_offset, PI * 0.5, Vector2.ONE)
+		draw_texture_rect_region(tex, dst, region, tint)
+		draw_set_transform(origin_offset, 0.0, Vector2.ONE)
+	else:
+		var flip_x := -1.0 if hidden_sign_x < 0.0 else 1.0
+		var dst := Rect2(Vector2(-_facade_half.x - 3.0, -_facade_half.y - 4.0), Vector2((_facade_half.x + 3.0) * 2.0, (_facade_half.y + 4.0) * 2.0))
+		draw_set_transform(origin_offset, 0.0, Vector2(flip_x, 1.0))
+		draw_texture_rect_region(tex, dst, region, tint)
+		draw_set_transform(origin_offset, 0.0, Vector2.ONE)
+	_last_draw_primitives += 1
+
+
 func _draw_disguised_facade(profile: Dictionary, alpha: float) -> void:
+	var stage := clampi(hits_taken, 0, 2)
+	var slice := SECRET_SEAL_ART.secret_wall_slice(material_kind, stage)
+	if not slice.is_empty():
+		_draw_secret_wall_texture_slice(slice, shake_offset, alpha)
+		return
 	var base := Color(profile.base, 0.96 * alpha)
 	var mid := Color(profile.mid, 0.92 * alpha)
 	var accent := Color(profile.accent, 0.84 * alpha)
@@ -1051,9 +1087,23 @@ func _draw_seam_draft_seepage(profile: Dictionary, alpha: float) -> void:
 
 
 func _draw_fractures(profile: Dictionary, alpha: float) -> void:
-	var mortar := Color(profile.mortar, 0.98 * alpha)
+	var has_art := SECRET_SEAL_ART.has_secret_wall_art(material_kind)
 	var seep_base: Color = profile.seep
 	var seep_bright: Color = seep_base.lightened(0.36)
+	if has_art:
+		# Subtle luminous interior seepage accent over hand-drawn crack art (stages 1 & 2).
+		if hits_taken == 1:
+			draw_polyline(_crack_stage_1, Color(seep_base.r, seep_base.g, seep_base.b, 0.36 * alpha), 1.6, false)
+			draw_polyline(_crack_stage_1, Color(seep_bright.r, seep_bright.g, seep_bright.b, 0.52 * alpha), 1.0, false)
+			_last_draw_primitives += 2
+			return
+		draw_polyline(_crack_stage_1, Color(seep_base.r, seep_base.g, seep_base.b, 0.38 * alpha), 3.0, false)
+		draw_polyline(_crack_stage_1, Color(seep_bright.r, seep_bright.g, seep_bright.b, 0.72 * alpha), 1.4, false)
+		draw_polyline(_crack_stage_2a, Color(seep_bright.r, seep_bright.g, seep_bright.b, 0.60 * alpha), 1.3, false)
+		draw_polyline(_crack_stage_2b, Color(seep_bright.r, seep_bright.g, seep_bright.b, 0.60 * alpha), 1.3, false)
+		_last_draw_primitives += 4
+		return
+	var mortar := Color(profile.mortar, 0.98 * alpha)
 	if hits_taken == 1:
 		draw_polyline(_crack_stage_1, mortar, 4.0, false)
 		draw_polyline(_crack_stage_1, Color(seep_base.r, seep_base.g, seep_base.b, 0.54 * alpha), 1.8, false)
@@ -1080,11 +1130,21 @@ func _draw_fractures(profile: Dictionary, alpha: float) -> void:
 
 func _draw_shattered_remnant(profile: Dictionary) -> void:
 	# Carved broken-arch reveal framing along collapsed opening edges (stage >= 3).
+	var seep := Color(profile.seep, 0.28)
+	var slice := SECRET_SEAL_ART.secret_wall_slice(material_kind, 3)
+	if not slice.is_empty():
+		_draw_secret_wall_texture_slice(slice, Vector2.ZERO, 0.96)
+		if wall_orientation == "floor_seam":
+			draw_line(Vector2(-_facade_half.x + 18.0, -12.0), Vector2(_facade_half.x - 18.0, -12.0), seep, 1.2, false)
+		else:
+			var jamb_x := hidden_sign_x * (_facade_half.x - 5.0)
+			draw_line(Vector2(jamb_x - hidden_sign_x * 2.5, -_facade_half.y + 12.0), Vector2(jamb_x - hidden_sign_x * 2.5, _facade_half.y - 12.0), seep, 1.3, false)
+		_last_draw_primitives += 1
+		return
 	var base := Color(profile.base, 0.90)
 	var edge := Color(profile.mid, 0.84)
 	var mortar := Color(profile.mortar, 0.92)
 	var accent := Color(profile.accent, 0.82)
-	var seep := Color(profile.seep, 0.28)
 	if wall_orientation == "floor_seam":
 		for side: float in [-1.0, 1.0]:
 			var sx: float = side * (_facade_half.x - 4.0)

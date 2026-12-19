@@ -5,6 +5,7 @@ extends Node2D
 const FONT := preload("res://assets/fonts/GlobalTypeface.otf")
 const PROMPTS := preload("res://scripts/input_prompt_bindings.gd")
 const MOTION := preload("res://scripts/decorative_motion.gd")
+const SECRET_SEAL_ART := preload("res://scripts/world_secret_seal_art.gd")
 const AMBER := Color(0.86, 0.68, 0.42, 0.94)
 const READY_TINT := Color(0.74, 0.88, 0.84, 0.94)
 const RETURN_TINT := Color(0.80, 0.77, 0.66, 0.92)
@@ -54,6 +55,14 @@ func _owns_action_ability() -> bool:
 
 func is_caption_suppressed() -> bool:
     return is_instance_valid(host) and host.has_method("interaction_target") and host.interaction_target() != null
+
+
+func using_hand_drawn_art() -> bool:
+    return SECRET_SEAL_ART.has_ability_seal_art(ability)
+
+
+func current_seal_state() -> String:
+    return "unlocked" if _owns_action_ability() else "sealed"
 
 
 func _key_text(action: String) -> String:
@@ -151,8 +160,8 @@ static func _octagon_points(radius: float) -> PackedVector2Array:
 func _draw_closed_octagon(pts: PackedVector2Array, color: Color, width: float) -> void:
     if pts.size() < 3:
         return
-    draw_polyline(pts, color, width, true)
-    draw_line(pts[pts.size() - 1], pts[0], color, width, true)
+    draw_polyline(pts, color, width, false)
+    draw_line(pts[pts.size() - 1], pts[0], color, width, false)
 
 
 func _draw_octagonal_medallion(radius: float, fill: Color, rim_tint: Color, awakened: bool, ready_now: bool) -> void:
@@ -181,7 +190,33 @@ func _draw_octagonal_medallion(radius: float, fill: Color, rim_tint: Color, awak
     if awakened:
         var spur_col := Color(rim_tint.r, rim_tint.g, rim_tint.b, 0.72 * shimmer)
         for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-            draw_line(dir * (radius * 0.74), dir * (radius * 0.93), spur_col, 1.2, true)
+            draw_line(dir * (radius * 0.74), dir * (radius * 0.93), spur_col, 1.2, false)
+
+
+func _draw_hand_drawn_seal_stele(target_h: float, ready_now: bool, awakened: bool, muted: bool) -> bool:
+    var slice := SECRET_SEAL_ART.ability_seal_slice(ability, ready_now)
+    if slice.is_empty():
+        return false
+    var tex := slice.get("texture") as Texture2D
+    var src_rect: Rect2 = slice.get("region", Rect2())
+    if tex == null or src_rect.size.y <= 0.0:
+        return false
+    var scale_factor := target_h / src_rect.size.y
+    var draw_size := src_rect.size * scale_factor
+    var center := Vector2(0.0, 2.0)
+    var dst := Rect2(center - draw_size * 0.5, draw_size)
+    var shimmer := 0.86 + 0.14 * sin(_shimmer_elapsed * 2.8) if (awakened and MOTION.enabled) else 0.90
+    if awakened:
+        var halo_base := SEAL_FILIGREE_READY if ready_now else SEAL_FILIGREE_WARM
+        draw_circle(center, maxf(draw_size.x, draw_size.y) * 0.44, Color(halo_base.r, halo_base.g, halo_base.b, halo_base.a * 0.42 * shimmer))
+    var mod_col := Color(0.82, 0.80, 0.78, 0.78)
+    if awakened:
+        var hi := lerpf(0.94, 1.0, shimmer)
+        mod_col = Color(hi, hi, hi, 0.98)
+    elif muted:
+        mod_col = Color(0.86, 0.84, 0.82, 0.84)
+    draw_texture_rect_region(tex, dst, src_rect, mod_col)
+    return true
 
 
 func _draw() -> void:
@@ -189,19 +224,22 @@ func _draw() -> void:
     var tint := RETURN_TINT if showing_return else (READY_TINT if ready_now else AMBER)
     var suppressed := is_caption_suppressed()
     if not nearby:
-        _draw_octagonal_medallion(13.0, DISTANT_SEAL_FILL, DISTANT_SEAL_BRONZE, false, false)
-        _glyph(ability, DISTANT_SEAL_BRONZE, 0.62)
+        if not _draw_hand_drawn_seal_stele(46.0, ready_now, false, false):
+            _draw_octagonal_medallion(13.0, DISTANT_SEAL_FILL, DISTANT_SEAL_BRONZE, false, false)
+            _glyph(ability, DISTANT_SEAL_BRONZE, 0.62)
         return
     var seal_tint := MUTED_NEAR_SEAL if suppressed else tint
     var seal_r := 14.0 if suppressed else 15.0
     var glyph_scale := 0.70 if suppressed else 0.76
-    _draw_octagonal_medallion(seal_r, NEAR_SEAL_FILL, seal_tint, not suppressed, ready_now)
     if showing_return:
+        _draw_octagonal_medallion(seal_r, NEAR_SEAL_FILL, seal_tint, not suppressed, ready_now)
         var s := glyph_scale
-        draw_line(Vector2(0.0, -8.5 * s), Vector2(0.0, 8.5 * s), seal_tint, 1.9, true)
-        draw_polyline(PackedVector2Array([Vector2(-6.0 * s, -2.0 * s), Vector2(0.0, -8.5 * s), Vector2(6.0 * s, -2.0 * s)]), seal_tint, 1.9, true)
+        draw_line(Vector2(0.0, -8.5 * s), Vector2(0.0, 8.5 * s), seal_tint, 1.9, false)
+        draw_polyline(PackedVector2Array([Vector2(-6.0 * s, -2.0 * s), Vector2(0.0, -8.5 * s), Vector2(6.0 * s, -2.0 * s)]), seal_tint, 1.9, false)
     else:
-        _glyph(ability, seal_tint, glyph_scale)
+        if not _draw_hand_drawn_seal_stele(50.0 if suppressed else 54.0, ready_now, not suppressed, suppressed):
+            _draw_octagonal_medallion(seal_r, NEAR_SEAL_FILL, seal_tint, not suppressed, ready_now)
+            _glyph(ability, seal_tint, glyph_scale)
     if suppressed:
         return
     var label := caption()
@@ -354,31 +392,31 @@ func _glyph(id: String, color: Color = AMBER, s: float = 0.76) -> void:
 
     for poly: PackedVector2Array in geom.polygons:
         draw_colored_polygon(poly, fill_col)
-        draw_polyline(poly, color, stroke_w, true)
-        draw_line(poly[poly.size() - 1], poly[0], color, stroke_w, true)
+        draw_polyline(poly, color, stroke_w, false)
+        draw_line(poly[poly.size() - 1], poly[0], color, stroke_w, false)
     if id == "thorn_downstrike":
         # Central dark cleft slit down the downward spike-needle
-        draw_line(Vector2(0.0, -9.2 * s), Vector2(0.0, 2.2 * s), SEAL_SHADOW, maxf(1.1, 1.5 * s), true)
+        draw_line(Vector2(0.0, -9.2 * s), Vector2(0.0, 2.2 * s), SEAL_SHADOW, maxf(1.1, 1.5 * s), false)
     for line_pair: Array in geom.lines:
         var a: Vector2 = line_pair[0]
         var b: Vector2 = line_pair[1]
-        draw_line(a + shadow_off, b + shadow_off, shadow_col, stroke_w, true)
-        draw_line(a, b, color, stroke_w, true)
+        draw_line(a + shadow_off, b + shadow_off, shadow_col, stroke_w, false)
+        draw_line(a, b, color, stroke_w, false)
     for path: PackedVector2Array in geom.polylines:
         var shifted := PackedVector2Array()
         shifted.resize(path.size())
         for idx in path.size():
             shifted[idx] = path[idx] + shadow_off
-        draw_polyline(shifted, shadow_col, stroke_w, true)
-        draw_polyline(path, color, stroke_w, true)
+        draw_polyline(shifted, shadow_col, stroke_w, false)
+        draw_polyline(path, color, stroke_w, false)
     for arc_data: Dictionary in geom.arcs:
         var c: Vector2 = arc_data.c
         var r: float = float(arc_data.r)
-        draw_arc(c, r, float(arc_data.a0), float(arc_data.a1), int(arc_data.pts), color, maxf(1.1, 1.7 * s), true)
+        draw_arc(c, r, float(arc_data.a0), float(arc_data.a1), int(arc_data.pts), color, maxf(1.1, 1.7 * s), false)
     for circle_data: Dictionary in geom.circles:
         var c: Vector2 = circle_data.c
         var r: float = float(circle_data.r)
         if bool(circle_data.filled):
             draw_circle(c, r, color)
         else:
-            draw_arc(c, r, 0.0, TAU, 14, color, maxf(1.1, 1.65 * s), true)
+            draw_arc(c, r, 0.0, TAU, 14, color, maxf(1.1, 1.65 * s), false)
