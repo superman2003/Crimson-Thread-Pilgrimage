@@ -1,7 +1,9 @@
 extends AcceptDialog
 ## A detached source reader preserves the original filter, scroll and marks.
 const SOURCES := preload("res://scripts/journal_sources.gd")
+const CHROME_PATH := "res://scripts/archive_tactics_chrome.gd"
 var host_ref: WeakRef
+var folio_banner: Control
 var chooser: OptionButton
 var previous: Button
 var next: Button
@@ -29,15 +31,39 @@ func _ready() -> void:
             if is_instance_valid(body):
                 body.text = ""
                 heading.text = ""
-                chooser.clear())
+                chooser.clear()
+            _sync_banner(-1, 0, "", false))
+
+static func _chrome() -> GDScript:
+    return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
+
+func _fit_viewport() -> void:
+    var parent_node := get_parent()
+    var viewport := parent_node.get_viewport() if parent_node != null else null
+    if viewport == null:
+        return
+    var visible_rect := viewport.get_visible_rect()
+    var max_w := maxi(360, int(floor(visible_rect.size.x)) - 24)
+    var max_h := maxi(280, int(floor(visible_rect.size.y)) - 72)
+    min_size = Vector2i(mini(900, max_w), mini(550, max_h))
+    size = min_size
+
+func _sync_banner(index: int, total: int, category_kind: String, locked: bool) -> void:
+    if not is_instance_valid(folio_banner) or not folio_banner.has_method("sync_folio"):
+        return
+    folio_banner.sync_folio(index, total, category_kind, locked)
 
 func ensure_built() -> void:
     if is_instance_valid(body):
         return
     var column := VBoxContainer.new()
-    column.custom_minimum_size = Vector2(840, 440)
     column.add_theme_constant_override("separation", 10)
     add_child(column)
+    var chrome := _chrome()
+    if chrome != null:
+        folio_banner = chrome.DetachedSourceFolioBanner.new()
+        column.add_child(folio_banner)
+    column.custom_minimum_size = Vector2(840, 0 if folio_banner != null else 440)
     var intro := Label.new()
     intro.text = "只回看本条引用的已知原始记录；关闭后回到原文。不会标为已读或推进委托。"
     intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -62,7 +88,7 @@ func ensure_built() -> void:
     body = RichTextLabel.new()
     body.bbcode_enabled = false
     body.selection_enabled = true
-    body.custom_minimum_size = Vector2(840, 340)
+    body.custom_minimum_size = Vector2(840, 290 if folio_banner != null else 340)
     body.size_flags_vertical = Control.SIZE_EXPAND_FILL
     column.add_child(body)
 
@@ -103,6 +129,7 @@ func open_for(host: Control) -> void:
     chooser.clear()
     for row in rows:
         chooser.add_item(String(row.title))
+    _fit_viewport()
     popup_centered()
     select_source(0)
     chooser.grab_focus()
@@ -127,6 +154,10 @@ func select_source(index: int) -> void:
     body.scroll_to_line(0)
     previous.disabled = rows.size() <= 1
     next.disabled = previous.disabled
+    var category_kind := String(source.entry.get("record_kind", ""))
+    if category_kind.is_empty():
+        category_kind = String(source.key).get_slice(":", 0)
+    _sync_banner(index, rows.size(), category_kind, true)
 
 func _restore_focus() -> void:
     var host := _host()

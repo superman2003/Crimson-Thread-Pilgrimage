@@ -2,8 +2,10 @@ extends AcceptDialog
 const SPACING := preload("res://scripts/ui_spacing_scale.gd")
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const FIND:=preload("res://scripts/journal_literal_find.gd")
+const CHROME_PATH:="res://scripts/archive_tactics_chrome.gd"
 var host_ref: WeakRef
 var launcher: Button
+var find_banner: Control
 var query: LineEdit
 var case_button: CheckButton
 var previous: Button
@@ -35,11 +37,18 @@ func _ready() -> void:
     visibility_changed.connect(_visibility_changed)
     confirmed.connect(_restore_focus);canceled.connect(_restore_focus)
 
+static func _chrome() -> GDScript:
+    return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
+
 ## T03: installed with every bag rebuild (each region arrival); its layout cost
 ## ~30 ms of that frame although it is rarely opened. Build it on first open.
 func ensure_built() -> void:
     if is_instance_valid(editor):return
     var column:=VBoxContainer.new();column.custom_minimum_size.x=860;column.add_theme_constant_override("separation",SPACING.ROW);add_child(column)
+    var chrome:=_chrome()
+    if chrome!=null:
+        find_banner=chrome.ScholarMagnifierFindBanner.new()
+        column.add_child(find_banner)
     var intro:=Label.new();intro.text="只读查看当前已知正文；按字面查找，不使用跨记录筛选语法。回车到下一处，Shift+回车到上一处。";intro.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;intro.custom_minimum_size.x=860;column.add_child(intro)
     var tools:=HBoxContainer.new();tools.add_theme_constant_override("separation",8);column.add_child(tools)
     query=LineEdit.new();query.placeholder_text="本条正文中的文字";query.custom_minimum_size=Vector2(310,34);query.size_flags_horizontal=Control.SIZE_EXPAND_FILL;tools.add_child(query)
@@ -47,7 +56,7 @@ func ensure_built() -> void:
     case_button=CheckButton.new();case_button.text="区分大小写";tools.add_child(case_button);case_button.toggled.connect(func(_value: bool):rebuild())
     previous=_button(tools,"上一处",func():move(-1));next=_button(tools,"下一处",func():move(1))
     count_label=Label.new();column.add_child(count_label)
-    editor=TextEdit.new();editor.editable=false;editor.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;editor.custom_minimum_size=Vector2(860,360);editor.size_flags_horizontal=Control.SIZE_EXPAND_FILL;column.add_child(editor)
+    editor=TextEdit.new();editor.editable=false;editor.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY;editor.custom_minimum_size=Vector2(860,310 if find_banner!=null else 360);editor.size_flags_horizontal=Control.SIZE_EXPAND_FILL;column.add_child(editor)
     preview=Label.new();preview.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;preview.custom_minimum_size=Vector2(850,44);column.add_child(preview)
 
 func _button(parent: Node, caption: String, callback: Callable) -> Button:
@@ -87,7 +96,23 @@ func open() -> void:
     editor.add_theme_font_size_override("font_size",font)
     query.set_block_signals(true);query.text="";query.set_block_signals(false)
     editor.text=FIND.normalized(source) if source.length()<=FIND.MAX_TEXT else "本条内容过长，请返回原旅记阅读；不会截断正文后声称已查遍。"
-    rebuild(false);popup_centered();query.grab_focus()
+    _fit_viewport();rebuild(false);popup_centered();query.grab_focus()
+
+func _fit_viewport() -> void:
+    var parent_node:=get_parent()
+    var viewport:=parent_node.get_viewport() if parent_node!=null else null
+    if viewport==null:return
+    var visible_rect:=viewport.get_visible_rect()
+    var max_w:=maxi(360,int(floor(visible_rect.size.x))-24)
+    var max_h:=maxi(280,int(floor(visible_rect.size.y))-72)
+    min_size=Vector2i(mini(920,max_w),mini(600,max_h))
+    size=min_size
+
+func _sync_banner() -> void:
+    if not is_instance_valid(find_banner) or not find_banner.has_method("sync_find"):return
+    var query_text: String=query.text if is_instance_valid(query) else ""
+    var case_on: bool=case_button.button_pressed if is_instance_valid(case_button) else false
+    find_banner.sync_find(query_text,case_on,report,selected)
 
 func rebuild(require_visible: bool=true) -> void:
     if require_visible and (not visible or not _bound()):hide();return
@@ -95,18 +120,20 @@ func rebuild(require_visible: bool=true) -> void:
     editor.deselect();preview.text="";count_label.text=String(report.reason)
     previous.disabled=not report.ok or report.matches.is_empty();next.disabled=previous.disabled
     if not next.disabled:move(1,require_visible)
+    else:_sync_banner()
 
 func move(direction: int, require_visible: bool=true) -> void:
     if require_visible and (not visible or not _bound()):hide();return
-    if not report.get("ok",false):return
+    if not report.get("ok",false):_sync_banner();return
     var matches: Array=report.get("matches",[])
     selected=FIND.navigate(matches.size(),selected,direction)
-    if selected<0:return
+    if selected<0:_sync_banner();return
     var hit: Dictionary=matches[selected]
     editor.set_caret_line(int(hit.line));editor.set_caret_column(int(hit.column))
     editor.select(int(hit.line),int(hit.column),int(hit.end_line),int(hit.end_column));editor.center_viewport_to_caret()
     count_label.text="%d / %d%s · %s" % [selected+1,matches.size(),"（至少）" if report.limited else "",String(report.reason)]
     preview.text=String(hit.preview)
+    _sync_banner()
 
 func _query_input(event: InputEvent) -> void:
     if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ENTER,KEY_KP_ENTER]:
@@ -117,6 +144,7 @@ func _visibility_changed() -> void:
     source="";source_key="";source_hash="";source_scope="";source_generation=-1;report={};selected=-1
     if is_instance_valid(editor):editor.text=""
     if is_instance_valid(preview):preview.text=""
+    _sync_banner()
 
 func _restore_focus() -> void:
     if _available(_host()) and is_instance_valid(launcher):launcher.grab_focus()
