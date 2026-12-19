@@ -534,6 +534,10 @@ class CrownCollapseBarrierSet extends Node2D:
 	var clock := 0.0
 	var west_flash := 0.45
 	var east_flash := 0.45
+	var reduced_flash := false
+
+	func _is_reduced_flash() -> bool:
+		return reduced_flash or (CONTACT_ART.reduced_for(get_tree()) if is_inside_tree() else false)
 
 	func pulse_side(side: int) -> void:
 		if side < 0:
@@ -553,7 +557,7 @@ class CrownCollapseBarrierSet extends Node2D:
 		queue_redraw()
 
 	func _draw() -> void:
-		var reduced := CONTACT_ART.reduced_for(get_tree()) if is_inside_tree() else false
+		var reduced := _is_reduced_flash()
 		var pulse := 0.5 + 0.5 * sin(clock * (3.2 if reduced else 6.4))
 		_draw_side_fissure(orig_min_x, collapsed_min_x, collapsed_min_x, pulse, west_flash, reduced)
 		_draw_side_fissure(collapsed_max_x, orig_max_x, collapsed_max_x, pulse, east_flash, reduced)
@@ -562,16 +566,21 @@ class CrownCollapseBarrierSet extends Node2D:
 		if strip_right <= strip_left + 1.0:
 			return
 		var flash_scale := 0.72 if reduced else 1.0
-		var gold := Color(0.98, 0.84, 0.46, (0.58 + 0.28 * side_flash + 0.10 * pulse) * flash_scale)
-		var crimson := Color(0.84, 0.28, 0.24, (0.32 + 0.22 * side_flash) * flash_scale)
+		var gold := Color(0.98, 0.84, 0.46, (0.60 + 0.28 * side_flash + 0.10 * pulse) * flash_scale)
+		var gilt_bright := Color(1.0, 0.94, 0.76, minf(1.0, gold.a * 1.08))
+		var bone := Color(0.84, 0.80, 0.70, 0.94)
+		var bronze := Color(0.22, 0.17, 0.12, 0.96)
+		var crimson := Color(0.84, 0.26, 0.26, (0.40 + 0.26 * side_flash) * flash_scale)
+		var ink := Color(0.08, 0.06, 0.05, 0.94)
+		var outer_x := strip_left if absf(pillar_x - strip_right) <= absf(pillar_x - strip_left) else strip_right
+		# Collapsed floor fissure apron & shattered-gold seams
 		var strip := PackedVector2Array([
 			Vector2(strip_left, floor_y - 10.0),
 			Vector2(strip_right, floor_y - 10.0),
 			Vector2(strip_right, floor_y + 12.0),
 			Vector2(strip_left, floor_y + 12.0),
 		])
-		draw_colored_polygon(strip, Color(crimson, crimson.a * 0.55))
-		# Shattered-gold floor cracks
+		draw_colored_polygon(strip, Color(crimson, crimson.a * 0.46))
 		var segments := maxi(2, int((strip_right - strip_left) / 26.0))
 		for i in segments:
 			var x0 := lerpf(strip_left + 6.0, strip_right - 6.0, float(i) / float(segments))
@@ -580,21 +589,51 @@ class CrownCollapseBarrierSet extends Node2D:
 				Vector2(x0 + 6.0, floor_y - 8.0),
 				Vector2(x0 - 4.0, floor_y - 22.0 - 8.0 * pulse),
 			])
-			draw_polyline(jag, gold, 1.8, true)
-		# Boundary light barrier pillar
+			draw_polyline(jag, gold, 1.8)
+		# Crimson-silk harmonic lattice threads strung across collapsed zone
 		var top_y := floor_y - 255.0
-		draw_line(Vector2(pillar_x, floor_y + 6.0), Vector2(pillar_x, top_y), Color(gold, gold.a * 0.26), 14.0, true)
-		draw_line(Vector2(pillar_x, floor_y + 6.0), Vector2(pillar_x, top_y), gold, 3.0, true)
-		# Keyhole crest diamond on the barrier
+		var thread_col := Color(0.86, 0.24, 0.28, (0.48 + 0.26 * side_flash + 0.08 * pulse) * flash_scale)
+		for tier in 4:
+			var y_a := floor_y - 36.0 - float(tier) * 52.0
+			var y_b := y_a - 44.0
+			draw_line(Vector2(pillar_x, y_a), Vector2(outer_x, y_b), thread_col, 1.5)
+			draw_line(Vector2(pillar_x, y_b), Vector2(outer_x, y_a), Color(gold, gold.a * 0.42), 1.2)
+		# Gothic bone-and-gilt boundary light column + obelisk finial
+		draw_line(Vector2(pillar_x, floor_y + 4.0), Vector2(pillar_x, top_y), Color(gold, gold.a * 0.24), 14.0)
+		var obelisk := PackedVector2Array([
+			Vector2(pillar_x - 7.0, floor_y - 8.0),
+			Vector2(pillar_x - 5.5, top_y + 30.0),
+			Vector2(pillar_x - 10.0, top_y + 22.0),
+			Vector2(pillar_x, top_y - 16.0),
+			Vector2(pillar_x + 10.0, top_y + 22.0),
+			Vector2(pillar_x + 5.5, top_y + 30.0),
+			Vector2(pillar_x + 7.0, floor_y - 8.0),
+		])
+		draw_colored_polygon(obelisk, bone)
+		draw_polyline(PackedVector2Array([obelisk[0], obelisk[1], obelisk[2], obelisk[3], obelisk[4], obelisk[5], obelisk[6], obelisk[0]]), ink, 1.8)
+		draw_line(Vector2(pillar_x, floor_y - 8.0), Vector2(pillar_x, top_y - 8.0), gold, 2.4)
+		# Floor anchor pedestal seated at boundary base
+		var plinth := PackedVector2Array([
+			Vector2(pillar_x - 17.0, floor_y + 7.0),
+			Vector2(pillar_x - 13.0, floor_y - 10.0),
+			Vector2(pillar_x + 13.0, floor_y - 10.0),
+			Vector2(pillar_x + 17.0, floor_y + 7.0),
+		])
+		draw_colored_polygon(plinth, bronze)
+		draw_polyline(PackedVector2Array([plinth[0], plinth[1], plinth[2], plinth[3], plinth[0]]), ink, 1.8)
+		draw_line(Vector2(pillar_x - 12.0, floor_y - 8.0), Vector2(pillar_x + 12.0, floor_y - 8.0), gilt_bright, 2.0)
+		# Gilt keyhole escutcheon crest on the boundary obelisk
 		var crest_y := floor_y - 115.0
 		var diamond := PackedVector2Array([
-			Vector2(pillar_x, crest_y - 14.0),
-			Vector2(pillar_x + 9.0, crest_y),
-			Vector2(pillar_x, crest_y + 14.0),
-			Vector2(pillar_x - 9.0, crest_y),
-			Vector2(pillar_x, crest_y - 14.0),
+			Vector2(pillar_x, crest_y - 16.0),
+			Vector2(pillar_x + 11.0, crest_y),
+			Vector2(pillar_x, crest_y + 16.0),
+			Vector2(pillar_x - 11.0, crest_y),
 		])
-		draw_polyline(diamond, Color(1.0, 0.94, 0.76, gold.a), 2.0, true)
+		draw_colored_polygon(diamond, bronze)
+		draw_polyline(PackedVector2Array([diamond[0], diamond[1], diamond[2], diamond[3], diamond[0]]), gilt_bright, 2.0)
+		draw_circle(Vector2(pillar_x, crest_y - 3.0), 3.2, gilt_bright)
+		draw_line(Vector2(pillar_x, crest_y), Vector2(pillar_x, crest_y + 9.0), gilt_bright, 2.0)
 
 
 class CrownKeyholeCrossBeam extends Node2D:
@@ -611,7 +650,11 @@ class CrownKeyholeCrossBeam extends Node2D:
 	var cancelled := false
 	var placed_active := false
 	var shared_wound_receipt: Array[bool] = [false]
+	var reduced_flash := false
 	const ARM_ANGLES := [-0.26, 0.26]
+
+	func _is_reduced_flash() -> bool:
+		return reduced_flash or (CONTACT_ART.reduced_for(get_tree()) if is_inside_tree() else false)
 
 	func _ready() -> void:
 		add_to_group("hostile_attack")
@@ -673,10 +716,47 @@ class CrownKeyholeCrossBeam extends Node2D:
 					shared_wound_receipt[0] = false
 		queue_redraw()
 
+	func _draw_escutcheon_plate(scale_r: float, gold: Color, core: Color, bronze: Color, ink: Color) -> void:
+		# Ornate wrought-gold gothic keyhole escutcheon plate
+		var plate := PackedVector2Array([
+			Vector2(0.0, -24.0 * scale_r),
+			Vector2(15.0 * scale_r, -12.0 * scale_r),
+			Vector2(17.0 * scale_r, 6.0 * scale_r),
+			Vector2(10.0 * scale_r, 22.0 * scale_r),
+			Vector2(0.0, 28.0 * scale_r),
+			Vector2(-10.0 * scale_r, 22.0 * scale_r),
+			Vector2(-17.0 * scale_r, 6.0 * scale_r),
+			Vector2(-15.0 * scale_r, -12.0 * scale_r),
+		])
+		draw_colored_polygon(plate, bronze)
+		var border := plate.duplicate()
+		border.append(plate[0])
+		draw_polyline(border, gold, 2.2)
+		draw_polyline(PackedVector2Array([
+			Vector2(0.0, -19.0 * scale_r),
+			Vector2(11.0 * scale_r, -9.0 * scale_r),
+			Vector2(12.5 * scale_r, 5.0 * scale_r),
+			Vector2(0.0, 22.0 * scale_r),
+			Vector2(-12.5 * scale_r, 5.0 * scale_r),
+			Vector2(-11.0 * scale_r, -9.0 * scale_r),
+			Vector2(0.0, -19.0 * scale_r),
+		]), Color(core, core.a * 0.72), 1.3)
+		# Incised keyhole aperture + ward slit
+		draw_circle(Vector2(0.0, -4.0 * scale_r), 5.6 * scale_r, ink)
+		draw_arc(Vector2(0.0, -4.0 * scale_r), 5.8 * scale_r, 0.0, TAU, 16, core, 1.6)
+		var slot := PackedVector2Array([
+			Vector2(-3.2 * scale_r, 0.5 * scale_r),
+			Vector2(3.2 * scale_r, 0.5 * scale_r),
+			Vector2(5.6 * scale_r, 15.5 * scale_r),
+			Vector2(-5.6 * scale_r, 15.5 * scale_r),
+		])
+		draw_colored_polygon(slot, ink)
+		draw_polyline(PackedVector2Array([slot[0], slot[1], slot[2], slot[3], slot[0]]), core, 1.6)
+
 	func _draw() -> void:
 		if cancelled:
 			return
-		var reduced := CONTACT_ART.reduced_for(get_tree()) if is_inside_tree() else false
+		var reduced := _is_reduced_flash()
 		var scale_a := 0.76 if reduced else 1.0
 		var total := arm_delay + active_duration + fade_duration
 		var fade := 1.0
@@ -685,27 +765,47 @@ class CrownKeyholeCrossBeam extends Node2D:
 
 		var gold := Color(0.98, 0.85, 0.48, 0.88 * fade * scale_a)
 		var core := Color(1.0, 0.96, 0.84, 0.95 * fade * scale_a)
+		var crimson := Color(0.86, 0.28, 0.26, 0.74 * fade * scale_a)
+		var bronze := Color(0.20, 0.15, 0.10, 0.94 * fade)
+		var ink := Color(0.07, 0.05, 0.04, 0.95 * fade)
 
 		if age < arm_delay:
 			var p := clampf(age / maxf(0.01, arm_delay), 0.0, 1.0)
-			var warn := Color(0.96, 0.74, 0.36, (0.45 + 0.32 * p) * scale_a)
+			var warn := Color(0.96, 0.74, 0.36, (0.48 + 0.34 * p) * scale_a)
+			var rail_sep := lerpf(11.0, 4.5, p)
+			# Tuning-fork converging warning rails & resonance nodes
 			for angle: float in ARM_ANGLES:
 				var axis := Vector2.from_angle(angle)
-				draw_line(-axis * half_span, axis * half_span, warn, 2.4, true)
-			# Royal keyhole reticle
-			draw_arc(Vector2.ZERO, lerpf(24.0, 14.0, p), 0.0, TAU, 24, core, 2.2, true)
-			var slot := PackedVector2Array([
-				Vector2(-4.0, 4.0),
-				Vector2(4.0, 4.0),
-				Vector2(7.0, 18.0),
-				Vector2(-7.0, 18.0),
-				Vector2(-4.0, 4.0),
-			])
-			draw_polyline(slot, core, 2.0, true)
+				var perp := Vector2(-axis.y, axis.x)
+				draw_line(-axis * half_span + perp * rail_sep, axis * half_span + perp * rail_sep, warn, 1.8)
+				draw_line(-axis * half_span - perp * rail_sep, axis * half_span - perp * rail_sep, warn, 1.8)
+				draw_line(-axis * half_span, axis * half_span, Color(crimson, crimson.a * (0.55 + 0.35 * p)), 1.4)
+				for node_d: float in [-half_span * 0.62, half_span * 0.62]:
+					var nc := axis * node_d
+					draw_line(nc - perp * (rail_sep + 4.0), nc + perp * (rail_sep + 4.0), core, 1.6)
+			draw_arc(Vector2.ZERO, lerpf(32.0, 20.0, p), 0.0, TAU, 24, warn, 2.0)
+			_draw_escutcheon_plate(lerpf(1.06, 0.94, p), gold, core, bronze, ink)
 		else:
+			# Multi-layered tuning-fork harmonic beam cores + crisp resonance collars
 			for angle: float in ARM_ANGLES:
 				var axis := Vector2.from_angle(angle)
-				draw_line(-axis * half_span, axis * half_span, Color(gold, gold.a * 0.25), beam_radius * 2.4, true)
-				draw_line(-axis * half_span, axis * half_span, gold, beam_radius * 1.45, true)
-				draw_line(-axis * half_span, axis * half_span, core, 2.4, true)
-			draw_arc(Vector2.ZERO, 16.0, 0.0, TAU, 24, core, 2.6, true)
+				var perp := Vector2(-axis.y, axis.x)
+				var aura := PackedVector2Array([
+					-axis * half_span + perp * (beam_radius * 1.25),
+					axis * half_span + perp * (beam_radius * 1.25),
+					axis * half_span - perp * (beam_radius * 1.25),
+					-axis * half_span - perp * (beam_radius * 1.25),
+				])
+				draw_colored_polygon(aura, Color(gold, gold.a * 0.24))
+				var fork_gap := beam_radius * 0.56
+				draw_line(-axis * half_span + perp * fork_gap, axis * half_span + perp * fork_gap, gold, 4.0)
+				draw_line(-axis * half_span - perp * fork_gap, axis * half_span - perp * fork_gap, gold, 4.0)
+				draw_line(-axis * half_span, axis * half_span, Color(gold, gold.a * 0.72), beam_radius * 0.78)
+				draw_line(-axis * half_span, axis * half_span, core, 2.8)
+				for collar_d: float in [-half_span * 0.74, -half_span * 0.36, half_span * 0.36, half_span * 0.74]:
+					var cc := axis * collar_d
+					draw_line(cc - perp * (beam_radius * 1.32), cc + perp * (beam_radius * 1.32), core, 2.0)
+					draw_line(cc - axis * 4.0 - perp * (beam_radius * 0.96), cc - axis * 4.0 + perp * (beam_radius * 0.96), crimson, 1.5)
+			draw_arc(Vector2.ZERO, 24.0, 0.0, TAU, 24, gold, 2.2)
+			draw_arc(Vector2.ZERO, 19.0, 0.0, TAU, 24, core, 1.8)
+			_draw_escutcheon_plate(1.0, gold, core, bronze, ink)

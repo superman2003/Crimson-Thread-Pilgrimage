@@ -238,12 +238,14 @@ func _spawn_mirror_shimmer_accent(host: Node, actor: Node2D, origin: Vector2, di
 	var ring := Line2D.new()
 	ring.name = "MirrorCloneRipple"
 	ring.closed = true
+	ring.antialiased = false
 	ring.width = 2.0
-	ring.default_color = Color(0.84, 0.93, 1.0, 0.72)
+	ring.default_color = Color(0.86, 0.94, 1.0, 0.74)
 	var pts := PackedVector2Array()
-	for i in 16:
-		var a := TAU * float(i) / 16.0
-		pts.append(Vector2(cos(a) * 34.0, sin(a) * 9.0))
+	for i in 12:
+		var a := TAU * float(i) / 12.0
+		var facet := 1.0 if i % 2 == 0 else 0.90
+		pts.append(Vector2(cos(a) * 36.0 * facet, sin(a) * 9.0 * facet))
 	ring.points = pts
 	ring.position = origin + Vector2(float(dir) * 8.0, 34.0)
 	if not VISUAL_POLICY.attach_secondary(host, ring, &"motion", actor):
@@ -303,6 +305,10 @@ class MirrorCloneAfterimage extends Node2D:
 	var snapshot_texture: Texture2D = null
 	var snapshot_scale := Vector2(0.68, 0.68)
 	var snapshot_offset := Vector2(0.0, -49.0)
+	var reduced_flash := false
+
+	func _is_reduced_flash() -> bool:
+		return reduced_flash or (CONTACT_ART.reduced_for(get_tree()) if is_inside_tree() else false)
 
 	func _ready() -> void:
 		add_to_group("hostile_attack")
@@ -406,10 +412,72 @@ class MirrorCloneAfterimage extends Node2D:
 		if accepted and is_instance_valid(owner_actor) and int(owner_actor.get("attack_execution_serial")) == parent_serial:
 			owner_actor.set("attack_has_hit", true)
 
+	func _draw_compass_star(center: Vector2, long_r: float, short_r: float, core_col: Color, rim_col: Color) -> void:
+		var diamond_h := PackedVector2Array([
+			center + Vector2(-long_r, 0.0),
+			center + Vector2(0.0, -short_r),
+			center + Vector2(long_r, 0.0),
+			center + Vector2(0.0, short_r),
+		])
+		var diamond_v := PackedVector2Array([
+			center + Vector2(0.0, -long_r * 1.15),
+			center + Vector2(short_r, 0.0),
+			center + Vector2(0.0, long_r * 1.15),
+			center + Vector2(-short_r, 0.0),
+		])
+		draw_colored_polygon(diamond_h, core_col)
+		draw_colored_polygon(diamond_v, core_col)
+		var diag := long_r * 0.42
+		draw_line(center - Vector2(diag, diag), center + Vector2(diag, diag), rim_col, 1.3)
+		draw_line(center + Vector2(-diag, diag), center + Vector2(diag, -diag), rim_col, 1.3)
+
+	func _draw_mirror_pool_and_shards(dir: float, fade: float, reduced: bool, ice_edge: Color) -> void:
+		var obsidian := Color(0.09, 0.11, 0.16, 0.88 * fade)
+		var pool_base := Color(0.56, 0.76, 0.94, 0.34 * fade * (0.76 if reduced else 1.0))
+		var pool_core := Color(0.84, 0.93, 1.0, 0.42 * fade * (0.76 if reduced else 1.0))
+		var ripple_t := clampf(age / maxf(0.01, arm_delay + active_duration), 0.0, 1.0)
+		# Faceted quicksilver mirror-pool & concentric ripples at feet
+		var pool_pts := PackedVector2Array()
+		for i in 12:
+			var a := TAU * float(i) / 12.0
+			var facet := 1.0 if i % 2 == 0 else 0.92
+			pool_pts.append(Vector2(cos(a) * 44.0 * facet, 35.0 + sin(a) * 9.0 * facet))
+		draw_colored_polygon(pool_pts, pool_base)
+		var pool_loop := pool_pts.duplicate()
+		pool_loop.append(pool_pts[0])
+		draw_polyline(pool_loop, Color(ice_edge, ice_edge.a * 0.62), 1.5)
+		for ring_idx in 2:
+			var scale_r := lerpf(0.54 + 0.24 * float(ring_idx), 1.02 + 0.18 * float(ring_idx), ripple_t)
+			var r_pts := PackedVector2Array()
+			for i in 13:
+				var a := TAU * float(i) / 12.0
+				r_pts.append(Vector2(cos(a) * 38.0 * scale_r, 35.0 + sin(a) * 7.8 * scale_r))
+			draw_polyline(r_pts, Color(pool_core, pool_core.a * (0.85 - 0.30 * float(ring_idx))), 1.3)
+		draw_line(Vector2(-24.0, 35.0), Vector2(24.0, 35.0), Color(ice_edge, ice_edge.a * 0.50), 1.2)
+		# Gothic obsidian-and-silver mirror frame shards framing the reflection
+		for side: float in [-1.0, 1.0]:
+			var lift := -6.0 * ripple_t if side == dir else -3.0 * ripple_t
+			var shard := PackedVector2Array([
+				Vector2(side * 28.0, 26.0 + lift),
+				Vector2(side * 40.0, -18.0 + lift),
+				Vector2(side * 30.0, -76.0 + lift),
+				Vector2(side * 23.0, -56.0 + lift),
+				Vector2(side * 31.0, -12.0 + lift),
+			])
+			draw_colored_polygon(shard, obsidian)
+			draw_polyline(PackedVector2Array([shard[0], shard[1], shard[2], shard[3], shard[4], shard[0]]), Color(ice_edge, ice_edge.a * 0.78), 1.5)
+			var sliver := PackedVector2Array([
+				Vector2(side * 19.0, -68.0 + lift),
+				Vector2(side * 26.0, -96.0 + lift),
+				Vector2(side * 15.0, -84.0 + lift),
+			])
+			draw_colored_polygon(sliver, obsidian)
+			draw_line(sliver[0], sliver[1], ice_edge, 1.4)
+
 	func _draw() -> void:
 		if cancelled:
 			return
-		var reduced := CONTACT_ART.reduced_for(get_tree()) if is_inside_tree() else false
+		var reduced := _is_reduced_flash()
 		var dir := float(slash_direction)
 		var total_life := arm_delay + active_duration + fade_duration
 		var fade := 1.0
@@ -417,16 +485,8 @@ class MirrorCloneAfterimage extends Node2D:
 			fade = clampf((total_life - age) / maxf(0.01, fade_duration), 0.0, 1.0)
 
 		var mirror_silver := Color(0.84, 0.93, 1.0, (0.48 if age < arm_delay else 0.72) * fade * (0.78 if reduced else 1.0))
-		var ice_edge := Color(0.95, 0.98, 1.0, (0.76 if age < arm_delay else 0.94) * fade * (0.78 if reduced else 1.0))
-		var pool_tint := Color(0.62, 0.80, 0.96, 0.36 * fade)
-
-		# Water-mirror reflection ellipse at feet
-		var pool_pts := PackedVector2Array()
-		for i in 20:
-			var a := TAU * float(i) / 20.0
-			pool_pts.append(Vector2(cos(a) * 42.0, 35.0 + sin(a) * 8.0))
-		draw_colored_polygon(pool_pts, pool_tint)
-		draw_arc(Vector2(0.0, 35.0), 40.0, 0.0, TAU, 24, Color(ice_edge, ice_edge.a * 0.55), 1.6, true)
+		var ice_edge := Color(0.95, 0.98, 1.0, (0.78 if age < arm_delay else 0.95) * fade * (0.78 if reduced else 1.0))
+		_draw_mirror_pool_and_shards(dir, fade, reduced, ice_edge)
 
 		# Silver-white translucent bride silhouette
 		if snapshot_texture != null:
@@ -444,28 +504,63 @@ class MirrorCloneAfterimage extends Node2D:
 				Vector2(22.0 * dir, 34.0),
 			])
 			draw_colored_polygon(veil, mirror_silver)
+			draw_polyline(PackedVector2Array([veil[0], veil[1], veil[2], veil[3], veil[4]]), Color(ice_edge, ice_edge.a * 0.65), 1.4)
 
-		# Telegraph / active crescent blade arc
+		_draw_lance_crescent(dir, fade, reduced, ice_edge)
+
+	func _draw_lance_crescent(dir: float, fade: float, reduced: bool, ice_edge: Color) -> void:
 		var reach := hit_offset_x + hit_width * 0.42
+		var obsidian_rail := Color(0.10, 0.13, 0.20, 0.85 * fade)
+		var pincer_crimson := Color(0.86, 0.30, 0.36, 0.80 * fade * (0.72 if reduced else 1.0))
 		if age < arm_delay:
 			var progress := clampf(age / maxf(0.01, arm_delay), 0.0, 1.0)
-			var warn_pts := PackedVector2Array()
+			var warn_alpha := (0.48 + 0.38 * progress) * (0.74 if reduced else 1.0)
+			var outer_pts := PackedVector2Array()
+			var inner_pts := PackedVector2Array()
 			for i in 15:
-				var a := lerpf(-1.08, 1.08, float(i) / 14.0)
-				warn_pts.append(Vector2(dir * (16.0 + cos(a) * reach * lerpf(0.76, 1.0, progress)), -28.0 + sin(a) * hit_height * 0.48))
-			draw_polyline(warn_pts, Color(0.86, 0.95, 1.0, (0.45 + 0.35 * progress) * (0.75 if reduced else 1.0)), 2.2, true)
-			# Converging silver star glint on staff tip
+				var u := float(i) / 14.0
+				var a := lerpf(-1.08, 1.08, u)
+				var taper := sin(u * PI)
+				var r_out := reach * lerpf(0.76, 1.0, progress)
+				var r_in := r_out - (5.0 + 7.0 * taper)
+				outer_pts.append(Vector2(dir * (16.0 + cos(a) * r_out), -28.0 + sin(a) * hit_height * 0.48))
+				inner_pts.append(Vector2(dir * (16.0 + cos(a) * r_in), -28.0 + sin(a) * hit_height * 0.45))
+			var band := PackedVector2Array()
+			for p: Vector2 in outer_pts:
+				band.append(p)
+			for i in range(inner_pts.size() - 1, -1, -1):
+				band.append(inner_pts[i])
+			draw_colored_polygon(band, Color(0.72, 0.88, 1.0, warn_alpha * 0.32))
+			draw_polyline(outer_pts, Color(0.90, 0.96, 1.0, warn_alpha), 2.0)
+			draw_polyline(inner_pts, pincer_crimson if cross_pincer else obsidian_rail, 1.4)
 			var tip := Vector2(dir * (24.0 + 18.0 * progress), -44.0)
-			var glint_r := lerpf(15.0, 6.0, progress)
-			draw_line(tip - Vector2(glint_r, 0.0), tip + Vector2(glint_r, 0.0), ice_edge, 2.0, true)
-			draw_line(tip - Vector2(0.0, glint_r), tip + Vector2(0.0, glint_r), ice_edge, 2.0, true)
+			var glint_r := lerpf(15.0, 7.5, progress)
+			_draw_compass_star(tip, glint_r, glint_r * 0.24, ice_edge, Color(0.76, 0.90, 1.0, warn_alpha))
 		else:
-			var slash_pts := PackedVector2Array()
+			var outer_pts := PackedVector2Array()
+			var inner_pts := PackedVector2Array()
+			var core_pts := PackedVector2Array()
 			for i in 17:
-				var a := lerpf(-1.18, 1.18, float(i) / 16.0)
-				slash_pts.append(Vector2(dir * (18.0 + cos(a) * reach), -28.0 + sin(a) * hit_height * 0.52))
-			var outer_color := Color(0.72, 0.88, 1.0, 0.82 * fade)
-			if cross_pincer:
-				outer_color = Color(0.88, 0.94, 1.0, 0.90 * fade)
-			draw_polyline(slash_pts, outer_color, 7.5, true)
-			draw_polyline(slash_pts, ice_edge, 2.6, true)
+				var u := float(i) / 16.0
+				var a := lerpf(-1.18, 1.18, u)
+				var taper := pow(sin(u * PI), 0.78)
+				var r_out := reach
+				var r_in := maxf(10.0, reach - (3.0 + 16.0 * taper))
+				var r_mid := lerpf(r_in, r_out, 0.72)
+				outer_pts.append(Vector2(dir * (18.0 + cos(a) * r_out), -28.0 + sin(a) * hit_height * 0.52))
+				inner_pts.append(Vector2(dir * (18.0 + cos(a) * r_in), -28.0 + sin(a) * hit_height * 0.44))
+				core_pts.append(Vector2(dir * (18.0 + cos(a) * r_mid), -28.0 + sin(a) * hit_height * 0.49))
+			var crescent := PackedVector2Array()
+			for p: Vector2 in outer_pts:
+				crescent.append(p)
+			for i in range(inner_pts.size() - 1, -1, -1):
+				crescent.append(inner_pts[i])
+			var fill_col := Color(0.86, 0.94, 1.0, 0.78 * fade) if cross_pincer else Color(0.70, 0.87, 1.0, 0.74 * fade)
+			if reduced:
+				fill_col.a *= 0.78
+			draw_colored_polygon(crescent, fill_col)
+			draw_polyline(inner_pts, pincer_crimson if cross_pincer else obsidian_rail, 1.8)
+			draw_polyline(core_pts, Color(0.96, 0.99, 1.0, 0.92 * fade * (0.78 if reduced else 1.0)), 2.2)
+			draw_polyline(outer_pts, ice_edge, 2.4)
+			var apex := Vector2(dir * (18.0 + reach), -28.0)
+			_draw_compass_star(apex, 13.0 * fade, 3.0 * fade, ice_edge, pincer_crimson if cross_pincer else Color(0.74, 0.90, 1.0, 0.85 * fade))
