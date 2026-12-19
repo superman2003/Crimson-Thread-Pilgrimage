@@ -467,53 +467,57 @@ class ThornyMotherRoot extends Node2D:
 		])
 		draw_colored_polygon(trunk, bark_dark)
 		# Gnarled ironwood bark ridges sculpted along the heartwood shaft
-		var ridge_l := PackedVector2Array([
-			Vector2(-HALF_WIDTH * 0.66, -2.0),
-			Vector2(-HALF_WIDTH * 0.44 + sway * 0.35, -h * 0.42),
-			Vector2(-5.5 + sway * 0.82, -h * 0.84),
-			Vector2(-2.0 + sway * 0.76, -h * 0.78),
-			Vector2(-HALF_WIDTH * 0.24 + sway * 0.30, -h * 0.38),
-			Vector2(-HALF_WIDTH * 0.36, -2.0),
-		])
-		var ridge_r := PackedVector2Array([
-			Vector2(HALF_WIDTH * 0.28, -2.0),
-			Vector2(HALF_WIDTH * 0.42 + sway * 0.32, -h * 0.40),
-			Vector2(4.0 + sway * 0.80, -h * 0.80),
-			Vector2(7.0 + sway * 0.84, -h * 0.76),
-			Vector2(HALF_WIDTH * 0.64 + sway * 0.34, -h * 0.36),
-			Vector2(HALF_WIDTH * 0.62, -2.0),
-		])
-		draw_colored_polygon(ridge_l, bark_ridge)
-		draw_colored_polygon(ridge_r, bark_ridge)
+		if h >= 12.0:
+			var base_y := -h * 0.04
+			var ridge_l := PackedVector2Array([
+				Vector2(-HALF_WIDTH * 0.66, base_y),
+				Vector2(-HALF_WIDTH * 0.44 + sway * 0.35, -h * 0.42),
+				Vector2(-5.5 + sway * 0.82, -h * 0.84),
+				Vector2(-2.0 + sway * 0.76, -h * 0.78),
+				Vector2(-HALF_WIDTH * 0.24 + sway * 0.30, -h * 0.38),
+				Vector2(-HALF_WIDTH * 0.36, base_y),
+			])
+			var ridge_r := PackedVector2Array([
+				Vector2(HALF_WIDTH * 0.28, base_y),
+				Vector2(HALF_WIDTH * 0.42 + sway * 0.32, -h * 0.40),
+				Vector2(4.0 + sway * 0.80, -h * 0.80),
+				Vector2(7.0 + sway * 0.84, -h * 0.76),
+				Vector2(HALF_WIDTH * 0.64 + sway * 0.34, -h * 0.36),
+				Vector2(HALF_WIDTH * 0.62, base_y),
+			])
+			draw_colored_polygon(ridge_l, bark_ridge)
+			draw_colored_polygon(ridge_r, bark_ridge)
 		draw_polyline(PackedVector2Array([trunk[0], trunk[1], trunk[2], trunk[3], trunk[4], trunk[5], trunk[6], trunk[7], trunk[8], trunk[0]]), ink, 2.0)
 		# Glowing amber-resin sap veins branching up the ironwood core
-		var main_vein := PackedVector2Array([
-			Vector2(-3.0, -5.0),
-			Vector2(3.5 + sway * 0.35, -h * 0.38),
-			Vector2(-2.5 + sway * 0.68, -h * 0.70),
-			Vector2(sway, -h + 7.0),
-		])
-		draw_polyline(main_vein, amber_vein, 3.0)
-		draw_polyline(main_vein, amber_core, 1.3)
-		draw_line(Vector2(3.5 + sway * 0.35, -h * 0.38), Vector2(HALF_WIDTH * 0.50 + sway * 0.45, -h * 0.54), amber_vein, 1.6)
-		draw_line(Vector2(-2.5 + sway * 0.68, -h * 0.70), Vector2(-HALF_WIDTH * 0.42 + sway * 0.75, -h * 0.78), amber_vein, 1.5)
+		if h >= 12.0:
+			var main_vein := PackedVector2Array([
+				Vector2(-3.0, -h * 0.06),
+				Vector2(3.5 + sway * 0.35, -h * 0.38),
+				Vector2(-2.5 + sway * 0.68, -h * 0.70),
+				Vector2(sway, -h * 0.92),
+			])
+			draw_polyline(main_vein, amber_vein, 3.0)
+			draw_polyline(main_vein, amber_core, 1.3)
+			draw_line(Vector2(3.5 + sway * 0.35, -h * 0.38), Vector2(HALF_WIDTH * 0.50 + sway * 0.45, -h * 0.54), amber_vein, 1.6)
+			draw_line(Vector2(-2.5 + sway * 0.68, -h * 0.70), Vector2(-HALF_WIDTH * 0.42 + sway * 0.75, -h * 0.78), amber_vein, 1.5)
 		# Recurved glassvine rose-thorns flanking both sides
-		for ratio: float in [0.24, 0.48, 0.72]:
-			var ty := -h * ratio
-			var side := -1.0 if int(round(ratio * 100.0)) % 2 == 0 else 1.0
-			for flip: float in [side, -side]:
-				var tier_scale := 1.0 if flip == side else 0.74
-				var base_x := sway * ratio + flip * (HALF_WIDTH * (1.0 - ratio * 0.46))
-				var barb := PackedVector2Array([
-					Vector2(base_x, ty + 6.0 * tier_scale),
-					Vector2(base_x + flip * 10.5 * tier_scale, ty + 1.0),
-					Vector2(base_x + flip * 14.5 * tier_scale, ty - 7.5 * tier_scale),
-					Vector2(base_x + flip * 4.5 * tier_scale, ty - 4.5 * tier_scale),
-					Vector2(base_x - flip * 2.0, ty - 6.0 * tier_scale),
-				])
-				draw_colored_polygon(barb, thorn_body)
-				draw_polyline(PackedVector2Array([barb[0], barb[1], barb[2], barb[3], barb[4]]), ink, 1.4)
-				draw_line(barb[1], barb[2], thorn_edge, 1.4)
+		if h >= 18.0:
+			for ratio: float in [0.24, 0.48, 0.72]:
+				var ty := -h * ratio
+				var side := -1.0 if int(round(ratio * 100.0)) % 2 == 0 else 1.0
+				for flip: float in [side, -side]:
+					var tier_scale := 1.0 if flip == side else 0.74
+					var base_x := sway * ratio + flip * (HALF_WIDTH * (1.0 - ratio * 0.46))
+					var barb := PackedVector2Array([
+						Vector2(base_x, ty + 6.0 * tier_scale),
+						Vector2(base_x + flip * 10.5 * tier_scale, ty + 1.0),
+						Vector2(base_x + flip * 14.5 * tier_scale, ty - 7.5 * tier_scale),
+						Vector2(base_x + flip * 4.5 * tier_scale, ty - 4.5 * tier_scale),
+						Vector2(base_x - flip * 2.0, ty - 6.0 * tier_scale),
+					])
+					draw_colored_polygon(barb, thorn_body)
+					draw_polyline(PackedVector2Array([barb[0], barb[1], barb[2], barb[3], barb[4]]), ink, 1.4)
+					draw_line(barb[1], barb[2], thorn_edge, 1.4)
 		# Conservatory stone rupture collar & dark soil heave anchoring the base
 		var collar_l := PackedVector2Array([
 			Vector2(-HALF_WIDTH * 1.44, 4.0),

@@ -148,8 +148,13 @@ func _check_ch04_gardener_visuals() -> void:
 	await _render_frame(mother_root)
 	mother_root.on_pogo_struck(null, Vector2(320.0, 180.0))
 	_check(mother_root.pogo_bounce_count == 1, "ThornyMotherRoot pogo bounce increments")
-	mother_root.age = 2.48
-	await _render_frame(mother_root)
+	# Low-height retract triangulation probes (h ~ 16px, 8.4px, 3.45px) with physics paused
+	mother_root.set_physics_process(false)
+	var root_total: float = mother_root.arm_delay + mother_root.active_life + mother_root.retract_life
+	for rem: float in [0.042, 0.022, 0.009]:
+		mother_root.age = root_total - rem
+		await _render_frame(mother_root)
+	_check(not mother_root.cancelled, "ThornyMotherRoot low-height retract probes rendered cleanly")
 
 	var burst := GARDENER.MotherRootSporeBurst.new()
 	burst.position = Vector2(320.0, 180.0)
@@ -187,10 +192,13 @@ func _check_ch05_bride_visuals() -> void:
 		# Active
 		clone.age = 0.36
 		await _render_frame(clone)
-		# Fade + reduced-flash
+		# Fade + reduced-flash + near-zero fade edge probe
 		clone.reduced_flash = true
 		_check(clone._is_reduced_flash(), "MirrorCloneAfterimage reduced-flash active")
+		clone.set_physics_process(false)
 		clone.age = 0.52
+		await _render_frame(clone)
+		clone.age = clone.arm_delay + clone.active_duration + clone.fade_duration - 0.001
 		await _render_frame(clone)
 		clone.cancel()
 

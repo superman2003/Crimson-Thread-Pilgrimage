@@ -413,6 +413,8 @@ class MirrorCloneAfterimage extends Node2D:
 			owner_actor.set("attack_has_hit", true)
 
 	func _draw_compass_star(center: Vector2, long_r: float, short_r: float, core_col: Color, rim_col: Color) -> void:
+		if long_r <= 0.5 or short_r <= 0.2:
+			return
 		var diamond_h := PackedVector2Array([
 			center + Vector2(-long_r, 0.0),
 			center + Vector2(0.0, -short_r),
