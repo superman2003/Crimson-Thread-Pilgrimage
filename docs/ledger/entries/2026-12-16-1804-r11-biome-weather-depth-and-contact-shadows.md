@@ -1,0 +1,6 @@
+## 2026-12-16：六区差异化手绘地域天气现象与台沿裁剪双层本影接触影（WP-R11-4）
+
+- 此前六个章节虽有 `WorldAtmosphereMotes` 飘浮粒子，但多个章节退化为同质圆点或简单线段，未充分回应 A6「每区可一眼辨认的地域生态现象」；同时角色或敌人立于平台悬崖边缘时，`WorldContactShadows` 的固定宽度投影会悬空探出台沿，且落地与微起跳缺少紧致内层本影与柔和外层半影的层次对比。
+- 升级 `godot/scripts/world_atmosphere_motes.gd`：保持 48 槽位零 GC SoA 数组、零粒子节点、`z=-81`/`z=11` 双层视差、Boss 房密度减半、暗房轮廓光与 `DECORATIVE_MOTION` 全冻结规则不变，新增 `_angle`/`_spin`/`_stretch` 与预分配几何缓冲，使六区各自呈现高辨识度手绘矢量天气（苔钟庭热升发光苔孢子与钟尘光环、铸雨渠斜刺银青雨针与卷升锻汽、盐白书库 3D 透视翻卷羊皮纸屑与四角盐晶星芒、断弦温室摇曳花瓣与金琥珀花粉簇、黑曜朝圣道疾风斜掠炭火余烬与冷却灰片、静默王冠上浮金色谐丝与六芒冷星尘），并在玩家高速奔跑/冲刺经过前景尘埃时叠加零分配尾流扰动（减弱动态或暂停时完全冻结）。
+- 升级 `godot/scripts/world_contact_shadows.gd`：新增静态预烘焙双层阴影贴图（外层柔和半影 `shadow_texture` + 内层紧致深色本影 `umbra_texture`），落地与 `drop_distance < 18px` 时在脚底呈现紧致内层本影并响应 `land_timer` 压扁加深及坡面倾角，起跳升高后外层半影自然扩散柔化并在超过最大落差后归零；新增沿地面切线的快速左右探针与四步二分台沿裁剪，将主角、敌人与 NPC 投影严格收敛到实体支撑面内，消除悬崖边悬空阴影，同时保持 `Player.sprite` 与 `EnemyActor` 节点树零新增子节点。
+- 新增验证脚本 `godot/scripts/r11_biome_weather_shadows_validation.gd` 与合同 `.github/contracts/r11-biome-weather-shadows.yml`，在 Godot 4.6 Headless 与 OpenGL3 `--verbose` 下通过专项验证（0 报错、0 泄漏），并回归通过 `decorative_motion_validation.gd`、`world_material_validation.gd`、`parallax_layout_validation.gd`、`trap_free_world_validation.gd` 及全部 Python 静态门禁。
