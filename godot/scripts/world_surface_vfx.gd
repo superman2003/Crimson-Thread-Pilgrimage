@@ -21,6 +21,9 @@ const SHAPE_STREAK := 1
 const SHAPE_RIPPLE := 2
 const SHAPE_SHRED := 3
 const SHAPE_MARK := 4
+const SHAPE_CHIP := 5
+const SHAPE_SHARD := 6
+const SHAPE_POLLEN := 7
 
 const FORGE_SPARK_STYLES := {
 	"copper": true,
@@ -35,6 +38,7 @@ const FORGE_SPARK_EVENTS := {
 	"dash": true,
 	"turn": true,
 	"wall_slide": true,
+	"slash": true,
 }
 
 const SPARK_WHITE_GOLD := Color(1.00, 0.96, 0.80, 0.98)
@@ -72,9 +76,36 @@ const SURFACE_TO_STYLE := {
 	"fiber": "fiber",
 	"glass": "glass",
 	"obsidian": "obsidian",
+	"stone": "stone",
+	"metal": "copper",
+	"water": "wet",
+	"wood": "wood",
+	"ash": "ash",
+	"bone": "crown_bone",
 }
 
 const STYLE_PALETTES := {
+	"stone": {
+		"primary": Color(0.56, 0.59, 0.56, 0.88),
+		"secondary": Color(0.80, 0.82, 0.78, 0.84),
+		"ripple": Color(0.0, 0.0, 0.0, 0.0),
+		"kind": SHAPE_CHIP,
+		"gravity": 480.0,
+	},
+	"wood": {
+		"primary": Color(0.58, 0.42, 0.26, 0.88),
+		"secondary": Color(0.86, 0.72, 0.44, 0.86),
+		"ripple": Color(0.0, 0.0, 0.0, 0.0),
+		"kind": SHAPE_CHIP,
+		"gravity": 340.0,
+	},
+	"ash": {
+		"primary": Color(0.36, 0.34, 0.40, 0.86),
+		"secondary": Color(0.95, 0.58, 0.26, 0.88),
+		"ripple": Color(0.0, 0.0, 0.0, 0.0),
+		"kind": SHAPE_POLLEN,
+		"gravity": 135.0,
+	},
 	"moss": {
 		"primary": Color(0.49, 0.67, 0.38, 0.86),
 		"secondary": Color(0.75, 0.85, 0.56, 0.82),
@@ -107,7 +138,7 @@ const STYLE_PALETTES := {
 		"primary": Color(0.94, 0.91, 0.86, 0.86),
 		"secondary": Color(0.84, 0.80, 0.88, 0.80),
 		"ripple": Color(0.0, 0.0, 0.0, 0.0),
-		"kind": SHAPE_DOT,
+		"kind": SHAPE_SHARD,
 		"gravity": 260.0,
 	},
 	"vellum": {
@@ -119,23 +150,23 @@ const STYLE_PALETTES := {
 	},
 	"fiber": {
 		"primary": Color(0.66, 0.91, 0.55, 0.88),
-		"secondary": Color(0.90, 0.97, 0.74, 0.86),
+		"secondary": Color(0.96, 0.84, 0.48, 0.88),
 		"ripple": Color(0.0, 0.0, 0.0, 0.0),
-		"kind": SHAPE_DOT,
-		"gravity": 180.0,
+		"kind": SHAPE_POLLEN,
+		"gravity": 165.0,
 	},
 	"glass": {
 		"primary": Color(0.73, 0.95, 0.89, 0.90),
 		"secondary": Color(0.93, 0.99, 0.96, 0.90),
 		"ripple": Color(0.74, 0.95, 0.88, 0.44),
-		"kind": SHAPE_STREAK,
+		"kind": SHAPE_SHARD,
 		"gravity": 340.0,
 	},
 	"obsidian": {
 		"primary": Color(0.45, 0.40, 0.50, 0.86),
 		"secondary": Color(0.94, 0.56, 0.28, 0.90),
 		"ripple": Color(0.0, 0.0, 0.0, 0.0),
-		"kind": SHAPE_DOT,
+		"kind": SHAPE_CHIP,
 		"gravity": 290.0,
 	},
 	"ember_bridge": {
@@ -149,15 +180,15 @@ const STYLE_PALETTES := {
 		"primary": Color(0.87, 0.89, 0.95, 0.86),
 		"secondary": Color(0.68, 0.72, 0.84, 0.82),
 		"ripple": Color(0.0, 0.0, 0.0, 0.0),
-		"kind": SHAPE_DOT,
+		"kind": SHAPE_CHIP,
 		"gravity": 240.0,
 	},
 	"void_bridge": {
-		"primary": Color(0.88, 0.90, 0.97, 0.88),
-		"secondary": Color(0.90, 0.34, 0.45, 0.90),
+		"primary": Color(0.90, 0.34, 0.45, 0.90),
+		"secondary": Color(0.88, 0.90, 0.97, 0.88),
 		"ripple": Color(0.0, 0.0, 0.0, 0.0),
-		"kind": SHAPE_SHRED,
-		"gravity": 160.0,
+		"kind": SHAPE_POLLEN,
+		"gravity": 150.0,
 	},
 }
 
@@ -206,7 +237,13 @@ var _bounced := PackedByteArray()
 var _floor_y := PackedFloat32Array()
 var _restitution := PackedFloat32Array()
 var _floor_spans: Array[Vector3] = []
-var _quad := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+var _pts := PackedVector2Array()
+var _cols := PackedColorArray()
+var _idx := PackedInt32Array()
+var _flash_suppressed := false
+var last_draw_batches := 0
+var last_draw_triangles := 0
+var draw_count := 0
 
 var _cursor := 0
 var _active_count := 0
@@ -296,6 +333,10 @@ func configure(theme_id: String, chapter: Dictionary) -> void:
 					_floor_spans.append(Vector3(float(r_arr[0]), float(r_arr[0]) + rw, float(r_arr[1])))
 	clear_particles()
 	_reset_sampler()
+	_flash_suppressed = false
+	last_draw_batches = 0
+	last_draw_triangles = 0
+	draw_count = 0
 
 
 func clear_particles() -> void:
@@ -307,6 +348,8 @@ func clear_particles() -> void:
 	_cursor = 0
 	total_spark_bounces = 0
 	total_sparks_emitted = 0
+	last_draw_batches = 0
+	last_draw_triangles = 0
 	queue_redraw()
 
 
@@ -359,6 +402,7 @@ func slot_state(idx: int) -> Dictionary:
 		"max_life": _max_life[idx],
 		"pos": Vector2(_px[idx], _py[idx]),
 		"vel": Vector2(_vx[idx], _vy[idx]),
+		"shape": _shape[idx],
 		"is_spark": _is_spark[idx] == 1,
 		"bounced": _bounced[idx] == 1,
 		"floor_y": _floor_y[idx],
@@ -552,6 +596,13 @@ func emit_contact(event_kind: String, world_pos: Vector2, material_key: String, 
 			life_base = 0.26
 			add_ripple = ripple.a > 0.05
 			ripple_size = 13.0
+		"slash":
+			count = 4 if (FORGE_SPARK_STYLES.has(style_key)) else 3
+			spread_x = 118.0
+			lift_y = 92.0
+			life_base = 0.30
+			add_ripple = ripple.a > 0.05
+			ripple_size = 16.0
 
 	if add_ripple:
 		_write_slot(
@@ -590,16 +641,25 @@ func emit_contact(event_kind: String, world_pos: Vector2, material_key: String, 
 		elif event_kind == "footstep":
 			vx = -dir_sign * _rng.randf_range(16.0, spread_x) * strength + _rng.randf_range(-18.0, 18.0)
 			vy = -_rng.randf_range(24.0, lift_y) * strength
+		elif event_kind == "slash":
+			vx = dir_sign * _rng.randf_range(48.0, spread_x * 1.15) * strength + _rng.randf_range(-16.0, 16.0)
+			vy = -_rng.randf_range(38.0, lift_y) * strength
 		else:
 			var side := -1.0 if (i % 2 == 0) else 1.0
 			vx = side * _rng.randf_range(32.0, spread_x) * strength
 			vy = -_rng.randf_range(96.0, maxf(142.0, lift_y)) * strength if is_forge_spark else -_rng.randf_range(44.0, lift_y) * strength
 		var p_shape := SHAPE_STREAK if is_forge_spark else base_shape
 		if not is_forge_spark:
-			if style_key == "salt" and use_secondary and event_kind in ["land_heavy", "turn", "dash"]:
-				p_shape = SHAPE_SHRED
+			if style_key == "moss" and use_secondary:
+				p_shape = SHAPE_CHIP
+			elif style_key == "salt" and use_secondary and event_kind in ["land_heavy", "turn", "dash", "slash"]:
+				p_shape = SHAPE_SHARD
 			elif style_key == "obsidian" and use_secondary:
 				p_shape = SHAPE_STREAK
+			elif style_key == "void_bridge" and use_secondary:
+				p_shape = SHAPE_SHRED
+			elif style_key == "crown_bone" and use_secondary:
+				p_shape = SHAPE_POLLEN
 		var sz := _rng.randf_range(2.2, 4.0) * (1.2 if event_kind == "land_heavy" else 1.0)
 		var life := life_base * _rng.randf_range(0.78, 1.24)
 		var drag := 3.2 if p_shape == SHAPE_SHRED else 1.6
@@ -690,13 +750,18 @@ func _purge_non_mark_particles(mark_dt: float) -> void:
 		if _shape[i] == SHAPE_MARK:
 			if mark_dt > 0.0:
 				_life[i] -= mark_dt
+				changed = true
 			if _life[i] > 0.0:
 				still_active += 1
 			else:
 				_life[i] = 0.0
+				_is_spark[i] = 0
+				_bounced[i] = 0
 				changed = true
 		else:
 			_life[i] = 0.0
+			_is_spark[i] = 0
+			_bounced[i] = 0
 			changed = true
 	if changed or still_active != _active_count:
 		_active_count = still_active
@@ -760,6 +825,8 @@ func _process(delta: float) -> void:
 		rem -= dt
 		if rem <= 0.0:
 			_life[i] = 0.0
+			_is_spark[i] = 0
+			_bounced[i] = 0
 			continue
 		_life[i] = rem
 		alive += 1
@@ -847,6 +914,7 @@ func _sample_player(host: Node, delta: float) -> void:
 	var flash_on := true
 	if acc is Dictionary:
 		flash_on = bool(acc.get("flash_enabled", true))
+	_flash_suppressed = not flash_on
 	var reduced := not flash_on or not DECORATIVE_MOTION.enabled
 	var mat_key := ""
 	if on_floor:
@@ -968,7 +1036,68 @@ func _host_paused(host: Node) -> bool:
 	return false
 
 
+func _add_tri(a: Vector2, b: Vector2, c: Vector2, col: Color) -> void:
+	if col.a <= 0.004:
+		return
+	var base := _pts.size()
+	_pts.append(a); _pts.append(b); _pts.append(c)
+	_cols.append(col); _cols.append(col); _cols.append(col)
+	_idx.append(base); _idx.append(base + 1); _idx.append(base + 2)
+
+
+func _add_quad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, col: Color) -> void:
+	if col.a <= 0.004:
+		return
+	var base := _pts.size()
+	_pts.append(a); _pts.append(b); _pts.append(c); _pts.append(d)
+	_cols.append(col); _cols.append(col); _cols.append(col); _cols.append(col)
+	_idx.append(base); _idx.append(base + 1); _idx.append(base + 2)
+	_idx.append(base); _idx.append(base + 2); _idx.append(base + 3)
+
+
+func _add_ellipse_disc(cx: float, cy: float, rx: float, ry: float, col: Color, segs: int = 8) -> void:
+	if rx <= 0.15 or ry <= 0.15 or col.a <= 0.004:
+		return
+	var base := _pts.size()
+	_pts.append(Vector2(cx, cy)); _cols.append(col)
+	var step := TAU / float(segs)
+	for s in segs:
+		var ang := float(s) * step
+		_pts.append(Vector2(cx + cos(ang) * rx, cy + sin(ang) * ry))
+		_cols.append(col)
+	for s in segs:
+		_idx.append(base); _idx.append(base + 1 + s); _idx.append(base + 1 + ((s + 1) % segs))
+
+
+func _add_ellipse_ring(cx: float, cy: float, rx: float, ry: float, thick: float, col: Color, segs: int = 14) -> void:
+	if rx <= 0.25 or ry <= 0.15 or thick <= 0.05 or col.a <= 0.004:
+		return
+	var hw := thick * 0.5
+	var rx_in := maxf(0.1, rx - hw)
+	var ry_in := maxf(0.08, ry - hw * 0.45)
+	var rx_out := rx + hw
+	var ry_out := ry + hw * 0.45
+	var base := _pts.size()
+	var step := TAU / float(segs)
+	for s in segs:
+		var ang := float(s) * step
+		var ca := cos(ang)
+		var sa := sin(ang)
+		_pts.append(Vector2(cx + ca * rx_in, cy + sa * ry_in))
+		_pts.append(Vector2(cx + ca * rx_out, cy + sa * ry_out))
+		_cols.append(col); _cols.append(col)
+	for s in segs:
+		var next := (s + 1) % segs
+		var a0 := base + s * 2
+		var b0 := base + next * 2
+		_idx.append(a0); _idx.append(a0 + 1); _idx.append(b0 + 1)
+		_idx.append(a0); _idx.append(b0 + 1); _idx.append(b0)
+
+
 func _draw() -> void:
+	draw_count += 1
+	last_draw_batches = 0
+	last_draw_triangles = 0
 	if _active_count <= 0:
 		return
 	var has_view := false
@@ -985,6 +1114,9 @@ func _draw() -> void:
 			var br := inv * vrect.end
 			view_rect = Rect2(tl, Vector2.ZERO).expand(tr).expand(bl).expand(br).grow(VIEWPORT_MARGIN)
 			has_view = true
+	_pts.clear()
+	_cols.clear()
+	_idx.clear()
 	for i in CAPACITY:
 		var rem := _life[i]
 		if rem <= 0.0:
@@ -1000,32 +1132,86 @@ func _draw() -> void:
 		var sz := _size[i]
 		var kind := _shape[i]
 		if kind == SHAPE_RIPPLE:
-			var expand := lerpf(0.35, 1.0, 1.0 - t)
-			draw_set_transform(Vector2(x, y), 0.0, Vector2(1.0, 0.34))
-			draw_arc(Vector2.ZERO, sz * expand, 0.0, TAU, 16, col, maxf(1.0, 1.8 * t), true)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			# Dual-ring elliptical water ripple (outer primary + delayed harmonic inner ring).
+			var progress := 1.0 - t
+			var rx_outer := sz * lerpf(0.32, 1.05, progress)
+			var ry_outer := rx_outer * 0.34
+			_add_ellipse_ring(x, y, rx_outer, ry_outer, maxf(1.0, 1.85 * t), col, 14)
+			var rx_inner := sz * lerpf(0.18, 0.68, progress)
+			var inner_col := Color(minf(1.0, col.r + 0.14), minf(1.0, col.g + 0.10), minf(1.0, col.b + 0.08), col.a * 0.72)
+			_add_ellipse_ring(x, y, rx_inner, rx_inner * 0.32, maxf(0.8, 1.25 * t), inner_col, 12)
 		elif kind == SHAPE_STREAK:
 			var vel := Vector2(_vx[i], _vy[i])
-			var tail := vel * (0.032 if is_spark_slot else 0.026)
+			var tail := vel * (0.034 if is_spark_slot else 0.026)
 			if tail.length_squared() < 4.0:
 				tail = Vector2(0.0, sz * 1.4)
-			if is_spark_slot:
-				draw_circle(Vector2(x, y), maxf(1.6, sz * 0.95), Color(col.r, col.g, col.b, col.a * 0.28))
-			draw_line(Vector2(x, y), Vector2(x - tail.x, y - tail.y), col, maxf(1.1, sz * 0.55), true)
-			draw_circle(Vector2(x, y), maxf(1.0, sz * 0.44), col)
+			var head := Vector2(x, y)
+			var end_pt := head - tail
+			var d := head - end_pt
+			var d_len := maxf(0.1, d.length())
+			var perp := Vector2(-d.y, d.x) / d_len
+			if is_spark_slot and not _flash_suppressed:
+				_add_ellipse_disc(x, y, maxf(1.7, sz * 0.96), maxf(1.7, sz * 0.96), Color(col.r, col.g, col.b, col.a * 0.26), 7)
+			var hw_head := maxf(0.65, sz * 0.36)
+			var hw_tail := maxf(0.18, sz * 0.10)
+			_add_quad(head - perp * hw_head, end_pt - perp * hw_tail, end_pt + perp * hw_tail, head + perp * hw_head, col)
+			_add_ellipse_disc(x, y, maxf(0.95, sz * 0.44), maxf(0.95, sz * 0.44), col, 6)
 		elif kind == SHAPE_SHRED:
 			var c := cos(_rot[i])
 			var s := sin(_rot[i])
-			var hx := sz * 1.15
-			var hy := sz * 0.52
-			_quad[0] = Vector2(x + c * hx, y + s * hx)
-			_quad[1] = Vector2(x - s * hy, y + c * hy)
-			_quad[2] = Vector2(x - c * hx, y - s * hx)
-			_quad[3] = Vector2(x + s * hy, y - c * hy)
-			draw_colored_polygon(_quad, col)
+			var hx := sz * 1.22
+			var hy := sz * 0.54
+			var p0 := Vector2(x + c * hx, y + s * hx)
+			var p1 := Vector2(x - s * hy, y + c * hy)
+			var p2 := Vector2(x - c * hx, y - s * hx)
+			var p3 := Vector2(x + s * hy, y - c * hy)
+			_add_quad(p0, p1, p2, p3, col)
+			var hi := Color(minf(1.0, col.r + 0.16), minf(1.0, col.g + 0.16), minf(1.0, col.b + 0.14), col.a * 0.70)
+			_add_tri(p0, p1, Vector2(x, y), hi)
+		elif kind == SHAPE_CHIP:
+			# Carved stone / bone / wood faceted polygonal chip with top bevel & underside shadow.
+			var c := cos(_rot[i])
+			var s := sin(_rot[i])
+			var u := Vector2(c, s)
+			var v := Vector2(-s, c)
+			var p0 := Vector2(x, y) + u * (sz * 1.08) + v * (sz * 0.18)
+			var p1 := Vector2(x, y) + u * (sz * 0.22) + v * (sz * 0.88)
+			var p2 := Vector2(x, y) - u * (sz * 0.96) + v * (sz * 0.34)
+			var p3 := Vector2(x, y) - u * (sz * 0.52) - v * (sz * 0.76)
+			var p4 := Vector2(x, y) + u * (sz * 0.64) - v * (sz * 0.62)
+			var dark := Color(col.r * 0.56, col.g * 0.56, col.b * 0.60, col.a)
+			var hi := Color(minf(1.0, col.r + 0.20), minf(1.0, col.g + 0.20), minf(1.0, col.b + 0.18), col.a)
+			_add_tri(p0, p1, p2, hi)
+			_add_tri(p0, p2, p3, col)
+			_add_tri(p0, p3, p4, dark)
+		elif kind == SHAPE_SHARD:
+			# Faceted salt-crystal / glass prism shard with bright specular ridge.
+			var c := cos(_rot[i])
+			var s := sin(_rot[i])
+			var u := Vector2(c, s)
+			var v := Vector2(-s, c)
+			var tip_a := Vector2(x, y) + u * (sz * 1.45)
+			var tip_b := Vector2(x, y) - u * (sz * 1.15)
+			var side_l := Vector2(x, y) + v * (sz * 0.58)
+			var side_r := Vector2(x, y) - v * (sz * 0.48)
+			var spec := Color(minf(1.0, col.r + 0.22), minf(1.0, col.g + 0.22), minf(1.0, col.b + 0.22), col.a)
+			var shade := Color(col.r * 0.74, col.g * 0.76, col.b * 0.86, col.a)
+			_add_tri(tip_a, side_l, tip_b, spec)
+			_add_tri(tip_a, tip_b, side_r, shade)
+		elif kind == SHAPE_POLLEN:
+			# Soft amber pollen puff / crimson-silk dust mote with gentle outer halo + warm core.
+			var rad := maxf(1.1, sz * (0.72 + 0.36 * t))
+			_add_ellipse_disc(x, y, rad * 1.55, rad * 1.55, Color(col.r, col.g, col.b, col.a * 0.26), 7)
+			_add_ellipse_disc(x, y, rad * 0.86, rad * 0.86, col, 7)
+			_add_ellipse_disc(x - rad * 0.18, y - rad * 0.18, rad * 0.40, rad * 0.40, Color(minf(1.0, col.r + 0.25), minf(1.0, col.g + 0.22), minf(1.0, col.b + 0.18), col.a * 0.90), 5)
 		elif kind == SHAPE_MARK:
-			draw_set_transform(Vector2(x, y), 0.0, Vector2(1.0, 0.35))
-			draw_circle(Vector2.ZERO, sz, col)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			# Quiet reduced-motion / reduced-flash ground contact imprint (zero bright flash).
+			_add_ellipse_disc(x, y, sz, sz * 0.35, col, 10)
+			_add_ellipse_ring(x, y, sz * 0.76, sz * 0.27, 1.0, Color(col.r, col.g, col.b, col.a * 0.65), 10)
 		else:
-			draw_circle(Vector2(x, y), maxf(1.0, sz * (0.65 + 0.35 * t)), col)
+			var rad := maxf(1.0, sz * (0.65 + 0.35 * t))
+			_add_ellipse_disc(x, y, rad, rad, col, 7)
+	last_draw_triangles = _idx.size() / 3
+	if not _idx.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _idx, _pts, _cols)
+		last_draw_batches = 1
