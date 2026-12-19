@@ -1,9 +1,11 @@
 extends Node
 const TYPE := preload("res://scripts/ui_type_scale.gd")
+const CHROME_PATH := "res://scripts/codex_chronicle_chrome.gd"
 ## Read-only native reader; closing the settings owner also closes this window.
 var ui: Control
 var model:=preload("res://scripts/credits_catalog.gd").new()
 var window: AcceptDialog
+var memorial_header: Control
 var search: LineEdit
 var category: OptionButton
 var list: ItemList
@@ -18,6 +20,9 @@ var positions: Dictionary={}
 var generation:=0
 var catalog_identity:=""
 var build_receipt: AcceptDialog
+
+static func _chrome() -> GDScript:
+    return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
 
 static func install(shell: Control) -> void:
     if shell.has_node("CreditsReader"):return
@@ -35,6 +40,10 @@ func _build() -> void:
     window=AcceptDialog.new();window.name="CreditsReaderWindow";window.title="来源与许可"
     window.min_size=Vector2i(960,610);ui.settings.add_child(window);ui.register_text_entry_window(window)
     var column:=VBoxContainer.new();column.add_theme_constant_override("separation",10);window.add_child(column)
+    var chrome:=_chrome()
+    if chrome!=null:
+        memorial_header=chrome.CreditsMemorialHeader.new()
+        column.add_child(memorial_header)
     var intro:=Label.new();intro.custom_minimum_size=Vector2(910,44);intro.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     intro.text="以下为发行包附带的项目说明与来源文件原文。项目代码许可不替代各素材自己的条款；来源说明也可能包含未随包分发的开发边界记录。"
     column.add_child(intro)
@@ -45,9 +54,10 @@ func _build() -> void:
     category=OptionButton.new();category.custom_minimum_size=Vector2(180,34);filters.add_child(category)
     category.item_selected.connect(func(_index: int):refresh())
     var columns:=HBoxContainer.new();columns.add_theme_constant_override("separation",12);column.add_child(columns)
-    list=ItemList.new();list.custom_minimum_size=Vector2(270,350);columns.add_child(list)
+    var pane_h:=296 if memorial_header!=null else 350
+    list=ItemList.new();list.custom_minimum_size=Vector2(270,pane_h);columns.add_child(list)
     list.item_selected.connect(show_document)
-    reader=RichTextLabel.new();reader.custom_minimum_size=Vector2(630,350)
+    reader=RichTextLabel.new();reader.custom_minimum_size=Vector2(630,pane_h)
     reader.bbcode_enabled=false;reader.selection_enabled=true;reader.scroll_active=true;reader.focus_mode=Control.FOCUS_ALL
     columns.add_child(reader)
     var navigation:=HBoxContainer.new();column.add_child(navigation)
@@ -60,7 +70,8 @@ func _build() -> void:
         if is_instance_valid(window) and not ui.settings.is_visible_in_tree():window.hide())
     window.visibility_changed.connect(func():
         if not window.visible:
-            remember_position();generation+=1;selected="";reader.text="")
+            remember_position();generation+=1;selected="";reader.text=""
+            if is_instance_valid(memorial_header):memorial_header.sync_chronicle(0,0,0,-1,false,false))
 
 func open() -> void:
     if not is_instance_valid(ui) or not ui.settings.is_visible_in_tree():return
@@ -92,6 +103,13 @@ func refresh() -> void:
     else:
         selected="";reader.text="没有符合检索条件的来源文件。" if model.error.is_empty() else model.error
         status.text="0项。清除检索可返回全部来源。" if model.error.is_empty() else model.error
+        _sync_memorial_header(-1)
+
+func _sync_memorial_header(selected_row: int = -1) -> void:
+    if not is_instance_valid(memorial_header):return
+    var group:=groups[category.selected] if category.selected>=0 and category.selected<groups.size() else "全部"
+    var group_slot:=0 if category.selected<=0 else maxi(0,model.GROUPS.find(group)+1)
+    memorial_header.sync_chronicle(group_slot,rows.size(),model.entries.size(),selected_row,not search.text.strip_edges().is_empty(),not model.error.is_empty())
 
 func show_document(index: int) -> void:
     if index<0 or index>=rows.size():return
@@ -103,6 +121,7 @@ func show_document(index: int) -> void:
     reader.scroll_to_line(0)
     if result.ok:restore_position.call_deferred(selected,generation)
     status.text=("%d / %d · %s\n可选择正文复制；此窗口只阅读，不打开外部网站或修改旅途。" % [index+1,rows.size(),String(rows[index].source)]) if result.ok else String(result.reason)
+    _sync_memorial_header(index)
 
 func top() -> void:
     if is_instance_valid(window) and window.visible:reader.scroll_to_line(0);reader.grab_focus()
