@@ -38,7 +38,7 @@ func _ready() -> void:
     var chrome:=_chrome()
     if chrome!=null:
         scale_banner=chrome.ResupplyScaleLedgerBanner.new()
-        scale_banner.custom_minimum_size=Vector2(630,42)
+        scale_banner.custom_minimum_size=Vector2(630,40)
         body.add_child(scale_banner)
     var hint := Label.new()
     hint.text = "调整数量，上下移动优先顺序。资金不足时按此顺序部分补给。"
@@ -55,10 +55,10 @@ func _ready() -> void:
     load_plan_button.pressed.connect(restore_saved_plan)
     save_plan_button.disabled=memory.store.path.is_empty();load_plan_button.disabled=memory.store.path.is_empty()
     selection_summary=Label.new();body.add_child(selection_summary)
-    row_scroll=ScrollContainer.new();row_scroll.custom_minimum_size=Vector2(630,104 if scale_banner!=null else 135);row_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(row_scroll)
+    row_scroll=ScrollContainer.new();row_scroll.custom_minimum_size=Vector2(630,84 if scale_banner!=null else 135);row_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(row_scroll)
     choices=VBoxContainer.new();choices.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row_scroll.add_child(choices)
     detail=RichTextLabel.new();detail.bbcode_enabled=false;detail.fit_content=false;detail.scroll_active=true;detail.selection_enabled=true
-    detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.custom_minimum_size=Vector2(630,114 if scale_banner!=null else 145);body.add_child(detail)
+    detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;detail.custom_minimum_size=Vector2(630,92 if scale_banner!=null else 145);body.add_child(detail)
     size_changed.connect(func():call_deferred("_layout_body"))
     status = Label.new()
     status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -82,11 +82,13 @@ func open(options: Array, quote_action: Callable, buy_action: Callable, names: C
     status.text = "预览不会消费。购买前会重新核对钱包、库存和钟龛距离。"
     _refresh_quote()
     var popup_size:=Vector2i(700,600)
-    var vp:=get_viewport()
+    var parent_node:=get_parent()
+    var vp: Viewport=parent_node.get_viewport() if parent_node!=null else (get_tree().root if get_tree()!=null else null)
     if vp!=null:
         var vrect:=vp.get_visible_rect().size
         if vrect.x>0.0 and vrect.y>0.0:
             popup_size=Vector2i(mini(popup_size.x,maxi(320,int(vrect.x)-24)),mini(popup_size.y,maxi(320,int(vrect.y)-24)))
+    min_size=Vector2i(mini(680,popup_size.x),mini(500,popup_size.y))
     popup_centered(popup_size)
     call_deferred("_layout_body")
     get_cancel_button().grab_focus()
