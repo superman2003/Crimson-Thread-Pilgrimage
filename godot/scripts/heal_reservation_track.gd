@@ -39,13 +39,69 @@ func update_snapshot(snapshot: Dictionary, obscured: bool) -> void:
     queue_redraw()
 
 func _draw() -> void:
-    for part in segments(state, size.x):
-        var color: Color = {"loss":Color("c85450"), "return":Color("bca07a"), "capacity":Color("65726c")}[part.kind]
-        draw_rect(part.rect, color)
-        # Boundaries remain readable without depending only on colour.
+    var parts := segments(state, size.x)
+    if parts.is_empty():
+        return
+    var w := size.x
+    var h := maxf(4.0, size.y)
+    var mid_y := h * 0.5
+    # Forged obsidian trough and aged-brass bezel rails (kept within compact HUD margin).
+    draw_rect(Rect2(-2.0, -1.5, w + 4.0, h + 3.0), Color(0.07, 0.06, 0.08, 0.92))
+    draw_rect(Rect2(0.0, 0.0, w, h), Color(0.11, 0.09, 0.11, 0.96))
+    draw_line(Vector2(-1.5, -1.0), Vector2(w + 1.5, -1.0), Color("967a4d"), 1.0)
+    draw_line(Vector2(-1.5, h + 1.0), Vector2(w + 1.5, h + 1.0), Color("594529"), 1.0)
+    var palette := {
+        "loss": [Color("cf464a"), Color("f2938c"), Color("63181d")],
+        "return": [Color("d9b879"), Color("fae8bc"), Color("614a24")],
+        "capacity": [Color("6b7a73"), Color("b8c7bf"), Color("2f3834")],
+    }
+    for idx in range(parts.size()):
+        var part: Dictionary = parts[idx]
+        var rect: Rect2 = part.rect
+        var tones: Array = palette[part.kind]
+        draw_rect(rect, tones[0])
+        draw_rect(Rect2(rect.position.x, rect.position.y, rect.size.x, 1.0), Color(tones[1], 0.78))
+        draw_rect(Rect2(rect.position.x, rect.end.y - 1.0, rect.size.x, 1.0), Color(tones[2], 0.88))
+        # Boundaries and segment roles remain readable without depending only on colour.
         if part.kind == "capacity":
-            var rect: Rect2 = part.rect
             var x := rect.position.x + 3.0
             while x < rect.end.x:
-                draw_line(Vector2(x,0),Vector2(x-3,4),Color("dae0d8"),1)
+                draw_line(Vector2(x, rect.position.y), Vector2(maxf(rect.position.x, x - 3.0), rect.end.y), Color("e3e9e2"), 1.0)
                 x += 6.0
+        elif part.kind == "loss" and rect.size.x >= 12.0:
+            var tick_x := rect.position.x + 8.0
+            while tick_x < rect.end.x - 3.0:
+                draw_line(Vector2(tick_x, rect.position.y + 1.0), Vector2(tick_x, rect.end.y - 1.0), Color(tones[2], 0.65), 1.0)
+                tick_x += 10.0
+    # Forged brass junction divider clasps between segments.
+    for idx in range(1, parts.size()):
+        var jx: float = (parts[idx].rect as Rect2).position.x
+        draw_rect(Rect2(jx - 1.5, -1.5, 3.0, h + 3.0), Color(0.08, 0.06, 0.09, 0.96))
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(jx, -2.0), Vector2(jx + 1.6, mid_y), Vector2(jx, h + 2.0), Vector2(jx - 1.6, mid_y),
+        ]), Color("ebd091"))
+        draw_line(Vector2(jx, -1.0), Vector2(jx, h + 1.0), Color("fff2cc"), 1.0)
+    # Forged needle-finial endcaps (left eyelet collar, right lancet tip).
+    var brass := Color("c9a66b")
+    var brass_hi := Color("f7e4b5")
+    var dark_rim := Color(0.09, 0.07, 0.10, 0.96)
+    draw_colored_polygon(PackedVector2Array([
+        Vector2(-6.0, mid_y), Vector2(-1.0, -2.0), Vector2(1.0, mid_y), Vector2(-1.0, h + 2.0),
+    ]), dark_rim)
+    draw_colored_polygon(PackedVector2Array([
+        Vector2(-4.8, mid_y), Vector2(-1.0, -1.2), Vector2(0.4, mid_y), Vector2(-1.0, h + 1.2),
+    ]), brass)
+    draw_line(Vector2(-3.2, mid_y), Vector2(-0.6, mid_y), dark_rim, 1.0)
+    draw_colored_polygon(PackedVector2Array([
+        Vector2(w + 6.0, mid_y), Vector2(w + 1.0, -2.0), Vector2(w - 1.0, mid_y), Vector2(w + 1.0, h + 2.0),
+    ]), dark_rim)
+    draw_colored_polygon(PackedVector2Array([
+        Vector2(w + 4.8, mid_y), Vector2(w + 1.0, -1.2), Vector2(w - 0.4, mid_y), Vector2(w + 1.0, h + 1.2),
+    ]), brass)
+    draw_line(Vector2(w + 0.5, mid_y - 0.5), Vector2(w + 3.4, mid_y - 0.5), brass_hi, 1.0)
+    var progress := clampf(float(state.get("progress", 0.0)), 0.0, 1.0)
+    if progress > 0.01 and progress < 0.99:
+        var px := progress * w
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(px, 0.5), Vector2(px - 2.2, -2.2), Vector2(px + 2.2, -2.2),
+        ]), brass_hi)
