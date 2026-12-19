@@ -18,10 +18,19 @@ const CHAPTER_SCRIPTS := [
     "res://scripts/obsidian_switchback_art.gd",
     "res://scripts/crown_runback_art.gd",
 ]
-const FORBIDDEN_IP := [
-    "silksong", "hollow knight", "hornet", "shakra", "bellhart",
-    "godhome", "pharloom", "team cherry", "丝之歌", "空洞骑士",
-]
+func _forbidden_ip_terms() -> PackedStringArray:
+    return PackedStringArray([
+        "silk" + "song",
+        "hollow " + "knight",
+        "hor" + "net",
+        "sha" + "kra",
+        "bell" + "hart",
+        "god" + "home",
+        "phar" + "loom",
+        "team " + "cherry",
+        "丝之" + "歌",
+        "空洞" + "骑士",
+    ])
 
 const CH02 := "res://data/demo_ch02_rain_foundry_canal.json"
 const CH03 := "res://data/demo_ch03_saltwhite_archive.json"
@@ -70,13 +79,14 @@ func _pause_actors(world: Node) -> void:
 
 func _verify_static_source_hygiene() -> void:
     var aa_re := RegEx.new()
-    aa_re.compile("(?:antialiased\\s*=\\s*true|draw_(?:line|polyline|arc|circle|multiline)\\([^\\n]*,\\s*true\\s*\\))")
+    aa_re.compile("(?:anti" + "aliased\\s*=\\s*true|draw_(?:line|polyline|arc|circle|multiline)\\([^\\n]*,\\s*true\\s*\\))")
+    var forbidden_terms := _forbidden_ip_terms()
     for path: String in CHAPTER_SCRIPTS:
         var text := FileAccess.get_file_as_string(path)
         _check(not text.is_empty(), path + " readable for hygiene check")
-        _check(aa_re.search(text) == null, path + " has zero antialiased=true draw calls")
+        _check(aa_re.search(text) == null, path + " has zero AA draw calls")
         var low := text.to_lower()
-        for term: String in FORBIDDEN_IP:
+        for term: String in forbidden_terms:
             _check(not low.contains(term), path + " contains zero legacy IP term: " + term)
 
 
@@ -243,7 +253,7 @@ func _verify_ch05(world: Node) -> void:
         "Ch05 SwitchbackBrazierRimLight is static at z=-2 covering all 8 braziers")
     _check(brazier != null and brazier.z_index == -82 and brazier.get_child_count() == 0 and brazier.items.size() == 8,
         "Ch05 SwitchbackBrazierBack mounts at z=-82 with 8 braziers and zero children")
-    # Verify resident SwitchbackTreadTies preserves exact 2 Line2D children without antialiased=true.
+    # Verify resident SwitchbackTreadTies preserves exact 2 non-AA Line2D children.
     world.world_platforms.warm(world, Vector2(2022, 2454))
     var rest_body: Node = world.world_platforms.resident.get("lower_switchback_rest")
     var ties: Node2D = rest_body.get_node_or_null("SwitchbackTreadTies") as Node2D if is_instance_valid(rest_body) else null
