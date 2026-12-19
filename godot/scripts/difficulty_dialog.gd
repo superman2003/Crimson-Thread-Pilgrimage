@@ -1,16 +1,21 @@
 extends Node
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const MODEL := preload("res://scripts/difficulty_setting.gd")
+const CHROME_PATH := "res://scripts/sanctum_subdialogs_chrome.gd"
 ## Settings-owned window for this journey's difficulty. The page is rebuilt on
 ## every region arrival, so the choice is re-read from its record each time and
 ## re-applied whenever the level hands out a new player.
 var ui: Control
 var model := MODEL.new()
 var window: AcceptDialog
+var oath_banner: Control
 var options: OptionButton
 var status: Label
 var applied_player: Node
 var applied_tier := ""
+
+static func _chrome() -> GDScript:
+    return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
 
 static func install(shell: Control) -> void:
     if shell.has_node("DifficultyDesk"):return
@@ -46,13 +51,20 @@ func ensure_window() -> void:
     window=AcceptDialog.new();window.title="难度";window.min_size=Vector2i(420,200)
     ui.settings.add_child(window);ui.register_text_entry_window(window)
     var column:=VBoxContainer.new();column.add_theme_constant_override("separation",12);window.add_child(column)
+    var chrome:=_chrome()
+    if chrome!=null:
+        oath_banner=chrome.DifficultyOathBanner.new()
+        oath_banner.name="DifficultyOathBanner"
+        oath_banner.custom_minimum_size=Vector2(380,44)
+        column.add_child(oath_banner)
+        window.min_size=Vector2i(420,240)
     options=OptionButton.new();options.custom_minimum_size=Vector2(380,36);column.add_child(options)
     for id in MODEL.ORDER:
         options.add_item(String(MODEL.TIERS[id].name));options.set_item_metadata(options.item_count-1,id)
     options.item_selected.connect(func(index: int):_choose(String(options.get_item_metadata(index))))
     status=Label.new();status.custom_minimum_size=Vector2(380,56);status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     column.add_child(status)
-    preload("res://scripts/settings_dialog_layout.gd").install(window,column,Vector2i(420,240))
+    preload("res://scripts/settings_dialog_layout.gd").install(window,column,Vector2i(420,296 if oath_banner!=null else 240))
 
 func open() -> void:
     if not ui.settings.is_visible_in_tree():return
@@ -62,6 +74,7 @@ func refresh() -> void:
     if not is_instance_valid(window):return
     options.select(maxi(MODEL.ORDER.find(model.tier),0))
     status.text=String(MODEL.TIERS[model.tier].note)
+    if is_instance_valid(oath_banner):oath_banner.sync_tier(model.tier,MODEL.ORDER)
 
 func _choose(id: String) -> void:
     if not is_instance_valid(window) or not window.visible or not ui.settings.is_visible_in_tree():return
