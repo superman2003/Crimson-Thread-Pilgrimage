@@ -1,0 +1,6 @@
+## 2026-12-18：六区玄石铜导览铭牌、伪装暗缝微砌与图册铜针路标工艺精修（WP-R15-1）
+
+- 精修 `godot/scripts/world_wayfinding.gd`：完整保留 `caption_for`、`region_symbol`、`configure_portal`、`Caption` 层级（`z_index >= 20`、`not z_as_relative`、仅 `save_first_bell` 保留 `-48.0` 抬升）与全部交互/门禁不变量，清除全部 GLES3 `antialiased = true` 折线/弧线调用；升级石座（阶梯玄武岩底座 + 倒角玄石牌 + 四角铜铆钉）、壁架（锻铁悬臂 + 卷草斜撑 + 悬链环）、提灯（锻铜庇护灯笼 + 琥珀暖芯 + 底部铜矛尖）三种物理支架与六区手锻浮雕徽记、锻铜方向箭头、未开锁门闩铁横栓徽章，以及 `Caption` 丝绒胶囊双层铜丝角括饰。
+- 精修 `godot/scripts/hidden_route_clue.gd`：完整保留 `z_index = 3`、零剧透光环（`has_spoiler_glow_rings() == false`、`max_glow_radius() == 0.0`）、`found` 降亮停更与 `DECORATIVE_MOTION` 冻结，清除全部 `antialiased = true` 绘制；为六章材质暗缝（`moss` / `steam` / `paper` / `root` / `ash` / `thread`）补充沿主裂缝分布的倒角石屑/铁片/纸边/树皮/黑曜石碎棱与内凹灰缝暗影深度，并在未发现状态下提供 2 颗确定性缝隙微尘（距裂缝严格 `<= 14px`）。
+- 精修 `godot/scripts/atlas_route_cue.gd`：完整保留 `start`/`finish`/`forward`/`reverse`/`tint`、`state(a, b)`、`configure(...)` 与 `arrow_tip(...)` 接口，清除全部 `antialiased = true` 绘制，在严格 `< 20` 个非抗锯齿图元预算内实现图册锻铜罗盘箭头（含羽尾横槽与双面铜光斜棱）、通行虚铜导引脊线，以及双向闭锁时的锻铁双栓菱形门封。
+- 新增 `godot/scripts/r15_wayfinding_clues_craft_validation.gd` 与 `.github/contracts/r15-wayfinding-clues-craft.yml`，在 Headless 与原生 OpenGL3（`--disable-render-loop --fixed-fps 60 --audio-driver Dummy --verbose`）双环境下完成零报错、零资源泄漏验收，并复验 `world_wayfinding_validation.gd`、`hidden_routes_validation.gd`、`ch06_hidden_route_validation.gd` 及全部 10 项 Python 静态门禁。
