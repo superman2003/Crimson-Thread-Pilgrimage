@@ -3,7 +3,7 @@ extends SceneTree
 ## - ControllerComfortBanner (deadzone ring, vibration waves, hitstop pendulum: baseline vs candidate)
 ## - CameraViewfinderBanner (brass rangefinder reticle, lookahead offset vector, shake springs, framing brackets)
 ## - AudioHornRouteBanner (antique bronze acoustic horn, active vs candidate route bridge, 5 route statuses)
-## - DangerHeraldicBanner (obsidian-and-gilt crest, 1-4 caption slot pips, high-contrast backing plate preview)
+## - DangerHeraldicBanner (obsidian-and-gilt crest, 1-3 caption slot pips, high-contrast backing plate preview)
 ## - Default Control name in _init() (never overwritten in _ready()), non-interactive isolation,
 ##   lazy ResourceLoader.exists + load (zero hard preloads), non-antialiased draws, zero fallback font override
 ## - decorative_motion.gd freeze contract (1 dirty redraw on state change, 0 steady-state redraws while frozen)
@@ -191,7 +191,7 @@ func unit_banner_checks() -> void:
 		check(horn.last_primitive_count > 0 and horn.last_primitive_count < 60,
 			"AudioHornRouteBanner '%s' draws within primitive budget (%d < 60)" % [item[7], horn.last_primitive_count])
 
-	# 5. DangerHeraldicBanner matrix (enabled/disabled, 1-4 slots, high/low contrast).
+	# 5. DangerHeraldicBanner matrix (enabled/disabled, 1-3 slots + clamp from 4, high/low contrast).
 	var danger := CHROME.DangerHeraldicBanner.new()
 	danger.position = Vector2(20, 182)
 	danger.size = Vector2(670, 42)
@@ -199,17 +199,23 @@ func unit_banner_checks() -> void:
 	check(danger.mouse_filter == Control.MOUSE_FILTER_IGNORE and danger.focus_mode == Control.FOCUS_NONE,
 		"DangerHeraldicBanner is non-interactive")
 	check(is_equal_approx(danger.custom_minimum_size.y, 42.0), "DangerHeraldicBanner height is 42px")
-	for slot_count in [1, 2, 3, 4]:
+	check(CHROME.DangerHeraldicBanner.MAX_SLOTS == 3 and CHROME.ROMAN_SLOTS == ["I", "II", "III"],
+		"DangerHeraldicBanner aligns MAX_SLOTS=3 and ROMAN_SLOTS I..III with danger_caption_limit range")
+	for slot_count in [1, 2, 3]:
 		danger.sync_state(true, slot_count, slot_count % 2 == 1, true)
 		await frames(2)
 		check(danger.caption_limit == slot_count and danger.captions_enabled,
-			"DangerHeraldicBanner renders %d/4 stacked caption slot pips" % slot_count)
+			"DangerHeraldicBanner renders %d/3 stacked caption slot pips" % slot_count)
 		check(danger.last_primitive_count > 0 and danger.last_primitive_count < 60,
 			"DangerHeraldicBanner %d-slot state draws within primitive budget (%d < 60)" % [slot_count, danger.last_primitive_count])
+	danger.sync_state(true, 4, true, true)
+	await frames(2)
+	check(danger.caption_limit == 3 and danger.captions_enabled,
+		"DangerHeraldicBanner clamps out-of-range limit 4 back to 3")
 	danger.sync_state(false, 99, false, false)
 	await frames(2)
-	check(danger.caption_limit == 4 and not danger.captions_enabled and not danger.high_contrast,
-		"DangerHeraldicBanner clamps limit upper bound and renders disabled low-contrast preview")
+	check(danger.caption_limit == 3 and not danger.captions_enabled and not danger.high_contrast,
+		"DangerHeraldicBanner clamps limit upper bound to 3 and renders disabled low-contrast preview")
 	danger.sync_state(false, -5, true, false)
 	await frames(2)
 	check(danger.caption_limit == 1, "DangerHeraldicBanner clamps limit lower bound to 1")

@@ -46,7 +46,7 @@ const PAL_IVORY_MUTED := Color(0.610, 0.630, 0.615, 0.90)
 const PAL_TEXT_GOLD := Color(0.945, 0.820, 0.575, 1.0)
 const PAL_TEXT_CRIMSON := Color(0.905, 0.515, 0.460, 1.0)
 
-const ROMAN_SLOTS: Array[String] = ["I", "II", "III", "IV"]
+const ROMAN_SLOTS: Array[String] = ["I", "II", "III"]
 const MODE_GLYPHS: Array[String] = ["I", "II", "0"]
 
 
@@ -711,7 +711,7 @@ class AudioHornRouteBanner extends _SensoryBanner:
 
 class DangerHeraldicBanner extends _SensoryBanner:
 	const PULSE_SPEED := 2.6
-	const MAX_SLOTS := 4
+	const MAX_SLOTS := 3
 	var captions_enabled: bool = false
 	var caption_limit: int = 2
 	var high_contrast: bool = true
@@ -787,7 +787,7 @@ class DangerHeraldicBanner extends _SensoryBanner:
 		var limit_badge := "%d/%d" % [caption_limit, MAX_SLOTS]
 		primitives += _draw_left_text(font, Vector2(crest_c.x + 26.0, cy), limit_badge, TYPE.CAPTION, PAL_TEXT_GOLD if captions_enabled else PAL_IVORY_MUTED)
 
-		# Bay 2: 1-4 stacked caption slot pips (danger_caption_limit).
+		# Bay 2: 1-3 stacked caption slot pips (danger_caption_limit).
 		var slot_x0 := d1 + 16.0
 		var avail_w := maxf(80.0, (d2 - d1) - 32.0)
 		var gap := 6.0
