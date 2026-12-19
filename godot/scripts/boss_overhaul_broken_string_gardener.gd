@@ -389,24 +389,54 @@ class ThornyMotherRoot extends Node2D:
 						shared_wound_receipt[0] = false
 		queue_redraw()
 
+	func _is_reduced_flash() -> bool:
+		return reduced_flash or (CONTACT_ART.reduced_for(get_tree()) if is_inside_tree() else false)
+
 	func _draw() -> void:
+		var reduced := _is_reduced_flash()
+		var ink := Color(0.08, 0.06, 0.05, 0.94)
+		var stone_dark := Color(0.24, 0.23, 0.21, 0.95)
+		var stone_rim := Color(0.46, 0.44, 0.39, 0.92)
+		var soil_dark := Color(0.16, 0.12, 0.09, 0.94)
 		if age < arm_delay:
 			var t := clampf(age / maxf(0.01, arm_delay), 0.0, 1.0)
-			var pulse := 0.50 + 0.35 * (0.5 + 0.5 * sin(age * 20.0))
-			if reduced_flash:
+			var pulse := 0.52 + 0.34 * (0.5 + 0.5 * sin(age * (12.0 if reduced else 20.0)))
+			if reduced:
 				pulse *= 0.68
-			var warn := Color(0.94, 0.74, 0.36, pulse)
-			var emerald := Color(0.46, 0.78, 0.44, pulse * 0.82)
-			draw_line(Vector2(-HALF_WIDTH * 1.25, 0.0), Vector2(HALF_WIDTH * 1.25, 0.0), warn, 3.2, true)
-			draw_arc(Vector2.ZERO, lerpf(HALF_WIDTH * 1.35, HALF_WIDTH * 0.55, t), PI, TAU, 20, warn, 2.4, true)
-			var sprout_h := lerpf(10.0, 34.0, t)
-			draw_polyline(PackedVector2Array([
-				Vector2(-10.0, 0.0),
-				Vector2(-3.0, -sprout_h * 0.65),
+			var resin_glow := Color(0.95, 0.72, 0.30, pulse)
+			var glass_vine := Color(0.46, 0.76, 0.44, pulse * 0.85)
+			var spread := lerpf(0.86, 1.18, t)
+			# Soil-rupture conservatory stone collar cracking upward
+			var left_slab := PackedVector2Array([
+				Vector2(-HALF_WIDTH * 1.48, 3.0),
+				Vector2(-HALF_WIDTH * 1.10, -4.0 - 5.0 * t),
+				Vector2(-6.0, -2.0 - 6.0 * t),
+				Vector2(-4.0, 3.0),
+			])
+			var right_slab := PackedVector2Array([
+				Vector2(4.0, 3.0),
+				Vector2(6.0, -2.0 - 6.0 * t),
+				Vector2(HALF_WIDTH * 1.10, -4.0 - 5.0 * t),
+				Vector2(HALF_WIDTH * 1.48, 3.0),
+			])
+			draw_colored_polygon(left_slab, stone_dark)
+			draw_colored_polygon(right_slab, stone_dark)
+			draw_polyline(PackedVector2Array([left_slab[0], left_slab[1], left_slab[2], left_slab[3], left_slab[0]]), ink, 1.6)
+			draw_polyline(PackedVector2Array([right_slab[0], right_slab[1], right_slab[2], right_slab[3], right_slab[0]]), ink, 1.6)
+			draw_line(Vector2(-HALF_WIDTH * 1.25, 0.0), Vector2(HALF_WIDTH * 1.25, 0.0), resin_glow, 2.8)
+			draw_arc(Vector2.ZERO, lerpf(HALF_WIDTH * 1.32, HALF_WIDTH * 0.56, t), PI, TAU, 20, resin_glow, 2.2)
+			# Budding ironwood-and-glassvine warning shoot with miniature thorns
+			var sprout_h := lerpf(12.0, 36.0, t)
+			var bud := PackedVector2Array([
+				Vector2(-10.0 * spread, 0.0),
+				Vector2(-6.0, -sprout_h * 0.45),
 				Vector2(0.0, -sprout_h),
-				Vector2(4.0, -sprout_h * 0.60),
-				Vector2(10.0, 0.0),
-			]), emerald, 2.0, true)
+				Vector2(6.0, -sprout_h * 0.42),
+				Vector2(10.0 * spread, 0.0),
+			])
+			draw_colored_polygon(bud, Color(0.28, 0.21, 0.14, 0.88))
+			draw_polyline(PackedVector2Array([bud[0], bud[1], bud[2], bud[3], bud[4]]), glass_vine, 2.0)
+			draw_line(Vector2(0.0, -3.0), Vector2(0.0, -sprout_h * 0.86), resin_glow, 1.8)
 			return
 
 		var rise := 1.0
@@ -418,37 +448,101 @@ class ThornyMotherRoot extends Node2D:
 		if h <= 2.0:
 			return
 		var sway := sin((age - arm_delay) * 9.0) * 3.5
-		var bark := Color(0.32, 0.24, 0.16, 0.96)
-		var vein := Color(0.54, 0.76, 0.42, 0.88 if not reduced_flash else 0.62)
-		var thorn := Color(0.84, 0.66, 0.38, 0.94)
-		var ink := Color(0.08, 0.07, 0.06, 0.90)
+		var bark_dark := Color(0.25, 0.18, 0.12, 0.97)
+		var bark_ridge := Color(0.39, 0.29, 0.20, 0.94)
+		var amber_vein := Color(0.95, 0.72, 0.28, 0.90 if not reduced else 0.58)
+		var amber_core := Color(1.0, 0.90, 0.62, 0.88 if not reduced else 0.52)
+		var thorn_body := Color(0.68, 0.24, 0.26, 0.96)
+		var thorn_edge := Color(0.94, 0.78, 0.48, 0.92 if not reduced else 0.66)
 		var trunk := PackedVector2Array([
 			Vector2(-HALF_WIDTH, 0.0),
-			Vector2(-HALF_WIDTH * 0.72 + sway * 0.35, -h * 0.48),
-			Vector2(-9.0 + sway, -h * 0.88),
+			Vector2(-HALF_WIDTH * 0.78 + sway * 0.30, -h * 0.36),
+			Vector2(-HALF_WIDTH * 0.56 + sway * 0.58, -h * 0.68),
+			Vector2(-8.0 + sway * 0.92, -h * 0.90),
 			Vector2(sway, -h),
-			Vector2(10.0 + sway, -h * 0.86),
-			Vector2(HALF_WIDTH * 0.74 + sway * 0.35, -h * 0.44),
+			Vector2(9.0 + sway * 0.92, -h * 0.88),
+			Vector2(HALF_WIDTH * 0.58 + sway * 0.55, -h * 0.64),
+			Vector2(HALF_WIDTH * 0.80 + sway * 0.30, -h * 0.34),
 			Vector2(HALF_WIDTH, 0.0),
 		])
-		draw_colored_polygon(trunk, bark)
-		draw_polyline(PackedVector2Array([trunk[0], trunk[1], trunk[2], trunk[3], trunk[4], trunk[5], trunk[6], trunk[0]]), ink, 2.0, true)
-		draw_polyline(PackedVector2Array([
-			Vector2(-4.0, -4.0),
-			Vector2(3.0 + sway * 0.4, -h * 0.45),
-			Vector2(-2.0 + sway * 0.8, -h * 0.78),
-			Vector2(sway, -h + 6.0),
-		]), vein, 2.2, true)
-		for ratio: float in [0.28, 0.54, 0.76]:
-			var ty := -h * ratio
-			var side := -1.0 if int(round(ratio * 100.0)) % 2 == 0 else 1.0
-			var base_x := sway * ratio + side * (HALF_WIDTH * (1.0 - ratio * 0.42))
-			var barb := PackedVector2Array([
-				Vector2(base_x, ty + 5.0),
-				Vector2(base_x + side * 12.0, ty - 4.0),
-				Vector2(base_x - side * 2.0, ty - 6.0),
+		draw_colored_polygon(trunk, bark_dark)
+		# Gnarled ironwood bark ridges sculpted along the heartwood shaft
+		if h >= 12.0:
+			var base_y := -h * 0.04
+			var ridge_l := PackedVector2Array([
+				Vector2(-HALF_WIDTH * 0.66, base_y),
+				Vector2(-HALF_WIDTH * 0.44 + sway * 0.35, -h * 0.42),
+				Vector2(-5.5 + sway * 0.82, -h * 0.84),
+				Vector2(-2.0 + sway * 0.76, -h * 0.78),
+				Vector2(-HALF_WIDTH * 0.24 + sway * 0.30, -h * 0.38),
+				Vector2(-HALF_WIDTH * 0.36, base_y),
 			])
-			draw_colored_polygon(barb, thorn)
+			var ridge_r := PackedVector2Array([
+				Vector2(HALF_WIDTH * 0.28, base_y),
+				Vector2(HALF_WIDTH * 0.42 + sway * 0.32, -h * 0.40),
+				Vector2(4.0 + sway * 0.80, -h * 0.80),
+				Vector2(7.0 + sway * 0.84, -h * 0.76),
+				Vector2(HALF_WIDTH * 0.64 + sway * 0.34, -h * 0.36),
+				Vector2(HALF_WIDTH * 0.62, base_y),
+			])
+			draw_colored_polygon(ridge_l, bark_ridge)
+			draw_colored_polygon(ridge_r, bark_ridge)
+		draw_polyline(PackedVector2Array([trunk[0], trunk[1], trunk[2], trunk[3], trunk[4], trunk[5], trunk[6], trunk[7], trunk[8], trunk[0]]), ink, 2.0)
+		# Glowing amber-resin sap veins branching up the ironwood core
+		if h >= 12.0:
+			var main_vein := PackedVector2Array([
+				Vector2(-3.0, -h * 0.06),
+				Vector2(3.5 + sway * 0.35, -h * 0.38),
+				Vector2(-2.5 + sway * 0.68, -h * 0.70),
+				Vector2(sway, -h * 0.92),
+			])
+			draw_polyline(main_vein, amber_vein, 3.0)
+			draw_polyline(main_vein, amber_core, 1.3)
+			draw_line(Vector2(3.5 + sway * 0.35, -h * 0.38), Vector2(HALF_WIDTH * 0.50 + sway * 0.45, -h * 0.54), amber_vein, 1.6)
+			draw_line(Vector2(-2.5 + sway * 0.68, -h * 0.70), Vector2(-HALF_WIDTH * 0.42 + sway * 0.75, -h * 0.78), amber_vein, 1.5)
+		# Recurved glassvine rose-thorns flanking both sides
+		if h >= 18.0:
+			for ratio: float in [0.24, 0.48, 0.72]:
+				var ty := -h * ratio
+				var side := -1.0 if int(round(ratio * 100.0)) % 2 == 0 else 1.0
+				for flip: float in [side, -side]:
+					var tier_scale := 1.0 if flip == side else 0.74
+					var base_x := sway * ratio + flip * (HALF_WIDTH * (1.0 - ratio * 0.46))
+					var barb := PackedVector2Array([
+						Vector2(base_x, ty + 6.0 * tier_scale),
+						Vector2(base_x + flip * 10.5 * tier_scale, ty + 1.0),
+						Vector2(base_x + flip * 14.5 * tier_scale, ty - 7.5 * tier_scale),
+						Vector2(base_x + flip * 4.5 * tier_scale, ty - 4.5 * tier_scale),
+						Vector2(base_x - flip * 2.0, ty - 6.0 * tier_scale),
+					])
+					draw_colored_polygon(barb, thorn_body)
+					draw_polyline(PackedVector2Array([barb[0], barb[1], barb[2], barb[3], barb[4]]), ink, 1.4)
+					draw_line(barb[1], barb[2], thorn_edge, 1.4)
+		# Conservatory stone rupture collar & dark soil heave anchoring the base
+		var collar_l := PackedVector2Array([
+			Vector2(-HALF_WIDTH * 1.44, 4.0),
+			Vector2(-HALF_WIDTH * 1.18, -9.0),
+			Vector2(-HALF_WIDTH * 0.54, -12.0),
+			Vector2(-HALF_WIDTH * 0.28, 4.0),
+		])
+		var collar_r := PackedVector2Array([
+			Vector2(HALF_WIDTH * 0.28, 4.0),
+			Vector2(HALF_WIDTH * 0.54, -12.0),
+			Vector2(HALF_WIDTH * 1.18, -9.0),
+			Vector2(HALF_WIDTH * 1.44, 4.0),
+		])
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(-HALF_WIDTH * 1.24, 4.0),
+			Vector2(-HALF_WIDTH * 0.72, -6.0),
+			Vector2(HALF_WIDTH * 0.72, -6.0),
+			Vector2(HALF_WIDTH * 1.24, 4.0),
+		]), soil_dark)
+		draw_colored_polygon(collar_l, stone_dark)
+		draw_colored_polygon(collar_r, stone_dark)
+		draw_line(collar_l[1], collar_l[2], stone_rim, 1.8)
+		draw_line(collar_r[1], collar_r[2], stone_rim, 1.8)
+		draw_polyline(PackedVector2Array([collar_l[0], collar_l[1], collar_l[2], collar_l[3], collar_l[0]]), ink, 1.6)
+		draw_polyline(PackedVector2Array([collar_r[0], collar_r[1], collar_r[2], collar_r[3], collar_r[0]]), ink, 1.6)
 
 
 class MotherRootSporeBurst extends Node2D:
@@ -466,8 +560,45 @@ class MotherRootSporeBurst extends Node2D:
 			return
 		queue_redraw()
 
+	func _is_reduced_flash() -> bool:
+		return reduced_flash or (CONTACT_ART.reduced_for(get_tree()) if is_inside_tree() else false)
+
 	func _draw() -> void:
+		var reduced := _is_reduced_flash()
 		var t := clampf(age / maxf(0.01, lifetime), 0.0, 1.0)
-		var r := lerpf(8.0, 34.0, 1.0 - pow(1.0 - t, 2.0))
-		var a := (1.0 - t) * (0.52 if reduced_flash else 0.86)
-		draw_arc(Vector2.ZERO, r, 0.0, TAU, 20, Color(0.74, 0.88, 0.52, a), 2.2, true)
+		var ease := 1.0 - pow(1.0 - t, 2.0)
+		var r := lerpf(8.0, 34.0, ease)
+		var fade := 1.0 - t
+		var a := fade * (0.50 if reduced else 0.88)
+		var calyx_col := Color(0.42, 0.72, 0.40, a * 0.85)
+		var pollen_col := Color(0.95, 0.78, 0.34, a)
+		var silk_col := Color(0.84, 0.30, 0.32, a * 0.90)
+		var ink := Color(0.10, 0.08, 0.06, a * 0.72)
+		# Inner botanical pollen-calyx sepals
+		var calyx_r := lerpf(6.0, 18.0, ease)
+		var calyx := PackedVector2Array()
+		for i in 12:
+			var ang := TAU * float(i) / 12.0 + t * 0.45
+			var rad := calyx_r * (1.0 if i % 2 == 0 else 0.56)
+			calyx.append(Vector2(cos(ang) * rad, sin(ang) * rad))
+		draw_colored_polygon(calyx, Color(calyx_col, calyx_col.a * 0.55))
+		var calyx_ring := calyx.duplicate()
+		calyx_ring.append(calyx[0])
+		draw_polyline(calyx_ring, calyx_col, 1.6)
+		# Severed-silk petal ring drifting outward
+		for i in 6:
+			var ang := TAU * float(i) / 6.0 + t * 0.72
+			var axis := Vector2(cos(ang), sin(ang))
+			var perp := Vector2(-axis.y, axis.x)
+			var base := axis * lerpf(6.0, r * 0.74, ease)
+			var tip := axis * (r + 4.0)
+			var petal := PackedVector2Array([
+				base,
+				base + axis * 5.0 + perp * 4.5,
+				tip,
+				base + axis * 5.0 - perp * 4.5,
+			])
+			draw_colored_polygon(petal, silk_col if i % 2 == 0 else pollen_col)
+			draw_polyline(PackedVector2Array([petal[0], petal[1], petal[2], petal[3], petal[0]]), ink, 1.2)
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 20, pollen_col, 1.8)
+		draw_circle(Vector2.ZERO, lerpf(5.0, 1.6, t), Color(1.0, 0.92, 0.64, a * 0.9))
