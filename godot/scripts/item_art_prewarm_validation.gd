@@ -45,7 +45,7 @@ func check_texture(texture: Texture2D, spec: Dictionary, label: String) -> void:
 func run() -> void:
     root.process_mode = Node.PROCESS_MODE_DISABLED
     var original: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ITEMS))
-    var owned: Array = ["currency", "testimony_06", "_ability_warm_fixture", "unknown_warm_fixture"]
+    var owned: Array = ["currency", "testimony_06", "silent_mark_moss", "_ability_warm_fixture", "unknown_warm_fixture"]
     var baseline := ART.synchronous_texture_loads
     var all_atlases: Dictionary = {}
     var ids: Array = COORDINATES.manifest().regions.keys()
@@ -99,8 +99,8 @@ func run() -> void:
         regions += 1
     for item_id in original:
         check_texture(ART.item(String(item_id)), original[item_id], String(item_id))
-    check(all_atlases.size() == 6 and ART.threaded_texture_loads > 0,
-        "all six original item atlases actually pass through shared resource owners")
+    check(all_atlases.size() == 7 and ART.threaded_texture_loads > 0,
+        "all seven original item atlases actually pass through shared resource owners")
     check(ART.synchronous_texture_loads == baseline, "all original and fallback item choices remain resident")
     var selected := WARM.new()
     selected.begin({}, [], true)
