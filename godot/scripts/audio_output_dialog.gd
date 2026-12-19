@@ -49,7 +49,7 @@ func ensure_window() -> void:
         explanation.custom_minimum_size=Vector2(610,74)
     options=OptionButton.new();options.custom_minimum_size=Vector2(610,38)
     options.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;column.add_child(options)
-    options.item_selected.connect(func(_index: int):_sync_route_banner())
+    options.item_selected.connect(func(_index: int):_clear_failed_quote();_sync_route_banner())
     var actions:=HBoxContainer.new();column.add_child(actions)
     for entry in [["核对并切换",ask],["刷新设备",refresh],["重试保存",retry_save]]:
         var button:=Button.new();button.text=entry[0];button.custom_minimum_size=Vector2(190,36)
@@ -89,7 +89,11 @@ func refresh() -> void:
         options.set_item_metadata(options.item_count-1,name)
     var index:=shown.find(previous)
     if index<0:index=shown.find(String(view.active))
+    _clear_failed_quote()
     options.select(maxi(index,0));_status(view)
+
+func _clear_failed_quote() -> void:
+    if not pending.is_empty() and not bool(pending.get("ok",true)):pending={}
 
 func _status(view: Dictionary) -> void:
     status.text="当前输出：%s\n%s" % ["系统默认" if view.active==model.DEFAULT else view.active,view.notice]

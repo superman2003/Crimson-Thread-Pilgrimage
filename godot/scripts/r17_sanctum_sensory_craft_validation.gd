@@ -313,6 +313,9 @@ func production_world_dialog_checks() -> void:
 		enemy.set_physics_process(false)
 
 	var ui: Control = world.ui_shell
+	check(is_instance_valid(ui), "World UI shell initialized")
+	if not is_instance_valid(ui):
+		return
 	var cam_desk: Node = ui.get_node("CameraObservationDesk")
 	var audio_desk: Node = ui.get_node("AudioOutputDesk")
 	var danger_desk: Node = ui.get_node("DangerCaptionDesk")
@@ -384,6 +387,25 @@ func production_world_dialog_checks() -> void:
 			"AudioOutputDesk keeps explanation Label at child index 0 (%s)" % vp_tag)
 		check(AudioServer.output_device == route_before,
 			"AudioHornRouteBanner never mutates AudioServer.output_device (%s)" % vp_tag)
+		# Verify stale failed quotes clear on option selection & refresh without disturbing active ok=true quotes.
+		audio_desk.pending = {"ok": false, "reason": "device unavailable"}
+		audio_desk._sync_route_banner()
+		check(audio_banner.route_status() == "error",
+			"AudioHornRouteBanner shows error state when quote fails (%s)" % vp_tag)
+		audio_desk.options.item_selected.emit(audio_desk.options.selected)
+		check(audio_desk.pending.is_empty() and audio_banner.route_status() != "error",
+			"Selecting an output option clears stale failed quote error latch (%s)" % vp_tag)
+		audio_desk.pending = {"ok": false, "reason": "device unavailable"}
+		audio_desk._sync_route_banner()
+		audio_desk.refresh()
+		check(audio_desk.pending.is_empty() and audio_banner.route_status() != "error",
+			"Refreshing output devices clears stale failed quote error latch (%s)" % vp_tag)
+		audio_desk.pending = {"ok": true, "device": "Default", "before": "Default", "fingerprint": "active"}
+		audio_desk.refresh()
+		check(bool(audio_desk.pending.get("ok", false)),
+			"Refreshing devices preserves an active ok=true confirmation quote (%s)" % vp_tag)
+		audio_desk.pending = {}
+		audio_desk._sync_route_banner()
 		_check_dialog_fits(audio_desk.window, Vector2(vp), "AudioOutputWindow " + vp_tag)
 		audio_desk.window.hide()
 		await frames(2)
