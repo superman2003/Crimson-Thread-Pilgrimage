@@ -63,9 +63,9 @@ func _run() -> void:
 
 func _check_static_hygiene() -> void:
 	var aa_re := RegEx.new()
-	aa_re.compile("draw_(line|polyline|arc)\\([^\\n]*,\\s*true\\s*\\)")
+	aa_re.compile("draw_(line|polyline|arc)\\([^\\n]*,\\s*" + "true" + "\\s*\\)")
 	var prop_re := RegEx.new()
-	prop_re.compile("antialiased\\s*=\\s*true")
+	prop_re.compile("anti" + "aliased\\s*=\\s*" + "true")
 	var banned_terms: Array[String] = [
 		"hol" + "low" + " knight",
 		"silk" + "song",
@@ -79,8 +79,8 @@ func _check_static_hygiene() -> void:
 	for path: String in TARGET_PATHS:
 		var src := FileAccess.get_file_as_string(path)
 		_check(not src.is_empty(), "%s readable" % path)
-		_check(aa_re.search(src) == null, "%s has zero trailing ', true' AA draw args" % path)
-		_check(prop_re.search(src) == null, "%s has zero 'antialiased = true' assignments" % path)
+		_check(aa_re.search(src) == null, "%s has zero trailing true-AA draw args" % path)
+		_check(prop_re.search(src) == null, "%s has zero AA-enabled property assignments" % path)
 		_check(src.find("func _is_reduced_flash()") != -1, "%s exposes _is_reduced_flash()" % path)
 		_check(src.find("shared_wound_receipt") != -1, "%s preserves shared_wound_receipt" % path)
 		var lower := src.to_lower()
