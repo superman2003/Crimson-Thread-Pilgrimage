@@ -1,5 +1,6 @@
 extends ConfirmationDialog
 const POLICY = preload("res://scripts/controller_preferences.gd")
+const SENSORY_CHROME_PATH := "res://scripts/sanctum_sensory_chrome.gd"
 var baseline: Dictionary = {}
 var candidate: Dictionary = {}
 var apply_action: Callable
@@ -10,6 +11,7 @@ var changes: Label
 var device_status: Label
 var device_picker: OptionButton
 var response_preview: Control
+var comfort_banner: Control
 var device_ids: Array=[]
 var elapsed := 0.0
 var calibration := preload("res://scripts/stick_calibration.gd").new()
@@ -18,6 +20,9 @@ var measure_button: Button
 var stage_button: Button
 var sample_elapsed := 0.0
 var measurement_session := -1
+
+static func _sensory_chrome() -> GDScript:
+    return load(SENSORY_CHROME_PATH) as GDScript if ResourceLoader.exists(SENSORY_CHROME_PATH) else null
 
 func _ready() -> void:
     title = "手柄校准与舒适设置"
@@ -31,6 +36,11 @@ func _ready() -> void:
     var intro := Label.new()
     intro.text = "调整摇杆死区和战斗命中时的停顿，确认后生效。"
     column.add_child(intro)
+    var chrome := _sensory_chrome()
+    if chrome != null:
+        comfort_banner = chrome.ControllerComfortBanner.new()
+        comfort_banner.custom_minimum_size = Vector2(660, 42)
+        column.add_child(comfort_banner)
     device_picker=OptionButton.new();column.add_child(device_picker)
     device_picker.item_selected.connect(func(_index: int):_refresh_devices())
     device_status = Label.new()
@@ -65,7 +75,7 @@ func _ready() -> void:
         var id: String = row[0]
         var button := Button.new();button.text = row[1];button.add_theme_font_size_override("font_size",14);modes.add_child(button)
         button.pressed.connect(func():choose_preset(id))
-    var changes_scroll:=ScrollContainer.new();changes_scroll.custom_minimum_size=Vector2(660,135);changes_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;column.add_child(changes_scroll)
+    var changes_scroll:=ScrollContainer.new();changes_scroll.custom_minimum_size=Vector2(660,108 if comfort_banner!=null else 135);changes_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;column.add_child(changes_scroll)
     changes = Label.new();changes.custom_minimum_size = Vector2(630,0);changes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART;changes_scroll.add_child(changes)
     get_ok_button().text = "应用这些变化"
     get_cancel_button().text = "保留原设置"
@@ -103,6 +113,7 @@ func _refresh_changes() -> void:
     if lines.size() == 1:lines.append("尚无变化。按键、声音、探索提示与导航辅助保持原设置。")
     changes.text = "\n".join(lines)
     get_ok_button().disabled = candidate == baseline
+    _sync_comfort_banner()
 
 func _process(delta: float) -> void:
     if not visible:return
@@ -140,6 +151,11 @@ func _refresh_devices() -> void:
     calibration_status.text=calibration.status()
     response_preview.update_sample(values,float(candidate.get("controller_deadzone",0.2)))
     device_status.text="未检测到手柄。可以先设置死区；连接后显示原始轴与预估响应。" if selected.is_empty() else "已连接 %d 个手柄，当前查看设备 %d；松开摇杆观察漂移，再推动查看行程。" % [devices.size(),int(selected.id)]
+    _sync_comfort_banner()
+
+func _sync_comfort_banner() -> void:
+    if is_instance_valid(comfort_banner) and comfort_banner.has_method("sync_state"):
+        comfort_banner.sync_state(baseline, candidate, device_ids.size(), calibration.active)
 
 func _apply_candidate() -> void:
     if candidate == baseline or not apply_action.is_valid():return
