@@ -111,54 +111,170 @@ class CanopySporeShafts extends Node2D:
 			if receipt == CONTACT.Receipt.REJECTED:
 				hit_player = false
 
+	func _draw_bell_crown_halo(x: float, top_y: float, span: float, alpha: float, bronze: Color, gold: Color, reduced: bool) -> void:
+		var crown := PackedVector2Array([
+			Vector2(x - span * 0.78, top_y - 5.0),
+			Vector2(x - span * 0.42, top_y - 10.0),
+			Vector2(x, top_y - 13.0),
+			Vector2(x + span * 0.42, top_y - 10.0),
+			Vector2(x + span * 0.78, top_y - 5.0),
+			Vector2(x + span * 0.96, top_y + 4.0),
+			Vector2(x - span * 0.96, top_y + 4.0),
+		])
+		draw_colored_polygon(crown, Color(bronze.r, bronze.g, bronze.b, alpha * 0.62))
+		var rim := PackedVector2Array([crown[0], crown[1], crown[2], crown[3], crown[4], crown[5], crown[6], crown[0]])
+		draw_polyline(rim, Color(gold.r, gold.g, gold.b, alpha * 0.9), 1.5)
+		var ring_count := 1 if reduced else 2
+		for r_idx in ring_count:
+			var rad := span * (0.68 + float(r_idx) * 0.34)
+			var ring_a := alpha * (0.62 - float(r_idx) * 0.24)
+			draw_arc(Vector2(x, top_y + 1.0), rad, 0.14 * PI, 0.86 * PI, 14, Color(gold.r, gold.g, gold.b, ring_a), 1.4)
+
+	func _draw_floor_bracket(x: float, bottom_y: float, progress: float, guide_col: Color, bronze_col: Color) -> void:
+		var lx := x - half_width
+		var rx := x + half_width
+		var step_w := 8.0
+		draw_polyline(PackedVector2Array([
+			Vector2(lx - 4.0, bottom_y - 9.0),
+			Vector2(lx, bottom_y - 9.0),
+			Vector2(lx, bottom_y - 1.0),
+			Vector2(lx + step_w, bottom_y - 1.0),
+		]), guide_col, 2.0)
+		draw_polyline(PackedVector2Array([
+			Vector2(rx + 4.0, bottom_y - 9.0),
+			Vector2(rx, bottom_y - 9.0),
+			Vector2(rx, bottom_y - 1.0),
+			Vector2(rx - step_w, bottom_y - 1.0),
+		]), guide_col, 2.0)
+		var bracket_rx := lerpf(half_width * 0.96, half_width * 0.32, progress)
+		draw_line(Vector2(x - bracket_rx, bottom_y - 3.0), Vector2(x + bracket_rx, bottom_y - 3.0), guide_col, 2.0)
+		draw_line(Vector2(lx - 10.0, bottom_y - 1.0), Vector2(lx - 4.0, bottom_y - 1.0), bronze_col, 1.4)
+		draw_line(Vector2(rx + 4.0, bottom_y - 1.0), Vector2(rx + 10.0, bottom_y - 1.0), bronze_col, 1.4)
+
+	func _draw_floor_calyx(x: float, bottom_y: float, fade: float, moss_col: Color, gold_col: Color, ivory_col: Color) -> void:
+		var outer_w := half_width * 1.16
+		var inner_w := half_width * 0.68
+		var calyx := PackedVector2Array([
+			Vector2(x - outer_w, bottom_y - 1.0),
+			Vector2(x - inner_w, bottom_y - 12.0),
+			Vector2(x - half_width * 0.24, bottom_y - 7.0),
+			Vector2(x, bottom_y - 16.0),
+			Vector2(x + half_width * 0.24, bottom_y - 7.0),
+			Vector2(x + inner_w, bottom_y - 12.0),
+			Vector2(x + outer_w, bottom_y - 1.0),
+		])
+		draw_colored_polygon(calyx, Color(moss_col.r, moss_col.g, moss_col.b, 0.56 * fade))
+		draw_polyline(calyx, Color(gold_col.r, gold_col.g, gold_col.b, 0.88 * fade), 1.6)
+		var core_cup := PackedVector2Array([
+			Vector2(x - inner_w * 0.72, bottom_y - 1.0),
+			Vector2(x - half_width * 0.22, bottom_y - 8.5),
+			Vector2(x + half_width * 0.22, bottom_y - 8.5),
+			Vector2(x + inner_w * 0.72, bottom_y - 1.0),
+		])
+		draw_colored_polygon(core_cup, Color(ivory_col.r, ivory_col.g, ivory_col.b, 0.64 * fade))
+
 	func _draw() -> void:
 		if columns.is_empty():
 			return
 		var reduced := _is_reduced_flash()
+		var bronze := Color(0.46, 0.39, 0.22, 1.0)
 		if age < arm_delay:
 			var progress := clampf(age / maxf(0.001, arm_delay), 0.0, 1.0)
 			var critical := (arm_delay - age) <= 0.16
-			var pulse := 0.42 + 0.26 * (0.5 + 0.5 * sin(age * 20.0))
+			var pulse := 0.44 + (0.14 if reduced else 0.26) * (0.5 + 0.5 * sin(age * (12.0 if reduced else 20.0)))
 			if critical and not reduced:
 				pulse = 0.86
-			var guide_col := Color(0.98, 0.90, 0.62, pulse) if critical else Color(0.84, 0.78, 0.44, pulse * 0.85)
-			var fill_col := Color(0.62, 0.78, 0.46, pulse * 0.16)
-			for col: Dictionary in columns:
+			var guide_col := Color(0.98, 0.90, 0.62, pulse) if critical else Color(0.84, 0.78, 0.46, pulse * 0.86)
+			var veil_col := Color(0.54, 0.72, 0.42, pulse * 0.18)
+			var flute_col := Color(0.86, 0.80, 0.46, pulse * 0.14)
+			var safe_tick := Color(0.62, 0.76, 0.52, pulse * 0.58)
+			for idx in columns.size():
+				var col: Dictionary = columns[idx]
 				var x := float(col.x) - global_position.x
 				var top_y := float(col.top_y) - global_position.y
 				var bottom_y := float(col.bottom_y) - global_position.y
-				var current_w := lerpf(half_width * 0.45, half_width, progress)
-				draw_rect(Rect2(x - current_w, top_y, current_w * 2.0, bottom_y - top_y), fill_col, true)
-				draw_line(Vector2(x, top_y), Vector2(x, bottom_y), guide_col, 2.2 if critical else 1.6, true)
-				draw_line(Vector2(x - half_width, top_y + 4.0), Vector2(x - half_width, bottom_y), Color(guide_col, guide_col.a * 0.65), 1.4, true)
-				draw_line(Vector2(x + half_width, top_y + 4.0), Vector2(x + half_width, bottom_y), Color(guide_col, guide_col.a * 0.65), 1.4, true)
-				# Floor convergence bracket so safe gaps between bells read instantly at ground level.
-				var bracket_rx := lerpf(half_width * 1.18, half_width * 0.42, progress)
-				draw_line(Vector2(x - bracket_rx, bottom_y - 2.0), Vector2(x + bracket_rx, bottom_y - 2.0), guide_col, 2.4, true)
+				var current_w := lerpf(half_width * 0.42, half_width, progress)
+				var veil := PackedVector2Array([
+					Vector2(x - current_w * 0.76, top_y + 2.0),
+					Vector2(x + current_w * 0.76, top_y + 2.0),
+					Vector2(x + current_w, bottom_y - 2.0),
+					Vector2(x - current_w, bottom_y - 2.0),
+				])
+				draw_colored_polygon(veil, veil_col)
+				draw_rect(Rect2(x - current_w * 0.34, top_y + 4.0, current_w * 0.68, bottom_y - top_y - 6.0), flute_col)
+				draw_line(Vector2(x - half_width, top_y + 5.0), Vector2(x - half_width, bottom_y - 9.0), Color(guide_col, guide_col.a * 0.58), 1.3)
+				draw_line(Vector2(x + half_width, top_y + 5.0), Vector2(x + half_width, bottom_y - 9.0), Color(guide_col, guide_col.a * 0.58), 1.3)
+				var thread_pts := PackedVector2Array()
+				for step in 7:
+					var st := float(step) / 6.0
+					var sway := sin(st * PI * 2.0 + age * (5.0 if reduced else 11.0) + float(idx)) * (half_width * 0.14 * (1.0 - progress * 0.5))
+					thread_pts.append(Vector2(x + sway, lerpf(top_y + 4.0, bottom_y - 4.0, st)))
+				draw_polyline(thread_pts, guide_col, 1.9 if critical else 1.4)
+				_draw_bell_crown_halo(x, top_y, lerpf(half_width * 0.78, half_width * 1.05, progress), pulse, bronze, guide_col, reduced)
+				_draw_floor_bracket(x, bottom_y, progress, guide_col, safe_tick)
 			return
+		_draw_active_shafts(reduced, bronze)
 
+	func _draw_active_shafts(reduced: bool, bronze: Color) -> void:
 		var active_elapsed := age - arm_delay
-		var active_total := maxf(0.05, duration - arm_delay)
 		var fade := clampf((duration - age) / 0.14, 0.0, 1.0)
 		var flash := clampf(1.0 - active_elapsed / 0.10, 0.0, 1.0) if not reduced else 0.0
-		var outer_col := Color(0.56, 0.78, 0.42, 0.34 * fade)
-		var mid_col := Color(0.88, 0.84, 0.46, 0.78 * fade)
-		var core_col := Color(1.0, 0.97, 0.84, (0.86 + 0.14 * flash) * fade)
+		var outer_col := Color(0.46, 0.68, 0.36, 0.36 * fade)
+		var flute_col := Color(0.76, 0.78, 0.40, 0.56 * fade)
+		var gold_col := Color(0.94, 0.88, 0.54, 0.84 * fade)
+		var core_col := Color(1.0, 0.97, 0.84, (0.82 + 0.18 * flash) * fade)
+		var thread_col := Color(0.98, 0.90, 0.62, (0.72 if reduced else 0.92) * fade)
 		for idx in columns.size():
 			var col: Dictionary = columns[idx]
 			var x := float(col.x) - global_position.x
 			var top_y := float(col.top_y) - global_position.y
 			var bottom_y := float(col.bottom_y) - global_position.y
-			var h := bottom_y - top_y
-			draw_rect(Rect2(x - half_width, top_y, half_width * 2.0, h), outer_col, true)
-			draw_rect(Rect2(x - half_width * 0.56, top_y, half_width * 1.12, h), mid_col, true)
-			draw_line(Vector2(x, top_y), Vector2(x, bottom_y), core_col, 5.0, true)
-			draw_circle(Vector2(x, bottom_y - 3.0), half_width * 0.48, Color(core_col, 0.55 * fade))
+			var outer_curtain := PackedVector2Array([
+				Vector2(x - half_width * 0.84, top_y + 2.0),
+				Vector2(x + half_width * 0.84, top_y + 2.0),
+				Vector2(x + half_width * 1.04, bottom_y - 2.0),
+				Vector2(x - half_width * 1.04, bottom_y - 2.0),
+			])
+			draw_colored_polygon(outer_curtain, outer_col)
+			for flute_sign: float in [-1.0, 1.0]:
+				var fx: float = x + flute_sign * half_width * 0.50
+				var flute_poly := PackedVector2Array([
+					Vector2(fx - half_width * 0.18, top_y + 4.0),
+					Vector2(fx + half_width * 0.18, top_y + 4.0),
+					Vector2(fx + half_width * 0.24, bottom_y - 4.0),
+					Vector2(fx - half_width * 0.24, bottom_y - 4.0),
+				])
+				draw_colored_polygon(flute_poly, flute_col)
+			var core_ribbon := PackedVector2Array([
+				Vector2(x - half_width * 0.22, top_y + 2.0),
+				Vector2(x + half_width * 0.22, top_y + 2.0),
+				Vector2(x + half_width * 0.30, bottom_y - 4.0),
+				Vector2(x - half_width * 0.30, bottom_y - 4.0),
+			])
+			draw_colored_polygon(core_ribbon, core_col)
+			for strand in 2:
+				var phase_off := float(strand) * PI + float(idx) * 0.9
+				var filament := PackedVector2Array()
+				for step in 9:
+					var st := float(step) / 8.0
+					var amp := half_width * (0.28 + 0.14 * st)
+					var sx := x + sin(st * PI * 3.0 - active_elapsed * (7.0 if reduced else 13.0) + phase_off) * amp
+					filament.append(Vector2(sx, lerpf(top_y + 6.0, bottom_y - 6.0, st)))
+				draw_polyline(filament, thread_col, 1.6)
+			_draw_bell_crown_halo(x, top_y, half_width * (1.14 + 0.08 * flash), fade, bronze, gold_col, reduced)
+			_draw_floor_calyx(x, bottom_y, fade, outer_col, gold_col, core_col)
 			for mote in 4:
-				var ratio := fmod(active_elapsed * 2.8 + float(mote) * 0.25 + float(idx) * 0.17, 1.0)
-				var my := lerpf(top_y + 8.0, bottom_y - 8.0, ratio)
-				var mx := x + sin(ratio * TAU + float(mote + idx)) * (half_width * 0.42)
-				draw_circle(Vector2(mx, my), 3.2, Color(0.98, 0.94, 0.68, 0.82 * fade))
+				var ratio := fmod(active_elapsed * 2.6 + float(mote) * 0.25 + float(idx) * 0.17, 1.0)
+				var my := lerpf(top_y + 10.0, bottom_y - 10.0, ratio)
+				var mx := x + sin(ratio * TAU + float(mote + idx)) * (half_width * 0.44)
+				var dm := 3.6 if not reduced else 2.8
+				var petal := PackedVector2Array([
+					Vector2(mx, my - dm * 1.25),
+					Vector2(mx + dm * 0.72, my),
+					Vector2(mx, my + dm * 1.25),
+					Vector2(mx - dm * 0.72, my),
+				])
+				draw_colored_polygon(petal, Color(0.99, 0.95, 0.74, 0.86 * fade))
 
 
 static func _is_probe_actor(target_actor: Node) -> bool:
