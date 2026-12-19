@@ -205,10 +205,10 @@ func unit_banner_checks() -> void:
 	b3.size = Vector2(580, 38)
 	stage.add_child(b3)
 	check(b3.mouse_filter == Control.MOUSE_FILTER_IGNORE and b3.focus_mode == Control.FOCUS_NONE, "LoadoutSignetAnvilBanner is non-interactive")
-	for st in [[false, true, false, false, true, 6], [false, false, true, false, false, 0], [true, true, false, false, true, 12]]:
+	for st in [[false, true, false, false, true, 6], [false, false, true, false, false, 0], [true, true, false, false, true, 12], [true, false, false, true, true, 8]]:
 		b3.sync_state(st[0], st[1], st[2], st[3], st[4], st[5], 24)
 		await frames(2)
-		check(b3.last_primitive_count > 0 and b3.last_primitive_count < 60, "LoadoutSignetAnvilBanner copy=%s stays <60 prims (%d)" % [str(st[0]), b3.last_primitive_count])
+		check(b3.last_primitive_count > 0 and b3.last_primitive_count < 60, "LoadoutSignetAnvilBanner copy=%s pending=%s stays <60 prims (%d)" % [str(st[0]), str(st[3]), b3.last_primitive_count])
 
 	var b4 := CHROME.BatchReadBookmarkClaspBanner.new()
 	check(b4.name == "BatchReadBookmarkClaspBanner", "BatchReadBookmarkClaspBanner sets default name in _init()")
@@ -278,6 +278,40 @@ func motion_and_steady_state_checks() -> void:
 		await process_frame
 	check(folio.motion_redraws == folio_m0 and is_equal_approx(folio.pulse_phase, folio_p0), "JourneyChronicleFolioBanner freezes motion when decorative_motion disabled")
 	check(anvil.motion_redraws == anvil_m0 and is_equal_approx(anvil.pulse_phase, anvil_p0), "LoadoutSignetAnvilBanner freezes motion when decorative_motion disabled")
+
+	# Re-enabling MOTION.enabled resumes processing without requiring another sync_state().
+	MOTION.enabled = true
+	for _i in range(6):
+		folio._process(0.05)
+		anvil._process(0.05)
+		await process_frame
+	check(folio.motion_redraws > folio_m0 and folio.pulse_phase > folio_p0 and folio.is_processing(), "JourneyChronicleFolioBanner resumes motion when decorative_motion re-enabled")
+	check(anvil.motion_redraws > anvil_m0 and anvil.pulse_phase > anvil_p0 and anvil.is_processing() and anvil.last_primitive_count < 60, "LoadoutSignetAnvilBanner resumes pending pulse feedback when decorative_motion re-enabled")
+
+	# Active motion started while hidden (e.g. request_page before popup_centered) sleeps while hidden and recovers on visibility.
+	folio.hide()
+	anvil.hide()
+	await frames(2)
+	folio.sync_state(1, 3, 5, 30, 0, true, true, false, true, false)
+	anvil.sync_state(true, false, false, true, true, 5, 24)
+	folio._process(0.05)
+	anvil._process(0.05)
+	check(not folio.is_processing() and not anvil.is_processing(), "hidden animated banners suspend _process while invisible")
+	var folio_m_vis: int = folio.motion_redraws
+	var anvil_m_vis: int = anvil.motion_redraws
+	var folio_p_vis: float = folio.pulse_phase
+	var anvil_p_vis: float = anvil.pulse_phase
+	folio.show()
+	anvil.show()
+	await frames(2)
+	check(folio.is_processing() and anvil.is_processing(), "NOTIFICATION_VISIBILITY_CHANGED restores _process when animated banners become visible")
+	for _i in range(6):
+		folio._process(0.05)
+		anvil._process(0.05)
+		await process_frame
+	check(folio.motion_redraws > folio_m_vis and folio.pulse_phase != folio_p_vis, "JourneyChronicleFolioBanner animates after hidden-to-visible transition")
+	check(anvil.motion_redraws > anvil_m_vis and anvil.pulse_phase != anvil_p_vis, "LoadoutSignetAnvilBanner animates after hidden-to-visible transition")
+
 	MOTION.enabled = saved_motion
 	stage.free()
 	await frames(2)
@@ -407,6 +441,7 @@ func dialog_integration_checks(vp_size: Vector2i) -> void:
 	j_dlg.apply()
 	check(j_dlg.bookmark_banner.stale_warning and j_dlg.dialog_text.contains("重新核对"), "%s journal batch filter change marks stale warning" % tag_vp)
 	j_dlg.hide()
+	check(not j_dlg.bookmark_banner.stale_warning, "%s journal batch hide clears transient stale warning" % tag_vp)
 	j_owner.free()
 	await frames(2)
 
@@ -435,5 +470,6 @@ func dialog_integration_checks(vp_size: Vector2i) -> void:
 	wish._confirm_delivery()
 	check(wish.pact_banner.write_failed and wish.description.text.contains("记录未写入"), "%s wish commit failure sets write_failed seal" % tag_vp)
 	wish.hide()
+	check(not wish.pact_banner.state_changed and not wish.pact_banner.write_failed, "%s wish hide clears transient error seals" % tag_vp)
 	w_ui.free()
 	await frames(2)

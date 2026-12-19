@@ -51,22 +51,39 @@ class _SanctumBanner extends Control:
 	var _anim_clock: float = 0.0
 	var _animate_active: bool = false
 
+	func _sync_process_state() -> void:
+		var should_run := _animate_active and is_inside_tree() and is_visible_in_tree()
+		if not should_run or not MOTION.enabled:
+			_anim_clock = 0.0
+		set_process(should_run)
+
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		focus_mode = Control.FOCUS_NONE
 		resized.connect(queue_redraw)
-		set_process(_animate_active and MOTION.enabled)
+		_sync_process_state()
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_VISIBILITY_CHANGED or what == NOTIFICATION_ENTER_TREE:
+			var was_processing := is_processing()
+			_sync_process_state()
+			if not was_processing and is_processing():
+				queue_redraw()
+		elif what == NOTIFICATION_EXIT_TREE:
+			_anim_clock = 0.0
+			set_process(false)
 
 	func _set_motion_active(active: bool) -> void:
 		_animate_active = active
-		if not _animate_active or not MOTION.enabled:
-			_anim_clock = 0.0
-		set_process(_animate_active and MOTION.enabled)
+		_sync_process_state()
 
 	func _step_motion(delta: float, speed: float) -> void:
-		if not MOTION.enabled or not _animate_active or not visible or not is_visible_in_tree():
+		if not _animate_active or not visible or not is_visible_in_tree():
 			_anim_clock = 0.0
 			set_process(false)
+			return
+		if not MOTION.enabled:
+			_anim_clock = 0.0
 			return
 		if not is_finite(delta) or delta <= 0.0:
 			return
@@ -414,7 +431,8 @@ class LoadoutSignetAnvilBanner extends _SanctumBanner:
 		var prims := 0
 		var font := _resolve_font()
 		var cy := size.y * 0.5
-		var border_col := PAL_FRACTURE if has_error else (PAL_GOLD if can_apply else PAL_BRONZE_DIM)
+		var pulse := sin(pulse_phase) if (pending and MOTION.enabled) else 0.0
+		var border_col := PAL_FRACTURE if has_error else (PAL_WAX_GOLD_RIM if pending else (PAL_GOLD if can_apply else PAL_BRONZE_DIM))
 		var corner_col := PAL_CRIMSON if copy_mode else PAL_BRASS
 		prims += _draw_frame_plate(PAL_ANVIL, border_col, corner_col)
 
@@ -423,16 +441,16 @@ class LoadoutSignetAnvilBanner extends _SanctumBanner:
 		if copy_mode:
 			draw_rect(Rect2(crest_x - 13.0, cy - 8.0, 11.0, 16.0), PAL_WELL, true)
 			draw_rect(Rect2(crest_x - 13.0, cy - 8.0, 11.0, 16.0), PAL_BRONZE, false, 1.0, false)
-			draw_rect(Rect2(crest_x + 1.0, cy - 8.0, 11.0, 16.0), PAL_WAX_RED, true)
+			draw_rect(Rect2(crest_x + 1.0, cy - 8.0, 11.0, 16.0), PAL_WAX_GOLD if pending else PAL_WAX_RED, true)
 			draw_rect(Rect2(crest_x + 1.0, cy - 8.0, 11.0, 16.0), PAL_GOLD, false, 1.0, false)
-			draw_line(Vector2(crest_x - 2.0, cy), Vector2(crest_x + 1.0, cy), PAL_CRIMSON, 2.0, false)
+			draw_line(Vector2(crest_x - 2.0, cy), Vector2(crest_x + 1.0, cy), PAL_GOLD if pending else PAL_CRIMSON, 2.0, false)
 			prims += 5
 		else:
 			draw_colored_polygon(_diamond_points(Vector2(crest_x, cy), 11.0, 9.0), PAL_WELL)
 			var crest_ring := _diamond_points(Vector2(crest_x, cy), 11.0, 9.0)
 			crest_ring.append(crest_ring[0])
-			draw_polyline(crest_ring, PAL_BRASS, 1.5, false)
-			draw_colored_polygon(_diamond_points(Vector2(crest_x, cy), 4.0, 4.0), PAL_GOLD if has_preview else PAL_BRONZE_DIM)
+			draw_polyline(crest_ring, PAL_WAX_GOLD_RIM if pending else PAL_BRASS, 1.5, false)
+			draw_colored_polygon(_diamond_points(Vector2(crest_x, cy), 4.0 + (0.9 * absf(pulse) if pending else 0.0), 4.0 + (0.9 * absf(pulse) if pending else 0.0)), PAL_TEXT_GOLD if pending else (PAL_GOLD if has_preview else PAL_BRONZE_DIM))
 			prims += 3
 
 		# Center source -> destination thread-spool bridge and arrow medallion.
@@ -440,7 +458,7 @@ class LoadoutSignetAnvilBanner extends _SanctumBanner:
 		var seal_cx := size.x - 28.0
 		var bridge_right := maxf(bridge_left + 64.0, seal_cx - 28.0)
 		var bridge_mid := (bridge_left + bridge_right) * 0.5
-		var bridge_col := PAL_FRACTURE if has_error else (PAL_CRIMSON if copy_mode else PAL_BRASS)
+		var bridge_col := PAL_FRACTURE if has_error else (PAL_GOLD if pending else (PAL_CRIMSON if copy_mode else PAL_BRASS))
 		draw_line(Vector2(bridge_left + 10.0, cy + 5.0), Vector2(bridge_right - 10.0, cy + 5.0), bridge_col, 1.5, false)
 		prims += 1
 		# Source spool (left end of bridge).
@@ -448,23 +466,30 @@ class LoadoutSignetAnvilBanner extends _SanctumBanner:
 		draw_rect(Rect2(bridge_left, cy - 1.0, 10.0, 12.0), PAL_WELL, true)
 		draw_rect(Rect2(bridge_left, cy - 1.0, 10.0, 12.0), src_col, false, 1.0, false)
 		# Destination spool (right end of bridge).
-		var dst_col := PAL_FRACTURE if has_error else (PAL_GOLD if can_apply else PAL_BRONZE_DIM)
-		draw_rect(Rect2(bridge_right - 10.0, cy - 1.0, 10.0, 12.0), PAL_WAX_RED if can_apply else PAL_IRON_DARK, true)
+		var dst_col := PAL_FRACTURE if has_error else (PAL_WAX_GOLD_RIM if pending else (PAL_GOLD if can_apply else PAL_BRONZE_DIM))
+		draw_rect(Rect2(bridge_right - 10.0, cy - 1.0, 10.0, 12.0), PAL_WAX_GOLD if pending else (PAL_WAX_RED if can_apply else PAL_IRON_DARK), true)
 		draw_rect(Rect2(bridge_right - 10.0, cy - 1.0, 10.0, 12.0), dst_col, false, 1.0, false)
-		# Central arrow medallion.
-		draw_colored_polygon(_diamond_points(Vector2(bridge_mid, cy + 5.0), 8.0, 6.0), PAL_BACKPLATE)
-		draw_polyline(PackedVector2Array([Vector2(bridge_mid - 3.0, cy + 2.0), Vector2(bridge_mid + 3.0, cy + 5.0), Vector2(bridge_mid - 3.0, cy + 8.0)]), dst_col, 1.5, false)
+		# Central arrow medallion (pulses along the bridge rail while pending).
+		var arrow_x := bridge_mid + (pulse * 4.5 if pending else 0.0)
+		draw_colored_polygon(_diamond_points(Vector2(arrow_x, cy + 5.0), 8.0, 6.0), PAL_WAX_GOLD if pending else PAL_BACKPLATE)
+		draw_polyline(PackedVector2Array([Vector2(arrow_x - 3.0, cy + 2.0), Vector2(arrow_x + 3.0, cy + 5.0), Vector2(arrow_x - 3.0, cy + 8.0)]), PAL_TEXT_GOLD if pending else dst_col, 1.5, false)
 		prims += 6
 		var op_tag := "+>" if copy_mode else "->"
 		var bridge_label := "%s  %d/%d" % [op_tag, target_len, max_len]
-		var label_tint := PAL_TEXT_ERROR if has_error else (PAL_TEXT_GOLD if can_apply else PAL_IVORY)
+		if pending:
+			var dots := "..."
+			if MOTION.enabled:
+				var wave := int(floor(pulse_phase * 2.0)) % 3
+				dots = ".".repeat(wave + 1)
+			bridge_label = "%s  %s" % [op_tag, dots]
+		var label_tint := PAL_TEXT_ERROR if has_error else (PAL_TEXT_GOLD if (can_apply or pending) else PAL_IVORY)
 		_draw_centered_text(font, Vector2(bridge_mid, cy - 8.0), bridge_label, TYPE.CAPTION, label_tint)
 		prims += 1
 
-		# Right validation / error wax seal.
+		# Right validation / error / pending wax seal.
 		var seal_c := Vector2(seal_cx, cy)
-		var seal_fill := PAL_FRACTURE_BG if has_error else (PAL_WAX_RED if can_apply else PAL_IRON_DARK)
-		var seal_rim := PAL_FRACTURE if has_error else (PAL_WAX_GOLD_RIM if can_apply else PAL_BRONZE_DIM)
+		var seal_fill := PAL_FRACTURE_BG if has_error else (PAL_WAX_GOLD if pending else (PAL_WAX_RED if can_apply else PAL_IRON_DARK))
+		var seal_rim := PAL_FRACTURE if has_error else (PAL_WAX_GOLD_RIM if (can_apply or pending) else PAL_BRONZE_DIM)
 		draw_colored_polygon(_octagon_points(seal_c, 11.5), seal_fill)
 		var seal_ring := _octagon_points(seal_c, 11.5)
 		seal_ring.append(seal_ring[0])
@@ -474,6 +499,10 @@ class LoadoutSignetAnvilBanner extends _SanctumBanner:
 			draw_line(seal_c + Vector2(-4.0, -4.0), seal_c + Vector2(4.0, 4.0), PAL_TEXT_ERROR, 1.5, false)
 			draw_line(seal_c + Vector2(4.0, -4.0), seal_c + Vector2(-4.0, 4.0), PAL_TEXT_ERROR, 1.5, false)
 			prims += 2
+		elif pending:
+			var r := 3.2 + 1.3 * absf(pulse)
+			draw_colored_polygon(_diamond_points(seal_c, r, r), PAL_TEXT_GOLD)
+			prims += 1
 		elif can_apply:
 			draw_colored_polygon(_diamond_points(seal_c, 4.5, 4.5), PAL_GOLD)
 			prims += 1

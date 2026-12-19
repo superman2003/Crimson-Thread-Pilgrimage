@@ -32,6 +32,8 @@ func _ready() -> void:
     get_ok_button().text="确认交付并记录"
     get_cancel_button().text="暂不交付"
     confirmed.connect(_confirm_delivery)
+    visibility_changed.connect(func():
+        if not visible:_sync_banner(_deliverable,false,false))
     _sync_banner(false,false,false)
 
 func _host_viewport() -> Viewport:

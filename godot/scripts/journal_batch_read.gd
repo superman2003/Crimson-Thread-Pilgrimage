@@ -36,6 +36,8 @@ func _ready() -> void:
     get_ok_button().text="确认标为已读"
     get_cancel_button().text="保留阅读状态"
     confirmed.connect(apply)
+    visibility_changed.connect(func():
+        if not visible:_sync_banner(false))
     _sync_banner(false)
 
 func _host_viewport() -> Viewport:

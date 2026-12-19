@@ -75,18 +75,10 @@ jobs:
                   if res.returncode != 0 or re.search(r"^\s*(SCRIPT ERROR|ERROR|USER ERROR):", res.stdout, re.M) or not re.search(marker, res.stdout, re.M) or "Leaked instance" in res.stdout or "resources still in use" in res.stdout:
                       raise SystemExit(1)
           PY
-          "$engine" --headless --audio-driver Dummy --path godot --script res://scripts/dialog_viewport_fit_validation.gd 2>&1 | tee "$RUNNER_TEMP/r19-sanctum-transfer-dialogs-logs/dialog_viewport_fit.log"
-          ! grep -E '^\s*(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/r19-sanctum-transfer-dialogs-logs/dialog_viewport_fit.log"
-          grep -E '^DIALOG_VIEWPORT_FIT checks=[1-9][0-9]* dialogs=[1-9][0-9]* failures=0$' "$RUNNER_TEMP/r19-sanctum-transfer-dialogs-logs/dialog_viewport_fit.log"
-          "$engine" --headless --audio-driver Dummy --path godot --script res://scripts/settings_construction_validation.gd 2>&1 | tee "$RUNNER_TEMP/r19-sanctum-transfer-dialogs-logs/settings_construction.log"
-          ! grep -E '^\s*(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/r19-sanctum-transfer-dialogs-logs/settings_construction.log"
-          grep -E '^SETTINGS_CONSTRUCTION checks=[1-9][0-9]* failures=0$' "$RUNNER_TEMP/r19-sanctum-transfer-dialogs-logs/settings_construction.log"
-          "$engine" --headless --audio-driver Dummy --path godot --script res://scripts/loadout_workbench_validation.gd 2>&1 | tee "$RUNNER_TEMP/r19-sanctum-transfer-dialogs-logs/loadout_workbench.log"
-          ! grep -E '^\s*(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/r19-sanctum-transfer-dialogs-logs/loadout_workbench.log"
-          grep -E '^LOADOUT_WORKBENCH checks=[1-9][0-9]* failures=0$' "$RUNNER_TEMP/r19-sanctum-transfer-dialogs-logs/loadout_workbench.log"
-          "$engine" --headless --audio-driver Dummy --path godot --script res://scripts/wish_reward_atomic_validation.gd 2>&1 | tee "$RUNNER_TEMP/r19-sanctum-transfer-dialogs-logs/wish_reward_atomic.log"
-          ! grep -E '^\s*(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/r19-sanctum-transfer-dialogs-logs/wish_reward_atomic.log"
-          grep -E '^WISH_REWARD_ATOMIC checks=[1-9][0-9]* failures=0$' "$RUNNER_TEMP/r19-sanctum-transfer-dialogs-logs/wish_reward_atomic.log"
+          python3 tools/run_godot_regressions.py --engine "$engine" --software-gl \
+            --suite dialog_viewport_fit --suite settings_construction \
+            --suite loadout_workbench --suite wish_reward_atomic \
+            --log-dir "$RUNNER_TEMP/r19-sanctum-transfer-dialogs-logs/suites"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
