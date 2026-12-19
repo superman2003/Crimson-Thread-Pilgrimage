@@ -1,5 +1,7 @@
 extends ConfirmationDialog
+const CHROME_PATH:="res://scripts/expedition_market_chrome.gd"
 var owner_ref: WeakRef
+var crucible_banner: Control
 var selected: Array[String]=[]
 var switches: Dictionary={}
 var quote: Dictionary={}
@@ -11,10 +13,17 @@ var unfinished: CheckButton
 var staged := false
 var dependency_window: ConfirmationDialog
 var dependency_quote: Dictionary={}
+static func _chrome() -> GDScript:
+    return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
 func _ready() -> void:
     title="工匠 · 多件制作清单"
-    min_size=Vector2i(760,540);dialog_hide_on_ok=false
+    min_size=Vector2i(760,516);dialog_hide_on_ok=false
     var column:=VBoxContainer.new();column.add_theme_constant_override("separation",10);add_child(column)
+    var chrome:=_chrome()
+    if chrome!=null:
+        crucible_banner=chrome.CraftCartCrucibleBanner.new()
+        crucible_banner.custom_minimum_size=Vector2(700,40)
+        column.add_child(crucible_banner)
     var intro:=Label.new();intro.text="最多选择8件；合计支付，一次记录。任一条件不足时整单不制作。";column.add_child(intro)
     var filters:=HBoxContainer.new();filters.add_theme_constant_override("separation",12);column.add_child(filters)
     query=LineEdit.new();query.placeholder_text="搜索制作名称";query.custom_minimum_size=Vector2(420,34);query.max_length=64;filters.add_child(query)
@@ -23,9 +32,9 @@ func _ready() -> void:
     query.text_changed.connect(func(_value: String):_render_recipes())
     query.text_submitted.connect(func(_value: String):_focus_first_recipe())
     unfinished.toggled.connect(func(_value: bool):_render_recipes())
-    var scroll:=ScrollContainer.new();scroll.custom_minimum_size=Vector2(700,180);column.add_child(scroll)
+    var scroll:=ScrollContainer.new();scroll.custom_minimum_size=Vector2(700,148 if crucible_banner!=null else 180);column.add_child(scroll)
     rows=VBoxContainer.new();rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.add_child(rows)
-    summary=RichTextLabel.new();summary.custom_minimum_size=Vector2(700,220);summary.bbcode_enabled=false;summary.scroll_active=true
+    summary=RichTextLabel.new();summary.custom_minimum_size=Vector2(700,184 if crucible_banner!=null else 220);summary.bbcode_enabled=false;summary.scroll_active=true
     summary.focus_mode=Control.FOCUS_ALL;summary.add_theme_font_size_override("normal_font_size",17);column.add_child(summary)
     get_ok_button().text="核对整单";get_cancel_button().text="取消制作"
     add_button("规划前阶分批",true,"dependencies")
@@ -69,6 +78,7 @@ func _render_recipes() -> void:
         # Up from the list reaches the filter toggle; its left is the search box.
         var first: Control=switches.values()[0]
         first.focus_neighbor_top=first.get_path_to(unfinished)
+    _sync_crucible_banner(ui)
 func _focus_first_recipe() -> void:
     for button in switches.values():
         if button is BaseButton and not button.disabled:button.grab_focus();return
@@ -92,21 +102,39 @@ func _refresh_quote() -> void:
     summary.scroll_to_line(0)
     get_ok_button().disabled=not quote.get("ok",false)
     get_ok_button().text="核对整单"
+    _sync_crucible_banner(ui)
+func _sync_crucible_banner(ui: Node=null) -> void:
+    if not is_instance_valid(crucible_banner):return
+    var host: Variant=ui if ui!=null else (owner_ref.get_ref() if owner_ref!=null else null)
+    var resin_req:=0;var resin_own:=0;var mat_req:=0;var mat_missing:=0;var pat_missing:=0
+    if plan.get("valid",false):
+        var money: Dictionary=plan.get("currency",{})
+        resin_req=int(money.get("required",0))
+        resin_own=int(money.get("owned",0))
+        for item in plan.get("materials",[]):
+            if item is Dictionary:
+                mat_req+=int(item.get("required",0))
+                mat_missing+=int(item.get("missing",0))
+        for proof in plan.get("patterns",[]):
+            if proof is Dictionary and bool(proof.get("missing",false)):pat_missing+=1
+    elif is_instance_valid(host) and is_instance_valid(host.level):
+        resin_own=int(host.level._build_wallet_snapshot().get("currency",0))
+    crucible_banner.sync_crucible(selected.size(),switches.size(),resin_req,resin_own,mat_req,mat_missing,pat_missing,bool(quote.get("ok",false)),staged)
 func _confirm_cart() -> void:
     if not visible or not is_inside_tree() or is_queued_for_deletion():return
     var ui=owner_ref.get_ref()
     if not is_instance_valid(ui) or ui.is_queued_for_deletion() or not is_instance_valid(ui.level):hide();return
     if not ui.build_panel.is_visible_in_tree():return
     var fresh: Dictionary=ui.level.quote_craft_cart(selected)
-    if not fresh.get("ok",false):_refresh_quote();staged=false;return
+    if not fresh.get("ok",false):staged=false;_refresh_quote();return
     if not quote.get("ok",false) or String(fresh.fingerprint)!=String(quote.fingerprint):
-        _refresh_quote();staged=false;summary.text="条件或价格已变化，请重新核对。\n"+summary.text;get_cancel_button().grab_focus();return
+        staged=false;_refresh_quote();summary.text="条件或价格已变化，请重新核对。\n"+summary.text;get_cancel_button().grab_focus();return
     if not staged:
         staged=true;get_ok_button().text="确认整单并记录"
-        summary.text="请再次确认整单。\n"+summary.text;get_cancel_button().grab_focus();return
+        summary.text="请再次确认整单。\n"+summary.text;_sync_crucible_banner(ui);get_cancel_button().grab_focus();return
     var result: Dictionary=ui.level.perform_build_action("craft_batch","",selected)
     if result.get("ok",false):hide();ui.refresh_build()
-    else:_refresh_quote();staged=false;summary.text=String(result.get("reason","制作失败"))+"\n"+summary.text
+    else:staged=false;_refresh_quote();summary.text=String(result.get("reason","制作失败"))+"\n"+summary.text
 
 func _dependency_plan() -> Dictionary:
     var ui: Variant=owner_ref.get_ref() if owner_ref!=null else null
