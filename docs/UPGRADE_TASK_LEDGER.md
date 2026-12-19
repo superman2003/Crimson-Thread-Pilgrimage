@@ -68,6 +68,41 @@
 - **专项回归与合同（`godot/scripts/r19_enemy_bursts_first_court_craft_validation.gd`、`.github/contracts/r19-enemy-bursts-first-court-craft.yml`）**：
   - 覆盖六境材质切面飞屑、固定敌怪受击飞屑、Boss 三拍共鸣环与减闪收敛、非抗锯齿签名饰带、地/空回响残影脉冲与取消语义、首庭路灯工艺与低动效零稳态重绘；通过 Headless 与 OpenGL3 零报错零泄漏校验，以及首庭/圣坛/材质/技能美术/反应敌怪/低动效独立合同与全部静态门禁。
 
+## 2026-12-19：19 印纹招式踪迹纹章、锻铜黑曜回血预留珐琅槽与手绘羊皮纸地图房间廓线工艺升级（R19-4）
+
+- **19 印纹招式踪迹纹章（`godot/scripts/seal_presentation.gd`）**：
+  - 完整保留 `IDS`（19 印纹）、`MAX_EFFECTS = 8`、`MAX_VOICES = 4`、`play_action` 与 `play_hit` 纯音频契约（`active_effect_count() == 0`）、`last_hit_id` / `hit_play_count` 统计、`cue_unblockable` 独立危险警示生成与 `ActionTrace.visual_style = "silk_starburst"` 默认值。
+  - 新增覆盖全部 19 印纹与 `silk_starburst`、`bell_ripple`、`salt_prism`、`needle_lance`、`unblockable_warning` 五类视觉风格的原创纹章配置表（`SEAL_HERALDRY`、`style_for_action`、`heraldry_for_action`），全面移除抗锯齿绘制参数，以非对称针眼孔核心、绯线方向性缝针尾饰、锻铜钟纹波弧、结晶盐誓棱面、穿线缝针矛头与致死双冠尖饰强化辨识度，并严格落实 `reduced_flash` 减闪脉动与峰值亮度抑制。
+- **锻铜黑曜回血预留珐琅槽（`godot/scripts/heal_reservation_track.gd`）**：
+  - 严格保持 `segments(snapshot, extent)` 返回结构与几何契约、`_init()` 坐标 `Vector2(30, 236)` / 尺寸 `Vector2(300, 4)` / `MOUSE_FILTER_IGNORE` 与隐藏状态、以及 `update_snapshot` 的遮罩隐藏与深拷贝隔离。
+  - 将 4px 纯色条升级为紧凑型黑曜锻铜凹槽、三段斜面珐琅填色（绯红中断损失 + 纵刻针记、鎏金可退还高亮、铅灰容量溢出斜纹）、段间锻铜菱形铆扣分隔件、左右针眼/矛尖终端饰件与进度小尖标，全面消除抗锯齿参数且零遮挡相邻 HUD 行。
+- **手绘羊皮纸地图房间廓线（`godot/scripts/hand_drawn_map_room.gd`）**：
+  - 坚守零 `preload` 独立契约，严格保留 `draw_ink`、`detailed`、`seed_value`、`stroke_scale` 与 `contours` 公开属性，全面清除抗锯齿绘制参数。
+  - 为 `detailed == true`（真实碰撞廓线）与粗略房间框两种模式同步升级暖色羊皮纸底晕、内收墙体厚度斜影与上缘高光、双笔尖铁胆墨水复描以及四角制图十字准星短刻痕。
+- **专项回归与合同（`godot/scripts/r19_seal_hud_cartography_craft_validation.gd`、`.github/contracts/r19-seal-hud-cartography-craft.yml`）**：
+  - 覆盖三份脚本静态零 AA / 原创 IP / 零 `preload` 门禁、19 印纹与 5 风格 OpenGL3 实像素绘制、减闪与致死缩放校验、三段珐琅槽与端帽像素校验、地图房间详细/粗略/隐藏零像素校验；通过 Headless 与 OpenGL3 零报错零泄漏回归，以及 `seal_presentation`、`seal_combat`、`player_basic_attack_vfx`、`player_melee_feedback`、`audio_retirement`、`audio_voice_budget`、`heal_resource_readout`、`map_pin_relocation`、隔离合同运行器（`run_heal_hud_contract.py`、`run_map_pin_relocation_contract.py`、`run_map_control_layout_contract.py`）及全部 CI/台账静态门禁。
+
+## 2026-12-19：第四至六章 Boss 革新专属危害与预警几何工艺升级（R19-3）
+
+- **第四章断弦花匠母根与孢子爆散工艺（`godot/scripts/boss_overhaul_broken_string_gardener.gd`）**：
+  - 完整保留 `WARNING_SECONDS = 0.75`、`ACTIVE_SECONDS = 1.65`、`RETRACT_SECONDS = 0.24`、`PULSE_INTERVAL = 5.4`、`STAND_OFFSET = 260.0`、`MIN_STAND_CLEARANCE = 115.0`、下劈弹跳判定框、`shared_wound_receipt` 及 `_is_reduced_flash()` 减闪开关。
+  - 将 `ThornyMotherRoot` 预警与破土主根升级为温室碎石护领、暗土隆起层、扭结铁木树皮棱脊、琥珀树脂脉络与双侧倒钩玻璃藤玫瑰棘刺；将 `MotherRootSporeBurst` 升级为多层植物花萼与断丝花瓣辐射环，并全面移除抗锯齿线框参数。
+- **第五章镜面新娘残影与黑曜镜枪工艺（`godot/scripts/boss_overhaul_silent_pilgrim_commander.gd`）**：
+  - 完整保留 `CLONE_DELAY_SECONDS = 0.32`、`CLONE_ACTIVE_SECONDS = 0.14`、`CLONE_FADE_SECONDS = 0.16`、交叉钳击判定框、`shared_wound_receipt`、`boss_overhaul_live` 元数据校验与 `_is_reduced_flash()` 减闪开关。
+  - 将 `MirrorCloneAfterimage` 及 `MirrorCloneRipple` 升级为多面水银镜池同心涟漪、倒影双侧哥特黑曜石镶银镜框碎刃、渐变尖锐银冰枪月牙刃弧与锻造罗盘星芒枪尖闪耀，并全面移除抗锯齿线框参数。
+- **第六章静默王冠核心三阶段坍缩屏障与匙孔交叉光束工艺（`godot/scripts/boss_overhaul_silent_crown_core.gd`）**：
+  - 完整保留 `TARGET_SHRINK_RATIO = 0.24`、`MIN_SIDE_SHRINK_RATIO = 0.055`、坍缩边界（`orig_min_x`/`collapsed_min_x`/`collapsed_max_x`/`orig_max_x`）、`ARM_ANGLES = [-0.26, 0.26]`、光束半径与反空判定、三阶段重劈前冲速度、`shared_wound_receipt`、`boss_overhaul_live` 校验及 `_is_reduced_flash()` 减闪开关。
+  - 将 `CrownCollapseBarrierSet` 升级为象牙骨与鎏金边界方尖碑尖顶、地面锚定基座与绯红丝线谐振格网；将 `CrownKeyholeCrossBeam` 升级为锻金哥特匙孔徽章盾板、多层音叉谐振双轨光芯与非抗锯齿共鸣领环，并全面移除抗锯齿线框参数。
+- **专项回归与合同（`godot/scripts/r19_boss_overhaul_ch04_ch06_craft_validation.gd`、`.github/contracts/r19-boss-overhaul-ch04-ch06-craft.yml`）**：
+  - 覆盖五类核心危害/预警节点的预警、生效、消退与减闪模式渲染，通过 Headless 与原生 OpenGL3 零报错零泄漏校验，以及 `boss_ch03_ch04_overhaul_validation.gd`、`boss_ch05_ch06_overhaul_validation.gd`、`boss_stagger_combo_telegraph_validation.gd`、`boss_behavior_validation.gd` 与全部 Python 静态门禁。
+
+## 2026-12-19：第 1–3 章 Boss 进阶机制专属危险几何与前摇工艺精修（WP-R19-2）
+
+- 升级 `godot/scripts/boss_overhaul_rust_crown_guardian.gd`：完整保留 `CanopySporeShafts` 的 `0.65s` 预警、`0.36s` 爆发、`28px` 半宽判定、共享 `shared_wound_receipt`、`hostile_attack` 组与低闪烁开关，将原矩形与细线替换为穹顶铜钟冠冕共鸣光晕、带双股绯金神圣细丝的槽纹苔金孢子光帘、落地孢子花萼浮雕杯以及明确标注安全通道的地面阶梯标架，移除全部 GLES3 抗锯齿线参。
+- 升级 `godot/scripts/boss_overhaul_sunken_hammer_smith.gd`：完整保留 `CrimsonCrossSilkWeb` 的 `0.75s` 绷紧闪白预警、`0.30s` 爆发、`14px` 判定半径、`is_taut_flashing()`、`hits_point()` 与 `shared_wound_receipt` 契约，将纯直线与圆点替换为锻铁楔钉锚板、双股绯红白热谐振丝线、拨弦菱形驻波节点、渐收剪刃斜切倒角多边形与交汇火花熔渣，移除全部 GLES3 抗锯齿线参。
+- 升级 `godot/scripts/boss_overhaul_saltwhite_contract_judge.gd`：完整保留 `SaltCrystalStele`、`MantisCrossSlash`、`MantisAfterimage` 与 `SaltShardBurst` 的全部时序、受击盒、反击判定与低闪烁契约，为盐晶契碑补齐多棱面盐石倒角、双阶石座与鎏金契约封印刻纹（受损态含多叉裂纹微光），为十字斩升级鹅毛契刃渐收双斜面与火漆印中心，为残影与碎晶补齐羊皮银面纱折面与旋落双面盐晶折光，移除全部 GLES3 抗锯齿线参。
+- 新增 `godot/scripts/r19_boss_overhaul_ch01_ch03_craft_validation.gd` 与 `.github/contracts/r19-boss-overhaul-ch01-ch03-craft.yml`，本地与 CI 均覆盖 Headless 及原生 OpenGL3（0 错误、0 泄漏）以及 Ch01–Ch03 Boss 回归套件与仓库全部静态门禁。
+
 ## 2026-12-18：雕像厅三档陪练台建筑纹章与六区可选试炼钟碑／边界旗标／胜印工艺升级（R18-5）
 
 - **雕像厅三档陪练场工艺与六章建筑纹章（`godot/scripts/sparring_arena.gd`）**：
