@@ -1,9 +1,10 @@
 extends Node2D
-## Silksong-inspired highlight ritual setpieces controller:
+## 《绯线巡礼》 ceremonial highlight ritual setpieces controller:
 ##   A. Bell Shrine repose: gentle 1.08x camera breathing zoom-in (instant smooth 1.0x return
-##      on any move/jump/attack/menu input), rising warm-gold & crimson-silk micro-dust ring,
-##      bell chime ripples, and optional PlayerAcrobaticsRig.set_shrine_repose synergy.
-##   B. Weaver-altar black-ground crimson radial silk silhouette awakening (1.35s CanvasLayer
+##      on any move/jump/attack/menu input), warm chamber ritual halo, carved bronze bell-glyph
+##      filigree, tallow-gold harmonic rings, memory echo threads, rising crimson-silk filament
+##      motes, and optional PlayerAcrobaticsRig.set_shrine_repose synergy.
+##   B. Weaver-altar obsidian crimson radial silk silhouette awakening (1.35s CanvasLayer
 ##      bloom on first core pilgrimage ability pickup or Seal repair; non-blocking, early fade
 ##      on move/jump/close, silent during save/load restore).
 ##   C. Boss combat calligraphy scroll & vermilion seal stamp (1.4s non-blocking fade on arena
@@ -226,6 +227,7 @@ class DefeatedBossHuskNode extends Node2D:
 	var elapsed: float = 0.0
 	var settle_progress: float = 0.0
 	var _motion := DECORATIVE_MOTION.new()
+	var _last_motion_enabled: bool = true
 	var _wisp_phase := PackedFloat32Array()
 	var _wisp_offset_x := PackedFloat32Array()
 	var _wisp_speed := PackedFloat32Array()
@@ -235,6 +237,7 @@ class DefeatedBossHuskNode extends Node2D:
 	func _init() -> void:
 		name = HUSK_NODE_NAME
 		z_index = -1
+		_last_motion_enabled = DECORATIVE_MOTION.enabled
 		_wisp_phase.resize(WISP_COUNT)
 		_wisp_offset_x.resize(WISP_COUNT)
 		_wisp_speed.resize(WISP_COUNT)
@@ -279,6 +282,9 @@ class DefeatedBossHuskNode extends Node2D:
 		if settle_progress < 1.0:
 			settle_progress = minf(1.0, settle_progress + minf(delta, 0.1) * 4.2)
 			redraw = true
+		if DECORATIVE_MOTION.enabled != _last_motion_enabled:
+			_last_motion_enabled = DECORATIVE_MOTION.enabled
+			redraw = true
 		if _motion.step(self, delta):
 			elapsed = _motion.elapsed
 			redraw = true
@@ -289,10 +295,12 @@ class DefeatedBossHuskNode extends Node2D:
 		var settle := 1.0 - pow(1.0 - clampf(settle_progress, 0.0, 1.0), 3.0)
 		var drop_y := (1.0 - settle) * -10.0
 
-		# 1. Grounded arena ash & contact shadow pool (zero collision, behind player at z=-1).
+		# 1. Grounded arena ash, contact shadow pool & faint tallow-gold chamber ritual halo (z=-1).
 		draw_set_transform(Vector2(0.0, -2.0), 0.0, Vector2(1.0, 0.24))
+		draw_circle(Vector2.ZERO, 86.0, Color(0.92, 0.72, 0.36, 0.08))
 		draw_circle(Vector2.ZERO, 74.0, Color(0.02, 0.02, 0.03, 0.62))
 		draw_circle(Vector2.ZERO, 48.0, Color(0.08, 0.04, 0.05, 0.45))
+		draw_arc(Vector2.ZERO, 66.0, 0.0, TAU, 36, Color(0.88, 0.66, 0.34, 0.20), 1.3)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 		# 2. Severed crimson silk threads draped across the arena stone around the husk.
@@ -304,8 +312,7 @@ class DefeatedBossHuskNode extends Node2D:
 				Vector2(sx * 0.42, -14.0 + drop_y),
 				Vector2(sx, -1.0),
 				Color(0.68, 0.16, 0.23, 0.56),
-				1.6,
-				true
+				1.6
 			)
 			draw_arc(
 				Vector2(sx * 0.7, -2.0),
@@ -314,9 +321,22 @@ class DefeatedBossHuskNode extends Node2D:
 				TAU,
 				12,
 				Color(0.86, 0.24, 0.32, 0.34),
-				1.2,
-				true
+				1.2
 			)
+
+		# 2b. Gossamer ascending memory echo threads drifting above the fallen shell.
+		var motion_k := 1.0 if DECORATIVE_MOTION.enabled else 0.0
+		for echo_i in 3:
+			var ex := (-32.0 + float(echo_i) * 32.0) * dir_sign
+			var echo_h := 54.0 + float(echo_i % 2) * 18.0
+			var pts := PackedVector2Array()
+			for seg_i in 6:
+				var u := float(seg_i) / 5.0
+				var sw := sin(elapsed * 1.6 * motion_k + float(echo_i) * 1.7 + u * 3.8) * (3.5 * u)
+				pts.append(Vector2(ex + sw, -18.0 - u * echo_h + drop_y))
+			var echo_col := Color(0.92, 0.30, 0.38, 0.30) if echo_i == 1 else Color(0.95, 0.79, 0.46, 0.24)
+			draw_polyline(pts, echo_col, 1.15)
+			draw_circle(pts[4], 1.6, Color(echo_col.r, echo_col.g, echo_col.b, echo_col.a * 1.6))
 
 		# 3. Fallen weathered boss shell silhouette (uses real frame texture when present + hand-inked husk armor).
 		var tilt := 0.19 * dir_sign * settle
@@ -361,23 +381,23 @@ class DefeatedBossHuskNode extends Node2D:
 		draw_colored_polygon(carapace, shell_body)
 		draw_polyline(PackedVector2Array([
 			carapace[0], carapace[1], carapace[2], carapace[3], carapace[4], carapace[5], carapace[0]
-		]), shell_ink, 2.6, true)
-		draw_polyline(PackedVector2Array([carapace[1], carapace[2], carapace[3], carapace[4]]), shell_rim, 1.8, true)
+		]), shell_ink, 2.6)
+		draw_polyline(PackedVector2Array([carapace[1], carapace[2], carapace[3], carapace[4]]), shell_rim, 1.8)
 		# Fractured crown horns & glowing ember fissure lines on the fallen shell.
-		draw_line(Vector2(-18.0, -40.0 + drop_y), Vector2(-26.0, -56.0 + drop_y), shell_rim, 3.0, true)
-		draw_line(Vector2(4.0, -40.0 + drop_y), Vector2(10.0, -58.0 + drop_y), shell_rim, 2.8, true)
-		draw_line(Vector2(22.0, -34.0 + drop_y), Vector2(34.0, -47.0 + drop_y), shell_rim, 2.4, true)
+		draw_line(Vector2(-18.0, -40.0 + drop_y), Vector2(-26.0, -56.0 + drop_y), shell_rim, 3.0)
+		draw_line(Vector2(4.0, -40.0 + drop_y), Vector2(10.0, -58.0 + drop_y), shell_rim, 2.8)
+		draw_line(Vector2(22.0, -34.0 + drop_y), Vector2(34.0, -47.0 + drop_y), shell_rim, 2.4)
 		draw_polyline(PackedVector2Array([
 			Vector2(-8.0, -36.0 + drop_y),
 			Vector2(-2.0, -22.0 + drop_y),
 			Vector2(8.0, -11.0 + drop_y),
-		]), fissure, 1.8, true)
+		]), fissure, 1.8)
 
 		# 4. Gently rising residual soul-glimmer wisps (袅袅升腾的余魂微光).
 		for i in WISP_COUNT:
 			var cycle := fposmod(_wisp_phase[i] + elapsed * _wisp_speed[i], 1.0)
 			var wy := -14.0 - cycle * _wisp_height[i] + drop_y
-			var sway := sin(elapsed * 2.1 + float(i) * 1.37) * (6.0 + cycle * 10.0)
+			var sway := sin(elapsed * 2.1 * motion_k + float(i) * 1.37) * (6.0 + cycle * 10.0)
 			var wx := _wisp_offset_x[i] + sway
 			var fade := sin(cycle * PI)
 			var r := _wisp_radius[i] * (0.72 + 0.35 * (1.0 - cycle))
@@ -390,8 +410,7 @@ class DefeatedBossHuskNode extends Node2D:
 					Vector2(wx, wy + r),
 					Vector2(wx - sway * 0.18, wy + r + 8.0 * fade),
 					Color(core_col.r, core_col.g, core_col.b, core_col.a * 0.42),
-					1.1,
-					true
+					1.1
 				)
 
 
@@ -444,11 +463,14 @@ var _defeat_flash_allowed: bool = true
 var _defeat_boss_screen_pos: Vector2 = Vector2(780.0, 410.0)
 var _defeat_player_screen_pos: Vector2 = Vector2(460.0, 430.0)
 var _defeat_world_origin: Vector2 = Vector2.ZERO
+var _last_motion_enabled: bool = true
+var _last_canvas_origin: Vector2 = Vector2.INF
 
 
 func _init() -> void:
 	name = CONTROLLER_NAME
 	z_index = 16
+	_last_motion_enabled = DECORATIVE_MOTION.enabled
 	_mote_angles.resize(SHRINE_MOTE_COUNT)
 	_mote_radii.resize(SHRINE_MOTE_COUNT)
 	_mote_speeds.resize(SHRINE_MOTE_COUNT)
@@ -1046,6 +1068,14 @@ func _process(delta: float) -> void:
 		return
 	var dt := minf(delta, 0.1)
 	var need_world_redraw := false
+	if DECORATIVE_MOTION.enabled != _last_motion_enabled:
+		_last_motion_enabled = DECORATIVE_MOTION.enabled
+		need_world_redraw = true
+	if _shrine_dust_timer > 0.0 or boss_defeat_active:
+		var canvas_origin := get_global_transform_with_canvas().origin
+		if canvas_origin.is_finite() and (not _last_canvas_origin.is_finite() or canvas_origin.distance_squared_to(_last_canvas_origin) > 1.0):
+			_last_canvas_origin = canvas_origin
+			need_world_redraw = true
 
 	# --- Setpiece A: Shrine Repose & 1.08x Camera Breathing Zoom ---
 	if shrine_repose_active or _camera_zoom_owned or _shrine_dust_timer > 0.0:
@@ -1128,6 +1158,7 @@ func _process(delta: float) -> void:
 			boss_defeat_active = false
 			if is_instance_valid(defeat_flash_layer):
 				defeat_flash_layer.visible = false
+			need_world_redraw = true
 		else:
 			if is_instance_valid(defeat_flash_layer):
 				defeat_flash_layer.queue_redraw()
@@ -1139,28 +1170,85 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	# World-space Setpiece A: Bell Shrine golden-crimson rising dust motes & acoustic ripples.
+	# World-space Setpiece A: Bell Shrine repose ritual halo, bronze bell-glyph filigree,
+	# tallow-gold harmonic rings, memory echo threads, and rising crimson-silk filament motes.
 	if _shrine_dust_timer > 0.0:
 		var prog := clampf(1.0 - _shrine_dust_timer / SHRINE_DUST_DURATION, 0.0, 1.0)
 		var env := sin(clampf(prog * 1.15, 0.0, 1.0) * PI)
 		var center := _shrine_world_origin + Vector2(0.0, -24.0)
+		var motion_scale := 1.0 if DECORATIVE_MOTION.enabled else 0.0
+		var t_sec := prog * SHRINE_DUST_DURATION * motion_scale
+		var pulse := 1.0 + sin(_shrine_breath_clock * 2.4) * 0.04 * motion_scale
 
-		# 3 staggered concentric golden bell-chime ripples.
+		# 1. Warm chamber ritual halo & inscribed sanctum floor bezel.
+		var halo_c := _shrine_world_origin + Vector2(0.0, -26.0)
+		draw_circle(halo_c, 92.0 * pulse, Color(0.95, 0.77, 0.42, env * 0.075))
+		draw_circle(halo_c, 56.0 * pulse, Color(0.91, 0.28, 0.36, env * 0.065))
+		draw_set_transform(_shrine_world_origin + Vector2(0.0, -2.0), 0.0, Vector2(1.0, 0.28))
+		draw_arc(Vector2.ZERO, 64.0, 0.0, TAU, 36, Color(0.93, 0.76, 0.42, env * 0.34), 1.4)
+		for tick_i in 8:
+			var ta := float(tick_i) * TAU / 8.0 + t_sec * 0.14
+			var td := Vector2.from_angle(ta)
+			draw_line(td * 58.0, td * 69.0, Color(0.96, 0.82, 0.48, env * 0.42), 1.3)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+		# 2. Subtle carved bronze bell-glyph filigree hovering above shrine crown.
+		var glyph_c := _shrine_world_origin + Vector2(0.0, -44.0)
+		var bronze_col := Color(0.84, 0.67, 0.38, env * 0.46)
+		var bronze_hi := Color(0.98, 0.88, 0.60, env * 0.56)
+		var bell_outline := PackedVector2Array([
+			glyph_c + Vector2(-18.0, 14.0),
+			glyph_c + Vector2(-13.0, -6.0),
+			glyph_c + Vector2(0.0, -22.0),
+			glyph_c + Vector2(13.0, -6.0),
+			glyph_c + Vector2(18.0, 14.0),
+			glyph_c + Vector2(-18.0, 14.0),
+		])
+		draw_polyline(bell_outline, bronze_col, 1.5)
+		draw_arc(glyph_c, 26.0 * pulse, -PI * 0.82, -PI * 0.18, 16, bronze_hi, 1.15)
+		draw_arc(glyph_c, 26.0 * pulse, PI * 0.18, PI * 0.82, 16, bronze_col, 1.15)
+		var eye_pts := PackedVector2Array([
+			glyph_c + Vector2(0.0, -10.0),
+			glyph_c + Vector2(6.5, 0.0),
+			glyph_c + Vector2(0.0, 10.0),
+			glyph_c + Vector2(-6.5, 0.0),
+			glyph_c + Vector2(0.0, -10.0),
+		])
+		draw_polyline(eye_pts, bronze_hi, 1.2)
+		draw_circle(glyph_c, 2.2, Color(0.93, 0.28, 0.36, env * 0.68))
+
+		# 3. Staggered warm tallow-gold harmonic rings & acoustic overtone hairlines.
 		for r_idx in 3:
 			var r_prog := clampf((prog - float(r_idx) * 0.12) / 0.72, 0.0, 1.0)
 			if r_prog <= 0.0 or r_prog >= 1.0:
 				continue
-			var radius := lerpf(18.0, 138.0 + float(r_idx) * 22.0, 1.0 - pow(1.0 - r_prog, 2.2))
-			var r_alpha := (1.0 - r_prog) * 0.64
-			var ring_col := Color(0.96, 0.80, 0.42, r_alpha) if r_idx != 1 else Color(0.92, 0.30, 0.38, r_alpha * 0.82)
+			var radius := lerpf(18.0, 142.0 + float(r_idx) * 22.0, 1.0 - pow(1.0 - r_prog, 2.2))
+			var r_alpha := (1.0 - r_prog) * 0.66
+			var ring_col := Color(0.96, 0.81, 0.44, r_alpha) if r_idx != 1 else Color(0.92, 0.30, 0.38, r_alpha * 0.84)
+			var overtone_col := Color(0.99, 0.90, 0.64, r_alpha * 0.42)
 			var ring_pos := _shrine_world_origin + Vector2(0.0, -6.0 - r_prog * 22.0)
 			draw_set_transform(ring_pos, 0.0, Vector2(1.0, 0.32))
-			draw_arc(Vector2.ZERO, radius, 0.0, TAU, 36, ring_col, lerpf(2.8, 1.1, r_prog), true)
+			draw_arc(Vector2.ZERO, radius, 0.0, TAU, 36, ring_col, lerpf(2.8, 1.1, r_prog))
+			draw_arc(Vector2.ZERO, maxf(8.0, radius - 6.0), 0.0, TAU, 32, overtone_col, 1.0)
+			for b_i in 4:
+				var ba := float(b_i) * PI * 0.5 + r_prog * 1.4 * motion_scale
+				draw_circle(Vector2.from_angle(ba) * radius, 2.2, overtone_col)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-		# Spiraling warm-gold & crimson-silk micro-dust ring ascending around the shrine.
-		var motion_scale := 1.0 if DECORATIVE_MOTION.enabled else 0.0
-		var t_sec := prog * SHRINE_DUST_DURATION * motion_scale
+		# 4. Delicate ascending memory echo threads weaving around the bell shrine.
+		for th_i in 4:
+			var base_x := _shrine_world_origin.x + (-46.0 + float(th_i) * 30.6)
+			var th_h := 88.0 + float(th_i % 2) * 26.0
+			var th_pts := PackedVector2Array()
+			for s_i in 7:
+				var u := float(s_i) / 6.0
+				var sw := sin(t_sec * 2.2 + float(th_i) * 1.65 + u * 4.2) * (5.0 * u)
+				th_pts.append(Vector2(base_x + sw, _shrine_world_origin.y - 6.0 - u * th_h))
+			var th_col := Color(0.93, 0.27, 0.36, env * 0.42) if (th_i % 2 == 0) else Color(0.97, 0.82, 0.48, env * 0.38)
+			draw_polyline(th_pts, th_col, 1.15)
+			draw_circle(th_pts[5], 1.8, Color(th_col.r, th_col.g, th_col.b, env * 0.72))
+
+		# 5. Rising tallow-gold embers & delicate crimson-silk filament motes.
 		for i in SHRINE_MOTE_COUNT:
 			var ang := _mote_angles[i] + t_sec * (0.95 if i % 2 == 0 else -0.75)
 			var rad := _mote_radii[i] + sin(t_sec * 2.4 + float(i)) * 7.0
@@ -1177,26 +1265,30 @@ func _draw() -> void:
 			draw_circle(Vector2(mx, my), sz * 2.1, Color(m_col.r, m_col.g, m_col.b, alpha * 0.28))
 			draw_circle(Vector2(mx, my), sz, m_col)
 			if is_crimson:
-				draw_line(
+				var tail := PackedVector2Array([
 					Vector2(mx, my),
-					Vector2(mx - cos(ang) * 4.5, my + 8.5),
-					Color(m_col.r, m_col.g, m_col.b, alpha * 0.52),
-					1.15,
-					true
-				)
+					Vector2(mx - cos(ang) * 3.2, my + 5.2),
+					Vector2(mx - cos(ang) * 6.0, my + 11.5),
+				])
+				draw_polyline(tail, Color(m_col.r, m_col.g, m_col.b, alpha * 0.56), 1.15)
+			else:
+				var glint := sz * 1.9
+				draw_line(Vector2(mx - glint, my), Vector2(mx + glint, my), Color(1.0, 0.95, 0.78, alpha * 0.55), 1.0)
+				draw_line(Vector2(mx, my - glint), Vector2(mx, my + glint), Color(1.0, 0.95, 0.78, alpha * 0.55), 1.0)
 
 	# World-space Setpiece C2: Piercing crimson silk light beams radiating from defeated boss.
 	if boss_defeat_active and _defeat_world_origin.is_finite():
 		var b_prog := clampf(_defeat_elapsed / BOSS_DEFEAT_BEAM_DURATION, 0.0, 1.0)
 		var beam_fade := 1.0 - b_prog * b_prog
 		var hub := _defeat_world_origin + Vector2(0.0, -38.0)
+		draw_arc(hub, lerpf(16.0, 168.0, 1.0 - pow(1.0 - b_prog, 2.2)), 0.0, TAU, 36, Color(0.96, 0.80, 0.46, beam_fade * 0.55), lerpf(2.6, 1.0, b_prog))
 		for b_i in 12:
 			var angle := float(b_i) * TAU / 12.0 + 0.19 * sin(float(b_i) * 2.3)
 			var dir := Vector2.from_angle(angle)
 			var inner := 12.0 + b_prog * 44.0
 			var outer := lerpf(90.0, 320.0 + float(b_i % 3) * 58.0, 1.0 - pow(1.0 - b_prog, 2.4))
 			var col := Color(0.93, 0.22, 0.31, beam_fade * 0.78) if (b_i % 3 != 0) else Color(0.98, 0.84, 0.52, beam_fade * 0.72)
-			draw_line(hub + dir * inner, hub + dir * outer, col, lerpf(3.8, 1.1, b_prog), true)
+			draw_line(hub + dir * inner, hub + dir * outer, col, lerpf(3.8, 1.1, b_prog))
 
 
 func _draw_weaver_overlay(canvas: Control) -> void:
@@ -1221,25 +1313,32 @@ func _draw_weaver_overlay(canvas: Control) -> void:
 		var is_gold := (i % 4 == 0)
 		var strand_col := Color(0.95, 0.78, 0.42, 0.58) if is_gold else Color(0.91, 0.19, 0.29, 0.74)
 		var w := 2.4 if is_gold else (2.8 if i % 2 == 0 else 1.4)
-		canvas.draw_line(center + dir * r_in, center + dir * r_out, strand_col, w, true)
+		canvas.draw_line(center + dir * r_in, center + dir * r_out, strand_col, w)
 
-	# 3. Concentric Weaver sacred silk rings & needle-eye geometric mandala.
+	# 3. Concentric Weaver sacred silk rings, memory-echo catenary loops & needle-eye geometric mandala.
 	var outer_r := lerpf(72.0, 134.0, burst_ease)
 	var inner_r := lerpf(46.0, 88.0, burst_ease)
+	canvas.draw_circle(center, outer_r + 16.0, Color(0.94, 0.76, 0.42, 0.08))
 	canvas.draw_circle(center, outer_r + 12.0, Color(0.54, 0.08, 0.15, 0.22))
 	canvas.draw_circle(center, inner_r, Color(0.03, 0.015, 0.025, 0.94))
-	canvas.draw_arc(center, outer_r, 0.0, TAU, 64, Color(0.91, 0.21, 0.31, 0.88), 2.8, true)
-	canvas.draw_arc(center, outer_r - 9.0, 0.0, TAU, 56, Color(0.95, 0.78, 0.44, 0.64), 1.4, true)
-	canvas.draw_arc(center, inner_r, 0.0, TAU, 48, Color(0.93, 0.25, 0.34, 0.90), 2.2, true)
+	canvas.draw_arc(center, outer_r, 0.0, TAU, 64, Color(0.91, 0.21, 0.31, 0.88), 2.8)
+	canvas.draw_arc(center, outer_r - 9.0, 0.0, TAU, 56, Color(0.95, 0.78, 0.44, 0.64), 1.4)
+	canvas.draw_arc(center, inner_r, 0.0, TAU, 48, Color(0.93, 0.25, 0.34, 0.90), 2.2)
 
 	for p_i in 8:
 		var a0 := float(p_i) * TAU / 8.0 - spin * 0.45
+		var a1 := float(p_i + 1) * TAU / 8.0 - spin * 0.45
 		var p_tip := center + Vector2.from_angle(a0) * (outer_r + 16.0)
 		var p_l := center + Vector2.from_angle(a0 - 0.11) * inner_r
 		var p_r := center + Vector2.from_angle(a0 + 0.11) * inner_r
-		canvas.draw_polyline(PackedVector2Array([p_l, p_tip, p_r]), Color(0.95, 0.79, 0.45, 0.74), 1.6, true)
+		canvas.draw_polyline(PackedVector2Array([p_l, p_tip, p_r]), Color(0.95, 0.79, 0.45, 0.74), 1.6)
+		# Delicate memory-echo silk catenary thread linking adjacent ritual points.
+		var p_next := center + Vector2.from_angle(a1) * (outer_r + 16.0)
+		var p_mid := center + Vector2.from_angle((a0 + a1) * 0.5) * (outer_r + 4.0)
+		canvas.draw_polyline(PackedVector2Array([p_tip, p_mid, p_next]), Color(0.92, 0.26, 0.34, 0.40), 1.1)
+		canvas.draw_circle(p_tip, 2.4, Color(0.98, 0.86, 0.56, 0.86))
 
-	# 4. Crisp black-and-crimson Weaver pilgrim silhouette crest at the center of the loom ring.
+	# 4. Crisp obsidian-and-crimson Weaver pilgrim silhouette crest at the center of the loom ring.
 	var crest_halo := Color(0.92, 0.20, 0.30, 0.86)
 	canvas.draw_circle(center, 44.0, crest_halo)
 	var cloak_poly := PackedVector2Array([
@@ -1260,8 +1359,8 @@ func _draw_weaver_overlay(canvas: Control) -> void:
 		center + Vector2(0.0, -28.0),
 		center + Vector2(5.0, -24.0),
 		center + Vector2(13.0, -40.0),
-	]), Color(0.03, 0.02, 0.03, 0.98), 4.2, true)
-	canvas.draw_line(center + Vector2(-46.0, 18.0), center + Vector2(48.0, -22.0), Color(0.98, 0.92, 0.80, 0.94), 2.4, true)
+	]), Color(0.03, 0.02, 0.03, 0.98), 4.2)
+	canvas.draw_line(center + Vector2(-46.0, 18.0), center + Vector2(48.0, -22.0), Color(0.98, 0.92, 0.80, 0.94), 2.4)
 
 	# 5. Unfurling Weaver inscription scroll banner behind the labels (y = 432..552).
 	var scroll_w := lerpf(240.0, 660.0, burst_ease)
@@ -1271,22 +1370,19 @@ func _draw_weaver_overlay(canvas: Control) -> void:
 		Vector2(scroll_rect.position.x - 18.0, scroll_rect.position.y),
 		Vector2(scroll_rect.end.x + 18.0, scroll_rect.position.y),
 		Color(0.91, 0.22, 0.31, 0.88),
-		2.2,
-		true
+		2.2
 	)
 	canvas.draw_line(
 		Vector2(scroll_rect.position.x + 22.0, scroll_rect.position.y + 4.0),
 		Vector2(scroll_rect.end.x - 22.0, scroll_rect.position.y + 4.0),
 		Color(0.94, 0.78, 0.44, 0.62),
-		1.2,
-		true
+		1.2
 	)
 	canvas.draw_line(
 		Vector2(scroll_rect.position.x - 18.0, scroll_rect.end.y),
 		Vector2(scroll_rect.end.x + 18.0, scroll_rect.end.y),
 		Color(0.91, 0.22, 0.31, 0.88),
-		2.2,
-		true
+		2.2
 	)
 	for side: float in [-1.0, 1.0]:
 		var sx := scroll_rect.position.x if side < 0.0 else scroll_rect.end.x
@@ -1294,8 +1390,15 @@ func _draw_weaver_overlay(canvas: Control) -> void:
 			Vector2(sx, scroll_rect.position.y - 8.0),
 			Vector2(sx, scroll_rect.end.y + 8.0),
 			Color(0.94, 0.78, 0.44, 0.84),
-			2.4,
-			true
+			2.4
+		)
+		canvas.draw_circle(Vector2(sx, scroll_rect.position.y - 10.0), 3.6, Color(0.94, 0.78, 0.44, 0.90))
+		canvas.draw_circle(Vector2(sx, scroll_rect.end.y + 10.0), 3.6, Color(0.94, 0.78, 0.44, 0.90))
+		canvas.draw_line(
+			Vector2(sx, scroll_rect.end.y + 13.0),
+			Vector2(sx + side * 4.0, scroll_rect.end.y + 26.0),
+			Color(0.90, 0.22, 0.31, 0.74),
+			1.8
 		)
 
 
@@ -1317,6 +1420,11 @@ func _draw_boss_calligraphy(scroll: Control) -> void:
 		Vector2(left_x - 10.0, 64.0),
 	])
 	scroll.draw_colored_polygon(brush_poly, Color(0.035, 0.030, 0.038, 0.88))
+	scroll.draw_polyline(
+		PackedVector2Array([brush_poly[1], brush_poly[2], brush_poly[3], brush_poly[4]]),
+		Color(0.86, 0.70, 0.40, 0.28),
+		1.2
+	)
 	# Feibai dry-brush ink streaks trailing off the left edge.
 	for bristle_i in 5:
 		var by := 18.0 + float(bristle_i) * 18.0
@@ -1325,8 +1433,7 @@ func _draw_boss_calligraphy(scroll: Control) -> void:
 			Vector2(left_x + 8.0, by),
 			Vector2(left_x - b_len, by + float(bristle_i - 2) * 1.6),
 			Color(0.04, 0.035, 0.045, 0.64 - float(bristle_i) * 0.08),
-			4.6 - float(bristle_i) * 0.5,
-			true
+			4.6 - float(bristle_i) * 0.5
 		)
 
 	# 2. Crimson silk divider line & gold calligraphy hairlines.
@@ -1334,18 +1441,16 @@ func _draw_boss_calligraphy(scroll: Control) -> void:
 		Vector2(left_x + 28.0, 62.0),
 		Vector2(466.0, 62.0),
 		Color(0.88, 0.21, 0.29, 0.86),
-		2.0,
-		true
+		2.0
 	)
 	scroll.draw_line(
 		Vector2(left_x + 56.0, 65.5),
 		Vector2(466.0, 65.5),
 		Color(0.93, 0.77, 0.44, 0.48),
-		1.0,
-		true
+		1.0
 	)
 
-	# 3. Hand-carved vermilion hanko seal stamp (副标题印章) on the right.
+	# 3. Hand-carved vermilion hanko seal stamp (副标题印章) & silk cord tassel on the right.
 	var seal_rect := Rect2(482.0, 24.0, 54.0, 54.0)
 	scroll.draw_rect(seal_rect.grow(2.0), Color(0.18, 0.04, 0.05, 0.72))
 	scroll.draw_rect(seal_rect, Color(0.76, 0.14, 0.18, 0.94))
@@ -1354,9 +1459,16 @@ func _draw_boss_calligraphy(scroll: Control) -> void:
 		Vector2(seal_rect.position.x + 6.0, seal_rect.get_center().y),
 		Vector2(seal_rect.end.x - 6.0, seal_rect.get_center().y),
 		Color(0.98, 0.94, 0.86, 0.34),
-		1.0,
-		true
+		1.0
 	)
+	var tassel_x := seal_rect.get_center().x
+	scroll.draw_line(
+		Vector2(tassel_x, seal_rect.end.y + 2.0),
+		Vector2(tassel_x, seal_rect.end.y + 18.0),
+		Color(0.88, 0.20, 0.28, 0.82),
+		2.0
+	)
+	scroll.draw_circle(Vector2(tassel_x, seal_rect.end.y + 5.0), 2.2, Color(0.94, 0.78, 0.44, 0.88))
 
 
 func _draw_boss_defeat_overlay(canvas: Control) -> void:
@@ -1376,7 +1488,7 @@ func _draw_boss_defeat_overlay(canvas: Control) -> void:
 			var dir := Vector2.from_angle(ang)
 			var r0 := 68.0 + float(s_i % 3) * 18.0
 			var r1 := 680.0
-			canvas.draw_line(b_pos + dir * r0, b_pos + dir * r1, ink, 3.6 if s_i % 2 == 0 else 1.8, true)
+			canvas.draw_line(b_pos + dir * r0, b_pos + dir * r1, ink, 3.6 if s_i % 2 == 0 else 1.8)
 
 		# Boss inverted black impact silhouette + white fracture slash across its core.
 		var boss_sil := PackedVector2Array([
@@ -1388,7 +1500,7 @@ func _draw_boss_defeat_overlay(canvas: Control) -> void:
 			b_pos + Vector2(64.0, 46.0),
 		])
 		canvas.draw_colored_polygon(boss_sil, ink)
-		canvas.draw_line(b_pos + Vector2(-96.0, 28.0), b_pos + Vector2(104.0, -36.0), Color(0.99, 0.98, 0.96, bg_alpha), 5.5, true)
+		canvas.draw_line(b_pos + Vector2(-96.0, 28.0), b_pos + Vector2(104.0, -36.0), Color(0.99, 0.98, 0.96, bg_alpha), 5.5)
 
 		# Protagonist inverted black silhouette in striking stance.
 		var p_pos := _defeat_player_screen_pos
@@ -1410,14 +1522,23 @@ func _draw_boss_defeat_overlay(canvas: Control) -> void:
 		var inner := 16.0 + beam_prog * 70.0
 		var outer := lerpf(140.0, 780.0, 1.0 - pow(1.0 - beam_prog, 2.5))
 		var col := Color(0.92, 0.20, 0.30, beam_alpha) if (i % 4 != 0) else Color(0.97, 0.81, 0.46, beam_alpha * 0.85)
-		canvas.draw_line(b_pos + dir * inner, b_pos + dir * outer, col, lerpf(4.4, 1.2, beam_prog), true)
+		canvas.draw_line(b_pos + dir * inner, b_pos + dir * outer, col, lerpf(4.4, 1.2, beam_prog))
+	var main_ring_r := lerpf(24.0, 260.0, 1.0 - pow(1.0 - beam_prog, 2.2))
 	canvas.draw_arc(
 		b_pos,
-		lerpf(24.0, 260.0, 1.0 - pow(1.0 - beam_prog, 2.2)),
+		main_ring_r,
 		0.0,
 		TAU,
 		48,
 		Color(0.92, 0.22, 0.31, beam_alpha * 0.75),
-		lerpf(3.4, 1.0, beam_prog),
-		true
+		lerpf(3.4, 1.0, beam_prog)
+	)
+	canvas.draw_arc(
+		b_pos,
+		maxf(12.0, main_ring_r * 0.78),
+		0.0,
+		TAU,
+		40,
+		Color(0.97, 0.82, 0.48, beam_alpha * 0.48),
+		lerpf(1.8, 0.8, beam_prog)
 	)
