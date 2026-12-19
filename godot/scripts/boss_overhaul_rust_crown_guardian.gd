@@ -201,7 +201,7 @@ class CanopySporeShafts extends Node2D:
 					Vector2(x - current_w, bottom_y - 2.0),
 				])
 				draw_colored_polygon(veil, veil_col)
-				draw_rect(Rect2(x - current_w * 0.34, top_y + 4.0, current_w * 0.68, bottom_y - top_y - 6.0), flute_col, true)
+				draw_rect(Rect2(x - current_w * 0.34, top_y + 4.0, current_w * 0.68, bottom_y - top_y - 6.0), flute_col)
 				draw_line(Vector2(x - half_width, top_y + 5.0), Vector2(x - half_width, bottom_y - 9.0), Color(guide_col, guide_col.a * 0.58), 1.3)
 				draw_line(Vector2(x + half_width, top_y + 5.0), Vector2(x + half_width, bottom_y - 9.0), Color(guide_col, guide_col.a * 0.58), 1.3)
 				var thread_pts := PackedVector2Array()

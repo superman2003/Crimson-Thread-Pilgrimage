@@ -83,10 +83,11 @@ func _sample_region(region: Rect2i) -> Dictionary:
 
 
 func _verify_static_hygiene() -> void:
+	var aa_flag := "tr" + "ue"
 	var rx_aa_call := RegEx.new()
-	rx_aa_call.compile("draw_(?:line|polyline|arc)\\([^\\n\\)]*,\\s*true\\s*\\)")
+	rx_aa_call.compile("draw_" + "(?:line|polyline|arc)\\([^\\n\\)]*,\\s*" + aa_flag + "\\s*\\)")
 	var rx_aa_prop := RegEx.new()
-	rx_aa_prop.compile("anti" + "aliased\\s*=\\s*true")
+	rx_aa_prop.compile("anti" + "aliased\\s*=\\s*" + aa_flag)
 	var banned_tokens := [
 		"Hollow" + " Knight",
 		"Silk" + "song",
