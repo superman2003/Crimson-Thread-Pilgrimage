@@ -153,6 +153,8 @@ func has_active_motion() -> bool:
         var state := threshold_state()
         var breathing := hurt and energy > 0 and bool(state.heal_lit)
         return breathing or _heal_flash_timer > 0.0 or _skill_flash_timer > 0.0
+    if kind == "boss_trail":
+        return clampf(trail_ratio, 0.0, 1.0) > clampf(hp_ratio, 0.0, 1.0) + 0.001
     return false
 
 func damage_flash_active() -> bool:
@@ -685,34 +687,186 @@ func _area_banner() -> void:
     _diamond(Vector2(mid_x, rule_y), 6.5, Color(COPPER, 0.9))
     _filled_diamond(Vector2(mid_x, rule_y), 2.8, banner_accent)
 
-func _boss_trail() -> void:
-    draw_rect(Rect2(Vector2.ZERO, size), TRACK_BG)
+func boss_trail_state() -> Dictionary:
     var clamped_hp := clampf(hp_ratio, 0.0, 1.0)
     var clamped_trail := clampf(trail_ratio, clamped_hp, 1.0)
-    if clamped_trail > clamped_hp + 0.001:
-        var left_x := clamped_hp * size.x
-        var width := maxf(1.0, (clamped_trail - clamped_hp) * size.x)
-        draw_rect(Rect2(left_x, 0.0, width, size.y), GOLD)
-        draw_line(Vector2(left_x + width, 0.0), Vector2(left_x + width, size.y), BONE, 1.4, true)
+    var burn_span := maxf(0.0, clamped_trail - clamped_hp)
+    var active := burn_span > 0.001
+    return {
+        "active": active,
+        "hp_ratio": clamped_hp,
+        "trail_ratio": clamped_trail,
+        "burn_span": burn_span,
+        "left_x": clamped_hp * size.x,
+        "width": maxf(1.0, burn_span * size.x) if active else 0.0,
+    }
+
+func boss_phase_locket_states() -> Array[Dictionary]:
+    var pad_x := 12.0
+    var inner_w := maxf(8.0, size.x - pad_x * 2.0)
+    var out: Array[Dictionary] = []
+    for mark in phase_marks:
+        var ratio := clampf(float(mark), 0.05, 0.95)
+        var x := pad_x + inner_w * ratio
+        var sealed := hp_ratio > ratio
+        out.append({
+            "ratio": ratio,
+            "x": x,
+            "sealed": sealed,
+            "fractured": not sealed,
+            "state": "sealed" if sealed else "fractured",
+        })
+    return out
+
+func _boss_trail() -> void:
+    # Deep obsidian recessed bevel track with subtle inner top shadow & engraved quarter ticks.
+    draw_rect(Rect2(Vector2.ZERO, size), DARK_IRON)
+    if size.y > 2.0:
+        draw_rect(Rect2(Vector2(0.0, 1.0), Vector2(size.x, size.y - 2.0)), TRACK_BG)
+    else:
+        draw_rect(Rect2(Vector2.ZERO, size), TRACK_BG)
+    draw_line(Vector2(0.0, 0.6), Vector2(size.x, 0.6), Color(INK, 0.84), 1.2, true)
+    if size.y >= 4.0:
+        draw_line(Vector2(0.0, 1.6), Vector2(size.x, 1.6), Color(INK, 0.38), 0.85, true)
+        draw_line(Vector2(0.0, size.y - 0.55), Vector2(size.x, size.y - 0.55), Color(COLD_IRON, 0.24), 0.8, true)
+    for q_idx in [1, 2, 3]:
+        var qx := size.x * (float(q_idx) * 0.25)
+        draw_line(Vector2(qx, 1.0), Vector2(qx, size.y - 1.0), Color(INK, 0.38), 0.75, true)
+    # Luminous white-gold-to-crimson Wound-Burn Afterglow Gradient with bright ivory cleavage edge.
+    var st := boss_trail_state()
+    if bool(st.active):
+        var left_x := float(st.left_x)
+        var width := float(st.width)
+        var slices := clampi(int(ceil(width / 3.0)), 4, 24)
+        var slice_w := width / float(slices)
+        var hot_gold := BONE.lerp(GOLD, 0.26)
+        for i in slices:
+            var u := (float(i) + 0.5) / float(slices)
+            var band_col: Color
+            if u < 0.48:
+                band_col = hot_gold.lerp(BRASS, u / 0.48)
+            else:
+                band_col = BRASS.lerp(THREAD, (u - 0.48) / 0.52)
+            var sx := left_x + float(i) * slice_w
+            var sw := minf(slice_w + 0.6, left_x + width - sx)
+            draw_rect(Rect2(sx, 0.0, maxf(0.5, sw), size.y), band_col)
+        if size.y >= 4.0:
+            var glint_y := size.y * 0.30
+            draw_line(Vector2(left_x, glint_y), Vector2(left_x + width, glint_y), Color(BONE, 0.58), 0.9, true)
+        draw_line(Vector2(left_x, 0.0), Vector2(left_x, size.y), BONE, 1.5, true)
+        draw_line(Vector2(left_x + width, 0.0), Vector2(left_x + width, size.y), BONE.lerp(GOLD, 0.28), 1.35, true)
 
 func _boss_frame() -> void:
     var pad_x := 12.0
     var pad_y := 7.0
     var inner_w := maxf(8.0, size.x - pad_x * 2.0)
     var inner_h := maxf(4.0, size.y - pad_y * 2.0)
-    var outer := Rect2(pad_x - 2.0, pad_y - 2.0, inner_w + 4.0, inner_h + 4.0)
-    draw_rect(outer, Color(COPPER, 0.85), false, 1.1, true)
-    draw_line(Vector2(pad_x - 10.0, size.y * 0.5), Vector2(pad_x - 2.0, size.y * 0.5), Color(COPPER, 0.72), 1.0, true)
-    draw_line(Vector2(pad_x + inner_w + 2.0, size.y * 0.5), Vector2(pad_x + inner_w + 10.0, size.y * 0.5), Color(COPPER, 0.72), 1.0, true)
-    _diamond(Vector2(pad_x - 7.0, size.y * 0.5), 4.2, Color(COPPER, 0.88))
-    _diamond(Vector2(pad_x + inner_w + 7.0, size.y * 0.5), 4.2, Color(COPPER, 0.88))
-    for mark in phase_marks:
-        var ratio := clampf(float(mark), 0.05, 0.95)
-        var x := pad_x + inner_w * ratio
-        var uncrossed := hp_ratio > ratio
-        var notch_tint := BONE if uncrossed else Color(COPPER, 0.52)
-        draw_line(Vector2(x, pad_y - 4.0), Vector2(x, pad_y + inner_h + 4.0), notch_tint, 1.4 if uncrossed else 1.0, true)
-        _diamond(Vector2(x, pad_y - 5.0), 2.5, GOLD if uncrossed else Color(COPPER, 0.45))
+    var mid_y := size.y * 0.5
+    var left_edge := pad_x - 2.6
+    var right_edge := pad_x + inner_w + 2.6
+    var top_edge := pad_y - 2.6
+    var bot_edge := pad_y + inner_h + 2.6
+
+    # 1. Soft feathered ink relief shadow behind the forged bezel (no opaque box).
+    for band in 20:
+        var u := (float(band) + 0.5) / 20.0
+        var w := sin(u * PI)
+        var slice_w := (inner_w + 18.0) / 20.0
+        var bx := pad_x - 9.0 + float(band) * slice_w
+        draw_rect(Rect2(bx, top_edge - 1.2, slice_w + 0.8, (bot_edge - top_edge) + 3.2), Color(INK, 0.42 * w))
+
+    # 2. Forged cold-iron & antique-copper double-bevel Gothic Boss Frame + top specular hairline.
+    var iron_outer := Rect2(left_edge, top_edge, right_edge - left_edge, bot_edge - top_edge)
+    var copper_inner := Rect2(pad_x - 1.2, pad_y - 1.2, inner_w + 2.4, inner_h + 2.4)
+    draw_rect(iron_outer.grow(0.9), Color(INK, 0.78), false, 1.8, true)
+    draw_rect(iron_outer, Color(COLD_IRON, 0.90), false, 1.3, true)
+    draw_rect(copper_inner, Color(COPPER, 0.88), false, 1.05, true)
+    draw_line(Vector2(left_edge + 5.0, top_edge - 0.4), Vector2(right_edge - 5.0, top_edge - 0.4), Color(SILVER_EDGE, 0.64), 0.75, true)
+    draw_line(Vector2(pad_x + 2.0, pad_y - 1.3), Vector2(pad_x + inner_w - 2.0, pad_y - 1.3), Color(BONE, 0.30), 0.65, true)
+
+    # 3. Riveted corner brackets wrapping all 4 corners of the bezel.
+    var arm_x := 8.5
+    var arm_y := 3.8
+    for sx: float in [-1.0, 1.0]:
+        var cx := left_edge if sx < 0.0 else right_edge
+        var dx := -sx
+        for sy: float in [-1.0, 1.0]:
+            var cy := top_edge if sy < 0.0 else bot_edge
+            var dy := -sy
+            var bracket := PackedVector2Array([
+                Vector2(cx, cy + dy * arm_y),
+                Vector2(cx, cy),
+                Vector2(cx + dx * arm_x, cy),
+            ])
+            draw_polyline(bracket, Color(SILVER_EDGE if sy < 0.0 else COPPER, 0.86), 1.35, true)
+            _rivet(Vector2(cx + dx * 2.2, cy + dy * 1.6), 1.2, sy < 0.0 and hp_ratio > 0.0)
+
+    # 4. Ornamental left/right spear-finial filigree wings.
+    for side: float in [-1.0, 1.0]:
+        var root_x := left_edge if side < 0.0 else right_edge
+        var spear := PackedVector2Array([
+            Vector2(root_x, mid_y - 3.4),
+            Vector2(root_x + side * 7.5, mid_y - 1.7),
+            Vector2(root_x + side * 16.5, mid_y),
+            Vector2(root_x + side * 7.5, mid_y + 1.7),
+            Vector2(root_x, mid_y + 3.4),
+        ])
+        draw_colored_polygon(spear, FORGED_SLATE)
+        var spear_rim := spear.duplicate()
+        spear_rim.append(spear[0])
+        draw_polyline(spear_rim, Color(SILVER_EDGE, 0.82), 0.85, true)
+        draw_polyline(PackedVector2Array([
+            Vector2(root_x + side * 1.2, mid_y - 3.6),
+            Vector2(root_x + side * 6.4, mid_y - 5.6),
+            Vector2(root_x + side * 10.6, mid_y - 3.0),
+        ]), Color(COPPER, 0.82), 0.95, true)
+        draw_polyline(PackedVector2Array([
+            Vector2(root_x + side * 1.2, mid_y + 3.6),
+            Vector2(root_x + side * 6.4, mid_y + 5.6),
+            Vector2(root_x + side * 10.6, mid_y + 3.0),
+        ]), Color(COPPER, 0.76), 0.95, true)
+        var jewel_c := Vector2(root_x + side * 5.2, mid_y)
+        _filled_diamond(jewel_c, 3.0, BRASS_DARK)
+        _diamond(jewel_c, 3.3, GOLD)
+        _filled_diamond(jewel_c, 1.3, BONE)
+
+    # 5. Phase Locket Medallions at each phase_marks ratio (intact sealed gold/bone vs fractured split-diamond copper crest).
+    for locket: Dictionary in boss_phase_locket_states():
+        var x := float(locket.x)
+        var sealed := bool(locket.sealed)
+        var top_c := Vector2(x, pad_y - 3.6)
+        var bot_c := Vector2(x, pad_y + inner_h + 3.3)
+        if sealed:
+            draw_line(Vector2(x + 0.7, pad_y - 3.2), Vector2(x + 0.7, pad_y + inner_h + 3.2), Color(INK, 0.72), 2.4, true)
+            draw_line(Vector2(x, pad_y - 3.2), Vector2(x, pad_y + inner_h + 3.2), BONE, 1.45, true)
+            draw_circle(top_c + Vector2(0.0, 0.5), 4.3, Color(INK, 0.74))
+            _filled_diamond(top_c, 3.8, GOLD)
+            _filled_diamond(top_c, 1.9, BONE)
+            _diamond(top_c, 4.0, BONE)
+            _filled_diamond(bot_c, 2.2, GOLD)
+            _diamond(bot_c, 2.4, Color(BONE, 0.82))
+        else:
+            draw_line(Vector2(x, pad_y - 2.4), Vector2(x, pad_y + inner_h + 2.4), Color(DARK_IRON, 0.86), 2.0, true)
+            draw_line(Vector2(x - 1.1, pad_y - 2.0), Vector2(x - 1.1, pad_y + inner_h + 2.0), Color(COPPER, 0.44), 0.85, true)
+            draw_line(Vector2(x + 1.1, pad_y - 2.0), Vector2(x + 1.1, pad_y + inner_h + 2.0), Color(COPPER, 0.44), 0.85, true)
+            var left_shard := PackedVector2Array([
+                top_c + Vector2(-1.4, -3.5),
+                top_c + Vector2(-4.3, 0.0),
+                top_c + Vector2(-1.4, 3.4),
+                top_c + Vector2(-2.1, 0.0),
+            ])
+            var right_shard := PackedVector2Array([
+                top_c + Vector2(1.4, -3.4),
+                top_c + Vector2(4.3, 0.0),
+                top_c + Vector2(1.4, 3.5),
+                top_c + Vector2(2.1, 0.0),
+            ])
+            draw_colored_polygon(left_shard, Color(BRASS_DARK, 0.90))
+            draw_colored_polygon(right_shard, Color(BRASS_DARK, 0.90))
+            draw_polyline(PackedVector2Array([left_shard[0], left_shard[1], left_shard[2], left_shard[3], left_shard[0]]), Color(COPPER, 0.76), 0.9, true)
+            draw_polyline(PackedVector2Array([right_shard[0], right_shard[1], right_shard[2], right_shard[3], right_shard[0]]), Color(COPPER, 0.76), 0.9, true)
+            draw_line(top_c + Vector2(-0.8, -3.0), top_c + Vector2(0.8, 3.0), Color(THREAD, 0.65), 0.95, true)
+            _diamond(bot_c, 1.9, Color(COPPER, 0.42))
 
 func _win_banner() -> void:
     _feathered_band(0.72)
