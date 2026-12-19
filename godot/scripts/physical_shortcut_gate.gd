@@ -10,6 +10,7 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const LEVEL_AUDIO := preload("res://scripts/level_audio.gd")
 const SURVEY_KNOWLEDGE := preload("res://scripts/survey_map_knowledge.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
+const MECH_ART := preload("res://scripts/world_mechanism_art.gd")
 
 const GROUP := &"physical_shortcut_gate"
 const DURATION := 0.45
@@ -50,6 +51,7 @@ var _camera_nudge_peak := 0.0
 var _camera_nudge_applied := Vector2.ZERO
 var _latch_spark_timer := 0.0
 var _last_draw_primitives := 0
+var _used_hand_drawn_art := false
 var _bound_level_ref: WeakRef
 
 
@@ -383,6 +385,22 @@ func last_draw_primitive_count() -> int:
 	return _last_draw_primitives
 
 
+func active_art_asset_id() -> String:
+	if gate_kind == "drop_bridge":
+		return "A-011"
+	if not has_explicit_rect:
+		return "A-012"
+	return "A-010"
+
+
+func active_art_frame_index() -> int:
+	return 1 if (is_open or travel >= 0.5) else 0
+
+
+func used_hand_drawn_art() -> bool:
+	return _used_hand_drawn_art
+
+
 func _apply_kinematic_pose() -> void:
 	var eased := _eased_travel()
 	if gate_kind == "drop_bridge":
@@ -668,22 +686,85 @@ func _draw_latch_spark_burst(canvas: Node2D, anchor: Vector2, burst_dir: Vector2
 
 
 func _draw_portcullis(canvas: Node2D, pal: Dictionary) -> void:
-	var stone: Color = pal.stone
 	var stone_hi: Color = pal.stone_hi
-	var iron: Color = pal.iron
-	var bar_hi: Color = pal.bar_hi
 	var bronze: Color = pal.bronze
 	var glow: Color = pal.open_glow
 
 	var eased := _eased_travel()
 	var lift := _lift_distance() * eased
-	# Counter-offset so the masonry archway, chain guide and pinion gear stay anchored in world space
-	# while `self` (and the portcullis grate + collider) physically rises by `lift`.
 	var frame_off := Vector2(0.0, lift)
 	var half_w := gate_size.x * 0.5
 	var half_h := gate_size.y * 0.5
-	var arch_top := -half_h - 20.0 + frame_off.y
 	var arch_bot := half_h + frame_off.y
+
+	if not has_explicit_rect:
+		if MECH_ART.asset_texture("A-012") != null:
+			_used_hand_drawn_art = true
+			var ratchet_scale := Vector2(0.64, 0.64)
+			var anchor := Vector2(0.0, arch_bot)
+			var tint := Color.WHITE.lerp(bronze, 0.08)
+			if travel > 0.02 and travel < 0.98:
+				MECH_ART.draw_slice(canvas, "A-012", 0, anchor, ratchet_scale, tint)
+				MECH_ART.draw_slice(canvas, "A-012", 1, anchor, ratchet_scale, Color(tint.r, tint.g, tint.b, clampf(travel, 0.0, 1.0)))
+				_last_draw_primitives += 2
+				var gear_center := Vector2(-4.0, arch_bot - 44.0)
+				var gear_angle := ratchet_gear_angle()
+				var spoke_dir := Vector2.RIGHT.rotated(gear_angle)
+				canvas.draw_line(gear_center - spoke_dir * 12.0, gear_center + spoke_dir * 12.0, Color(bronze.r, bronze.g, bronze.b, 0.65), 1.8, false)
+				canvas.draw_circle(gear_center, 2.8, glow if is_open else bronze)
+				_last_draw_primitives += 2
+			else:
+				MECH_ART.draw_slice(canvas, "A-012", active_art_frame_index(), anchor, ratchet_scale, tint)
+				_last_draw_primitives += 1
+			if is_open:
+				canvas.draw_circle(Vector2(-3.0, arch_bot - 22.0), 8.5, Color(glow.r, glow.g, glow.b, 0.22))
+				_last_draw_primitives += 1
+			if _latch_spark_timer > 0.0:
+				_draw_latch_spark_burst(canvas, Vector2(-12.0, arch_bot - 58.0), Vector2(0.45, -0.88), stone_hi)
+			return
+	else:
+		if MECH_ART.asset_texture("A-010") != null:
+			_used_hand_drawn_art = true
+			var sy := gate_size.y / 191.0
+			var sx := maxf(sy * 0.92, (gate_size.x + 18.0) / 90.0)
+			var scale_vec := Vector2(sx, sy)
+			var anchor := Vector2(0.0, arch_bot)
+			var tint := Color.WHITE.lerp(stone_hi, 0.08)
+			if eased <= 0.01:
+				MECH_ART.draw_slice(canvas, "A-010", 0, anchor, scale_vec, tint)
+				_last_draw_primitives += 1
+			elif eased >= 0.99:
+				var open_tint := Color(glow.r, glow.g, glow.b, 0.13)
+				canvas.draw_rect(Rect2(-half_w + 7.0, arch_bot - gate_size.y * 0.72, (half_w - 7.0) * 2.0, gate_size.y * 0.72), open_tint)
+				MECH_ART.draw_slice(canvas, "A-010", 1, anchor, scale_vec, tint)
+				_last_draw_primitives += 2
+			else:
+				var open_tint := Color(glow.r, glow.g, glow.b, 0.13 * eased)
+				canvas.draw_rect(Rect2(-half_w + 7.0, arch_bot - gate_size.y * 0.72 * eased, (half_w - 7.0) * 2.0, gate_size.y * 0.72 * eased), open_tint)
+				MECH_ART.draw_slice(canvas, "A-010", 1, anchor, scale_vec, tint)
+				_last_draw_primitives += 2
+				var grate_h := 186.0
+				var visible_h := maxf(4.0, grate_h * (1.0 - eased))
+				var src_grate := Rect2(34.0, 160.0 + grate_h - visible_h, 60.0, visible_h)
+				var dest_grate := Rect2(-30.0 * sx, arch_bot - 193.0 * sy, 60.0 * sx, visible_h * sy)
+				MECH_ART.draw_subregion(canvas, "A-010", src_grate, dest_grate, tint)
+				_last_draw_primitives += 1
+				var pinion_center := Vector2(0.0, arch_bot - 224.0 * sy)
+				var spoke := Vector2.RIGHT.rotated(ratchet_gear_angle()) * (8.0 * sx)
+				canvas.draw_line(pinion_center - spoke, pinion_center + spoke, bronze, 2.0, false)
+				canvas.draw_circle(pinion_center, 2.6, glow if is_open else bronze)
+				_last_draw_primitives += 2
+			if _latch_spark_timer > 0.0:
+				_draw_latch_spark_burst(canvas, Vector2(0.0, arch_bot - gate_size.y - 10.0), Vector2(0.45, -0.88), stone_hi)
+			return
+
+	_used_hand_drawn_art = false
+	var stone: Color = pal.stone
+	var iron: Color = pal.iron
+	var bar_hi: Color = pal.bar_hi
+	# Counter-offset so the masonry archway, chain guide and pinion gear stay anchored in world space
+	# while `self` (and the portcullis grate + collider) physically rises by `lift`.
+	var arch_top := -half_h - 20.0 + frame_off.y
 
 	# 1. Stationary gothic stone archway & recessed threshold (4-5 prims)
 	var outer := PackedVector2Array([
@@ -807,19 +888,60 @@ func _draw_portcullis(canvas: Node2D, pal: Dictionary) -> void:
 
 
 func _draw_drop_bridge(canvas: Node2D, pal: Dictionary) -> void:
-	var stone: Color = pal.stone
 	var stone_hi: Color = pal.stone_hi
 	var iron: Color = pal.iron
-	var bar_hi: Color = pal.bar_hi
 	var bronze: Color = pal.bronze
-	var rope_col: Color = pal.rope
-	var glow: Color = pal.open_glow
 
 	var dir := -float(hinge_side) # +1 extends right from left hinge; -1 extends left from right hinge
 	var span := gate_size.x
 	var thick := gate_size.y
 	var half_t := thick * 0.5
 	var raw_t := clampf(travel, 0.0, 1.0)
+	var eased := _eased_travel()
+
+	if MECH_ART.asset_texture("A-011") != null:
+		_used_hand_drawn_art = true
+		var sx := span / 144.0
+		var sy := clampf(sx, 0.65, 1.15)
+		var scale_vec := Vector2(sx, sy)
+		var anchor := Vector2(0.0, -half_t + 22.0 * sy)
+		var tint := Color.WHITE.lerp(bronze, 0.08)
+		canvas.draw_set_transform(Vector2.ZERO, -rotation, Vector2(dir, 1.0))
+		if eased <= 0.01:
+			MECH_ART.draw_slice(canvas, "A-011", 0, anchor, scale_vec, tint)
+			_last_draw_primitives += 1
+		elif eased >= 0.99:
+			MECH_ART.draw_slice(canvas, "A-011", 1, anchor, scale_vec, tint)
+			_last_draw_primitives += 1
+		else:
+			# Stationary carved stone hinge pier + rotating hand-drawn timber-and-iron bridge leaf
+			var src_pier := Rect2(277.0, 33.0, 76.0, 202.0)
+			var dest_pier := Rect2(anchor + Vector2(-70.0 * sx, -169.0 * sy), Vector2(76.0 * sx, 202.0 * sy))
+			MECH_ART.draw_subregion(canvas, "A-011", src_pier, dest_pier, tint)
+			_last_draw_primitives += 1
+			canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2(dir, 1.0))
+			var src_plank := Rect2(347.0, 178.0, 144.0, 28.0)
+			var dest_plank := Rect2(0.0, -half_t, span, maxf(thick + 4.0, 28.0 * sy))
+			MECH_ART.draw_subregion(canvas, "A-011", src_plank, dest_plank, tint)
+			_last_draw_primitives += 1
+			canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			var inv_rot := -rotation
+			var pier_eye_top := Vector2(-dir * 4.0 * sx, anchor.y - 96.0 * sy).rotated(inv_rot)
+			var pier_eye_mid := Vector2(-dir * 4.0 * sx, anchor.y - 72.0 * sy).rotated(inv_rot)
+			canvas.draw_line(pier_eye_top, Vector2(dir * span * 0.88, -half_t), iron, 2.2, false)
+			canvas.draw_line(pier_eye_mid, Vector2(dir * span * 0.54, -half_t), bronze, 1.8, false)
+			_last_draw_primitives += 2
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		if _latch_spark_timer > 0.0:
+			var tip_local := Vector2(dir * (span - 10.0), half_t)
+			_draw_latch_spark_burst(canvas, tip_local, Vector2(-dir * 0.4, -0.9), stone_hi)
+		return
+
+	_used_hand_drawn_art = false
+	var stone: Color = pal.stone
+	var bar_hi: Color = pal.bar_hi
+	var rope_col: Color = pal.rope
+	var glow: Color = pal.open_glow
 
 	# 1. Stationary world-space stanchion, counterweight & upper winch ratchet gear (11 prims)
 	var inv_rot := -rotation

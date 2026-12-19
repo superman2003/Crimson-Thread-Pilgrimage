@@ -7,6 +7,7 @@ extends Node2D
 const GROUP := "pogo_bell"
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const MOTION := preload("res://scripts/decorative_motion.gd")
+const MECH_ART := preload("res://scripts/world_mechanism_art.gd")
 
 const SURFACE_HALF := Vector2(28.0, 28.0)
 const RING_DURATION := 0.65
@@ -15,6 +16,9 @@ const SWAY_FREQ := 18.0
 const SWAY_DAMP := 5.2
 const OVERTONE_RING_COUNT := 2
 const BELL_DUST_SPARK_COUNT := 6
+const ART_PIVOT_Y := -32.0
+const ART_TARGET_HEIGHT := 64.0
+const ART_STATE_LABELS := ["idle", "strike", "settle"]
 
 var bell_id: String = ""
 var kind: String = "bell_clapper"
@@ -32,6 +36,7 @@ var strike_dir_x: float = 1.0
 var strike_count: int = 0
 var clapper_phase: float = 0.0
 var clapper_offset_x: float = 0.0
+var _used_hand_drawn_art: bool = false
 
 
 class PogoBellContainer extends Node2D:
@@ -290,60 +295,115 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func active_art_asset_id() -> String:
+	return MECH_ART.pogo_asset_id(kind)
+
+
+func active_art_frame_index() -> int:
+	if not MOTION.enabled:
+		return 0
+	if ring_timer > 0.0:
+		var progress := 1.0 - clampf(ring_timer / RING_DURATION, 0.0, 1.0)
+		return 1 if progress < 0.42 else 2
+	if absf(sway_angle) > 0.015 or absf(sway_velocity) > 0.08:
+		return 2
+	return 0
+
+
+func active_art_state_label() -> String:
+	return String(ART_STATE_LABELS[clampi(active_art_frame_index(), 0, ART_STATE_LABELS.size() - 1)])
+
+
+func _readiness_arc_color() -> Color:
+	match kind:
+		"valve_lantern":
+			return Color(0.62, 0.95, 0.88, 0.44)
+		"archive_censer":
+			return Color(0.96, 0.92, 0.78, 0.45)
+		"thorn_bud":
+			return Color(1.0, 0.72, 0.80, 0.48)
+		"ember_brazier":
+			return Color(1.0, 0.64, 0.36, 0.46)
+		"crown_chime":
+			return Color(0.90, 0.94, 1.0, 0.48)
+		_:
+			return Color(0.96, 0.88, 0.64, 0.42)
+
+
 func _draw() -> void:
 	var top := Vector2(0.0, -chain_length)
 	var tip := Vector2(sin(sway_angle) * 20.0, rebound_y)
-	_draw_suspension(top, tip * 0.35)
-	draw_set_transform(tip * 0.35, sway_angle, Vector2.ONE)
-	match kind:
-		"valve_lantern":
-			_draw_valve_lantern()
-		"archive_censer":
-			_draw_archive_censer()
-		"thorn_bud":
-			_draw_thorn_bud()
-		"ember_brazier":
-			_draw_ember_brazier()
-		"crown_chime":
-			_draw_crown_chime()
-		_:
-			_draw_bell_clapper()
-	if ring_timer > 0.0 and kind != "bell_clapper":
-		var chime_amp := clampf(ring_timer / RING_DURATION, 0.0, 1.0)
-		var pulse := 0.55 + 0.45 * absf(sin(clapper_phase * 32.0))
-		var gleam_a := minf(0.32, 0.32 * chime_amp) if not ring_flash_allowed else (0.78 * chime_amp * pulse)
-		draw_arc(Vector2(0.0, 2.0), 16.5, -PI * 0.85, -PI * 0.15, 16, Color(1.0, 0.94, 0.72, gleam_a), 2.4, true)
+	var asset_id := active_art_asset_id()
+	var tex := MECH_ART.asset_texture(asset_id)
+	var head_anchor := tip * 0.35
+	_draw_suspension(top, head_anchor, ART_PIVOT_Y if tex != null else -20.0)
+	draw_set_transform(head_anchor, sway_angle, Vector2.ONE)
+	if tex != null:
+		_used_hand_drawn_art = true
+		var spec := MECH_ART.spec_for(asset_id)
+		var idle_h := maxf(1.0, MECH_ART.cell_src_rect(spec, 0).size.y)
+		var s := ART_TARGET_HEIGHT / idle_h
+		draw_arc(Vector2(0.0, -2.0), 23.0, -PI * 0.84, -PI * 0.16, 20, _readiness_arc_color(), 2.0, false)
+		MECH_ART.draw_slice(self, asset_id, active_art_frame_index(), Vector2(0.0, ART_PIVOT_Y), Vector2(s, s))
+		if ring_timer > 0.0:
+			var chime_amp := clampf(ring_timer / RING_DURATION, 0.0, 1.0)
+			var pulse := 0.55 + 0.45 * absf(sin(clapper_phase * 32.0))
+			var gleam_a := minf(0.32, 0.32 * chime_amp) if not ring_flash_allowed else (0.78 * chime_amp * pulse)
+			draw_arc(Vector2(0.0, 2.0), 17.5, -PI * 0.85, -PI * 0.15, 16, Color(1.0, 0.94, 0.72, gleam_a), 2.2, false)
+	else:
+		_used_hand_drawn_art = false
+		match kind:
+			"valve_lantern":
+				_draw_valve_lantern()
+			"archive_censer":
+				_draw_archive_censer()
+			"thorn_bud":
+				_draw_thorn_bud()
+			"ember_brazier":
+				_draw_ember_brazier()
+			"crown_chime":
+				_draw_crown_chime()
+			_:
+				_draw_bell_clapper()
+		if ring_timer > 0.0 and kind != "bell_clapper":
+			var chime_amp := clampf(ring_timer / RING_DURATION, 0.0, 1.0)
+			var pulse := 0.55 + 0.45 * absf(sin(clapper_phase * 32.0))
+			var gleam_a := minf(0.32, 0.32 * chime_amp) if not ring_flash_allowed else (0.78 * chime_amp * pulse)
+			draw_arc(Vector2(0.0, 2.0), 16.5, -PI * 0.85, -PI * 0.15, 16, Color(1.0, 0.94, 0.72, gleam_a), 2.4, false)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if ring_timer > 0.0:
 		_draw_strike_resonance(tip * 0.5)
 
 
-func _draw_suspension(top: Vector2, head: Vector2) -> void:
+func _draw_suspension(top: Vector2, head: Vector2, attach_offset_y: float = -20.0) -> void:
 	var is_organic := kind == "thorn_bud"
 	var dark_col := Color("#16231b") if is_organic else Color("#141920")
 	var mid_col := Color("#3d6142") if is_organic else (Color("#8f7850") if kind in ["bell_clapper", "archive_censer"] else Color("#6e7889"))
-	var segments := maxi(3, int(chain_length / 14.0))
-	for i in segments:
-		var t0 := float(i) / float(segments)
-		var t1 := float(i + 1) / float(segments)
-		var alpha := 0.92 if anchored_to_ceiling else smoothstep(0.0, 0.52, t0) * 0.90
-		if alpha <= 0.02:
-			continue
-		var p0 := top.lerp(head + Vector2(0.0, -20.0), t0)
-		var p1 := top.lerp(head + Vector2(0.0, -20.0), t1)
-		if is_organic:
-			var sway_x := sin(t0 * PI * 2.0) * 2.2
-			p0.x += sway_x
-			p1.x -= sway_x * 0.5
-			draw_line(p0, p1, Color(dark_col.r, dark_col.g, dark_col.b, alpha), 5.0, true)
-			draw_line(p0, p1, Color(mid_col.r, mid_col.g, mid_col.b, alpha), 2.4, true)
-		else:
-			draw_line(p0, p1, Color(dark_col.r, dark_col.g, dark_col.b, alpha), 4.6, true)
-			if i % 2 == 0:
-				draw_line(p0, p1, Color(mid_col.r, mid_col.g, mid_col.b, alpha), 2.0, true)
+	var attach := head + Vector2(0.0, attach_offset_y)
+	if top.y < attach.y - 2.0:
+		var span := attach.y - top.y
+		var segments := maxi(2, int(span / 14.0))
+		for i in segments:
+			var t0 := float(i) / float(segments)
+			var t1 := float(i + 1) / float(segments)
+			var alpha := 0.92 if anchored_to_ceiling else smoothstep(0.0, 0.52, t0) * 0.90
+			if alpha <= 0.02:
+				continue
+			var p0 := top.lerp(attach, t0)
+			var p1 := top.lerp(attach, t1)
+			if is_organic:
+				var sway_x := sin(t0 * PI * 2.0) * 2.2
+				p0.x += sway_x
+				p1.x -= sway_x * 0.5
+				draw_line(p0, p1, Color(dark_col.r, dark_col.g, dark_col.b, alpha), 5.0, false)
+				draw_line(p0, p1, Color(mid_col.r, mid_col.g, mid_col.b, alpha), 2.4, false)
+			else:
+				draw_line(p0, p1, Color(dark_col.r, dark_col.g, dark_col.b, alpha), 4.6, false)
+				if i % 2 == 0:
+					draw_line(p0, p1, Color(mid_col.r, mid_col.g, mid_col.b, alpha), 2.0, false)
 	if anchored_to_ceiling:
 		draw_circle(top + Vector2(0.0, 2.0), 5.5, dark_col)
-		draw_arc(top + Vector2(0.0, 3.0), 4.5, 0.0, TAU, 16, mid_col, 1.8, true)
+		draw_arc(top + Vector2(0.0, 3.0), 4.5, 0.0, TAU, 16, mid_col, 1.8, false)
 
 
 func _draw_bell_clapper() -> void:
@@ -353,7 +413,7 @@ func _draw_bell_clapper() -> void:
 	const GOLD_RIM := Color("#f0d898")
 	const PATINA := Color("#6ca38c")
 	# Subtle top strike-readiness halo arc
-	draw_arc(Vector2(0.0, -2.0), 22.0, -PI * 0.84, -PI * 0.16, 20, Color(0.96, 0.88, 0.64, 0.42), 2.0, true)
+	draw_arc(Vector2(0.0, -2.0), 22.0, -PI * 0.84, -PI * 0.16, 20, Color(0.96, 0.88, 0.64, 0.42), 2.0, false)
 	# Fractured bell crown hood
 	var hood := PackedVector2Array([
 		Vector2(-15.0, -8.0), Vector2(-11.0, -19.0), Vector2(0.0, -22.0),
@@ -367,25 +427,25 @@ func _draw_bell_clapper() -> void:
 		Vector2(1.0, -10.0), Vector2(-5.0, -6.0)
 	])
 	draw_colored_polygon(hood_inner, BRONZE_DARK)
-	draw_polyline(PackedVector2Array([Vector2(-10.0, -17.0), Vector2(0.0, -19.5), Vector2(9.0, -17.0)]), GOLD_RIM, 2.0, true)
+	draw_polyline(PackedVector2Array([Vector2(-10.0, -17.0), Vector2(0.0, -19.5), Vector2(9.0, -17.0)]), GOLD_RIM, 2.0, false)
 	# Heavy vibrating bronze clapper shaft & striking pear
 	var pear := Vector2(clapper_offset_x, 13.0)
-	draw_line(Vector2(0.0, -10.0), pear, INK, 8.0, true)
-	draw_line(Vector2(0.0, -9.0), pear, BRONZE, 4.2, true)
+	draw_line(Vector2(0.0, -10.0), pear, INK, 8.0, false)
+	draw_line(Vector2(0.0, -9.0), pear, BRONZE, 4.2, false)
 	draw_circle(pear, 11.5, INK)
 	draw_circle(pear, 9.0, BRONZE)
 	draw_circle(pear + Vector2(-2.5, -2.5), 4.0, GOLD_RIM)
-	draw_arc(pear, 8.5, 0.4, 2.5, 12, BRONZE_DARK, 2.4, true)
+	draw_arc(pear, 8.5, 0.4, 2.5, 12, BRONZE_DARK, 2.4, false)
 	if ring_timer > 0.0:
 		var chime_amp := clampf(ring_timer / RING_DURATION, 0.0, 1.0)
 		var vib_pulse := 0.55 + 0.45 * absf(sin(clapper_phase * 38.0))
 		var gleam_a := minf(0.34, 0.34 * chime_amp) if not ring_flash_allowed else (0.88 * chime_amp * vib_pulse)
-		draw_arc(pear, 9.2, -PI * 0.85, PI * 0.25, 14, Color(1.0, 0.95, 0.72, gleam_a), 2.2, true)
+		draw_arc(pear, 9.2, -PI * 0.85, PI * 0.25, 14, Color(1.0, 0.95, 0.72, gleam_a), 2.2, false)
 		draw_circle(pear + Vector2(-2.2, -2.6), 3.4 + 1.2 * chime_amp, Color(1.0, 0.98, 0.84, gleam_a))
 		# Resonating bronze rim flash along the fractured bell hood lip.
-		draw_line(Vector2(-12.0, -7.5), Vector2(12.5, -6.5), Color(1.0, 0.92, 0.64, gleam_a * 0.75), 1.8, true)
+		draw_line(Vector2(-12.0, -7.5), Vector2(12.5, -6.5), Color(1.0, 0.92, 0.64, gleam_a * 0.75), 1.8, false)
 	draw_circle(Vector2(4.0, -13.0), 2.2, PATINA)
-	draw_line(pear + Vector2(0.0, 9.0), pear + Vector2(0.0, 14.0), INK, 4.0, true)
+	draw_line(pear + Vector2(0.0, 9.0), pear + Vector2(0.0, 14.0), INK, 4.0, false)
 
 
 func _draw_valve_lantern() -> void:
@@ -393,11 +453,11 @@ func _draw_valve_lantern() -> void:
 	const COPPER := Color("#b56f45")
 	const BRASS := Color("#e8b878")
 	const TEAL_GLOW := Color("#88f0df")
-	draw_arc(Vector2(0.0, -2.0), 22.0, -PI * 0.84, -PI * 0.16, 20, Color(0.62, 0.95, 0.88, 0.44), 2.0, true)
+	draw_arc(Vector2(0.0, -2.0), 22.0, -PI * 0.84, -PI * 0.16, 20, Color(0.62, 0.95, 0.88, 0.44), 2.0, false)
 	# Top valve handwheel
-	draw_line(Vector2(-15.0, -16.0), Vector2(15.0, -16.0), INK, 6.0, true)
-	draw_line(Vector2(-13.0, -16.0), Vector2(13.0, -16.0), COPPER, 3.2, true)
-	draw_line(Vector2(-13.0, -17.5), Vector2(13.0, -17.5), BRASS, 1.4, true)
+	draw_line(Vector2(-15.0, -16.0), Vector2(15.0, -16.0), INK, 6.0, false)
+	draw_line(Vector2(-13.0, -16.0), Vector2(13.0, -16.0), COPPER, 3.2, false)
+	draw_line(Vector2(-13.0, -17.5), Vector2(13.0, -17.5), BRASS, 1.4, false)
 	# Pressure cage body
 	var body := PackedVector2Array([
 		Vector2(-12.0, -12.0), Vector2(12.0, -12.0), Vector2(14.0, 4.0),
@@ -408,10 +468,10 @@ func _draw_valve_lantern() -> void:
 	draw_circle(Vector2(0.0, 2.5), 6.2, TEAL_GLOW)
 	draw_circle(Vector2(-2.0, 0.5), 2.6, Color("#ecfffa"))
 	# Iron cage ribs
-	draw_line(Vector2(-10.0, -11.0), Vector2(-8.0, 16.0), COPPER, 2.0, true)
-	draw_line(Vector2(10.0, -11.0), Vector2(8.0, 16.0), COPPER, 2.0, true)
-	draw_line(Vector2(-12.0, -11.0), Vector2(12.0, -11.0), BRASS, 2.0, true)
-	draw_line(Vector2(-9.0, 17.0), Vector2(9.0, 17.0), COPPER, 2.4, true)
+	draw_line(Vector2(-10.0, -11.0), Vector2(-8.0, 16.0), COPPER, 2.0, false)
+	draw_line(Vector2(10.0, -11.0), Vector2(8.0, 16.0), COPPER, 2.0, false)
+	draw_line(Vector2(-12.0, -11.0), Vector2(12.0, -11.0), BRASS, 2.0, false)
+	draw_line(Vector2(-9.0, 17.0), Vector2(9.0, 17.0), COPPER, 2.4, false)
 	draw_circle(Vector2(0.0, 22.0), 3.2, INK)
 
 
@@ -420,7 +480,7 @@ func _draw_archive_censer() -> void:
 	const GILT := Color("#cfa962")
 	const VELLUM := Color("#efe9da")
 	const WAX := Color("#c8374d")
-	draw_arc(Vector2(0.0, -2.0), 22.0, -PI * 0.84, -PI * 0.16, 20, Color(0.96, 0.92, 0.78, 0.45), 2.0, true)
+	draw_arc(Vector2(0.0, -2.0), 22.0, -PI * 0.84, -PI * 0.16, 20, Color(0.96, 0.92, 0.78, 0.45), 2.0, false)
 	var frame := PackedVector2Array([
 		Vector2(0.0, -22.0), Vector2(14.0, -8.0), Vector2(11.0, 13.0),
 		Vector2(0.0, 20.0), Vector2(-11.0, 13.0), Vector2(-14.0, -8.0)
@@ -431,11 +491,11 @@ func _draw_archive_censer() -> void:
 		Vector2(0.0, 15.0), Vector2(-8.0, 10.0), Vector2(-10.0, -6.0)
 	])
 	draw_colored_polygon(pane, VELLUM)
-	draw_polyline( PackedVector2Array([Vector2(-11.0, -8.0), Vector2(0.0, -19.0), Vector2(11.0, -8.0)]), GILT, 2.4, true)
-	draw_line(Vector2(0.0, -17.0), Vector2(0.0, 15.0), GILT, 2.0, true)
-	draw_line(Vector2(-10.0, 2.0), Vector2(10.0, 2.0), GILT, 1.8, true)
+	draw_polyline(PackedVector2Array([Vector2(-11.0, -8.0), Vector2(0.0, -19.0), Vector2(11.0, -8.0)]), GILT, 2.4, false)
+	draw_line(Vector2(0.0, -17.0), Vector2(0.0, 15.0), GILT, 2.0, false)
+	draw_line(Vector2(-10.0, 2.0), Vector2(10.0, 2.0), GILT, 1.8, false)
 	# Crimson wax seal & tassel
-	draw_line(Vector2(0.0, 20.0), Vector2(0.0, 28.0), WAX, 2.6, true)
+	draw_line(Vector2(0.0, 20.0), Vector2(0.0, 28.0), WAX, 2.6, false)
 	draw_circle(Vector2(0.0, 21.0), 3.6, WAX)
 
 
@@ -446,7 +506,7 @@ func _draw_thorn_bud() -> void:
 	const PETAL := Color("#e84867")
 	const PETAL_RIM := Color("#ffd6df")
 	# Crisp organic bounce-readiness arc
-	draw_arc(Vector2(0.0, -1.0), 23.0, -PI * 0.85, -PI * 0.15, 20, Color(1.0, 0.72, 0.80, 0.48), 2.2, true)
+	draw_arc(Vector2(0.0, -1.0), 23.0, -PI * 0.85, -PI * 0.15, 20, Color(1.0, 0.72, 0.80, 0.48), 2.2, false)
 	# Plump resilient Silksong pogo bud
 	draw_circle(Vector2(0.0, 2.0), 16.5, INK)
 	draw_circle(Vector2(0.0, 2.0), 14.0, PETAL_DEEP)
@@ -457,7 +517,7 @@ func _draw_thorn_bud() -> void:
 		Vector2(6.0, -11.0), Vector2(10.0, -3.0), Vector2(0.0, 2.0)
 	])
 	draw_colored_polygon(crown, PETAL)
-	draw_polyline(PackedVector2Array([Vector2(-9.0, -4.0), Vector2(0.0, -13.0), Vector2(9.0, -4.0)]), PETAL_RIM, 2.4, true)
+	draw_polyline(PackedVector2Array([Vector2(-9.0, -4.0), Vector2(0.0, -13.0), Vector2(9.0, -4.0)]), PETAL_RIM, 2.4, false)
 	# Green calyx sepals clasping top & base
 	var top_calyx := PackedVector2Array([
 		Vector2(-9.0, -14.0), Vector2(0.0, -21.0), Vector2(9.0, -14.0), Vector2(0.0, -10.0)
@@ -476,10 +536,10 @@ func _draw_ember_brazier() -> void:
 	const RIM := Color("#6c738f")
 	const EMBER := Color("#ff6b35")
 	const CORE := Color("#ffd285")
-	draw_arc(Vector2(0.0, -2.0), 22.0, -PI * 0.84, -PI * 0.16, 20, Color(1.0, 0.64, 0.36, 0.46), 2.0, true)
+	draw_arc(Vector2(0.0, -2.0), 22.0, -PI * 0.84, -PI * 0.16, 20, Color(1.0, 0.64, 0.36, 0.46), 2.0, false)
 	# Spreader chains to rim
-	draw_line(Vector2(0.0, -20.0), Vector2(-14.0, -4.0), BASALT, 2.2, true)
-	draw_line(Vector2(0.0, -20.0), Vector2(14.0, -4.0), BASALT, 2.2, true)
+	draw_line(Vector2(0.0, -20.0), Vector2(-14.0, -4.0), BASALT, 2.2, false)
+	draw_line(Vector2(0.0, -20.0), Vector2(14.0, -4.0), BASALT, 2.2, false)
 	# Glowing coals heaped in bowl
 	draw_circle(Vector2(0.0, -4.0), 10.5, EMBER)
 	draw_circle(Vector2(0.0, -5.0), 6.5, CORE)
@@ -494,7 +554,7 @@ func _draw_ember_brazier() -> void:
 		Vector2(0.0, 19.0), Vector2(-9.0, 10.0)
 	])
 	draw_colored_polygon(facet, BASALT)
-	draw_line(Vector2(-16.0, -4.0), Vector2(16.0, -4.0), RIM, 2.4, true)
+	draw_line(Vector2(-16.0, -4.0), Vector2(16.0, -4.0), RIM, 2.4, false)
 
 
 func _draw_crown_chime() -> void:
@@ -502,7 +562,7 @@ func _draw_crown_chime() -> void:
 	const BONE := Color("#e7ebf5")
 	const SILVER := Color("#9aa8c7")
 	const CRIMSON := Color("#e03b57")
-	draw_arc(Vector2(0.0, -2.0), 22.0, -PI * 0.84, -PI * 0.16, 20, Color(0.90, 0.94, 1.0, 0.48), 2.0, true)
+	draw_arc(Vector2(0.0, -2.0), 22.0, -PI * 0.84, -PI * 0.16, 20, Color(0.90, 0.94, 1.0, 0.48), 2.0, false)
 	# Pale bone crown arch
 	var arch := PackedVector2Array([
 		Vector2(-16.0, -6.0), Vector2(-12.0, -18.0), Vector2(-5.0, -13.0),
@@ -519,8 +579,8 @@ func _draw_crown_chime() -> void:
 	# Three suspended bone-silver chime tines
 	for x_off in [-8.0, 0.0, 8.0]:
 		var len_y := 22.0 if is_zero_approx(x_off) else 15.0
-		draw_line(Vector2(x_off, -5.0), Vector2(x_off, len_y), INK, 5.2, true)
-		draw_line(Vector2(x_off, -5.0), Vector2(x_off, len_y - 1.0), BONE if is_zero_approx(x_off) else SILVER, 2.6, true)
+		draw_line(Vector2(x_off, -5.0), Vector2(x_off, len_y), INK, 5.2, false)
+		draw_line(Vector2(x_off, -5.0), Vector2(x_off, len_y - 1.0), BONE if is_zero_approx(x_off) else SILVER, 2.6, false)
 	draw_circle(Vector2(0.0, -6.0), 4.0, CRIMSON)
 
 
@@ -542,8 +602,8 @@ func _draw_strike_resonance(center: Vector2) -> void:
 		var r := radii[ring_idx]
 		var stroke := lerpf(3.0 if ring_idx == 0 else 2.0, 0.65, local_p)
 		var ring_col := accent if ring_idx == 0 else IVORY_SPARK
-		draw_arc(center, r + 1.4, 0.0, TAU, 28, Color(INK_RING.r, INK_RING.g, INK_RING.b, minf(alpha_cap, ring_a * 0.48)), stroke + 1.2, true)
-		draw_arc(center, r, 0.0, TAU, 28, Color(ring_col.r, ring_col.g, ring_col.b, ring_a), stroke, true)
+		draw_arc(center, r + 1.4, 0.0, TAU, 28, Color(INK_RING.r, INK_RING.g, INK_RING.b, minf(alpha_cap, ring_a * 0.48)), stroke + 1.2, false)
+		draw_arc(center, r, 0.0, TAU, 28, Color(ring_col.r, ring_col.g, ring_col.b, ring_a), stroke, false)
 	# Six golden bell-dust sparks erupting from the strike rim.
 	var rim_origin := center + Vector2(0.0, 7.5)
 	var spark_fade := pow(1.0 - progress, 1.35)
@@ -557,6 +617,6 @@ func _draw_strike_resonance(center: Vector2) -> void:
 			var head := rim_origin + dir * travel + Vector2(0.0, drop_y)
 			var tail := head - dir * lerpf(8.0, 2.2, progress)
 			var s_a := minf(alpha_cap, spark_fade * 0.90)
-			draw_line(tail, head, Color(GOLD_DUST.r, GOLD_DUST.g, GOLD_DUST.b, s_a), lerpf(2.2, 0.9, progress), true)
+			draw_line(tail, head, Color(GOLD_DUST.r, GOLD_DUST.g, GOLD_DUST.b, s_a), lerpf(2.2, 0.9, progress), false)
 			draw_circle(head, lerpf(2.3, 0.9, progress), Color(INK_RING.r, INK_RING.g, INK_RING.b, minf(alpha_cap, s_a * 0.65)))
 			draw_circle(head, lerpf(1.6, 0.6, progress), Color(IVORY_SPARK.r, IVORY_SPARK.g, IVORY_SPARK.b, s_a))
