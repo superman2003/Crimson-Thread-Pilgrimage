@@ -3,6 +3,7 @@ extends RefCounted
 ## Moved out of pilgrimage_interface.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const ART := preload("res://scripts/hand_drawn_assets.gd")
+const BAG_CHROME := preload("res://scripts/bag_journal_chrome.gd")
 const SPACING := preload("res://scripts/ui_spacing_scale.gd")
 const CONTROLS := preload("res://scripts/authored_control_hints.gd")
 const ABILITY_ROLES := preload("res://scripts/permanent_ability_roles.gd")
@@ -65,6 +66,7 @@ static func build_bag_frame(ui: Node) -> void:
         button.clip_text=true
         button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
         button.add_theme_font_size_override("font_size",20)
+    BAG_CHROME.mount(ui)
 
 
 
@@ -198,6 +200,7 @@ static func build_bag_detail(ui: Node) -> void:
     ui.legacy_bag_detail=ui._label(ui.bag,"",Vector2.ZERO,Vector2.ZERO)
     ui.legacy_bag_text.visible=false
     ui.legacy_bag_detail.visible=false
+    BAG_CHROME.sync_bag(ui,"","",false)
 
 
 static func matches(ui: Node, category: String) -> bool:
@@ -492,6 +495,7 @@ static func finish_inventory_refresh(ui: Node) -> void:
         ui.bag_category_label.text=ui.bag_category
         ui.bag_description.text=""
         ui.bag_pin.text="钉在旅记"
+        BAG_CHROME.sync_bag(ui,"","",false)
     else:
         show_inventory_detail(ui, selected)
     refresh_journal_badges(ui)
@@ -522,6 +526,7 @@ static func show_inventory_detail(ui: Node, selected: String) -> void:
     ui.bag_pin.text="取消旅记标记" if bool(ui.level.story_flags.get("ui_pin_"+selected,false)) else "钉在旅记"
     for i in ui.bag_tabs.size():
         ui.bag_tabs[i].add_theme_stylebox_override("normal",ui._tab_style(String(ui.bag_tabs[i].get_meta("bag_category",ui.bag_tabs[i].text))==ui.bag_category))
+    BAG_CHROME.sync_bag(ui,selected,category,expanded)
 
 
 static func _material_details(summary: String, full: String) -> String:

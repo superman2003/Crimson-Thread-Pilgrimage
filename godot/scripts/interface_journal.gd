@@ -3,6 +3,7 @@ extends RefCounted
 ## Moved out of pilgrimage_interface.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const ART := preload("res://scripts/hand_drawn_assets.gd")
+const BAG_CHROME := preload("res://scripts/bag_journal_chrome.gd")
 
 static func refresh_journal(ui: Node) -> void:
     ui.bag_grid.columns=2
@@ -16,12 +17,15 @@ static func refresh_journal(ui: Node) -> void:
         frame.set_content_margin(SIDE_LEFT,4)
         frame.set_content_margin(SIDE_RIGHT,4)
         ui.journal_filter_buttons[filter_id].add_theme_stylebox_override("normal",frame)
-    for tab in ui.bag_tabs:tab.add_theme_stylebox_override("normal",ui._tab_style(tab.text==ui.bag_category))
+    for tab in ui.bag_tabs:tab.add_theme_stylebox_override("normal",ui._tab_style(String(tab.get_meta("bag_category",tab.text))==ui.bag_category))
     if not bool(ui.level.get("world_mode")):
         ui.bag_description.text="完整互联世界旅途中会记录跨区委托与六区证词。"
+        BAG_CHROME.sync_journal(ui,{},{},false)
         return
     var narrative: Variant=ui.level.get("world_narrative")
-    if narrative==null:return
+    if narrative==null:
+        BAG_CHROME.sync_journal(ui,{},{},false)
+        return
     var guide_bindings: Dictionary={}
     for action in ui.REMAPPABLE_ACTIONS:guide_bindings[action]=ui._short_binding(action)
     var heal: Dictionary={}
@@ -117,6 +121,7 @@ static func refresh_journal(ui: Node) -> void:
         if not ui.journal_search.text.is_empty() or ui.journal_unread.button_pressed or ui.journal_stars.button_pressed:
             ui.bag_name.text="没有符合筛选的已知记录"
             ui.bag_description.text="清空搜索、关闭仅未读/收藏，或切换分类。未发现内容不会列出或被搜索命中。"
+        BAG_CHROME.sync_journal(ui,{},{},false)
     var selected_button: Button
     for record_index in records.size():
         var value: Variant=records[record_index]
@@ -246,6 +251,7 @@ static func show_journal_record(ui: Node, entry: Dictionary) -> void:
     ui.journal_current_document=ui.journal_catalog.document(key,ui.bag_name.text,ui.bag_category_label.text,String(presentation.text),presentation.get("identity_text"))
     var text:=String(ui.journal_current_document.text)
     refresh_journal_actions(ui)
+    BAG_CHROME.sync_journal(ui,entry,ui.journal_current_document,true)
     if ui.journal_reading_key==key and ui.bag_description.text==text:return
     ui.bag_description.text=text
     ui.journal_reading_key=key if ui.bag.is_visible_in_tree() else ""
@@ -308,6 +314,7 @@ static func refresh_journal_actions(ui: Node) -> void:
         ui.bag_pin.text="回看来源 · %d条" % sources.size() if not sources.is_empty() else "PgUp/PgDn · LB/RB 翻页"
         ui.bag_pin.tooltip_text="回看本条引用的已知原始记录；关闭后回到原文。" if not sources.is_empty() else "Home 到开头，End 到末尾；切换记录后保留本次阅读位置。"
     if is_instance_valid(ui.journal_source_dialog):ui.journal_source_dialog.refresh_binding()
+    BAG_CHROME.sync_journal_marks(ui)
 
 
 static func journal_preference_result(ui: Node, result: Dictionary) -> void:
@@ -400,6 +407,7 @@ static func apply_journal_scroll(ui: Node, key: String, text: String, offset: fl
         ui.bag_pin.text="回看来源 · %d条" % sources.size() if not sources.is_empty() else "PgUp/PgDn · LB/RB 翻页"
         ui.bag_pin.tooltip_text="回看本条引用的已知原始记录；关闭后回到原文。" if not sources.is_empty() else "Home 到开头，End 到末尾；切换记录后保留本次阅读位置。"
     if is_instance_valid(ui.journal_source_dialog):ui.journal_source_dialog.refresh_binding()
+    BAG_CHROME.sync_journal_marks(ui)
 
 
 static func scroll_journal(ui: Node, step: int) -> void:
