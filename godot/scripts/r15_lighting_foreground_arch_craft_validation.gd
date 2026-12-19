@@ -120,6 +120,7 @@ func _has_collider_or_particle(node: Node) -> bool:
 
 func run() -> void:
 	_verify_gles3_source_safety()
+	_verify_pendant_polygon_winding()
 	await _verify_six_biome_lighting_glints_and_corona()
 	await _verify_six_biome_foreground_frame_and_pendants()
 	await _verify_six_biome_platform_architectural_craft()
@@ -144,6 +145,127 @@ func _verify_gles3_source_safety() -> void:
 		var aa_assign := RegEx.new()
 		aa_assign.compile("antialiased\\s*=\\s*true")
 		_check(aa_assign.search(src) == null, "zero explicit AA-enabled assignments in " + script_path)
+
+
+static func _tri_area2(a: Vector2, b: Vector2, c: Vector2) -> float:
+	return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+
+
+static func _segments_cross(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> bool:
+	var ab := b - a
+	var cd := d - c
+	var denom := ab.x * cd.y - ab.y * cd.x
+	if absf(denom) <= 0.00001:
+		return false
+	var ac := c - a
+	var t := (ac.x * cd.y - ac.y * cd.x) / denom
+	var u := (ac.x * ab.y - ac.y * ab.x) / denom
+	return t > 0.001 and t < 0.999 and u > 0.001 and u < 0.999
+
+
+static func _is_simple_consistent_polygon(pts: PackedVector2Array, tri_indices: PackedInt32Array) -> bool:
+	var n := pts.size()
+	if n < 3 or tri_indices.size() < 3 or tri_indices.size() % 3 != 0:
+		return false
+	var expected_sign := 0.0
+	for k in range(0, tri_indices.size(), 3):
+		var a2 := _tri_area2(pts[tri_indices[k]], pts[tri_indices[k + 1]], pts[tri_indices[k + 2]])
+		if not is_finite(a2) or absf(a2) <= 0.5:
+			return false
+		var s := signf(a2)
+		if expected_sign == 0.0:
+			expected_sign = s
+		elif s != expected_sign:
+			return false
+	for i in n:
+		var a := pts[i]
+		var b := pts[(i + 1) % n]
+		for j in range(i + 2, n):
+			if i == 0 and j == n - 1:
+				continue
+			if _segments_cross(a, b, pts[j], pts[(j + 1) % n]):
+				return false
+	return not Geometry2D.triangulate_polygon(pts).is_empty()
+
+
+func _verify_pendant_polygon_winding() -> void:
+	# Verify salt_archive Gothic cusp pentagon (first 5 vertices / 3 triangles emitted by
+	# _draw_pendant_craft_finial) and swallowtail ribbon maintain strictly same-sign triangle
+	# signed areas with zero self-intersection across the entire [-0.34, +0.34] sway sweep.
+	var frame := FOREGROUND.new()
+	frame.theme_id = "salt_archive"
+	var prof: Dictionary = frame.silhouette_craft_profile("salt_archive")
+	var cusp_ok := true
+	var swallowtail_ok := true
+	for step in 17:
+		var sway := lerpf(-0.34, 0.34, float(step) / 16.0)
+		FOREGROUND._b_clear()
+		frame._draw_pendant_craft_finial(Vector2(120.0, 40.0), 84.0, sway, 0.5, 0.5, 0.9, prof)
+		if FOREGROUND._b_pts.size() < 5 or FOREGROUND._b_idx.size() < 9:
+			cusp_ok = false
+			break
+		var cusp_pts := PackedVector2Array([
+			FOREGROUND._b_pts[0],
+			FOREGROUND._b_pts[1],
+			FOREGROUND._b_pts[2],
+			FOREGROUND._b_pts[3],
+			FOREGROUND._b_pts[4],
+		])
+		var cusp_idx := PackedInt32Array()
+		for k in 9:
+			cusp_idx.append(FOREGROUND._b_idx[k])
+		if not _is_simple_consistent_polygon(cusp_pts, cusp_idx):
+			cusp_ok = false
+			break
+		# Locate the 5-vertex swallowtail fan emitted at the end_pt (index pattern base, base+1, base+3, base+1, base+2, base+3, base, base+3, base+4).
+		var found_swallowtail := false
+		var idx := FOREGROUND._b_idx
+		var pts := FOREGROUND._b_pts
+		for k in range(0, idx.size() - 8, 3):
+			var b := idx[k]
+			if idx[k + 1] == b + 1 and idx[k + 2] == b + 3 \
+				and idx[k + 3] == b + 1 and idx[k + 4] == b + 2 and idx[k + 5] == b + 3 \
+				and idx[k + 6] == b and idx[k + 7] == b + 3 and idx[k + 8] == b + 4:
+				var sw_pts := PackedVector2Array([pts[b], pts[b + 1], pts[b + 2], pts[b + 3], pts[b + 4]])
+				var sw_idx := PackedInt32Array([0, 1, 3, 1, 2, 3, 0, 3, 4])
+				found_swallowtail = true
+				if not _is_simple_consistent_polygon(sw_pts, sw_idx):
+					swallowtail_ok = false
+				break
+		if not found_swallowtail or not swallowtail_ok:
+			swallowtail_ok = false
+			break
+	FOREGROUND._b_clear()
+	_check(cusp_ok, "salt_archive pendant Gothic cusp pentagon keeps same-sign non-self-intersecting winding across [-0.34, +0.34] sway")
+	_check(swallowtail_ok, "salt_archive pendant swallowtail ribbon keeps same-sign non-self-intersecting winding across [-0.34, +0.34] sway")
+
+	# Also audit every _b_pent fan emitted across all 6 biome finials over full sway sweep.
+	var all_pents_ok := true
+	for theme_id: String in ALL_THEMES:
+		frame.theme_id = theme_id
+		var tprof: Dictionary = frame.silhouette_craft_profile(theme_id)
+		for sway: float in [-0.34, -0.17, 0.0, 0.17, 0.34]:
+			FOREGROUND._b_clear()
+			frame._draw_pendant_craft_finial(Vector2(120.0, 40.0), 84.0, sway, 0.5, 0.5, 0.9, tprof)
+			var idx := FOREGROUND._b_idx
+			var pts := FOREGROUND._b_pts
+			for k in range(0, idx.size() - 8, 3):
+				var b := idx[k]
+				if idx[k + 1] == b + 1 and idx[k + 2] == b + 2 \
+					and idx[k + 3] == b and idx[k + 4] == b + 2 and idx[k + 5] == b + 3 \
+					and idx[k + 6] == b and idx[k + 7] == b + 3 and idx[k + 8] == b + 4:
+					var p_pts := PackedVector2Array([pts[b], pts[b + 1], pts[b + 2], pts[b + 3], pts[b + 4]])
+					var p_idx := PackedInt32Array([0, 1, 2, 0, 2, 3, 0, 3, 4])
+					if not _is_simple_consistent_polygon(p_pts, p_idx):
+						all_pents_ok = false
+						break
+			if not all_pents_ok:
+				break
+		if not all_pents_ok:
+			break
+	FOREGROUND._b_clear()
+	frame.free()
+	_check(all_pents_ok, "all 6 biome pendant finials emit strictly same-sign non-self-intersecting pentagons across full sway range")
 
 
 func _verify_six_biome_lighting_glints_and_corona() -> void:

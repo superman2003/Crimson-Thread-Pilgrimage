@@ -699,9 +699,9 @@ func _draw_pendant_craft_finial(anchor: Vector2, length: float, sway: float, h0:
 			# Pointed Gothic tracery cusp at top bracket + crimson wax seal + twin swallowtail scroll ribbons.
 			var c0 := anchor - Vector2(10.0, 0.0)
 			var c1 := anchor + Vector2(10.0, 0.0)
-			var c2 := anchor + dir_mid * 13.0 + perp_mid * 3.2
+			var c2 := anchor + dir_mid * 13.0 - perp_mid * 3.2
 			var c3 := anchor + dir_mid * 17.5
-			var c4 := anchor + dir_mid * 13.0 - perp_mid * 3.2
+			var c4 := anchor + dir_mid * 13.0 + perp_mid * 3.2
 			_b_pent(c0, c1, c2, c3, c4, c_ink)
 			_b_line(c2, c3, c_rim, 1.0)
 			_b_line(c4, c3, c_rim, 1.0)

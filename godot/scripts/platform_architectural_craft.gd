@@ -463,8 +463,8 @@ func _draw_one_way_accents(left: float, right: float, top: float, ink: Color, li
 		_b_quad(
 			Vector2(outer, top + 0.6),
 			Vector2(inner, top + 0.6),
-			Vector2(inner + side * 1.8, top + cap_h),
-			Vector2(outer - side * 1.0, top + cap_h * 0.72),
+			Vector2(inner + side * minf(1.8, cap_w * 0.24), top + cap_h),
+			Vector2(outer - side * minf(1.0, cap_w * 0.14), top + cap_h * 0.72),
 			Color(ink, 0.80)
 		)
 		_draw_sunken_pip(Vector2(outer - side * (cap_w * 0.45), top + cap_h * 0.48), 1.05, ink, hi, trim_hi)
