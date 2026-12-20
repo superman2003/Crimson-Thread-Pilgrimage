@@ -7,6 +7,8 @@ const TYPE := preload("res://scripts/ui_type_scale.gd")
 const RETIRE := preload("res://scripts/audio_retirement.gd")
 const DIALOG_FOCUS := preload("res://scripts/dialog_focus_bridge.gd")
 const CHROME_PATH := "res://scripts/pantheon_hall_chrome.gd"
+const RITUAL_ART_PATH := "res://scripts/ui_pantheon_ritual_art.gd"
+static var _ritual_art_present := -1
 const STAGES: Array[String] = [
 	"res://data/demo_ch01_moss_bell_court.json", "res://data/demo_ch02_rain_foundry_canal.json",
 	"res://data/demo_ch03_saltwhite_archive.json", "res://data/demo_ch04_broken_string_greenhouse.json",
@@ -45,14 +47,22 @@ class MidRushShrineRoom extends Node2D:
 	var completed_gates := 3
 	var total_gates := 6
 	var active_bindings: Array[String] = []
+	var uses_hand_drawn_sanctuary := false
+
+	static func _sanctuary_art() -> Variant:
+		if not ResourceLoader.exists(RITUAL_ART_PATH):
+			return null
+		return load(RITUAL_ART_PATH)
 
 	func _ready() -> void:
 		name = "MidRushShrineRoom"
 		var layer := CanvasLayer.new()
 		layer.layer = 20
 		add_child(layer)
+		var art: Variant = _sanctuary_art()
+		uses_hand_drawn_sanctuary = art != null and (art.sanctuary_arena_arch_sheet() as Texture2D) != null
 		var backdrop := ColorRect.new()
-		backdrop.color = Color(0.05, 0.04, 0.06, 0.94)
+		backdrop.color = Color(0.04, 0.035, 0.055, 0.95) if uses_hand_drawn_sanctuary else Color(0.05, 0.04, 0.06, 0.94)
 		backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 		backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		layer.add_child(backdrop)
@@ -143,6 +153,13 @@ var make_world: Callable
 
 static func _chrome() -> Variant:
 	return load(CHROME_PATH) if ResourceLoader.exists(CHROME_PATH) else null
+
+static func _ritual_art() -> Variant:
+	if _ritual_art_present == -1:
+		_ritual_art_present = 1 if ResourceLoader.exists(RITUAL_ART_PATH) else 0
+	if _ritual_art_present == 0:
+		return null
+	return load(RITUAL_ART_PATH)
 
 static func normalize_bindings(raw: Variant) -> Array[String]:
 	var clean: Array[String] = []

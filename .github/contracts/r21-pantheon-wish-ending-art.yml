@@ -1,0 +1,96 @@
+name: R21-4 P1 Pantheon Hall, Wishboard/Alchemy, and Ending Theater hand-drawn art
+
+on:
+  pull_request:
+    paths:
+      - 'godot/assets/ui/pantheon/boss_statue_altars_6.png'
+      - 'godot/assets/ui/pantheon/trial_medals_and_oath_bindings.png'
+      - 'godot/assets/ui/pantheon/midrush_sanctuary_and_arena_arch.png'
+      - 'godot/assets/ui/menus/wishboard_parchment_and_6seals.png'
+      - 'godot/assets/ui/menus/alchemy_brass_balance_tray.png'
+      - 'godot/assets/ui/menus/ending_theater_rosettes_and_folio.png'
+      - 'godot/scripts/ui_pantheon_ritual_art.gd'
+      - 'godot/scripts/pantheon_hall_chrome.gd'
+      - 'godot/scripts/boss_rush.gd'
+      - 'godot/scripts/sparring_arena.gd'
+      - 'godot/scripts/wishboard_alchemy_chrome.gd'
+      - 'godot/scripts/ending_theater_chrome.gd'
+      - 'godot/scripts/ending_story_desk.gd'
+      - 'godot/scripts/r21_pantheon_wish_ending_art_validation.gd'
+      - '.github/contracts/r21-pantheon-wish-ending-art.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r21-pantheon-wish-ending-art-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Hydrate runtime UI, pantheon, and audio assets
+        run: git lfs pull --include='godot/assets/**'
+      - name: Install Godot 4.6.1 and software GL support
+        run: |
+          GH_TOKEN="${{ github.token }}" gh release download 4.6.1-stable -R godotengine/godot -p "Godot_v4.6.1-stable_linux.x86_64.zip" -O "$RUNNER_TEMP/godot.zip" --clobber || curl --fail --location --retry 8 --retry-delay 15 --retry-all-errors --connect-timeout 30 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/4.6.1-stable/Godot_v4.6.1-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+      - name: Import Godot project resources
+        run: |
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          python3 tools/run_godot_import.py --engine "$engine" --recovery-mode --timeout 600 --log-dir "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs/import"
+      - name: Validate R21-4 6 P1 sheets (29 slices) and Pantheon/Wishboard/Ending regressions
+        run: |
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          mkdir -p "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs"
+          "$engine" --headless --audio-driver Dummy --path godot --script res://scripts/r21_pantheon_wish_ending_art_validation.gd 2>&1 | tee "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs/r21_headless.log"
+          ! grep -E '^\s*(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs/r21_headless.log"
+          grep -F 'R21_PANTHEON_WISH_ENDING_ART_VALIDATION_PASS' "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs/r21_headless.log"
+          python3 - "$engine" "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs" <<'PY'
+          import os, re, subprocess, sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path("tools").resolve()))
+          from software_gl import software_gl
+          engine, log_dir = sys.argv[1], Path(sys.argv[2])
+          with software_gl(log_dir / "xvfb") as gl_env:
+              env = dict(os.environ, **gl_env)
+              res = subprocess.run(
+                  [engine, "--display-driver", "x11", "--rendering-driver", "opengl3",
+                   "--disable-render-loop", "--fixed-fps", "60", "--audio-driver", "Dummy",
+                   "--verbose", "--path", "godot", "--script", "res://scripts/r21_pantheon_wish_ending_art_validation.gd"],
+                  env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180
+              )
+          (log_dir / "r21_opengl3.log").write_text(res.stdout, encoding="utf-8")
+          print(res.stdout, end="")
+          if res.returncode != 0 or re.search(r"^\s*(SCRIPT ERROR|ERROR|USER ERROR):", res.stdout, re.M) or "R21_PANTHEON_WISH_ENDING_ART_VALIDATION_PASS" not in res.stdout or "Leaked instance" in res.stdout or "resources still in use" in res.stdout:
+              raise SystemExit(1)
+          PY
+          "$engine" --headless --audio-driver Dummy --path godot --script res://scripts/r13_pantheon_hall_craft_validation.gd 2>&1 | tee "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs/r13_pantheon.log"
+          ! grep -E '^\s*(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs/r13_pantheon.log"
+          grep -F 'R13_PANTHEON_HALL_CRAFT_VALIDATION_PASS' "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs/r13_pantheon.log"
+          "$engine" --headless --audio-driver Dummy --path godot --script res://scripts/r13_wishboard_alchemy_craft_validation.gd 2>&1 | tee "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs/r13_wishboard.log"
+          ! grep -E '^\s*(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs/r13_wishboard.log"
+          grep -F 'R13_WISHBOARD_ALCHEMY_CRAFT_VALIDATION_PASS' "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs/r13_wishboard.log"
+          "$engine" --headless --audio-driver Dummy --path godot --script res://scripts/r13_ending_theater_craft_validation.gd 2>&1 | tee "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs/r13_ending.log"
+          ! grep -E '^\s*(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs/r13_ending.log"
+          grep -F 'R13_ENDING_THEATER_CRAFT_VALIDATION_PASS' "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs/r13_ending.log"
+          "$engine" --headless --audio-driver Dummy --path godot --script res://scripts/r18_sparring_arena_challenges_validation.gd 2>&1 | tee "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs/r18_sparring.log"
+          ! grep -E '^\s*(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs/r18_sparring.log"
+          grep -F 'R18_SPARRING_ARENA_CHALLENGES_VALIDATION_PASS' "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs/r18_sparring.log"
+          python3 tools/run_boss_rush_contract.py --engine "$engine" --log-dir "$RUNNER_TEMP/r21-pantheon-wish-ending-art-logs/boss_rush_contract"
+          python3 tools/test_ui_text_colors.py
+          python3 tools/test_ui_type_scale.py
+          python3 tools/test_ui_spacing_scale.py
+          python3 tools/audit_particle_budget.py
+          python3 tools/validate_runtime_asset_dependencies.py
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: r21-pantheon-wish-ending-art-logs
+          path: ${{ runner.temp }}/r21-pantheon-wish-ending-art-logs
+          if-no-files-found: ignore

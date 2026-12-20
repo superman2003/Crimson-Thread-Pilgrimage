@@ -6,6 +6,7 @@ extends RefCounted
 ## Strictly honors DecorativeMotion, uses zero Particle2D nodes, and avoids
 ## antialiased=true lines/arcs for GLES3 safety.
 const MOTION := preload("res://scripts/decorative_motion.gd")
+const RITUAL_ART_PATH := "res://scripts/ui_pantheon_ritual_art.gd"
 
 const PAL_INK := Color("071014")
 const PAL_FOLIO_DARK := Color("0d181b")
@@ -47,14 +48,22 @@ static func _draw_diamond_outline(canvas: CanvasItem, center: Vector2, rx: float
 
 
 ## Multi-ring gothic stained-glass & filigree medallion for the three endings:
-## - ending_a: Resonant Belfry Rosette
-## - ending_b: Crimson Suture Tide Seal
-## - ending_c: Starlit Watch Rota Astrolabe
+## - ending_a: Resonant Belfry Rosette (C-027 resound)
+## - ending_b: Crimson Suture Tide Seal (C-027 sever)
+## - ending_c: Starlit Watch Rota Astrolabe (C-027 rewrite)
 static func draw_crown_medallion(canvas: CanvasItem, rect_size: Vector2, ending_id: String, accent: Color) -> void:
 	if rect_size.x < 8.0 or rect_size.y < 8.0:
 		return
 	var c := rect_size * 0.5
 	var r := minf(rect_size.x, rect_size.y) * 0.44
+	var art: Variant = EndingTheaterChromeRef.ritual_art()
+	var sheet: Texture2D = art.ending_rosettes_folio_sheet() as Texture2D if art != null else null
+	if sheet != null and art != null:
+		var src: Rect2 = art.ending_rosette_rect(ending_id)
+		canvas.draw_circle(c + Vector2(0.8, 1.2), r + 1.4, Color(PAL_INK, 0.72))
+		canvas.draw_circle(c, r + 0.6, Color(accent, 0.16))
+		if bool(art.draw_slice_fit(canvas, sheet, src, Rect2(Vector2.ZERO, rect_size), Color.WHITE, 0.5, 0.5)):
+			return
 	var stain_bg := PAL_STAIN_GOLD_BG
 	if ending_id == "ending_b":
 		stain_bg = PAL_STAIN_CRIMSON_BG
@@ -238,6 +247,15 @@ class EpilogueCurtainMotes extends Control:
 ## Shared static helper alias for inner classes (GDScript inner classes cannot
 ## directly call outer static methods by unqualified name in all 4.x builds).
 class EndingTheaterChromeRef:
+	static var _ritual_art_present := -1
+
+	static func ritual_art() -> Variant:
+		if _ritual_art_present == -1:
+			_ritual_art_present = 1 if ResourceLoader.exists(RITUAL_ART_PATH) else 0
+		if _ritual_art_present == 0:
+			return null
+		return load(RITUAL_ART_PATH)
+
 	static func diamond_poly(center: Vector2, rx: float, ry: float) -> PackedVector2Array:
 		return PackedVector2Array([
 			center + Vector2(0.0, -ry),
@@ -269,6 +287,7 @@ class ManuscriptFolioFiligree extends Control:
 	var total_pages := 1
 	var revisit_mode := false
 	var has_revisit_hint := false
+	var last_used_hand_drawn := false
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -294,6 +313,7 @@ class ManuscriptFolioFiligree extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
+		last_used_hand_drawn = false
 		if size.x < 16.0 or size.y < 6.0:
 			return
 		match kind:
@@ -336,8 +356,18 @@ class ManuscriptFolioFiligree extends Control:
 			draw_circle(pt + dx * (arm + 3.0), 1.1, sub)
 			draw_circle(pt + dy * (arm + 3.0), 1.1, sub)
 
-		# Subtle top-center and bottom-center gilded manuscript clasps.
+		# Subtle top-center and bottom-center gilded manuscript clasps (C-027 divider or procedural).
 		var mid_x := size.x * 0.5
+		var art: Variant = EndingTheaterChromeRef.ritual_art()
+		var sheet: Texture2D = art.ending_rosettes_folio_sheet() as Texture2D if art != null else null
+		if sheet != null and art != null:
+			var top_w := minf(size.x * 0.38, 220.0)
+			var bot_w := minf(size.x * 0.28, 170.0)
+			var top_drawn: int = int(art.draw_ending_divider(self, sheet, Rect2(mid_x - top_w * 0.5, outer.position.y - 6.0, top_w, 12.0), Color(1.0, 0.96, 0.90, 0.86)))
+			var bot_drawn: int = int(art.draw_ending_divider(self, sheet, Rect2(mid_x - bot_w * 0.5, outer.end.y - 5.0, bot_w, 10.0), Color(1.0, 0.94, 0.86, 0.62)))
+			if top_drawn > 0 or bot_drawn > 0:
+				last_used_hand_drawn = true
+				return
 		draw_colored_polygon(EndingTheaterChromeRef.diamond_poly(Vector2(mid_x, outer.position.y), 4.6, 2.8), trim)
 		draw_colored_polygon(EndingTheaterChromeRef.diamond_poly(Vector2(mid_x, outer.end.y), 4.0, 2.4), sub)
 		draw_line(Vector2(mid_x - 36.0, outer.position.y), Vector2(mid_x - 8.0, outer.position.y), sub, 1.0)
@@ -349,6 +379,9 @@ class ManuscriptFolioFiligree extends Control:
 		var rule_tint := Color(accent, 0.62) if theater_phase != "preview" else Color(PAL_COPPER, 0.58)
 		var sub_tint := Color(PAL_COPPER, 0.34)
 		var margin_x := 8.0
+		var art: Variant = EndingTheaterChromeRef.ritual_art()
+		var sheet: Texture2D = art.ending_rosettes_folio_sheet() as Texture2D if art != null else null
+		var bar_h := clampf(size.y, 10.0, 14.0)
 
 		if theater_phase == "epilogue":
 			var count := clampi(total_pages, 1, 8)
@@ -357,12 +390,18 @@ class ManuscriptFolioFiligree extends Control:
 			var cluster_half := span * 0.5 + 18.0
 			var left_end := maxf(margin_x + 12.0, mid_x - cluster_half)
 			var right_start := minf(size.x - margin_x - 12.0, mid_x + cluster_half)
-			draw_line(Vector2(margin_x, mid_y - 1.5), Vector2(left_end, mid_y - 1.5), rule_tint, 1.1)
-			draw_line(Vector2(margin_x + 14.0, mid_y + 1.5), Vector2(left_end - 6.0, mid_y + 1.5), sub_tint, 0.9)
-			draw_line(Vector2(right_start, mid_y - 1.5), Vector2(size.x - margin_x, mid_y - 1.5), rule_tint, 1.1)
-			draw_line(Vector2(right_start + 6.0, mid_y + 1.5), Vector2(size.x - margin_x - 14.0, mid_y + 1.5), sub_tint, 0.9)
-			draw_colored_polygon(EndingTheaterChromeRef.diamond_poly(Vector2(margin_x, mid_y - 1.5), 2.5, 2.5), rule_tint)
-			draw_colored_polygon(EndingTheaterChromeRef.diamond_poly(Vector2(size.x - margin_x, mid_y - 1.5), 2.5, 2.5), rule_tint)
+			if sheet != null and art != null:
+				var lw: int = int(art.draw_ending_divider_wing(self, sheet, Rect2(margin_x, mid_y - bar_h * 0.5, left_end - margin_x, bar_h), false, Color(1.0, 0.96, 0.90, 0.88)))
+				var rw: int = int(art.draw_ending_divider_wing(self, sheet, Rect2(right_start, mid_y - bar_h * 0.5, (size.x - margin_x) - right_start, bar_h), not false, Color(1.0, 0.96, 0.90, 0.88)))
+				if lw > 0 or rw > 0:
+					last_used_hand_drawn = true
+			else:
+				draw_line(Vector2(margin_x, mid_y - 1.5), Vector2(left_end, mid_y - 1.5), rule_tint, 1.1)
+				draw_line(Vector2(margin_x + 14.0, mid_y + 1.5), Vector2(left_end - 6.0, mid_y + 1.5), sub_tint, 0.9)
+				draw_line(Vector2(right_start, mid_y - 1.5), Vector2(size.x - margin_x, mid_y - 1.5), rule_tint, 1.1)
+				draw_line(Vector2(right_start + 6.0, mid_y + 1.5), Vector2(size.x - margin_x - 14.0, mid_y + 1.5), sub_tint, 0.9)
+				draw_colored_polygon(EndingTheaterChromeRef.diamond_poly(Vector2(margin_x, mid_y - 1.5), 2.5, 2.5), rule_tint)
+				draw_colored_polygon(EndingTheaterChromeRef.diamond_poly(Vector2(size.x - margin_x, mid_y - 1.5), 2.5, 2.5), rule_tint)
 
 			var start_x := mid_x - span * 0.5
 			for idx in count:
@@ -384,6 +423,11 @@ class ManuscriptFolioFiligree extends Control:
 				draw_colored_polygon(EndingTheaterChromeRef.diamond_poly(Vector2(left_end + 6.0, mid_y), 2.2, 3.0), PAL_REVISIT_CYAN)
 				draw_colored_polygon(EndingTheaterChromeRef.diamond_poly(Vector2(right_start - 6.0, mid_y), 2.2, 3.0), PAL_REVISIT_CYAN)
 		elif theater_phase == "credits_roll":
+			if sheet != null and art != null:
+				var cd: int = int(art.draw_ending_divider(self, sheet, Rect2(margin_x, mid_y - bar_h * 0.5, maxf(24.0, size.x - margin_x * 2.0), bar_h), Color(1.0, 0.96, 0.90, 0.94)))
+				if cd > 0:
+					last_used_hand_drawn = true
+					return
 			var left_end := maxf(margin_x + 12.0, mid_x - 24.0)
 			var right_start := minf(size.x - margin_x - 12.0, mid_x + 24.0)
 			draw_line(Vector2(margin_x, mid_y - 1.5), Vector2(left_end, mid_y - 1.5), rule_tint, 1.2)
@@ -394,6 +438,11 @@ class ManuscriptFolioFiligree extends Control:
 			draw_colored_polygon(EndingTheaterChromeRef.diamond_poly(Vector2(mid_x - 12.0, mid_y), 2.8, 2.4), PAL_BRASS)
 			draw_colored_polygon(EndingTheaterChromeRef.diamond_poly(Vector2(mid_x + 12.0, mid_y), 2.8, 2.4), PAL_BRASS)
 		else:
+			if sheet != null and art != null:
+				var pd: int = int(art.draw_ending_divider(self, sheet, Rect2(margin_x, mid_y - bar_h * 0.5, maxf(24.0, size.x - margin_x * 2.0), bar_h), Color(0.96, 0.92, 0.86, 0.82)))
+				if pd > 0:
+					last_used_hand_drawn = true
+					return
 			var left_end := maxf(margin_x + 10.0, mid_x - 14.0)
 			var right_start := minf(size.x - margin_x - 10.0, mid_x + 14.0)
 			draw_line(Vector2(margin_x, mid_y), Vector2(left_end, mid_y), rule_tint, 1.1)
@@ -422,6 +471,13 @@ class ManuscriptFolioFiligree extends Control:
 
 		var row_h := minf(size.y * 0.66, 62.0) if has_revisit_hint else size.y
 		var col_w := size.x / 3.0
+		var art: Variant = EndingTheaterChromeRef.ritual_art()
+		var sheet: Texture2D = art.ending_rosettes_folio_sheet() as Texture2D if art != null else null
+		if sheet != null and art != null:
+			var ros_src: Rect2 = art.ending_rosette_rect(ending_id)
+			var wm_s := minf(col_w * 0.62, maxf(36.0, row_h * 0.92))
+			if bool(art.draw_slice_fit(self, sheet, ros_src, Rect2(size.x * 0.5 - wm_s * 0.5, maxf(0.0, (row_h - wm_s) * 0.5), wm_s, wm_s), Color(1.0, 0.98, 0.94, 0.13), 0.5, 0.5)):
+				last_used_hand_drawn = true
 		# Subtle vertical engraved brass dividers between the 3 completion cards.
 		for div_i in [1, 2]:
 			var dx_pos := col_w * float(div_i)
@@ -443,6 +499,11 @@ class ManuscriptFolioFiligree extends Control:
 
 		if has_revisit_hint and size.y > row_h + 6.0:
 			var sep_y := row_h + 2.0
+			if sheet != null and art != null:
+				var sd: int = int(art.draw_ending_divider(self, sheet, Rect2(18.0, sep_y - 5.0, maxf(40.0, size.x - 36.0), 10.0), Color(1.0, 0.96, 0.90, 0.68)))
+				if sd > 0:
+					last_used_hand_drawn = true
+					return
 			draw_line(Vector2(18.0, sep_y), Vector2(size.x - 18.0, sep_y), Color(PAL_COPPER, 0.32), 1.0)
 			draw_colored_polygon(EndingTheaterChromeRef.diamond_poly(Vector2(size.x * 0.5, sep_y), 3.0, 2.2), Color(accent, 0.65))
 
@@ -451,6 +512,7 @@ class ManuscriptFolioFiligree extends Control:
 class CreditsChapterDivider extends Control:
 	var accent: Color = PAL_GOLD
 	var major := true
+	var last_used_hand_drawn := false
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -460,10 +522,21 @@ class CreditsChapterDivider extends Control:
 		resized.connect(queue_redraw)
 
 	func _draw() -> void:
+		last_used_hand_drawn = false
 		if size.x < 40.0 or size.y < 6.0:
 			return
 		var mid_x := size.x * 0.5
 		var mid_y := size.y * 0.5
+		var art: Variant = EndingTheaterChromeRef.ritual_art()
+		var sheet: Texture2D = art.ending_rosettes_folio_sheet() as Texture2D if art != null else null
+		if sheet != null and art != null:
+			var span_w := minf(size.x * 0.80, 440.0) if major else minf(size.x * 0.48, 240.0)
+			var bar_h := minf(size.y, 18.0) if major else minf(size.y, 12.0)
+			var tint := Color(1.0, 0.97, 0.92, 0.94) if major else Color(0.95, 0.90, 0.84, 0.72)
+			var drawn: int = int(art.draw_ending_divider(self, sheet, Rect2(mid_x - span_w * 0.5, mid_y - bar_h * 0.5, span_w, bar_h), tint))
+			if drawn > 0:
+				last_used_hand_drawn = true
+				return
 		if major:
 			var half_span := minf(size.x * 0.38, 210.0)
 			var inner_gap := 20.0

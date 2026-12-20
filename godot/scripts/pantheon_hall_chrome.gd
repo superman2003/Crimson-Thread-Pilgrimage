@@ -7,6 +7,28 @@ const TYPE := preload("res://scripts/ui_type_scale.gd")
 const MOTION := preload("res://scripts/decorative_motion.gd")
 const ARENA := preload("res://scripts/sparring_arena.gd")
 const UI_LANGUAGE := preload("res://scripts/ui_language.gd")
+const RITUAL_ART_PATH := "res://scripts/ui_pantheon_ritual_art.gd"
+
+static var _ritual_art_present := -1
+
+
+class PantheonRitualArtRef extends RefCounted:
+	static var _present := -1
+
+	static func art() -> Variant:
+		if _present == -1:
+			_present = 1 if ResourceLoader.exists(RITUAL_ART_PATH) else 0
+		if _present == 0:
+			return null
+		return load(RITUAL_ART_PATH)
+
+
+static func _ritual_art() -> Variant:
+	if _ritual_art_present == -1:
+		_ritual_art_present = 1 if ResourceLoader.exists(RITUAL_ART_PATH) else 0
+	if _ritual_art_present == 0:
+		return null
+	return load(RITUAL_ART_PATH)
 
 const ANIM_FRAME_SECONDS := 1.0 / 30.0
 const BINDING_IDS: Array[String] = ["needle", "shell", "silk", "craft"]
@@ -153,6 +175,7 @@ class StatueAltarShowcase extends Control:
 	var _redraw_clock := 0.0
 	var _motion_redraws := 0
 	var last_draw_primitives := 0
+	var last_used_hand_drawn := false
 
 	func _init() -> void:
 		name = "StatueAltarShowcase"
@@ -224,15 +247,19 @@ class StatueAltarShowcase extends Control:
 
 	func _draw() -> void:
 		last_draw_primitives = 0
+		last_used_hand_drawn = false
 		if size.x < 32.0 or size.y < 32.0:
 			return
+		var art: Variant = PantheonRitualArtRef.art()
+		var statue_sheet: Texture2D = art.boss_statues_sheet() as Texture2D if art != null else null
+		var medal_sheet: Texture2D = art.trial_medals_bindings_sheet() as Texture2D if art != null else null
 		var pulse := 0.5 + 0.5 * sin(motion_phase * 2.6) if (MOTION.enabled and _has_active_motion()) else 0.0
 		var accent: Color = THEME_ACCENTS.get(arena_theme, PAL_BRONZE)
 		var font: Font = get_theme_default_font()
 		if font == null and ResourceLoader.exists("res://assets/fonts/GlobalTypeface.otf"):
 			font = load("res://assets/fonts/GlobalTypeface.otf") as Font
 
-		# 1) Altar obsidian slab & gilded double gothic border (6 primitives).
+		# 1) Altar obsidian slab & gilded double gothic border (4 primitives).
 		draw_rect(Rect2(Vector2.ZERO, size), PAL_ALTAR_BG)
 		draw_rect(Rect2(Vector2(5.0, 5.0), size - Vector2(10.0, 10.0)), PAL_ALTAR_INNER)
 		draw_rect(Rect2(Vector2(1.0, 1.0), size - Vector2(2.0, 2.0)), PAL_BRONZE, false, 1.5, false)
@@ -261,52 +288,61 @@ class StatueAltarShowcase extends Control:
 		]), PAL_BRONZE_DARK, 1.5, false)
 		last_draw_primitives += 2
 
-		# 2) Forged stone-and-bronze Statue Pedestal silhouette (9-10 primitives).
-		draw_rect(Rect2(ped_cx - 52.0, ped_base_y - 9.0, 104.0, 9.0), PAL_STONE_DARK)
-		draw_rect(Rect2(ped_cx - 42.0, ped_base_y - 18.0, 84.0, 10.0), PAL_STONE_MID)
-		draw_line(Vector2(ped_cx - 42.0, ped_base_y - 18.0), Vector2(ped_cx + 42.0, ped_base_y - 18.0), PAL_STONE_LIGHT, 1.5, false)
-		draw_line(Vector2(ped_cx - 24.0, ped_base_y - 13.0), Vector2(ped_cx + 24.0, ped_base_y - 13.0), PAL_BRONZE_BRIGHT if has_selection else PAL_IRON, 2.0, false)
-		last_draw_primitives += 4
+		# 2) Sculpted Boss Statue Altar (C-022 hand-drawn sheet or procedural plinth fallback).
+		var drew_boss_art := false
+		if has_selection and is_boss and statue_sheet != null and art != null:
+			var statue_rect: Rect2 = art.boss_statue_rect(bout_id, arena_theme)
+			if statue_rect.size.x > 0.0 and statue_rect.size.y > 0.0:
+				var alcove_box := Rect2(arch_left + 4.0, 9.0, maxf(24.0, arch_right - arch_left - 8.0), maxf(24.0, ped_base_y - 7.0))
+				var statue_tint := Color(1.0, 0.96, 0.84, 1.0) if bool(tier_seals.get("radiant", false)) else (Color(0.95, 0.98, 1.0, 1.0) if bool(tier_seals.get("ascended", false)) else (Color(0.96, 0.92, 0.86, 1.0) if bool(tier_seals.get("attuned", false)) else Color(0.84, 0.83, 0.86, 0.96)))
+				if bool(art.draw_slice_fit(self, statue_sheet, statue_rect, alcove_box, statue_tint, 0.5, 1.0)):
+					draw_line(Vector2(ped_cx - 46.0, ped_base_y), Vector2(ped_cx + 46.0, ped_base_y), PAL_GOLD if bool(tier_seals.get("radiant", false)) else PAL_BRONZE_DARK, 1.6, false)
+					last_draw_primitives += 2
+					drew_boss_art = true
+					last_used_hand_drawn = true
 
-		var statue_y := ped_base_y - 18.0
-		if not has_selection:
-			draw_arc(Vector2(ped_cx, statue_y - 34.0), 18.0, 0.0, TAU, 20, PAL_IRON, 1.5, false)
-			draw_line(Vector2(ped_cx - 10.0, statue_y - 34.0), Vector2(ped_cx + 10.0, statue_y - 34.0), PAL_IRON_EDGE, 1.2, false)
-			last_draw_primitives += 2
-		elif is_boss:
-			var body_col := PAL_GOLD_DARK if bool(tier_seals.get("radiant", false)) else (PAL_STONE_LIGHT if bool(tier_seals.get("ascended", false)) else PAL_STONE_MID)
-			var trim_col := PAL_GOLD_BRIGHT if selected_tier == "radiant" else (PAL_SILVER_BRIGHT if selected_tier == "ascended" else PAL_BRONZE_BRIGHT)
-			# Sculpted boss monolith torso & mantle.
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(ped_cx - 24.0, statue_y),
-				Vector2(ped_cx - 18.0, statue_y - 32.0),
-				Vector2(ped_cx - 9.0, statue_y - 46.0),
-				Vector2(ped_cx + 9.0, statue_y - 46.0),
-				Vector2(ped_cx + 18.0, statue_y - 32.0),
-				Vector2(ped_cx + 24.0, statue_y),
-			]), body_col)
-			# Chapter crown motif atop boss statue.
-			var crown_pts := _boss_crown_polygon(Vector2(ped_cx, statue_y - 46.0), arena_theme)
-			draw_colored_polygon(crown_pts, trim_col)
-			# Shoulder filigree arc & resonant chest gem.
-			draw_polyline(PackedVector2Array([
-				Vector2(ped_cx - 20.0, statue_y - 14.0),
-				Vector2(ped_cx, statue_y - 26.0),
-				Vector2(ped_cx + 20.0, statue_y - 14.0),
-			]), trim_col, 1.6, false)
-			var core_col := PAL_GOLD_BRIGHT if bool(tier_seals.get("radiant", false)) else (PAL_SILVER_BRIGHT if bool(tier_seals.get("ascended", false)) else (PAL_BRONZE_BRIGHT if bool(tier_seals.get("attuned", false)) else accent))
-			draw_colored_polygon(_diamond(Vector2(ped_cx, statue_y - 28.0), 5.5, 8.0), core_col)
+		if not drew_boss_art:
+			draw_rect(Rect2(ped_cx - 52.0, ped_base_y - 9.0, 104.0, 9.0), PAL_STONE_DARK)
+			draw_rect(Rect2(ped_cx - 42.0, ped_base_y - 18.0, 84.0, 10.0), PAL_STONE_MID)
+			draw_line(Vector2(ped_cx - 42.0, ped_base_y - 18.0), Vector2(ped_cx + 42.0, ped_base_y - 18.0), PAL_STONE_LIGHT, 1.5, false)
+			draw_line(Vector2(ped_cx - 24.0, ped_base_y - 13.0), Vector2(ped_cx + 24.0, ped_base_y - 13.0), PAL_BRONZE_BRIGHT if has_selection else PAL_IRON, 2.0, false)
 			last_draw_primitives += 4
-		else:
-			# Regional wave encounter trophy: crossed iron sparring spears & bronze buckler.
-			draw_line(Vector2(ped_cx - 22.0, statue_y - 6.0), Vector2(ped_cx + 22.0, statue_y - 54.0), PAL_IRON_EDGE, 2.2, false)
-			draw_line(Vector2(ped_cx + 22.0, statue_y - 6.0), Vector2(ped_cx - 22.0, statue_y - 54.0), PAL_IRON_EDGE, 2.2, false)
-			draw_circle(Vector2(ped_cx, statue_y - 30.0), 14.0, PAL_BRONZE_DARK)
-			draw_arc(Vector2(ped_cx, statue_y - 30.0), 14.0, 0.0, TAU, 20, PAL_BRONZE_BRIGHT, 1.8, false)
-			draw_colored_polygon(_diamond(Vector2(ped_cx, statue_y - 30.0), 5.0, 6.0), accent)
-			last_draw_primitives += 5
 
-		# 3) Center Sanctuary Bay: Title header & 3-Tier Godhome Seal Medallions (~26 primitives).
+			var statue_y := ped_base_y - 18.0
+			if not has_selection:
+				draw_arc(Vector2(ped_cx, statue_y - 34.0), 18.0, 0.0, TAU, 20, PAL_IRON, 1.5, false)
+				draw_line(Vector2(ped_cx - 10.0, statue_y - 34.0), Vector2(ped_cx + 10.0, statue_y - 34.0), PAL_IRON_EDGE, 1.2, false)
+				last_draw_primitives += 2
+			elif is_boss:
+				var body_col := PAL_GOLD_DARK if bool(tier_seals.get("radiant", false)) else (PAL_STONE_LIGHT if bool(tier_seals.get("ascended", false)) else PAL_STONE_MID)
+				var trim_col := PAL_GOLD_BRIGHT if selected_tier == "radiant" else (PAL_SILVER_BRIGHT if selected_tier == "ascended" else PAL_BRONZE_BRIGHT)
+				draw_colored_polygon(PackedVector2Array([
+					Vector2(ped_cx - 24.0, statue_y),
+					Vector2(ped_cx - 18.0, statue_y - 32.0),
+					Vector2(ped_cx - 9.0, statue_y - 46.0),
+					Vector2(ped_cx + 9.0, statue_y - 46.0),
+					Vector2(ped_cx + 18.0, statue_y - 32.0),
+					Vector2(ped_cx + 24.0, statue_y),
+				]), body_col)
+				var crown_pts := _boss_crown_polygon(Vector2(ped_cx, statue_y - 46.0), arena_theme)
+				draw_colored_polygon(crown_pts, trim_col)
+				draw_polyline(PackedVector2Array([
+					Vector2(ped_cx - 20.0, statue_y - 14.0),
+					Vector2(ped_cx, statue_y - 26.0),
+					Vector2(ped_cx + 20.0, statue_y - 14.0),
+				]), trim_col, 1.6, false)
+				var core_col := PAL_GOLD_BRIGHT if bool(tier_seals.get("radiant", false)) else (PAL_SILVER_BRIGHT if bool(tier_seals.get("ascended", false)) else (PAL_BRONZE_BRIGHT if bool(tier_seals.get("attuned", false)) else accent))
+				draw_colored_polygon(_diamond(Vector2(ped_cx, statue_y - 28.0), 5.5, 8.0), core_col)
+				last_draw_primitives += 4
+			else:
+				draw_line(Vector2(ped_cx - 22.0, statue_y - 6.0), Vector2(ped_cx + 22.0, statue_y - 54.0), PAL_IRON_EDGE, 2.2, false)
+				draw_line(Vector2(ped_cx + 22.0, statue_y - 6.0), Vector2(ped_cx - 22.0, statue_y - 54.0), PAL_IRON_EDGE, 2.2, false)
+				draw_circle(Vector2(ped_cx, statue_y - 30.0), 14.0, PAL_BRONZE_DARK)
+				draw_arc(Vector2(ped_cx, statue_y - 30.0), 14.0, 0.0, TAU, 20, PAL_BRONZE_BRIGHT, 1.8, false)
+				draw_colored_polygon(_diamond(Vector2(ped_cx, statue_y - 30.0), 5.0, 6.0), accent)
+				last_draw_primitives += 5
+
+		# 3) Center Sanctuary Bay: Title header & 3-Tier Godhome Seal Medallions (~22 primitives).
 		var bay_w := mid_x1 - mid_x0
 		draw_line(Vector2(mid_x0, 32.0), Vector2(mid_x1, 32.0), PAL_BRONZE_DARK, 1.2, false)
 		last_draw_primitives += 1
@@ -330,7 +366,7 @@ class StatueAltarShowcase extends Control:
 			var earned := bool(tier_seals.get(tier_id, false))
 			var selected := has_selection and is_boss and selected_tier == tier_id
 			var r := 16.0
-			# Selection halo & top/bottom gothic chevron markers.
+			# Selection halo & top gothic chevron marker.
 			if selected:
 				var sel_col := PAL_GOLD_BRIGHT if tier_id == "radiant" else (PAL_SILVER_BRIGHT if tier_id == "ascended" else PAL_BRONZE_BRIGHT)
 				draw_arc(center, r + 5.0 + pulse * 1.5, 0.0, TAU, 24, sel_col, 1.8, false)
@@ -341,40 +377,56 @@ class StatueAltarShowcase extends Control:
 				]), sel_col)
 				last_draw_primitives += 2
 
-			if tier_id == "attuned":
-				draw_circle(center, r, PAL_BRONZE if earned else PAL_ALTAR_RECESS)
-				draw_arc(center, r, 0.0, TAU, 20, PAL_BRONZE_BRIGHT if (earned or selected) else PAL_BRONZE_DARK, 1.8, false)
-				draw_colored_polygon(_diamond(center, 6.0, 8.0), PAL_GOLD if earned else PAL_IRON)
-				last_draw_primitives += 3
-			elif tier_id == "ascended":
-				draw_circle(center, r, PAL_SILVER_DARK if earned else PAL_ALTAR_RECESS)
-				draw_arc(center, r, 0.0, TAU, 22, PAL_SILVER_BRIGHT if (earned or selected) else PAL_SILVER_DARK, 1.8, false)
-				draw_arc(center, r - 4.5, 0.0, TAU, 18, PAL_SILVER if earned else PAL_IRON, 1.2, false)
-				draw_colored_polygon(_diamond(center, 5.5, 9.0), PAL_SILVER_BRIGHT if earned else PAL_IRON)
-				last_draw_primitives += 4
-			else:
-				if earned or selected:
-					# 4 crossed solar ray axes (= 8 blazing auric rays) behind radiant crown.
+			var drew_medal_art := false
+			if medal_sheet != null and art != null:
+				if tier_id == "radiant" and (earned or selected):
 					var ray_len := r + 6.5 + pulse * 2.0
 					var ray_col := PAL_GOLD_BRIGHT if earned else PAL_GOLD_DARK
 					draw_line(center + Vector2(-ray_len, 0.0), center + Vector2(ray_len, 0.0), ray_col, 1.4, false)
 					draw_line(center + Vector2(0.0, -ray_len), center + Vector2(0.0, ray_len), ray_col, 1.4, false)
-					var diag := ray_len * 0.68
-					draw_line(center + Vector2(-diag, -diag), center + Vector2(diag, diag), ray_col, 1.2, false)
-					draw_line(center + Vector2(-diag, diag), center + Vector2(diag, -diag), ray_col, 1.2, false)
+					last_draw_primitives += 2
+				var medal_src: Rect2 = art.trial_medal_rect(tier_id, is_boss and earned)
+				var medal_box := Rect2(center.x - 20.0, center.y - 21.0, 40.0, 42.0)
+				var medal_tint := Color.WHITE if (is_boss and earned) else (Color(0.95, 0.92, 0.88, 0.95) if selected else (Color(0.76, 0.74, 0.74, 0.84) if is_boss else Color(0.60, 0.60, 0.64, 0.68)))
+				if bool(art.draw_slice_fit(self, medal_sheet, medal_src, medal_box, medal_tint, 0.5, 0.5)):
+					last_draw_primitives += 1
+					drew_medal_art = true
+					last_used_hand_drawn = true
+
+			if not drew_medal_art:
+				if tier_id == "attuned":
+					draw_circle(center, r, PAL_BRONZE if earned else PAL_ALTAR_RECESS)
+					draw_arc(center, r, 0.0, TAU, 20, PAL_BRONZE_BRIGHT if (earned or selected) else PAL_BRONZE_DARK, 1.8, false)
+					draw_colored_polygon(_diamond(center, 6.0, 8.0), PAL_GOLD if earned else PAL_IRON)
+					last_draw_primitives += 3
+				elif tier_id == "ascended":
+					draw_circle(center, r, PAL_SILVER_DARK if earned else PAL_ALTAR_RECESS)
+					draw_arc(center, r, 0.0, TAU, 22, PAL_SILVER_BRIGHT if (earned or selected) else PAL_SILVER_DARK, 1.8, false)
+					draw_arc(center, r - 4.5, 0.0, TAU, 18, PAL_SILVER if earned else PAL_IRON, 1.2, false)
+					draw_colored_polygon(_diamond(center, 5.5, 9.0), PAL_SILVER_BRIGHT if earned else PAL_IRON)
 					last_draw_primitives += 4
-				draw_circle(center, r, PAL_GOLD if earned else PAL_ALTAR_RECESS)
-				draw_arc(center, r, 0.0, TAU, 22, PAL_GOLD_BRIGHT if (earned or selected) else PAL_GOLD_DARK, 2.0, false)
-				draw_colored_polygon(PackedVector2Array([
-					center + Vector2(-8.0, 5.0),
-					center + Vector2(-9.0, -4.0),
-					center + Vector2(-3.0, 0.0),
-					center + Vector2(0.0, -9.0),
-					center + Vector2(3.0, 0.0),
-					center + Vector2(9.0, -4.0),
-					center + Vector2(8.0, 5.0),
-				]), PAL_GOLD_BRIGHT if earned else PAL_GOLD_DARK)
-				last_draw_primitives += 3
+				else:
+					if earned or selected:
+						var ray_len := r + 6.5 + pulse * 2.0
+						var ray_col := PAL_GOLD_BRIGHT if earned else PAL_GOLD_DARK
+						draw_line(center + Vector2(-ray_len, 0.0), center + Vector2(ray_len, 0.0), ray_col, 1.4, false)
+						draw_line(center + Vector2(0.0, -ray_len), center + Vector2(0.0, ray_len), ray_col, 1.4, false)
+						var diag := ray_len * 0.68
+						draw_line(center + Vector2(-diag, -diag), center + Vector2(diag, diag), ray_col, 1.2, false)
+						draw_line(center + Vector2(-diag, diag), center + Vector2(diag, -diag), ray_col, 1.2, false)
+						last_draw_primitives += 4
+					draw_circle(center, r, PAL_GOLD if earned else PAL_ALTAR_RECESS)
+					draw_arc(center, r, 0.0, TAU, 22, PAL_GOLD_BRIGHT if (earned or selected) else PAL_GOLD_DARK, 2.0, false)
+					draw_colored_polygon(PackedVector2Array([
+						center + Vector2(-8.0, 5.0),
+						center + Vector2(-9.0, -4.0),
+						center + Vector2(-3.0, 0.0),
+						center + Vector2(0.0, -9.0),
+						center + Vector2(3.0, 0.0),
+						center + Vector2(9.0, -4.0),
+						center + Vector2(8.0, 5.0),
+					]), PAL_GOLD_BRIGHT if earned else PAL_GOLD_DARK)
+					last_draw_primitives += 3
 
 			if font != null:
 				var tier_text := UI_LANGUAGE.text(String(TIER_LABELS[tier_id]))
@@ -489,6 +541,7 @@ class PantheonBindingPlaque extends Control:
 	var _redraw_clock := 0.0
 	var _motion_redraws := 0
 	var last_draw_primitives := 0
+	var last_used_hand_drawn := false
 
 	func _init() -> void:
 		name = "PantheonBindingPlaque"
@@ -554,8 +607,11 @@ class PantheonBindingPlaque extends Control:
 
 	func _draw() -> void:
 		last_draw_primitives = 0
+		last_used_hand_drawn = false
 		if size.x < 32.0 or size.y < 32.0:
 			return
+		var art: Variant = PantheonRitualArtRef.art()
+		var binding_sheet: Texture2D = art.trial_medals_bindings_sheet() as Texture2D if art != null else null
 		var pulse := 0.5 + 0.5 * sin(motion_phase * 2.8) if (MOTION.enabled and _has_active_motion()) else 0.0
 		var font: Font = get_theme_default_font()
 		if font == null and ResourceLoader.exists("res://assets/fonts/GlobalTypeface.otf"):
@@ -594,37 +650,53 @@ class PantheonBindingPlaque extends Control:
 			if is_active:
 				draw_circle(c, r + 5.0 + pulse * 2.0, PAL_BIND_GLOW)
 				last_draw_primitives += 1
-			var fill_col := PAL_BRONZE_DARK if is_active else (PAL_STONE_MID if is_cleared else PAL_IRON_DARK)
-			var rim_col := PAL_BIND_FLAME if is_active else (PAL_GOLD if is_cleared else PAL_IRON_EDGE)
-			draw_circle(c, r, fill_col)
-			draw_arc(c, r, 0.0, TAU, 20, rim_col, 2.0, false)
-			# Forged chain-shackle lock bars (top & bottom).
-			var collar_col := PAL_BIND_CORE if is_active else (PAL_GOLD_BRIGHT if is_cleared else PAL_IRON)
-			draw_line(c + Vector2(-9.0, -r - 3.0), c + Vector2(9.0, -r - 3.0), collar_col, 2.2, false)
-			draw_line(c + Vector2(-9.0, r + 3.0), c + Vector2(9.0, r + 3.0), collar_col, 2.2, false)
-			last_draw_primitives += 4
 
-			# Iconic carved sigil per binding (2 primitives each).
-			var sig_col := PAL_BIND_CORE if is_active else (PAL_GOLD if is_cleared else PAL_IRON_EDGE)
-			match bid:
-				"needle":
-					draw_colored_polygon(PackedVector2Array([
-						c + Vector2(0.0, -11.0), c + Vector2(3.5, 4.0), c + Vector2(0.0, 11.0), c + Vector2(-3.5, 4.0),
-					]), sig_col)
-					draw_line(c + Vector2(-8.0, 4.0), c + Vector2(8.0, -4.0), PAL_CRIMSON if is_active else rim_col, 1.6, false)
-				"shell":
-					draw_colored_polygon(PackedVector2Array([
-						c + Vector2(-9.0, -6.0), c + Vector2(0.0, -10.0), c + Vector2(9.0, -6.0),
-						c + Vector2(7.0, 6.0), c + Vector2(0.0, 10.0), c + Vector2(-7.0, 6.0),
-					]), sig_col)
-					draw_line(c + Vector2(0.0, -8.0), c + Vector2(0.0, 8.0), PAL_ALTAR_BG, 1.5, false)
-				"silk":
-					draw_arc(c + Vector2(0.0, -4.5), 5.5, 0.0, TAU, 14, sig_col, 1.8, false)
-					draw_arc(c + Vector2(0.0, 4.5), 5.5, 0.0, TAU, 14, sig_col, 1.8, false)
-				_:
-					draw_colored_polygon(_diamond(c, 8.5, 8.5), sig_col)
-					draw_line(c + Vector2(-9.0, -9.0), c + Vector2(9.0, 9.0), PAL_ALTAR_BG, 1.6, false)
-			last_draw_primitives += 2
+			var drew_binding_art := false
+			if binding_sheet != null and art != null:
+				var bind_src: Rect2 = art.oath_binding_rect(bid)
+				var bind_box := Rect2(c.x - 21.0, c.y - 22.0, 42.0, 44.0)
+				var bind_tint := Color(1.0, 0.94, 0.84, 1.0) if is_active else (Color(0.96, 0.91, 0.78, 0.96) if is_cleared else Color(0.56, 0.55, 0.60, 0.86))
+				if bool(art.draw_slice_fit(self, binding_sheet, bind_src, bind_box, bind_tint, 0.5, 0.5)):
+					if is_active:
+						draw_arc(c, r + 2.0, 0.0, TAU, 20, PAL_BIND_FLAME, 1.8, false)
+						last_draw_primitives += 1
+					elif is_cleared:
+						draw_arc(c, r + 1.5, 0.0, TAU, 20, PAL_GOLD, 1.4, false)
+						last_draw_primitives += 1
+					last_draw_primitives += 1
+					drew_binding_art = true
+					last_used_hand_drawn = true
+
+			if not drew_binding_art:
+				var fill_col := PAL_BRONZE_DARK if is_active else (PAL_STONE_MID if is_cleared else PAL_IRON_DARK)
+				var rim_col := PAL_BIND_FLAME if is_active else (PAL_GOLD if is_cleared else PAL_IRON_EDGE)
+				draw_circle(c, r, fill_col)
+				draw_arc(c, r, 0.0, TAU, 20, rim_col, 2.0, false)
+				var collar_col := PAL_BIND_CORE if is_active else (PAL_GOLD_BRIGHT if is_cleared else PAL_IRON)
+				draw_line(c + Vector2(-9.0, -r - 3.0), c + Vector2(9.0, -r - 3.0), collar_col, 2.2, false)
+				draw_line(c + Vector2(-9.0, r + 3.0), c + Vector2(9.0, r + 3.0), collar_col, 2.2, false)
+				last_draw_primitives += 4
+
+				var sig_col := PAL_BIND_CORE if is_active else (PAL_GOLD if is_cleared else PAL_IRON_EDGE)
+				match bid:
+					"needle":
+						draw_colored_polygon(PackedVector2Array([
+							c + Vector2(0.0, -11.0), c + Vector2(3.5, 4.0), c + Vector2(0.0, 11.0), c + Vector2(-3.5, 4.0),
+						]), sig_col)
+						draw_line(c + Vector2(-8.0, 4.0), c + Vector2(8.0, -4.0), PAL_CRIMSON if is_active else rim_col, 1.6, false)
+					"shell":
+						draw_colored_polygon(PackedVector2Array([
+							c + Vector2(-9.0, -6.0), c + Vector2(0.0, -10.0), c + Vector2(9.0, -6.0),
+							c + Vector2(7.0, 6.0), c + Vector2(0.0, 10.0), c + Vector2(-7.0, 6.0),
+						]), sig_col)
+						draw_line(c + Vector2(0.0, -8.0), c + Vector2(0.0, 8.0), PAL_ALTAR_BG, 1.5, false)
+					"silk":
+						draw_arc(c + Vector2(0.0, -4.5), 5.5, 0.0, TAU, 14, sig_col, 1.8, false)
+						draw_arc(c + Vector2(0.0, 4.5), 5.5, 0.0, TAU, 14, sig_col, 1.8, false)
+					_:
+						draw_colored_polygon(_diamond(c, 8.5, 8.5), sig_col)
+						draw_line(c + Vector2(-9.0, -9.0), c + Vector2(9.0, 9.0), PAL_ALTAR_BG, 1.6, false)
+				last_draw_primitives += 2
 
 			# Persistent cleared seal crown pip above shackle.
 			if is_cleared:
@@ -636,7 +708,7 @@ class PantheonBindingPlaque extends Control:
 				draw_string(font, Vector2(cx - 38.0, size.y - 13.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 76.0, TYPE.CAPTION, PAL_TEXT_ACTIVE if is_active else (PAL_TEXT_GOLD if is_cleared else PAL_TEXT_MUTED))
 				last_draw_primitives += 1
 
-		# 3) Central Auric Pantheon Crest (~9 primitives).
+		# 3) Central Auric Pantheon Crest (~6 primitives).
 		var mid_c := Vector2(slot_x[2], row_y)
 		var all_active := active_bindings.size() == BINDING_IDS.size()
 		var crest_r := 23.0
@@ -646,17 +718,32 @@ class PantheonBindingPlaque extends Control:
 			draw_line(mid_c + Vector2(-ray_r, 0.0), mid_c + Vector2(ray_r, 0.0), ray_col, 1.6, false)
 			draw_line(mid_c + Vector2(0.0, -ray_r), mid_c + Vector2(0.0, ray_r), ray_col, 1.6, false)
 			last_draw_primitives += 2
-		var crest_fill := PAL_GOLD_DARK if all_bindings_cleared else (PAL_BRONZE_DARK if (pantheon_cleared or all_active) else PAL_ALTAR_RECESS)
-		var crest_rim := PAL_GOLD_BRIGHT if all_bindings_cleared else (PAL_GOLD if pantheon_cleared else (PAL_BIND_FLAME if all_active else PAL_IRON_EDGE))
-		draw_circle(mid_c, crest_r, crest_fill)
-		draw_arc(mid_c, crest_r, 0.0, TAU, 24, crest_rim, 2.2, false)
-		draw_arc(mid_c, crest_r - 5.0, 0.0, TAU, 20, PAL_GOLD if (all_bindings_cleared or pantheon_cleared) else PAL_IRON, 1.2, false)
-		# Mini sanctuary bell / crown emblem inside central crest.
-		draw_colored_polygon(PackedVector2Array([
-			mid_c + Vector2(-5.0, -8.0), mid_c + Vector2(5.0, -8.0),
-			mid_c + Vector2(10.0, 7.0), mid_c + Vector2(-10.0, 7.0),
-		]), PAL_GOLD_BRIGHT if all_bindings_cleared else (PAL_GOLD if pantheon_cleared else (PAL_BIND_CORE if all_active else PAL_IRON_EDGE)))
-		last_draw_primitives += 4
+
+		var drew_crest_art := false
+		if binding_sheet != null and art != null:
+			var crest_key := "gold" if all_bindings_cleared else ("silver" if (pantheon_cleared and all_active) else ("bronze" if pantheon_cleared else "socket"))
+			var crest_src: Rect2 = art.trial_medal_rect(crest_key, crest_key != "socket")
+			var crest_box := Rect2(mid_c.x - 25.0, mid_c.y - 26.0, 50.0, 52.0)
+			var crest_tint := Color.WHITE if all_bindings_cleared else (Color(1.0, 0.92, 0.80, 0.98) if (pantheon_cleared or all_active) else Color(0.76, 0.74, 0.76, 0.88))
+			if bool(art.draw_slice_fit(self, binding_sheet, crest_src, crest_box, crest_tint, 0.5, 0.5)):
+				if all_active and not all_bindings_cleared:
+					draw_arc(mid_c, crest_r + 1.0, 0.0, TAU, 24, PAL_BIND_FLAME, 1.8, false)
+					last_draw_primitives += 1
+				last_draw_primitives += 1
+				drew_crest_art = true
+				last_used_hand_drawn = true
+
+		if not drew_crest_art:
+			var crest_fill := PAL_GOLD_DARK if all_bindings_cleared else (PAL_BRONZE_DARK if (pantheon_cleared or all_active) else PAL_ALTAR_RECESS)
+			var crest_rim := PAL_GOLD_BRIGHT if all_bindings_cleared else (PAL_GOLD if pantheon_cleared else (PAL_BIND_FLAME if all_active else PAL_IRON_EDGE))
+			draw_circle(mid_c, crest_r, crest_fill)
+			draw_arc(mid_c, crest_r, 0.0, TAU, 24, crest_rim, 2.2, false)
+			draw_arc(mid_c, crest_r - 5.0, 0.0, TAU, 20, PAL_GOLD if (all_bindings_cleared or pantheon_cleared) else PAL_IRON, 1.2, false)
+			draw_colored_polygon(PackedVector2Array([
+				mid_c + Vector2(-5.0, -8.0), mid_c + Vector2(5.0, -8.0),
+				mid_c + Vector2(10.0, 7.0), mid_c + Vector2(-10.0, 7.0),
+			]), PAL_GOLD_BRIGHT if all_bindings_cleared else (PAL_GOLD if pantheon_cleared else (PAL_BIND_CORE if all_active else PAL_IRON_EDGE)))
+			last_draw_primitives += 4
 
 		if font != null:
 			var crest_lbl := (UI_LANGUAGE.text("%s 全束缚") % "★") if all_bindings_cleared else ((UI_LANGUAGE.text("%s 全束缚") % "☆") if all_active else (UI_LANGUAGE.text("已完成") if pantheon_cleared else UI_LANGUAGE.text("首领连战")))
@@ -675,6 +762,7 @@ class MidRushSanctuaryBackdrop extends Control:
 	var _redraw_clock := 0.0
 	var _motion_redraws := 0
 	var last_draw_primitives := 0
+	var last_used_hand_drawn := false
 
 	func _init() -> void:
 		name = "MidRushSanctuaryBackdrop"
@@ -744,6 +832,7 @@ class MidRushSanctuaryBackdrop extends Control:
 
 	func _draw() -> void:
 		last_draw_primitives = 0
+		last_used_hand_drawn = false
 		if size.x < 32.0 or size.y < 24.0:
 			return
 		if mode == "banner":
@@ -752,6 +841,9 @@ class MidRushSanctuaryBackdrop extends Control:
 			_draw_sanctuary()
 
 	func _draw_sanctuary() -> void:
+		var art: Variant = PantheonRitualArtRef.art()
+		var arch_sheet: Texture2D = art.sanctuary_arena_arch_sheet() as Texture2D if art != null else null
+		var binding_sheet: Texture2D = art.trial_medals_bindings_sheet() as Texture2D if art != null else null
 		var anim := motion_phase if MOTION.enabled else 0.0
 		var breath := sin(anim * 1.9)
 		var sway := sin(anim * 1.35) * 3.2
@@ -770,46 +862,60 @@ class MidRushSanctuaryBackdrop extends Control:
 		draw_circle(Vector2(cx, bell_y + 8.0), 36.0 + breath * 2.0, PAL_CANDLE_CORE)
 		last_draw_primitives += 3
 
-		# 2) Gothic stone sanctuary pilasters & pointed cathedral arch silhouette (8 primitives).
-		draw_rect(Rect2(cx - arch_hw - 16.0, beam_y - 10.0, 16.0, floor_y - (beam_y - 10.0)), PAL_STONE_DARK)
-		draw_rect(Rect2(cx + arch_hw, beam_y - 10.0, 16.0, floor_y - (beam_y - 10.0)), PAL_STONE_DARK)
-		draw_line(Vector2(cx - arch_hw, beam_y - 10.0), Vector2(cx - arch_hw, floor_y), PAL_BRONZE_DARK, 1.8, false)
-		draw_line(Vector2(cx + arch_hw, beam_y - 10.0), Vector2(cx + arch_hw, floor_y), PAL_BRONZE_DARK, 1.8, false)
-		draw_polyline(PackedVector2Array([
-			Vector2(cx - arch_hw, beam_y - 10.0),
-			Vector2(cx - arch_hw * 0.72, top_y + 34.0),
-			Vector2(cx, top_y),
-			Vector2(cx + arch_hw * 0.72, top_y + 34.0),
-			Vector2(cx + arch_hw, beam_y - 10.0),
-		]), PAL_BRONZE, 2.4, false)
-		draw_polyline(PackedVector2Array([
-			Vector2(cx - arch_hw + 14.0, beam_y - 4.0),
-			Vector2(cx - arch_hw * 0.65, top_y + 44.0),
-			Vector2(cx, top_y + 14.0),
-			Vector2(cx + arch_hw * 0.65, top_y + 44.0),
-			Vector2(cx + arch_hw - 14.0, beam_y - 4.0),
-		]), PAL_BRONZE_DARK, 1.4, false)
-		draw_line(Vector2(cx - arch_hw - 6.0, beam_y), Vector2(cx + arch_hw + 6.0, beam_y), PAL_BRONZE_BRIGHT, 3.0, false)
-		draw_line(Vector2(cx - arch_hw - 20.0, floor_y), Vector2(cx + arch_hw + 20.0, floor_y), PAL_STONE_MID, 2.0, false)
-		last_draw_primitives += 8
+		# 2) Hand-drawn C-024 Gothic Sanctuary Arch (or procedural gothic arch + bell fallback).
+		var drew_arch_art := false
+		if arch_sheet != null and art != null:
+			var sanc_src: Rect2 = art.SANCTUARY_ARENA_RECTS["sanctuary"]
+			var arch_box := Rect2(cx - arch_hw - 36.0, top_y - 24.0, (arch_hw + 36.0) * 2.0, maxf(180.0, floor_y - top_y + 34.0))
+			if bool(art.draw_slice_fit(self, arch_sheet, sanc_src, arch_box, Color(1.0, 0.97, 0.92, 0.96), 0.5, 1.0)):
+				var scrim_w := minf(arch_hw * 1.62, 430.0)
+				draw_rect(Rect2(cx - scrim_w * 0.5, cy - 72.0, scrim_w, 148.0), Color(0.05, 0.04, 0.07, 0.62))
+				draw_line(Vector2(cx - scrim_w * 0.45, cy - 72.0), Vector2(cx + scrim_w * 0.45, cy - 72.0), PAL_BRONZE_DARK, 1.2, false)
+				draw_line(Vector2(cx - scrim_w * 0.45, cy + 76.0), Vector2(cx + scrim_w * 0.45, cy + 76.0), PAL_BRONZE_DARK, 1.2, false)
+				draw_line(Vector2(cx - arch_hw - 20.0, floor_y), Vector2(cx + arch_hw + 20.0, floor_y), PAL_STONE_MID, 2.0, false)
+				last_draw_primitives += 5
+				drew_arch_art = true
+				last_used_hand_drawn = true
 
-		# 3) Hanging bronze sanctuary bell silhouette (8 primitives).
-		draw_line(Vector2(cx, beam_y), Vector2(cx, bell_y - 26.0), PAL_BRONZE_BRIGHT, 2.4, false)
-		draw_rect(Rect2(cx - 28.0, beam_y - 5.0, 56.0, 10.0), PAL_BRONZE_DARK)
-		draw_arc(Vector2(cx, bell_y - 24.0), 8.0, PI, TAU, 12, PAL_GOLD, 2.0, false)
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(cx - 12.0, bell_y - 22.0),
-			Vector2(cx + 12.0, bell_y - 22.0),
-			Vector2(cx + 22.0, bell_y + 12.0),
-			Vector2(cx + 28.0, bell_y + 20.0),
-			Vector2(cx - 28.0, bell_y + 20.0),
-			Vector2(cx - 22.0, bell_y + 12.0),
-		]), PAL_GOLD)
-		draw_line(Vector2(cx - 10.0, bell_y - 16.0), Vector2(cx - 18.0, bell_y + 12.0), PAL_GOLD_BRIGHT, 1.6, false)
-		draw_line(Vector2(cx - 28.0, bell_y + 20.0), Vector2(cx + 28.0, bell_y + 20.0), PAL_GOLD_BRIGHT, 2.4, false)
-		draw_line(Vector2(cx, bell_y + 16.0), Vector2(cx + sway, bell_y + 30.0), PAL_BRONZE_DARK, 2.0, false)
-		draw_circle(Vector2(cx + sway, bell_y + 31.0), 4.5, PAL_GOLD_BRIGHT)
-		last_draw_primitives += 8
+		if not drew_arch_art:
+			draw_rect(Rect2(cx - arch_hw - 16.0, beam_y - 10.0, 16.0, floor_y - (beam_y - 10.0)), PAL_STONE_DARK)
+			draw_rect(Rect2(cx + arch_hw, beam_y - 10.0, 16.0, floor_y - (beam_y - 10.0)), PAL_STONE_DARK)
+			draw_line(Vector2(cx - arch_hw, beam_y - 10.0), Vector2(cx - arch_hw, floor_y), PAL_BRONZE_DARK, 1.8, false)
+			draw_line(Vector2(cx + arch_hw, beam_y - 10.0), Vector2(cx + arch_hw, floor_y), PAL_BRONZE_DARK, 1.8, false)
+			draw_polyline(PackedVector2Array([
+				Vector2(cx - arch_hw, beam_y - 10.0),
+				Vector2(cx - arch_hw * 0.72, top_y + 34.0),
+				Vector2(cx, top_y),
+				Vector2(cx + arch_hw * 0.72, top_y + 34.0),
+				Vector2(cx + arch_hw, beam_y - 10.0),
+			]), PAL_BRONZE, 2.4, false)
+			draw_polyline(PackedVector2Array([
+				Vector2(cx - arch_hw + 14.0, beam_y - 4.0),
+				Vector2(cx - arch_hw * 0.65, top_y + 44.0),
+				Vector2(cx, top_y + 14.0),
+				Vector2(cx + arch_hw * 0.65, top_y + 44.0),
+				Vector2(cx + arch_hw - 14.0, beam_y - 4.0),
+			]), PAL_BRONZE_DARK, 1.4, false)
+			draw_line(Vector2(cx - arch_hw - 6.0, beam_y), Vector2(cx + arch_hw + 6.0, beam_y), PAL_BRONZE_BRIGHT, 3.0, false)
+			draw_line(Vector2(cx - arch_hw - 20.0, floor_y), Vector2(cx + arch_hw + 20.0, floor_y), PAL_STONE_MID, 2.0, false)
+			last_draw_primitives += 8
+
+			draw_line(Vector2(cx, beam_y), Vector2(cx, bell_y - 26.0), PAL_BRONZE_BRIGHT, 2.4, false)
+			draw_rect(Rect2(cx - 28.0, beam_y - 5.0, 56.0, 10.0), PAL_BRONZE_DARK)
+			draw_arc(Vector2(cx, bell_y - 24.0), 8.0, PI, TAU, 12, PAL_GOLD, 2.0, false)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(cx - 12.0, bell_y - 22.0),
+				Vector2(cx + 12.0, bell_y - 22.0),
+				Vector2(cx + 22.0, bell_y + 12.0),
+				Vector2(cx + 28.0, bell_y + 20.0),
+				Vector2(cx - 28.0, bell_y + 20.0),
+				Vector2(cx - 22.0, bell_y + 12.0),
+			]), PAL_GOLD)
+			draw_line(Vector2(cx - 10.0, bell_y - 16.0), Vector2(cx - 18.0, bell_y + 12.0), PAL_GOLD_BRIGHT, 1.6, false)
+			draw_line(Vector2(cx - 28.0, bell_y + 20.0), Vector2(cx + 28.0, bell_y + 20.0), PAL_GOLD_BRIGHT, 2.4, false)
+			draw_line(Vector2(cx, bell_y + 16.0), Vector2(cx + sway, bell_y + 30.0), PAL_BRONZE_DARK, 2.0, false)
+			draw_circle(Vector2(cx + sway, bell_y + 31.0), 4.5, PAL_GOLD_BRIGHT)
+			last_draw_primitives += 8
 
 		# 4) Floating golden dust motes honoring decorative_motion.gd (8 primitives).
 		var drift_h := maxf(160.0, floor_y - top_y - 40.0)
@@ -859,16 +965,26 @@ class MidRushSanctuaryBackdrop extends Control:
 				draw_line(gc + Vector2(-4.0, 0.0), gc + Vector2(4.0, 0.0), PAL_IRON, 1.6, false)
 			last_draw_primitives += 3
 
-		# 6) Optional active binding shackle pips along crossbeam (up to 4 primitives).
+		# 6) Optional active binding shackle sigils along upper crossbeam (up to 4 primitives).
 		if not active_bindings.is_empty():
 			var count := active_bindings.size()
-			var start_bx := cx - float(count - 1) * 14.0
+			var start_bx := cx - float(count - 1) * 18.0
 			for b_idx in count:
-				var bc := Vector2(start_bx + float(b_idx) * 28.0, beam_y - 16.0)
+				var bc := Vector2(start_bx + float(b_idx) * 36.0, beam_y - 18.0)
+				var bid := active_bindings[b_idx]
+				if binding_sheet != null and art != null:
+					var bsrc: Rect2 = art.oath_binding_rect(bid)
+					if bool(art.draw_slice_fit(self, binding_sheet, bsrc, Rect2(bc.x - 13.0, bc.y - 13.0, 26.0, 26.0), Color(1.0, 0.94, 0.84, 0.96), 0.5, 0.5)):
+						last_draw_primitives += 1
+						last_used_hand_drawn = true
+						continue
 				draw_colored_polygon(_diamond(bc, 5.0, 6.0), PAL_BIND_FLAME)
-			last_draw_primitives += count
+				last_draw_primitives += 1
 
 	func _draw_banner() -> void:
+		var art: Variant = PantheonRitualArtRef.art()
+		var arch_sheet: Texture2D = art.sanctuary_arena_arch_sheet() as Texture2D if art != null else null
+		var binding_sheet: Texture2D = art.trial_medals_bindings_sheet() as Texture2D if art != null else null
 		var anim := motion_phase if MOTION.enabled else 0.0
 		var pulse := 0.5 + 0.5 * sin(anim * 3.0) if MOTION.enabled else 0.0
 		var cx := size.x * 0.5
@@ -876,8 +992,13 @@ class MidRushSanctuaryBackdrop extends Control:
 		var bot_y := size.y - 4.0
 		var half_w := minf(size.x * 0.46, 224.0)
 
-		# Sleek dark gothic ribbon behind Clock / QuitHint / BindingHint (5 primitives).
+		# Sleek dark gothic ribbon behind Clock / QuitHint / BindingHint (5-6 primitives).
 		draw_rect(Rect2(cx - half_w, top_y, half_w * 2.0, bot_y - top_y), PAL_BANNER_BG)
+		if arch_sheet != null and art != null:
+			var sanc_src: Rect2 = art.SANCTUARY_ARENA_RECTS["sanctuary"]
+			if bool(art.draw_slice_fit(self, arch_sheet, sanc_src, Rect2(cx - half_w + 6.0, top_y + 2.0, (half_w - 6.0) * 2.0, maxf(14.0, bot_y - top_y - 4.0)), Color(1.0, 0.96, 0.88, 0.16 if is_mid_rest else 0.10), 0.5, 0.5)):
+				last_draw_primitives += 1
+				last_used_hand_drawn = true
 		draw_line(Vector2(cx - half_w, top_y), Vector2(cx + half_w, top_y), PAL_BRONZE, 1.4, false)
 		draw_line(Vector2(cx - half_w * 0.84, bot_y), Vector2(cx + half_w * 0.84, bot_y), PAL_BRONZE_DARK, 1.2, false)
 		draw_colored_polygon(_diamond(Vector2(cx - half_w, top_y), 4.0, 4.0), PAL_GOLD)
@@ -906,10 +1027,17 @@ class MidRushSanctuaryBackdrop extends Control:
 			draw_circle(Vector2(cx, pip_y), 4.5 if is_mid_rest else 3.2, PAL_GOLD_BRIGHT if is_mid_rest else PAL_BRONZE_BRIGHT)
 			last_draw_primitives += 1
 
-		# Active binding ember pips flanking bottom rule (up to 4 primitives).
+		# Active binding sigils / ember pips flanking bottom rule (up to 4 primitives).
 		if not active_bindings.is_empty():
 			var bcount := active_bindings.size()
-			var bx0 := cx - float(bcount - 1) * 10.0
+			var bx0 := cx - float(bcount - 1) * 12.0
 			for i in bcount:
-				draw_circle(Vector2(bx0 + float(i) * 20.0, bot_y), 2.8, PAL_BIND_FLAME)
-			last_draw_primitives += bcount
+				var bc := Vector2(bx0 + float(i) * 24.0, bot_y)
+				if binding_sheet != null and art != null:
+					var bsrc: Rect2 = art.oath_binding_rect(active_bindings[i])
+					if bool(art.draw_slice_fit(self, binding_sheet, bsrc, Rect2(bc.x - 6.0, bc.y - 6.0, 12.0, 12.0), Color(1.0, 0.94, 0.86, 0.94), 0.5, 0.5)):
+						last_draw_primitives += 1
+						last_used_hand_drawn = true
+						continue
+				draw_circle(bc, 2.8, PAL_BIND_FLAME)
+				last_draw_primitives += 1

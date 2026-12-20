@@ -13,6 +13,7 @@ const MOTION := preload("res://scripts/decorative_motion.gd")
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const SPACING := preload("res://scripts/ui_spacing_scale.gd")
 const CHROME := preload("res://scripts/ending_theater_chrome.gd")
+const RITUAL_ART_PATH := "res://scripts/ui_pantheon_ritual_art.gd"
 
 const NAME := "EndingStoryDesk"
 const IVORY := Color("e8d7b8")
@@ -87,6 +88,7 @@ class EndingCrownEmblem extends Control:
 
 
 class EndingTheaterCurtain extends Control:
+    static var _ritual_art_present := -1
     var ending_id := "ending_a"
     var theater_phase := "epilogue"
     var accent: Color = GOLD
@@ -95,9 +97,18 @@ class EndingTheaterCurtain extends Control:
     var pulse := 0.0
     var _clock := 0.0
     var _motion_redraws := 0
+    var last_used_hand_drawn := false
+
+    static func _ritual_art() -> Variant:
+        if _ritual_art_present == -1:
+            _ritual_art_present = 1 if ResourceLoader.exists(RITUAL_ART_PATH) else 0
+        if _ritual_art_present == 0:
+            return null
+        return load(RITUAL_ART_PATH)
 
     func _ready() -> void:
         mouse_filter = Control.MOUSE_FILTER_IGNORE
+        focus_mode = Control.FOCUS_NONE
         set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
         if not is_instance_valid(curtain_motes):
             curtain_motes = CHROME.EpilogueCurtainMotes.new()
@@ -141,6 +152,7 @@ class EndingTheaterCurtain extends Control:
             queue_redraw()
 
     func _draw() -> void:
+        last_used_hand_drawn = false
         draw_rect(Rect2(Vector2.ZERO, size), curtain_tint)
         var breath := (0.5 + 0.5 * sin(pulse * 1.4)) if MOTION.enabled else 0.5
         var top_glow := Vector2(size.x * 0.5, size.y * 0.14)
@@ -148,11 +160,26 @@ class EndingTheaterCurtain extends Control:
             var radius := (120.0 + float(ring) * 85.0) * (0.96 + 0.04 * breath)
             var alpha := (0.075 - float(ring) * 0.016) * (0.85 + 0.25 * breath)
             draw_circle(top_glow, radius, Color(accent, maxf(0.0, alpha)))
+        var art: Variant = _ritual_art()
+        var sheet: Texture2D = art.ending_rosettes_folio_sheet() as Texture2D if art != null else null
+        if sheet != null and art != null:
+            var ros_src: Rect2 = art.ending_rosette_rect(ending_id)
+            var canopy_s := minf(size.x, size.y) * 0.44 * (0.985 + 0.015 * breath)
+            var canopy_alpha := (0.13 + 0.04 * breath) if theater_phase != "preview" else 0.09
+            if bool(art.draw_slice_fit(self, sheet, ros_src, Rect2(top_glow - Vector2(canopy_s * 0.5, canopy_s * 0.46), Vector2(canopy_s, canopy_s)), Color(1.0, 0.98, 0.94, canopy_alpha), 0.5, 0.5)):
+                last_used_hand_drawn = true
         var inset := 22.0
         var frame_rect := Rect2(Vector2(inset, inset), size - Vector2(inset * 2.0, inset * 2.0))
         if frame_rect.size.x > 40.0 and frame_rect.size.y > 40.0:
             draw_rect(frame_rect, Color(COPPER, 0.36), false, 1.0)
             draw_rect(frame_rect.grow(-6.0), Color(accent, 0.22), false, 1.0)
+            if sheet != null and art != null:
+                var ornament_w := minf(frame_rect.size.x * 0.42, 340.0)
+                var ox := frame_rect.position.x + (frame_rect.size.x - ornament_w) * 0.5
+                var top_d: int = int(art.draw_ending_divider(self, sheet, Rect2(ox, frame_rect.position.y - 6.0, ornament_w, 12.0), Color(1.0, 0.96, 0.90, 0.46)))
+                var bot_d: int = int(art.draw_ending_divider(self, sheet, Rect2(ox, frame_rect.end.y - 6.0, ornament_w, 12.0), Color(1.0, 0.96, 0.90, 0.36)))
+                if top_d > 0 or bot_d > 0:
+                    last_used_hand_drawn = true
             for corner: Vector2 in [
                 frame_rect.position,
                 Vector2(frame_rect.end.x, frame_rect.position.y),
@@ -226,6 +253,7 @@ func _ready() -> void:
     emblem.name = "CrownEmblem"
     emblem.custom_minimum_size = Vector2(46, 46)
     emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    emblem.focus_mode = Control.FOCUS_NONE
     header.add_child(emblem)
 
     var header_text := VBoxContainer.new()
