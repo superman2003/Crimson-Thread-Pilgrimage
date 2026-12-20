@@ -55,7 +55,20 @@ static func visit(flags: Dictionary, id: String, room: String) -> void:
 ## "<room>@<index>"; a whole-room note (older saves, small rooms) covers all.
 const SEGMENT := Vector2(1280, 720)
 const SEGMENT_THRESHOLD := 1.5
+## Extra floors occupy the final N visit rectangles in permanent note order.
+## A legacy whole-room note covers the original floor only. Each new floor
+## earns a separate section without changing any completion id.
+static func extension_rects(room: Dictionary) -> Array[Rect2]:
+    var result: Array[Rect2] = []
+    if not room.has("survey_extensions"): return result
+    var visits: Array = room.visit_rects
+    for index in range(visits.size() - room.survey_extensions.size(), visits.size()):
+        var box: Array = visits[index]
+        result.append(Rect2(box[0], box[1], box[2], box[3]))
+    return result
+
 static func segments(room: Dictionary) -> Array[Rect2]:
+    if room.has("survey_extensions"): return extension_rects(room)
     var result: Array[Rect2] = []
     var value: Array = room.get("layout_rect", room.get("play_rect", []))
     if value.size() < 4: return result
@@ -68,6 +81,20 @@ static func segments(room: Dictionary) -> Array[Rect2]:
         for col in cols:
             result.append(Rect2(rect.position + Vector2(col * cell.x, row * cell.y), cell))
     return result
+# Pending extensions may show their visited footprint on purchased paper.
+# Terrain, pins and rewards still require a quill and a completed rest.
+static func pending_extensions(flags: Dictionary, id: String, room: Dictionary) -> Array[Rect2]:
+    var result: Array[Rect2] = []
+    if not room.has("survey_extensions"): return result
+    var journal := region(flags, id)
+    if not journal.owned: return result
+    var cells := extension_rects(room)
+    for index in cells.size():
+        var key := segment_key(room.id, index)
+        if journal.pending.get(key, false) and not journal.charted.get(key, false):
+            result.append(cells[index])
+    return result
+
 static func segment_index(room: Dictionary, point: Vector2) -> int:
     var cells := segments(room)
     for index in cells.size():
@@ -84,7 +111,8 @@ static func visit_at(flags: Dictionary, id: String, room: Dictionary, point: Vec
         return
     var journal := region(flags, id)
     var key := segment_key(room_id, index)
-    if not bool(journal.charted.get(room_id, false)) and not bool(journal.charted.get(key, false)): journal.pending[key] = true
+    if not room.has("survey_extensions") and bool(journal.charted.get(room_id, false)): return
+    if not bool(journal.charted.get(key, false)): journal.pending[key] = true
 ## Charted parts of a room in world coordinates (the whole room when it is
 ## small or was charted whole); empty when nothing of it is on the map.
 ## Read-only: malformed journals answer empty instead of being repaired here.
@@ -100,13 +128,13 @@ static func charted_parts(flags: Dictionary, id: String, room: Dictionary) -> Ar
     var whole := Rect2(float(value[0]), float(value[1]), float(value[2]), float(value[3]))
     if notes.get(room_id) is bool and notes[room_id]:
         result.append(whole)
-        return result
+        if not room.has("survey_extensions"): return result
     var cells := segments(room)
     for index in cells.size():
         var key := segment_key(room_id, index)
         if notes.get(key) is bool and notes[key]: result.append(cells[index])
     # Every section charted is the whole room again (one clean outline).
-    if not cells.is_empty() and result.size() == cells.size():
+    if not room.has("survey_extensions") and not cells.is_empty() and result.size() == cells.size():
         result.clear()
         result.append(whole)
     return result

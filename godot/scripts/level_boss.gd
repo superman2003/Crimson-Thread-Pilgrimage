@@ -98,6 +98,14 @@ static func start_boss_trial(level: Node) -> void:
 
 
 static func set_boss_arena_locked(level: Node, locked: bool) -> void:
+    # Recess only the painted entrance while it is sealed. Keep the lock wall,
+    # hazards and the exit effect at full contrast, including on a retry.
+    for item in level.config.get("interactives", []):
+        if not item is Dictionary or item.get("kind") != "boss_gate": continue
+        var path := NodePath(String(item.get("id", "boss_gate")) + "/BossGateVisual")
+        var gate := LEVEL_HOST.find(level, path) as CanvasItem
+        if is_instance_valid(gate):
+            gate.self_modulate = Color(0.55, 0.60, 0.63, 0.68) if locked else Color.WHITE
     if locked:
         level._lock_boss_camera()
         if level.boss_arena_lock_body != null and is_instance_valid(level.boss_arena_lock_body):

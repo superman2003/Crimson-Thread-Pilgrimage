@@ -95,11 +95,13 @@ func run() -> void:
             var state := String(knight.state)
             states[state] = true
             var move := String(knight.active_attack.get("type", ""))
-            if not move.is_empty(): move_values[move] = true
+            # A cancelled windup does not prove that the attack fired.
+            if state == "active" and not move.is_empty(): move_values[move] = true
             encounter.append([mask, snapshot(), state, move, coords(knight.global_position)])
     release_input()
     fight_ok = fight_ok and states.has("windup") and states.has("active") and states.has("recover") \
         and move_values.has("lunge") and move_values.has("projectile")
+    print("FOUNDRY_CHECKS route=%s live_combat=%s" % [valid, fight_ok])
     valid = valid and fight_ok
     print("FOUNDRY_KNIGHT_END frame=%d states=%s moves=%s HP=%d" % [Engine.get_process_frames(), states.keys(), move_values.keys(), player.hp])
     var data := {"route": trace, "rooms": rooms, "encounter": encounter}
@@ -116,12 +118,11 @@ func run() -> void:
 
 
 func encounter_input(frame: int) -> int:
-    # Two approaches and a neutral read. Original AI, no debug invulnerability.
-    if frame < 12: return 1
-    if frame in range(53, 58): return 4
-    if frame in range(109, 119): return 1
-    if frame == 126 or frame == 178: return 8
-    if frame in range(197, 210): return 2
+    # Commit the charge at close range, cross the knight on the same floor,
+    # then hold beyond the return blade's minimum range. Step back before
+    # impact so knockback doesn't carry the player off the eastern ledge.
+    if frame < 12 or (frame >= 32 and frame < 98): return 1
+    if frame >= 143 and frame < 155: return 2
     return 0
 
 

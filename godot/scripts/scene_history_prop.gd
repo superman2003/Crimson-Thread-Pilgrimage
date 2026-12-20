@@ -35,6 +35,7 @@ var seen := false
 var elapsed := 0.0
 var motion:=preload("res://scripts/decorative_motion.gd").new()
 var inspection_focused := false
+const CAPTION_ORIGIN := Vector2(-114, -76)
 var inspection_caption: Label
 var _caption_pill: StyleBoxFlat
 var _drawn_onscreen := false
@@ -50,7 +51,7 @@ func _ready() -> void:
     inspection_caption.name="InspectionCaption"
     inspection_caption.z_as_relative=false
     inspection_caption.z_index=20
-    inspection_caption.position=Vector2(-114,-76)
+    inspection_caption.position=CAPTION_ORIGIN
     inspection_caption.size=Vector2(228,24)
     inspection_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
     inspection_caption.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
@@ -141,6 +142,8 @@ func _process(delta: float) -> void:
             inspection_caption.text = next_text
         var player_node: Variant = host.get("player") if is_instance_valid(host) else null
         if player_node is Node2D and is_instance_valid(player_node):
+            var rect := Rect2(CAPTION_ORIGIN, inspection_caption.size)
+            inspection_caption.position = preload("res://scripts/world_wayfinding.gd").clear_player(self, rect, player_node).position
             var d := (player_node as Node2D).global_position.distance_to(global_position)
             inspection_caption.modulate.a = clampf((148.0 - d) / 33.0, 0.24, 1.0)
         else:

@@ -1,0 +1,262 @@
+extends SceneTree
+## Production World fixtures. Positioning isolates the interaction boundary and
+## upper floors. No interaction target or map owner is injected.
+const HOST := preload("res://scripts/level_host.gd")
+const READY := preload("res://scripts/world_ready_validation_helper.gd")
+const RETIRE := preload("res://scripts/audio_retirement.gd")
+const JOURNAL := preload("res://scripts/pilgrimage_cartography.gd")
+const PINS := preload("res://scripts/map_player_pins.gd")
+const SURVEY := preload("res://scripts/cartography_runtime.gd")
+const WAYFINDING := preload("res://scripts/world_wayfinding.gd")
+const SAVE := preload("res://scripts/world_state.gd")
+const WORLD := preload("res://scenes/World.tscn")
+
+var checks := 0
+var failures := 0
+var captures := ""
+
+func _initialize() -> void:
+    for arg in OS.get_cmdline_user_args():
+        if arg.begins_with("--capture-dir="):
+            captures = arg.trim_prefix("--capture-dir=")
+    call_deferred("run")
+
+func check(ok: bool, message: String) -> void:
+    checks += 1
+    if not ok:
+        failures += 1
+        push_error(message)
+
+func frames(count: int) -> void:
+    for i in count:
+        await process_frame
+
+func capture(name: String) -> void:
+    if captures.is_empty(): return
+    await RenderingServer.frame_post_draw
+    var image := root.get_texture().get_image()
+    check(image.save_png(captures.path_join(name + ".png")) == OK, "capture " + name)
+
+func fixture(region: String) -> Node:
+    var world: Node = WORLD.instantiate()
+    world.config_path = "res://data/" + region + ".json"
+    world.world_resume = false
+    world.world_save_path = "user://interaction_survey_" + region + ".json"
+    root.add_child(world)
+    current_scene = world
+    await READY.wait_for(world)
+    await frames(6)
+    world.player.set_physics_process(false)
+    return world
+
+func place(world: Node, point: Vector2) -> void:
+    world.player.set_physics_process(false)
+    world.player.global_position = point
+    world.player.velocity = Vector2.ZERO
+    world._warm_arrival_cave()
+    world._warm_arrival_terrain()
+    world._warm_arrival_platforms()
+    world.player.reset_camera_after_arrival()
+    world._update_room_visit()
+    await frames(4)
+
+func retire(world: Node) -> void:
+    var path: String = world.world_save_path
+    RETIRE.retire_tree(world)
+    world.queue_free()
+    await frames(4)
+    for suffix in ["", ".bak", ".tmp"]:
+        if FileAccess.file_exists(path + suffix):
+            DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
+
+func check_prompt(world: Node, expected: String) -> void:
+    var target: Area2D = world.interaction_target()
+    check(target != null and target.name == expected, "wrong selected interaction at " + str(world.player.position))
+    if target == null: return
+    var sign: Node = target.get_node("Wayfinding")
+    check(sign.nearby and not sign.interaction_caption.is_empty(), expected + ": visible prompt agrees with input")
+    if DisplayServer.get_name() == "headless": return
+    var box: Rect2
+    if target.has_node("InspectionCaption"):
+        var label: Label = target.get_node("InspectionCaption")
+        box = label.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, label.size)
+    else:
+        var caption: Node2D = sign.get_node("Caption")
+        box = caption.get_global_transform_with_canvas() * caption.pill_rect
+    var body: Rect2 = world.player.get_global_transform_with_canvas() * WAYFINDING.PLAYER_CLEARANCE
+    check(box.has_area() and not box.intersects(body), "%s: label %s covers player %s" % [expected, box, body])
+    check(world.get_viewport_rect().encloses(box), expected + ": label outside viewport")
+
+func opening() -> void:
+    var world: Node = await fixture("demo_ch01_moss_bell_court")
+    var ui: Node = world.ui_shell
+    var bell := HOST.find(world, "save_first_bell")
+    var door := HOST.find(world, "moss_rain_pipe")
+    var locked := HOST.find(world, "moss_archive_return")
+    check(locked.get_node("BellwayStationRig").scale.x < 1.0, "closed return links are compact")
+    check(world.player.sprite.z_index > 8 and world.player.sprite.z_index < WAYFINDING.CAPTION_Z, "doll clears bell, gate, NPC and pedestal, below prompts")
+    await place(world, Vector2(280, 3400))
+    check_prompt(world, "moss_archive_return")
+    await capture("entry")
+    # First-use teaching may not replace higher-priority notices.
+    world._toast("save sentinel")
+    world.story_flags.erase("tutorial_interaction_seen_talk")
+    await place(world, Vector2(1615, 3752))
+    check(ui.toast.text == "save sentinel" and not world.story_flags.get("tutorial_interaction_seen_talk",false), "a save notice must survive approach")
+    ui.toast_age = 6.0
+    await frames(3)
+    check(ui.toast.text.contains("交谈"), "apprentice teaches talk")
+    await place(world, Vector2(1669, 3752))
+    check_prompt(world, "History_ch01_moss_bell_court_daily")
+    check(not ui.toast.text.contains("交谈"), "old relic must not promise NPC dialogue")
+    await capture("history")
+    world.story_flags.erase("tutorial_interaction_seen_save_point")
+    ui.toast_age = 6.0
+    await place(world, Vector2(1710, 3752))
+    check_prompt(world, "save_first_bell")
+    check(ui.toast.text.contains("休息"), "first rest teaches saving")
+    await place(world, Vector2(1809, 3752))
+    check_prompt(world, "moss_rain_pipe")
+    check(not ui.toast.text.contains("休息"), "pipe must not promise a save")
+    await capture("pipe")
+    await place(world, Vector2(1710, 3752))
+    check(not ui.toast.text.contains("休息"), "no repeated first-use tutorial on return")
+    world.story_flags.erase("tutorial_interaction_seen_save_point")
+    ui.toast_age = 6.0
+    await frames(3)
+    var binding := InputMap.action_get_events("interact")
+    var key := InputEventKey.new()
+    key.physical_keycode = KEY_E
+    InputMap.action_erase_events("interact")
+    InputMap.action_add_event("interact", key)
+    await frames(3)
+    check(not ui.toast.text.contains("按 F") and bell.get_node("Wayfinding").key_hint == "E", "rebind cannot leave an obsolete hint")
+    InputMap.action_erase_events("interact")
+    for event in binding: InputMap.action_add_event("interact", event)
+    Input.action_press("interact")
+    await process_frame
+    Input.action_release("interact")
+    await frames(2)
+    check(world.active_save_point_id == "save_first_bell", "rest input uses selected checkpoint")
+    var feedback: String = ui.toast.text
+    await place(world, Vector2(1809, 3752))
+    check(ui.toast.text == feedback and not feedback.is_empty(), "moving cannot clear checkpoint feedback")
+    check(world.interaction_target() == door, "after resting the pipe is still available")
+    world.story_flags.erase("tutorial_interaction_seen_talk")
+    ui.toast_age = 6.0
+    await place(world, Vector2(1615, 3752))
+    check(ui.toast.text.contains("交谈"), "returning left teaches the current target")
+    ui.accessibility["tutorial_hints"] = false
+    await frames(3)
+    check(not ui.toast.text.contains("交谈"), "disabling hints withdraws the active lesson")
+    ui.accessibility["tutorial_hints"] = true
+    # Crossing into the pipe must not leave the rest hint behind.
+    world.story_flags.erase("tutorial_interaction_seen_save_point")
+    ui.toast_age = 6.0
+    await place(world, Vector2(1710, 3752))
+    check(ui.toast.text.contains("休息"), "rest hint was live before walking away")
+    await place(world, Vector2(1809, 3752))
+    Input.action_press("interact")
+    await process_frame
+    Input.action_release("interact")
+    await frames(3)
+    check(world.world_passage.active and not ui.toast.text.contains("休息"), "passage begins with no false rest hint")
+    world.world_passage._return_to_source(true)
+    await retire(world)
+
+func high_route(region: String, parent_id: String, summit: Vector2, label: String) -> void:
+    var world: Node = await fixture(region)
+    var journal := JOURNAL.region(world.story_flags, region)
+    journal.owned = true
+    JOURNAL.grant_quill(world.story_flags)
+    # Simulate an old save with the original small room completely charted.
+    journal.charted[parent_id] = true
+    var room: Dictionary = world._map_room_by_id(parent_id)
+    var bounds := SURVEY.region_bounds(world)
+    var base := SURVEY.room_rect(room)
+    check(JOURNAL.charted_at(world.story_flags, region, room, base.get_center()), "base floor missing in migrated map")
+    check(not JOURNAL.charted_at(world.story_flags, region, room, summit), "legacy whole-room notes cannot reveal the summit")
+    await place(world, summit)
+    check(world._room_for_position(summit).get("id") == parent_id and world.current_room_id == parent_id, region + ": no room owner at summit")
+    check(world.ui_shell.location.text == label, region + ": wrong HUD floor")
+    check(bounds.has_point(summit), region + ": projection must include summit")
+    check(not PINS.allowed(world.story_flags, region, world.config, summit), "cannot pin an uncharted floor")
+    world.ui_shell.accessibility["navigation_assist"] = false
+    world._toggle_map()
+    await frames(3)
+    check(world.map_draw_root.get_node_or_null("SurveyPlayerMarker") == null, "position requires compass or assist")
+    world.ui_shell.accessibility["navigation_assist"] = true
+    world._refresh_map_overlay()
+    await frames(3)
+    check_marker(world, summit, bounds)
+    await capture(region.left(9) + "_pending")
+    world._close_overlays()
+    var sections := JOURNAL.extension_rects(room)
+    for floor_rect in sections:
+        check(world._room_for_position(floor_rect.get_center()).get("id") == parent_id, "extension owner mismatch")
+        check(not JOURNAL.charted_at(world.story_flags, region, room, floor_rect.get_center()), "no ink before rest")
+    JOURNAL.rest(world.story_flags)
+    var configs := {region: world.config}
+    var pin := PINS.add(world.story_flags, configs, region, summit, "goal")
+    check(pin.ok, "charted summit accepts pins")
+    if pin.ok: world.story_flags[PINS.KEY] = pin.records
+    check(JOURNAL.charted_at(world.story_flags, region, room, base.get_center()), "new note erased lower floor")
+    for floor_rect in sections:
+        check(JOURNAL.charted_at(world.story_flags, region, room, floor_rect.get_center()) == floor_rect.has_point(summit), "survey reveals only the visited section")
+    world.ui_shell.accessibility["navigation_assist"] = false
+    world.build_system.unlock_event("charm_compass_found")
+    check(world.build_system.equip_family_slot("compass","travel_accessory",0).ok, "equip compass")
+    world._toggle_map()
+    await frames(3)
+    check_marker(world, summit, bounds)
+    await capture(region.left(9) + "_charted")
+    world._close_overlays()
+    var before := JOURNAL.charted_room_count(world.story_flags, region)
+    for floor_rect in sections:
+        await place(world, floor_rect.get_center())
+    await place(world, base.get_center())
+    check(world.ui_shell.location.text == room.name, "the original lower name returns on descent")
+    JOURNAL.rest(world.story_flags)
+    check(JOURNAL.charted_room_count(world.story_flags, region) == before, "new sections must not inflate completion")
+    check(JOURNAL.charted_parts(world.story_flags, region, room).size() == sections.size()+1, "full survey cannot collapse back to the lower rectangle")
+    check(SURVEY.region_bounds(world) == bounds, "map shifted with charted state")
+    world._save_world()
+    var save := SAVE.new()
+    check(save.read(world.world_save_path) and JOURNAL.charted_at(save.data.story_flags, region, room, summit), "summit note survives disk reload")
+    check(PINS.records(save.data.story_flags, configs).size() == 1, "high pin survives disk reload")
+    await place(world, summit)
+    world._toggle_map()
+    await frames(3)
+    check_marker(world, summit, bounds)
+    await frames(200 if not captures.is_empty() else 0)
+    await capture(region.left(9) + "_all")
+    world.world_map_view = true
+    world._refresh_map_overlay()
+    await frames(5)
+    const ATLAS := preload("res://scripts/world_atlas.gd")
+    var layout := ATLAS.frame(world.map_draw_root.size)
+    var anchor := ATLAS.project(world.player_world_position(), layout)
+    var dot: Label = world.map_draw_root.get_node_or_null("WorldSurveyPlayer")
+    check(dot != null and (dot.position+Vector2(6,9)).is_equal_approx(anchor), "world view agrees with upper route")
+    var title: Label = world.map_draw_root.get_node("WorldRegion_" + region)
+    check(title.get_rect().end.y < anchor.y - 8.0, "world region title clears the summit")
+    await capture(region.left(9) + "_atlas")
+    world._close_overlays()
+    await retire(world)
+
+func check_marker(world: Node, point: Vector2, bounds: Rect2) -> void:
+    var dot: Label = world.map_draw_root.get_node_or_null("SurveyPlayerMarker")
+    # Gusts can nudge the actor horizontally after arrival. Compare to the
+    # actual position used by the renderer, not the requested placement.
+    check(world.player.global_position.distance_to(point) < 14.0, "left the summit test platform")
+    var expected: Vector2 = world._map_world_to_overlay(world.player.global_position, bounds, world.map_draw_root.size)
+    check(dot != null and (dot.position+Vector2(6,9)).is_equal_approx(expected), "position missing or projected to wrong floor: "+str(point))
+
+func run() -> void:
+    root.size = Vector2i(1280,720)
+    await opening()
+    await high_route("demo_ch05_obsidian_pilgrim_road", "watch_tower", Vector2(3250,276), "风脊高台")
+    await high_route("demo_ch06_silent_crown_core", "crown_antechamber", Vector2(2890,-1900), "观冠圣坛")
+    check(await RETIRE.drain(self, 3000), "audio retirement")
+    print("INTERACTION_SURVEY checks=%d failures=%d" % [checks, failures])
+    quit(0 if failures == 0 else 1)

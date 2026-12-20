@@ -113,6 +113,7 @@ class BellwayStationRig extends Node2D:
     var target_region_id := ""
     var station_title := "钟道铜铃站台"
     var station_open := true
+    var compact_when_latched := false
     var resonance_timer := 0.0
     var resonance_count := 0
     var lantern_phase := 0.0
@@ -158,6 +159,7 @@ class BellwayStationRig extends Node2D:
         region_id = host_region
         target_region_id = String(pdata.get("target_config_id", ""))
         station_title = "钟道铜铃站台 · " + String(pdata.get("label", "旧通路"))
+        compact_when_latched = pdata.get("room_id") == "entry_bell" and pdata.has("requires_shortcut")
         _lantern_seed = 0.55 + fposmod(float(abs(portal_id.hash() % 628)) * 0.01, TAU)
         area.set_meta("bellway_station", true)
         area.set_meta("bellway_title", station_title)
@@ -173,6 +175,11 @@ class BellwayStationRig extends Node2D:
         var next_open := bool(status.get("open", true)) if status is Dictionary else true
         if next_open != station_open:
             station_open = next_open
+            # The two return links at spawn are only 80px apart. Keep their
+            # feet on the sill and leave triggers and prompt anchors full size.
+            var factor := 0.5 if compact_when_latched and not station_open else 1.0
+            scale = Vector2.ONE * factor
+            position.y = 40.0 * (1.0 - factor)
             queue_redraw()
 
     func step_lantern(delta: float) -> void:

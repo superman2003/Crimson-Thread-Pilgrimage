@@ -33,6 +33,10 @@ func configure(rooms: Array, focus: RefCounted) -> void:
         if not id is String or id.is_empty() or ids.has(id):continue
         var raw: Variant = room.get("visit_rects", [room.get("layout_rect", [])])
         if not raw is Array:continue
+        # Raised routes own their camera zones (KineticObsidianCrown).
+        # Only the original triggers select the lower camera.
+        if room.has("survey_extensions"):
+            raw = raw.slice(0, raw.size() - room.survey_extensions.size())
         var bounds := _rect(room.get("camera_bounds", []))
         var triggers: Array[Rect2] = []
         for value in raw:

@@ -108,6 +108,8 @@ var toast: Label
 var toast_age := 0.0
 var opening_lesson_stage := ""
 var opening_lesson_text := ""
+# A first-use hint belongs to one interaction, not to the whole toast lifetime.
+var interaction_lesson: Dictionary = {}
 var last_toast := ""
 var audio_save_toast := ""
 var settings_sliders: Dictionary={}
@@ -208,7 +210,6 @@ const BOSS_TRAIL_SECONDS := 0.35
 const BOSS_TRAIL_FRAME_SECONDS := 1.0 / 30.0
 const TOAST_BASE_Y := 102.0
 const TOAST_UNDER_BANNER_Y := 204.0
-var _last_hud_room_key := ""
 var _last_boss_sig: Array = []
 var _pinned_dirty := true
 var _last_pinned_key := ""
@@ -1128,7 +1129,24 @@ func _compute_toast_y() -> float:
     return next_y
 
 
+func _retire_stale_interaction_lesson() -> void:
+    if interaction_lesson.is_empty():
+        return
+    if toast.text != interaction_lesson.text or toast_age >= 5.5:
+        interaction_lesson.clear()
+        return
+    if bool(accessibility.get("tutorial_hints", true)) and not (is_instance_valid(level.world_passage) and level.world_passage.active):
+        var target: Area2D = level.LEVEL_INTERACTION.cached_interaction_target(level)
+        if target != null and target.get_instance_id() == interaction_lesson.target and _short_binding("interact") == interaction_lesson.binding:
+            return
+    interaction_lesson.clear()
+    toast.text = ""
+    last_toast = ""
+    toast_age = 5.5
+
+
 func _refresh_location_and_toast(delta: float, bindings_changed: bool = true) -> void:
+    _retire_stale_interaction_lesson()
     var is_world: bool = "world_mode" in level and level.world_mode
     var teaching_room: bool = FIRST_COURT.hud_active(level) if is_world \
         else bool(level.config.get("first_journey_teaching", false)) and level.current_room_id in FIRST_COURT.ROOMS
@@ -1139,13 +1157,13 @@ func _refresh_location_and_toast(delta: float, bindings_changed: bool = true) ->
             tutorial_hint.text = next_tutorial
     INTERFACE_HUD.refresh_tutorial_hint_fade(self, delta)
     _refresh_currency_hud(delta)
-    var room_key := "%s|%s" % [String(level.current_room_id), String(level.config.get("chapter_name", "绯线巡礼"))]
-    if room_key != _last_hud_room_key or location.text.is_empty():
-        _last_hud_room_key = room_key
-        var room: Dictionary = level._map_room_by_id(level.current_room_id)
-        var next_loc := String(room.get("name", room.get("label", level.config.get("chapter_name", "绯线巡礼"))))
-        if location.text != next_loc:
-            location.text = next_loc
+    var room: Dictionary = level._map_room_by_id(level.current_room_id)
+    var next_loc := String(room.get("name", room.get("label", level.config.get("chapter_name", "绯线巡礼"))))
+    if room.has("survey_extensions") and is_instance_valid(level.player):
+        var section := preload("res://scripts/pilgrimage_cartography.gd").segment_index(room, level.player.global_position)
+        if section >= 0: next_loc = String(room.survey_extensions[section])
+    if location.text != next_loc:
+        location.text = next_loc
     _refresh_area_banner(delta)
     toast_age += delta
     if toast.text != last_toast:

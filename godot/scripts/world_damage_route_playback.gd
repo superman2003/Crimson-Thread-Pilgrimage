@@ -92,9 +92,11 @@ func _run() -> void:
         await _walk(p,"return to canal without a purchased map")
     await _interact("moss_rain_pipe", "demo_ch02_rain_foundry_canal", Vector2(330,720))
     for p in [Vector2(620,812),Vector2(960,880),Vector2(1270,836),Vector2(1420,836),Vector2(1700,920),Vector2(1640,920)]:
-        await _walk(p,"canal cartographer return",false,p.x in [1420.0,1700.0])
+        # Walk down to the seller. A second jump here lands on the overhead
+        # beam at y=740, out of reach of the counter on the deck at y=920.
+        await _walk(p,"canal cartographer return",false,p.x==1420.0)
     await _buy_map_and_quill()
-    for p in [Vector2(2040,1000),Vector2(2320,1080),Vector2(2540,1160),Vector2(2730,1160),Vector2(2990,1240)]:
+    for p in [Vector2(2040,1000),Vector2(2320,1080),_canal_sluice_ramp(),Vector2(2730,1160),Vector2(2990,1240)]:
         await _walk(p,"first mapped canal shrine",false,p.x==2730.0)
     var pending_before: int=preload("res://scripts/pilgrimage_cartography.gd").pending_count(scene.story_flags)
     _check(pending_before>0,"natural travel has pending notes before resting")
@@ -154,6 +156,23 @@ func _tick(count: int = 1) -> void:
         for child in root.get_children():
             if child.get("world_mode") == true and not child.is_queued_for_deletion():
                 scene = child
+
+# This checkpoint is on the ramp, not the following flat sluice platform.
+# Derive the height from the live terrain in either direction; keep the same
+# grounded arrival test and tolerance as every other route waypoint.
+func _canal_sluice_ramp() -> Vector2:
+    const X := 2540.0
+    for strip in scene.config.terrain:
+        if not "sl_lock_a" in strip.get("platform_ids", []): continue
+        var surface: Array = strip.surface
+        for i in range(1, surface.size()):
+            var a: Vector2 = scene._vec2(surface[i - 1])
+            var b: Vector2 = scene._vec2(surface[i])
+            if a.x <= X and X <= b.x and b.x > a.x:
+                return a.lerp(b, inverse_lerp(a.x, b.x, X))
+    _check(false, "missing approach slope between the two sluice locks")
+    return Vector2(X, 1160.0)
+
 
 func _walk(target: Vector2, label: String, obstruction: bool = false, immediate_jump: bool = false) -> void:
     steps += 1
@@ -355,6 +374,18 @@ func _key(code: int, dialog: Window) -> void:
     await process_frame
     await process_frame
 
+func _confirm_quote(dialog: ConfirmationDialog, product: String) -> void:
+    # Native dialogs deliberately start on Cancel, including after a tool
+    # preview. Navigate to the actual confirmation rather than dismissing it.
+    var purchase := dialog.get_ok_button()
+    for attempt in 12:
+        if not dialog.visible or purchase.has_focus(): break
+        await _key(KEY_TAB, dialog)
+    var ready: bool = dialog.visible and dialog.get_meta("purchase_kind", "") == product and not purchase.disabled and purchase.has_focus()
+    _check(ready, "Tab selects the affordable " + product + " confirmation")
+    if ready: await _key(KEY_ENTER, dialog)
+
+
 func _buy_map_and_quill() -> void:
     const CARTOGRAPHY=preload("res://scripts/pilgrimage_cartography.gd")
     const SHOP=preload("res://scripts/cartography_runtime.gd")
@@ -362,8 +393,8 @@ func _buy_map_and_quill() -> void:
     _check(before>=40 and not CARTOGRAPHY.owned(scene.story_flags,String(scene.config.id)) and not CARTOGRAPHY.has_quill(scene.story_flags),"earned route income funds the previously missed map and quill")
     await _world_interact()
     var dialog: ConfirmationDialog=LEVEL_HOST.find(scene, "MapPurchaseDialog")
-    _check(dialog.visible and dialog.get_ok_button().has_focus(),"F opens seller with an affordable map selected")
-    await _key(KEY_ENTER,dialog)
+    _check(dialog.visible and dialog.get_cancel_button().has_focus(),"F opens seller with the safe default selected")
+    await _confirm_quote(dialog, "map")
     await _tick(4)
     _check(CARTOGRAPHY.owned(scene.story_flags,String(scene.config.id)) and scene.currency_count==before-30,"Enter buys the canal map at its real price")
     if CARTOGRAPHY.owned(scene.story_flags,String(scene.config.id)) and scene.currency_count==before-30:purchases+=1
@@ -374,6 +405,8 @@ func _buy_map_and_quill() -> void:
         await _key(KEY_TAB,dialog)
     _check(quill.has_focus(),"Tab navigation reaches the affordable quill button")
     await _key(KEY_ENTER,dialog)
+    _check(not CARTOGRAPHY.has_quill(scene.story_flags) and scene.currency_count==before-30, "quill preview spends nothing")
+    await _confirm_quote(dialog, "quill")
     await _tick(4)
     _check(CARTOGRAPHY.has_quill(scene.story_flags) and scene.currency_count==before-40,"Enter buys the quill with earned currency")
     if CARTOGRAPHY.has_quill(scene.story_flags) and scene.currency_count==before-40:purchases+=1
