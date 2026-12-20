@@ -110,9 +110,7 @@ func _run() -> void:
     var charted: Dictionary=JOURNAL.region(scene.story_flags,"demo_ch02_rain_foundry_canal").charted.duplicate(true)
     _check(not charted.is_empty(),"actual travel produced charted canal notes")
     var proof := {"pid":OS.get_process_id(),"region":String(scene.config.id),"checkpoint":String(scene.active_save_point_id),"wallet":saved_wallet,"inventory":earned_inventory,"charted":charted}
-    _release()
-    scene.queue_free()
-    await process_frame
+    await _retire_damage_world()
     scene = load("res://scenes/World.tscn").instantiate()
     scene.world_save_path = SAVE
     scene.world_resume = true
@@ -129,13 +127,25 @@ func _run() -> void:
     _check(damage_events>0 and heals>0,"journey includes actual damage and energy-paid healing")
     _check(purchases==2,"both paid purchases were confirmed by inventory and price changes")
     _check(deaths==0,"damage-enabled return completes without death or state repair")
-    _release()
-    scene.queue_free()
-    scene=null
-    for unused in 10: await process_frame
+    await _retire_damage_world()
     print("DAMAGE_ROUTE_RESTART_PROOF "+JSON.stringify(proof))
     print("WORLD_DAMAGE_ROUTE_PLAYBACK steps=%d physics_frames=%d damage_events=%d heals=%d deaths=%d purchases=%d charted=true failures=%d damage_suppression=false" % [steps,frames,damage_events,heals,deaths,purchases,failures])
     quit(0 if failures == 0 else 1)
+
+# Accelerated graphics frames do not synchronize the audio mix. Retire
+# the outgoing world's voices before recreating World or leaving the engine.
+func _retire_damage_world() -> void:
+    const VOICES := preload("res://scripts/audio_retirement.gd")
+    const DIRECTOR := preload("res://scripts/audio_director.gd")
+    _release()
+    VOICES.retire_tree(scene)
+    scene.queue_free()
+    scene = null
+    for _frame in 10: await process_frame
+    DIRECTOR._stream_cache.clear()
+    DIRECTOR._npc_voice_cache.clear()
+    _check(await VOICES.drain(self, 3000), "retired map route audio before handoff")
+
 
 func _tick(count: int = 1) -> void:
     for unused in range(count):
@@ -468,10 +478,7 @@ func _verify_process_restart(proof: Dictionary) -> void:
     _check(bool(scene.story_flags.get("world_shortcut_salt_return",false)),"fresh process restores the unlocked salt return shortcut")
     _check(not SHOP_RUNTIME.owns_tool(scene,"compass") and not SHOP_RUNTIME.shows_position(scene),"fresh process has no unearned compass or position assist")
     await _inspect_map_without_position()
-    _release()
-    scene.queue_free()
-    scene=null
-    for unused in 10:await process_frame
+    await _retire_damage_world()
     print("WORLD_DAMAGE_ROUTE_PROCESS_RESTART failures=%d pid=%d" % [failures,OS.get_process_id()])
     quit(0 if failures==0 else 1)
 
