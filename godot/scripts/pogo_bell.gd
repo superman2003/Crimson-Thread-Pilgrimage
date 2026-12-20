@@ -137,7 +137,7 @@ static func ensure_region_pogo_bells(level: Node) -> void:
 		bell.bell_id = bell.name
 		bell.kind = String(item.get("kind", fallback_kind))
 		bell.position = pos
-		bell.z_index = 2
+		bell.z_index = -2
 		bell.managed_by_container = true
 		var susp := _compute_suspension(config, pos)
 		bell.chain_length = float(susp.length)

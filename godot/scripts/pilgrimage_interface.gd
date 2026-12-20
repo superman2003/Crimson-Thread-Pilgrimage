@@ -1133,7 +1133,7 @@ func _compute_toast_y() -> float:
         var actor := level.get("player") as Node2D
         if is_instance_valid(actor) and actor.is_inside_tree():
             var local := get_global_transform_with_canvas().affine_inverse() * actor.get_global_transform_with_canvas()
-            var body := local * preload("res://scripts/world_wayfinding.gd").PLAYER_CLEARANCE
+            var body := local * HUD_OCCLUSION.PLAYER_CLEARANCE
             var normal := Rect2(Vector2(toast.position.x, next_y), toast.size)
             var lower := Rect2(Vector2(toast.position.x, TOAST_LOWER_Y), toast.size)
             # Leave a little extra space before switching back at the edge.

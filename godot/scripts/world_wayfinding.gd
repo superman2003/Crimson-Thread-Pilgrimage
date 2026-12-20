@@ -29,9 +29,7 @@ const LOCK_AMBER := Color(0.86, 0.63, 0.32, 0.94)
 const DISTANT_SIGN_ALPHA := 0.63
 ## Same layer the proximity pictograms of shrines and people use.
 const CAPTION_Z := 20
-# Local to the player's feet. Includes the doll's hood, hands and landing pose.
-const PLAYER_CLEARANCE := Rect2(-45, -106, 90, 115)
-const CAPTION_MARGIN := 6.0
+const HUD_OCCLUSION := preload("res://scripts/hud_occlusion.gd")
 var host: Node
 var area: Area2D
 var symbol := "rest"
@@ -441,34 +439,6 @@ func _caption_layer() -> Node2D:
     layer.position.y = -caption_lift
     return layer
 
-# Keep the sign's authored anchor and collision intact. Lay out only its text
-# in viewport space so scaled signs and the history label keep the same gap.
-static func clear_player(canvas: CanvasItem, rect: Rect2, player: Node2D, local_frame := Rect2()) -> Rect2:
-    if not is_instance_valid(player) or not canvas.is_inside_tree() or not player.is_inside_tree():
-        return rect
-    var transform := canvas.get_global_transform_with_canvas()
-    var projected := transform * rect
-    var body := player.get_global_transform_with_canvas() * PLAYER_CLEARANCE
-    var view := canvas.get_viewport_rect().grow(-CAPTION_MARGIN)
-    if local_frame.has_area():
-        # A relic has a smaller authored frame. Its caption fits above a
-        # standing player, or below the feet when crossing the plinth in air.
-        var frame := view.intersection(transform * local_frame)
-        if frame.size.x >= projected.size.x and frame.size.y >= body.size.y + 2.0 * projected.size.y:
-            view = frame
-    # Keep room for either placement even when the camera zooms out.
-    var gap := (view.size.y - body.size.y - 2.0 * projected.size.y) * 0.5
-    body = body.grow(clampf(gap, 0.0, CAPTION_MARGIN))
-    var original := projected.position
-    projected.position.x = clampf(original.x, view.position.x, maxf(view.position.x, view.end.x - projected.size.x))
-    projected.position.y = clampf(original.y, view.position.y, maxf(view.position.y, view.end.y - projected.size.y))
-    if projected.intersects(body):
-        var above := body.position.y - projected.size.y
-        projected.position.y = above if above >= view.position.y else body.end.y
-    rect.position += transform.affine_inverse().basis_xform(projected.position - original)
-    return rect
-
-
 func _draw_caption(canvas: Caption) -> void:
     if not nearby or key_hint.is_empty() or _defers_to_parent_caption():
         return
@@ -484,7 +454,7 @@ func _draw_caption(canvas: Caption) -> void:
     var center_y := (_sign_center().y - 26.0 * text_scale) if physical_sign else -66.0
     var pill_rect := Rect2(Vector2(-pill_w * 0.5, center_y - pill_h * 0.5), Vector2(pill_w, pill_h))
     if is_instance_valid(host):
-        pill_rect = clear_player(canvas, pill_rect, host.get("player") as Node2D)
+        pill_rect = HUD_OCCLUSION.clear_player(canvas, pill_rect, host.get("player") as Node2D)
     canvas.pill_rect = pill_rect
     center_y = pill_rect.get_center().y
     canvas.draw_style_box(_key_box(), pill_rect)

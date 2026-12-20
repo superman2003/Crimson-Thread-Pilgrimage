@@ -43,7 +43,7 @@ var _drawn_onscreen := false
 var _last_draw_primitives := 0
 
 func _ready() -> void:
-    z_index=2
+    z_index = -2
     collision_layer=0
     collision_mask=1
     add_to_group("interactable")
@@ -144,7 +144,7 @@ func _process(delta: float) -> void:
         var player_node: Variant = host.get("player") if is_instance_valid(host) else null
         if player_node is Node2D and is_instance_valid(player_node):
             var rect := Rect2(CAPTION_ORIGIN, inspection_caption.size)
-            inspection_caption.position = preload("res://scripts/world_wayfinding.gd").clear_player(
+            inspection_caption.position = preload("res://scripts/hud_occlusion.gd").clear_player(
                 self, rect, player_node, INSPECTION_FRAME).position
             var d := (player_node as Node2D).global_position.distance_to(global_position)
             inspection_caption.modulate.a = clampf((148.0 - d) / 33.0, 0.24, 1.0)

@@ -8,6 +8,7 @@ const JOURNAL := preload("res://scripts/pilgrimage_cartography.gd")
 const PINS := preload("res://scripts/map_player_pins.gd")
 const SURVEY := preload("res://scripts/cartography_runtime.gd")
 const WAYFINDING := preload("res://scripts/world_wayfinding.gd")
+const HUD_OCCLUSION := preload("res://scripts/hud_occlusion.gd")
 const SAVE := preload("res://scripts/world_state.gd")
 const WORLD := preload("res://scenes/World.tscn")
 
@@ -69,6 +70,15 @@ func retire(world: Node) -> void:
         if FileAccess.file_exists(path + suffix):
             DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
 
+func drawing_layer(item: CanvasItem) -> int:
+    var value := 0
+    while item != null:
+        value += item.z_index
+        if not item.z_as_relative: break
+        item = item.get_parent() as CanvasItem
+    return value
+
+
 func check_prompt(world: Node, expected: String) -> void:
     var target: Area2D = world.interaction_target()
     check(target != null and target.name == expected, "wrong selected interaction at " + str(world.player.position))
@@ -84,7 +94,7 @@ func check_prompt(world: Node, expected: String) -> void:
     else:
         var caption: Node2D = sign.get_node("Caption")
         box = caption.get_global_transform_with_canvas() * caption.pill_rect
-    var body: Rect2 = world.player.get_global_transform_with_canvas() * WAYFINDING.PLAYER_CLEARANCE
+    var body: Rect2 = world.player.get_global_transform_with_canvas() * HUD_OCCLUSION.PLAYER_CLEARANCE
     check(box.has_area() and not box.intersects(body), "%s: label %s covers player %s" % [expected, box, body])
     check(world.get_viewport_rect().encloses(box), expected + ": label outside viewport")
 
@@ -95,7 +105,18 @@ func opening() -> void:
     var door := HOST.find(world, "moss_rain_pipe")
     var locked := HOST.find(world, "moss_archive_return")
     check(locked.get_node("BellwayStationRig").scale.x < 1.0, "closed return links are compact")
-    check(world.player.sprite.z_index > 8 and world.player.sprite.z_index < WAYFINDING.CAPTION_Z, "doll clears bell, gate, NPC and pedestal, below prompts")
+    var actor_layer := drawing_layer(world.player.sprite)
+    check(actor_layer == 0 and actor_layer < WAYFINDING.CAPTION_Z, "keep the actor and prompt reference layers")
+    var gate := HOST.find(world, "boss_gate/BossGateVisual") as CanvasItem
+    var clapper := HOST.find(world, "PogoBells/bell_eb_clapper") as CanvasItem
+    check(is_instance_valid(gate) and drawing_layer(gate) < -10, "boss door clears the far running foot")
+    check(is_instance_valid(clapper) and drawing_layer(clapper) < actor_layer, "bouncing bell clears the jumping player")
+    var lower := -5
+    for piece in ["FirstBellWarmth", "SavePointPedestal", "SavePointHalo", "SavePointSprite"]:
+        var art := bell.get_node(piece) as CanvasItem
+        var depth := drawing_layer(art)
+        check(lower < depth and depth < actor_layer, "shrine layers stay ordered above the floor and behind the player: " + piece)
+        lower = depth
     await place(world, Vector2(280, 3400))
     check_prompt(world, "moss_archive_return")
     await capture("entry")
@@ -107,8 +128,11 @@ func opening() -> void:
     ui.toast_age = 6.0
     await frames(3)
     check(ui.toast.text.contains("交谈"), "apprentice teaches talk")
+    var npc := HOST.find(world, "npc_threadsmith_apprentice/FriendlyFamilySprite") as CanvasItem
+    check(is_instance_valid(npc) and drawing_layer(npc) < actor_layer, "player clears the apprentice")
     await place(world, Vector2(1669, 3752))
     check_prompt(world, "History_ch01_moss_bell_court_daily")
+    check(drawing_layer(world.interaction_target()) < actor_layer, "player clears the inspection pedestal")
     check(not ui.toast.text.contains("交谈"), "old relic must not promise NPC dialogue")
     await capture("history")
     world.story_flags.erase("tutorial_interaction_seen_save_point")
@@ -245,7 +269,7 @@ func high_route(region: String, parent_id: String, summit: Vector2, label: Strin
         await RenderingServer.frame_post_draw
         var notice: Label = world.ui_shell.toast
         var box := notice.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, notice.size)
-        var body: Rect2 = world.player.get_global_transform_with_canvas() * WAYFINDING.PLAYER_CLEARANCE
+        var body: Rect2 = world.player.get_global_transform_with_canvas() * HUD_OCCLUSION.PLAYER_CLEARANCE
         check(notice.is_visible_in_tree() and notice.modulate.a > 0.0 and not notice.text.is_empty(), "summit pickup feedback remains visible")
         check(not box.intersects(body) and world.get_viewport_rect().encloses(box), region + ": pickup notice obscures the player")
         await capture(region.left(9) + "_reward")
