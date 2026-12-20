@@ -133,6 +133,15 @@ const TIER_HERALDRY := {
 	},
 }
 const UI_LANGUAGE := preload("res://scripts/ui_language.gd")
+const RITUAL_ART_PATH := "res://scripts/ui_pantheon_ritual_art.gd"
+static var _ritual_art_present := -1
+
+static func _ritual_art() -> Variant:
+	if _ritual_art_present == -1:
+		_ritual_art_present = 1 if ResourceLoader.exists(RITUAL_ART_PATH) else 0
+	if _ritual_art_present == 0:
+		return null
+	return load(RITUAL_ART_PATH)
 
 class SparringTerrain extends Node:
 	var floor_y := 0.0
@@ -247,6 +256,7 @@ var _last_draw_tier_style := "bronze"
 var _last_draw_primitives := 0
 var _last_draw_sigil_count := 0
 var _last_draw_reduced_flash := false
+var _last_draw_used_hand_drawn := false
 
 static func normalize_tier(raw: Variant, is_boss_bout: bool = true) -> String:
 	if not is_boss_bout:
@@ -574,7 +584,7 @@ func _draw_chapter_emblem(center: Vector2, theme_key: String, emblem_col: Color,
 			prims += 1
 	return prims
 
-func _draw_chapter_columns_and_banners(palette: Dictionary, heraldry: Dictionary, theme_key: String, use_themed: bool) -> int:
+func _draw_chapter_columns_and_banners(palette: Dictionary, heraldry: Dictionary, theme_key: String, use_themed: bool, reduced_flash: bool = false) -> int:
 	var prims := 0
 	var col_body: Color = palette["column"] if use_themed else Color("252832")
 	var col_hi: Color = palette["column_hi"] if use_themed else Color("4a5163")
@@ -643,6 +653,22 @@ func _draw_chapter_columns_and_banners(palette: Dictionary, heraldry: Dictionary
 		draw_line(top + Vector2(-22.0, 10.0), top + Vector2(22.0, 10.0), heraldry["silk_hi"], 2.0)
 		prims += 6
 		prims += _draw_chapter_emblem(top + Vector2(0.0, 74.0), theme_key, banner_trim, accent_col)
+	# Twin hand-drawn C-024 sculpted arena pillars with cantilevered crimson banners & bronze war drums
+	var art: Variant = _ritual_art()
+	var arch_sheet: Texture2D = art.sanctuary_arena_arch_sheet() as Texture2D if art != null else null
+	if arch_sheet != null and art != null:
+		var arena_src: Rect2 = art.SANCTUARY_ARENA_RECTS["arena"]
+		var rank: int = int(heraldry["rank"])
+		var lum := 0.86 if reduced_flash else (0.98 if rank >= 3 else (0.93 if rank == 2 else 0.88))
+		var arch_tint := Color(lum, lum, lum, 0.90).lerp(Color(trim_col.r, trim_col.g, trim_col.b, 0.90), 0.14 if use_themed else 0.06)
+		var left_box := Rect2(-590.0, -372.0, 296.0, 372.0)
+		var right_box := Rect2(294.0, -372.0, 296.0, 372.0)
+		if bool(art.draw_slice_fit(self, arch_sheet, arena_src, left_box, arch_tint, 0.0, 1.0, false)):
+			prims += 1
+			_last_draw_used_hand_drawn = true
+		if bool(art.draw_slice_fit(self, arch_sheet, arena_src, right_box, arch_tint, 1.0, 1.0, true)):
+			prims += 1
+			_last_draw_used_hand_drawn = true
 	return prims
 
 func _draw_rear_balustrade(palette: Dictionary, heraldry: Dictionary, use_themed: bool) -> int:
@@ -876,10 +902,11 @@ func _draw() -> void:
 	var heraldry: Dictionary = tier_heraldry(statue_tier)
 	var use_themed := bool(bout.get("boss", false)) and statue_tier != "attuned"
 	var reduced_flash := _is_reduced_flash()
+	_last_draw_used_hand_drawn = false
 	var prims := 0
 	draw_set_transform(ORIGIN, 0.0, Vector2.ONE)
 	prims += _draw_sanctum_backdrop(palette, heraldry, use_themed, reduced_flash)
-	prims += _draw_chapter_columns_and_banners(palette, heraldry, theme_key, use_themed)
+	prims += _draw_chapter_columns_and_banners(palette, heraldry, theme_key, use_themed, reduced_flash)
 	prims += _draw_rear_balustrade(palette, heraldry, use_themed)
 	prims += _draw_colosseum_floor_and_rosette(palette, heraldry, use_themed, reduced_flash)
 	prims += _draw_boundary_pillars_and_braziers(palette, heraldry, use_themed, reduced_flash)

@@ -13,6 +13,7 @@ extends RefCounted
 const TYPE_SCALE := preload("res://scripts/ui_type_scale.gd")
 const SPACING := preload("res://scripts/ui_spacing_scale.gd")
 const MOTION := preload("res://scripts/decorative_motion.gd")
+const RITUAL_ART_PATH := "res://scripts/ui_pantheon_ritual_art.gd"
 
 const PAL_BOARD_SHADOW := Color("0c1215")
 const PAL_VELLUM_DARK := Color("171e20")
@@ -187,9 +188,11 @@ class WishParchmentHeader extends Control:
 	var completed_steps := 0
 	var total_steps := 0
 	var last_draw_primitives := 0
+	var last_used_hand_drawn := false
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		focus_mode = Control.FOCUS_NONE
 		resized.connect(queue_redraw)
 
 	func sync_contract(row: Dictionary) -> void:
@@ -235,10 +238,13 @@ class WishParchmentHeader extends Control:
 
 	func _draw() -> void:
 		last_draw_primitives = 0
+		last_used_hand_drawn = false
 		if size.x < 40.0 or size.y < 16.0:
 			return
 		var prim := 0
 		var is_empty := seal_state == "empty"
+		var art: Variant = WishboardAlchemyChromeHelper.ritual_art()
+		var seal_sheet: Texture2D = art.wishboard_seals_sheet() as Texture2D if art != null else null
 		# Subtle parchment header wash & engraved divider
 		draw_rect(Rect2(Vector2.ZERO, size), PAL_HEADER_MUTED_WASH if is_empty else PAL_HEADER_WASH)
 		prim += 1
@@ -249,6 +255,14 @@ class WishParchmentHeader extends Control:
 		var pin_y := minf(12.0, size.y * 0.36)
 		prim += _draw_nail(Vector2(10.0, pin_y))
 		prim += _draw_nail(Vector2(size.x - 10.0, pin_y))
+		# Optional C-025 miniature regional wax seal beside header title
+		var title_x := 26.0
+		if not is_empty and region_index > 0 and seal_sheet != null and art != null:
+			var mini_rect: Rect2 = art.wish_seal_rect(region_index)
+			if mini_rect.size.x > 0.0 and bool(art.draw_slice_fit(self, seal_sheet, mini_rect, Rect2(22.0, 4.0, 24.0, size.y - 8.0), Color(1.0, 0.97, 0.92, 0.94), 0.5, 0.5)):
+				prim += 1
+				title_x = 50.0
+				last_used_hand_drawn = true
 		# Region heraldic title
 		var font: Font = get_theme_default_font()
 		var header_text := tr("契约") if is_empty else (
@@ -259,7 +273,7 @@ class WishParchmentHeader extends Control:
 		)
 		var baseline := size.y * 0.64
 		if font != null:
-			draw_string(font, Vector2(26.0, baseline), header_text, HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.56, TYPE_SCALE.CONTROL, text_color)
+			draw_string(font, Vector2(title_x, baseline), header_text, HORIZONTAL_ALIGNMENT_LEFT, maxf(60.0, size.x * 0.56 - (title_x - 26.0)), TYPE_SCALE.CONTROL, text_color)
 			prim += 1
 		# Visual step-completion wax beads stitched on crimson silk
 		var count := mini(step_states.size(), 6)
@@ -304,10 +318,12 @@ class WishNoticeBackdrop extends Control:
 	var pulse_phase := 0.0
 	var motion_ticks := 0
 	var last_draw_primitives := 0
+	var last_used_hand_drawn := false
 	var _redraw_clock := 0.0
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		focus_mode = Control.FOCUS_NONE
 		resized.connect(queue_redraw)
 		set_process(true)
 
@@ -502,8 +518,11 @@ class WishNoticeBackdrop extends Control:
 				prim = 3
 		return prim
 
-	func _draw_seal_stamp(center: Vector2) -> int:
+	func _draw_seal_stamp(center: Vector2, art: Variant = null, seal_sheet: Texture2D = null) -> int:
 		var prim := 0
+		var seal_src: Rect2 = art.wish_seal_rect(region_index) if (art != null and seal_sheet != null and region_index > 0) else Rect2()
+		var has_seal_art := seal_sheet != null and seal_src.size.x > 0.0 and seal_src.size.y > 0.0
+		var seal_box := Rect2(center - Vector2(26.0, 28.0), Vector2(52.0, 56.0))
 		match seal_state:
 			"claimed":
 				# Impressed crimson-gold pilgrimage wax seal with ribbon tails
@@ -521,48 +540,72 @@ class WishNoticeBackdrop extends Control:
 				])
 				draw_colored_polygon(left_tail, PAL_SILK_DARK)
 				draw_colored_polygon(right_tail, PAL_WAX_CRIMSON)
-				draw_colored_polygon(_scalloped_poly(center, 19.0, 10), PAL_WAX_CRIMSON)
-				draw_circle(center, 14.5, PAL_WAX_CRIMSON_HI)
-				draw_arc(center, 11.5, 0.0, TAU, 18, PAL_WAX_GOLD, 1.6, false)
-				draw_colored_polygon(_diamond_poly(center, 5.2, 7.2), PAL_WAX_GOLD_HI)
-				draw_line(center + Vector2(-8.0, 0.0), center + Vector2(8.0, 0.0), PAL_WAX_GOLD, 1.3, false)
-				prim = 7
+				prim += 2
+				if has_seal_art and bool(art.draw_slice_fit(self, seal_sheet, seal_src, seal_box, Color(1.0, 0.96, 0.90, 0.96), 0.5, 0.5)):
+					draw_arc(center, 22.0, 0.0, TAU, 20, PAL_WAX_GOLD, 1.4, false)
+					prim += 2
+					last_used_hand_drawn = true
+				else:
+					draw_colored_polygon(_scalloped_poly(center, 19.0, 10), PAL_WAX_CRIMSON)
+					draw_circle(center, 14.5, PAL_WAX_CRIMSON_HI)
+					draw_arc(center, 11.5, 0.0, TAU, 18, PAL_WAX_GOLD, 1.6, false)
+					draw_colored_polygon(_diamond_poly(center, 5.2, 7.2), PAL_WAX_GOLD_HI)
+					draw_line(center + Vector2(-8.0, 0.0), center + Vector2(8.0, 0.0), PAL_WAX_GOLD, 1.3, false)
+					prim += 5
 			"ready":
 				# Radiant pulsing gold wax seal ready to claim
 				var pulse := 0.5 + 0.5 * sin(pulse_phase) if MOTION.enabled else 0.75
-				var halo_radius := 21.0 + pulse * 4.5
-				var halo_col := Color(PAL_WAX_GOLD_HALO.r, PAL_WAX_GOLD_HALO.g, PAL_WAX_GOLD_HALO.b, 0.18 + pulse * 0.28)
+				var halo_radius := 23.0 + pulse * 4.5
+				var halo_col := Color(PAL_WAX_GOLD_HALO.r, PAL_WAX_GOLD_HALO.g, PAL_WAX_GOLD_HALO.b, 0.22 + pulse * 0.28)
 				draw_arc(center, halo_radius, 0.0, TAU, 20, halo_col, 2.2, false)
-				draw_colored_polygon(_scalloped_poly(center, 19.5, 12), PAL_WAX_GOLD)
-				draw_circle(center, 14.0, PAL_WAX_GOLD_HI)
-				draw_arc(center, 11.0, 0.0, TAU, 18, PAL_WAX_CRIMSON, 1.4, false)
-				draw_colored_polygon(_diamond_poly(center, 6.8, 3.0), PAL_WAX_CRIMSON)
-				draw_colored_polygon(_diamond_poly(center, 3.0, 6.8), PAL_WAX_CRIMSON)
-				draw_circle(center, 2.2, PAL_WAX_GOLD_HI)
-				prim = 7
+				prim += 1
+				if has_seal_art and bool(art.draw_slice_fit(self, seal_sheet, seal_src, seal_box, Color(1.0, 0.98, 0.88, 1.0), 0.5, 0.5)):
+					draw_arc(center, 20.5, 0.0, TAU, 20, PAL_WAX_GOLD_HI, 1.8, false)
+					prim += 2
+					last_used_hand_drawn = true
+				else:
+					draw_colored_polygon(_scalloped_poly(center, 19.5, 12), PAL_WAX_GOLD)
+					draw_circle(center, 14.0, PAL_WAX_GOLD_HI)
+					draw_arc(center, 11.0, 0.0, TAU, 18, PAL_WAX_CRIMSON, 1.4, false)
+					draw_colored_polygon(_diamond_poly(center, 6.8, 3.0), PAL_WAX_CRIMSON)
+					draw_colored_polygon(_diamond_poly(center, 3.0, 6.8), PAL_WAX_CRIMSON)
+					draw_circle(center, 2.2, PAL_WAX_GOLD_HI)
+					prim += 6
 			"accepted":
-				# Taut crimson silk pin-thread anchored to brass corner eyelet
+				# Taut crimson silk pin-thread anchored to regional seal or brass eyelet
 				draw_line(center + Vector2(-18.0, -14.0), center, PAL_SILK_THREAD, 1.8, false)
 				draw_line(center + Vector2(14.0, -18.0), center, PAL_SILK_THREAD, 1.4, false)
 				var tail := PackedVector2Array([
 					center,
-					center + Vector2(5.0, 11.0),
-					center + Vector2(1.0, 22.0),
+					center + Vector2(5.0, 14.0),
+					center + Vector2(1.0, 26.0),
 				])
 				draw_polyline(tail, PAL_SILK_THREAD, 1.8, false)
-				draw_circle(center, 7.5, PAL_NAIL_IRON)
-				draw_circle(center, 5.2, PAL_BRASS_RING)
-				draw_circle(center, 2.4, PAL_SILK_THREAD)
-				prim = 6
+				prim += 3
+				if has_seal_art and bool(art.draw_slice_fit(self, seal_sheet, seal_src, Rect2(center - Vector2(21.0, 23.0), Vector2(42.0, 46.0)), Color(0.92, 0.86, 0.84, 0.90), 0.5, 0.5)):
+					draw_circle(center, 4.4, PAL_BRASS_RING)
+					draw_circle(center, 2.0, PAL_SILK_THREAD)
+					prim += 3
+					last_used_hand_drawn = true
+				else:
+					draw_circle(center, 7.5, PAL_NAIL_IRON)
+					draw_circle(center, 5.2, PAL_BRASS_RING)
+					draw_circle(center, 2.4, PAL_SILK_THREAD)
+					prim += 3
 			"available":
 				# Unsealed forged brass ring awaiting a pilgrim's wax seal
-				draw_arc(center, 15.0, 0.0, TAU, 20, PAL_BRASS_RING, 2.0, false)
-				draw_arc(center, 10.5, 0.0, TAU, 18, PAL_RULE_INNER, 1.1, false)
-				draw_line(center + Vector2(0.0, -17.0), center + Vector2(0.0, -13.0), PAL_BRASS_RING, 1.5, false)
-				draw_line(center + Vector2(0.0, 13.0), center + Vector2(0.0, 17.0), PAL_BRASS_RING, 1.5, false)
-				draw_line(center + Vector2(-17.0, 0.0), center + Vector2(-13.0, 0.0), PAL_BRASS_RING, 1.5, false)
-				draw_line(center + Vector2(13.0, 0.0), center + Vector2(17.0, 0.0), PAL_BRASS_RING, 1.5, false)
-				prim = 6
+				if has_seal_art and bool(art.draw_slice_fit(self, seal_sheet, seal_src, Rect2(center - Vector2(20.0, 22.0), Vector2(40.0, 44.0)), Color(0.76, 0.74, 0.70, 0.44), 0.5, 0.5)):
+					draw_arc(center, 18.0, 0.0, TAU, 20, PAL_BRASS_RING, 1.8, false)
+					prim += 2
+					last_used_hand_drawn = true
+				else:
+					draw_arc(center, 15.0, 0.0, TAU, 20, PAL_BRASS_RING, 2.0, false)
+					draw_arc(center, 10.5, 0.0, TAU, 18, PAL_RULE_INNER, 1.1, false)
+					draw_line(center + Vector2(0.0, -17.0), center + Vector2(0.0, -13.0), PAL_BRASS_RING, 1.5, false)
+					draw_line(center + Vector2(0.0, 13.0), center + Vector2(0.0, 17.0), PAL_BRASS_RING, 1.5, false)
+					draw_line(center + Vector2(-17.0, 0.0), center + Vector2(-13.0, 0.0), PAL_BRASS_RING, 1.5, false)
+					draw_line(center + Vector2(13.0, 0.0), center + Vector2(17.0, 0.0), PAL_BRASS_RING, 1.5, false)
+					prim += 6
 			_:
 				# Empty muted scroll emblem
 				draw_rect(Rect2(center + Vector2(-12.0, -9.0), Vector2(24.0, 18.0)), PAL_RULE_MUTED, false, 1.4)
@@ -575,34 +618,53 @@ class WishNoticeBackdrop extends Control:
 
 	func _draw() -> void:
 		last_draw_primitives = 0
+		last_used_hand_drawn = false
 		if size.x < 32.0 or size.y < 32.0:
 			return
 		var prim := 0
 		var is_empty := seal_state == "empty"
-		# Dark wood board shadow + inset dark-vellum notice sheet
+		var art: Variant = WishboardAlchemyChromeHelper.ritual_art()
+		var sheet: Texture2D = art.wishboard_seals_sheet() as Texture2D if art != null else null
+		# Dark wood board shadow + inset dark-vellum notice sheet (preserves PAL_PARCHMENT_INK readability)
 		draw_rect(Rect2(Vector2.ZERO, size), PAL_BOARD_SHADOW)
 		draw_rect(Rect2(Vector2(3.0, 3.0), size - Vector2(6.0, 6.0)), PAL_VELLUM_MUTED if is_empty else PAL_VELLUM_DARK)
 		draw_rect(Rect2(Vector2(4.0, size.y - 26.0), Vector2(size.x - 8.0, 22.0)), PAL_VIGNETTE_EDGE)
 		prim += 3
-		# Double-inked parchment rule border
-		var outer_col := PAL_RULE_MUTED if is_empty else (PAL_WAX_GOLD if seal_state == "ready" else PAL_RULE_OUTER)
-		var inner_col := PAL_RULE_MUTED if is_empty else PAL_RULE_INNER
-		draw_rect(Rect2(Vector2(4.0, 4.0), size - Vector2(8.0, 8.0)), outer_col, false, 1.5)
-		draw_rect(Rect2(Vector2(8.0, 8.0), size - Vector2(16.0, 16.0)), inner_col, false, 1.0)
-		prim += 2
-		# Corner engraved brass ticks
-		draw_line(Vector2(4.0, 16.0), Vector2(16.0, 4.0), outer_col, 1.0, false)
-		draw_line(Vector2(size.x - 16.0, 4.0), Vector2(size.x - 4.0, 16.0), outer_col, 1.0, false)
-		draw_line(Vector2(4.0, size.y - 16.0), Vector2(16.0, size.y - 4.0), outer_col, 1.0, false)
-		draw_line(Vector2(size.x - 16.0, size.y - 4.0), Vector2(size.x - 4.0, size.y - 16.0), outer_col, 1.0, false)
-		prim += 4
+		# Hand-drawn C-025 9-patch nailed parchment frame (subtle interior grain so text contrast stays high)
+		if sheet != null and art != null:
+			var frame_tint := Color(0.68, 0.68, 0.70, 0.72) if is_empty else (Color(1.0, 0.96, 0.84, 0.96) if seal_state == "ready" else Color(0.95, 0.90, 0.82, 0.90))
+			var drawn_patches: int = int(art.draw_nine_patch(
+				self,
+				sheet,
+				art.WISHBOARD_NOTICE_RECT,
+				Rect2(Vector2(1.0, 1.0), size - Vector2(2.0, 2.0)),
+				46.0, 68.0, 46.0, 48.0,
+				18.0, 24.0, 18.0, 18.0,
+				frame_tint,
+				0.14
+			))
+			if drawn_patches > 0:
+				prim += drawn_patches
+				last_used_hand_drawn = true
+		else:
+			# Procedural double-inked parchment rule border fallback
+			var outer_col := PAL_RULE_MUTED if is_empty else (PAL_WAX_GOLD if seal_state == "ready" else PAL_RULE_OUTER)
+			var inner_col := PAL_RULE_MUTED if is_empty else PAL_RULE_INNER
+			draw_rect(Rect2(Vector2(4.0, 4.0), size - Vector2(8.0, 8.0)), outer_col, false, 1.5)
+			draw_rect(Rect2(Vector2(8.0, 8.0), size - Vector2(16.0, 16.0)), inner_col, false, 1.0)
+			prim += 2
+			draw_line(Vector2(4.0, 16.0), Vector2(16.0, 4.0), outer_col, 1.0, false)
+			draw_line(Vector2(size.x - 16.0, 4.0), Vector2(size.x - 4.0, 16.0), outer_col, 1.0, false)
+			draw_line(Vector2(4.0, size.y - 16.0), Vector2(16.0, size.y - 4.0), outer_col, 1.0, false)
+			draw_line(Vector2(size.x - 16.0, size.y - 4.0), Vector2(size.x - 4.0, size.y - 16.0), outer_col, 1.0, false)
+			prim += 4
 		# 6-region heraldic emblem watermark in lower-center-right field
 		var wm_radius := clampf(minf(size.x, size.y) * 0.25, 32.0, 64.0)
 		var wm_center := Vector2(size.x * 0.68, size.y * 0.56)
 		prim += _draw_region_watermark(wm_center, wm_radius)
-		# Status Wax Seal Stamp in bottom-right corner (inset cleanly clear of RichTextLabel scrollbar)
+		# Status / Regional Wax Seal Stamp in bottom-right corner (inset cleanly clear of RichTextLabel scrollbar)
 		var seal_center := Vector2(size.x - 58.0, size.y - 38.0)
-		prim += _draw_seal_stamp(seal_center)
+		prim += _draw_seal_stamp(seal_center, art, sheet)
 		last_draw_primitives = prim
 
 
@@ -624,11 +686,13 @@ class AlchemyBalanceTray extends Control:
 	var current_tilt := 0.0
 	var motion_ticks := 0
 	var last_draw_primitives := 0
+	var last_used_hand_drawn := false
 	var _initialized := false
 	var _redraw_clock := 0.0
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		focus_mode = Control.FOCUS_NONE
 		clip_contents = true
 		resized.connect(queue_redraw)
 		set_process(true)
@@ -739,10 +803,13 @@ class AlchemyBalanceTray extends Control:
 
 	func _draw() -> void:
 		last_draw_primitives = 0
+		last_used_hand_drawn = false
 		if size.x < 160.0 or size.y < 52.0:
 			return
 		var prim := 0
 		var font: Font = get_theme_default_font()
+		var art: Variant = WishboardAlchemyChromeHelper.ritual_art()
+		var alchemy_sheet: Texture2D = art.alchemy_balance_tray_sheet() as Texture2D if art != null else null
 		# Outer apothecary tray frame & recessed chamber
 		draw_rect(Rect2(Vector2.ZERO, size), PAL_TRAY_BG)
 		draw_rect(Rect2(Vector2(4.0, 4.0), size - Vector2(8.0, 8.0)), PAL_TRAY_WELL)
@@ -753,32 +820,59 @@ class AlchemyBalanceTray extends Control:
 		draw_line(Vector2(split_x, 8.0), Vector2(split_x, size.y - 8.0), PAL_RULE_OUTER, 1.2, false)
 		prim += 5
 
-		# === LEFT CHAMBER: Forged Brass Apothecary Balance Beam ===
+		# === LEFT CHAMBER: Forged Brass Apothecary Balance Beam (C-026 + dynamic tilt) ===
 		var fulcrum_x := split_x * 0.50
 		var base_y := size.y - 11.0
 		var pivot := Vector2(fulcrum_x, 33.0)
-		var pedestal := PackedVector2Array([
-			Vector2(fulcrum_x - 24.0, base_y),
-			Vector2(fulcrum_x + 24.0, base_y),
-			Vector2(fulcrum_x + 7.0, base_y - 12.0),
-			Vector2(fulcrum_x - 7.0, base_y - 12.0),
-		])
-		draw_colored_polygon(pedestal, PAL_IRON_PILLAR)
-		draw_line(Vector2(fulcrum_x, base_y - 12.0), pivot, PAL_BRASS_BEAM, 3.2, false)
-		draw_circle(pivot, 5.2, PAL_NAIL_IRON)
 		var gem_col := PAL_WAX_GOLD_HI if balance_state == "affordable" else (PAL_SILK_THREAD if balance_state == "deficit" else PAL_RULE_MUTED)
-		draw_colored_polygon(_diamond(pivot + Vector2(0.0, -11.0), 4.2, 5.4), gem_col)
-		prim += 4
-
 		var beam_half := clampf(split_x * 0.27, 64.0, 126.0)
 		var dir := Vector2(cos(current_tilt), sin(current_tilt))
 		var left_tip := pivot - dir * beam_half
 		var right_tip := pivot + dir * beam_half
-		draw_line(left_tip, right_tip, PAL_BRASS_BEAM, 3.6, false)
-		draw_line(left_tip + Vector2(0.0, -1.5), right_tip + Vector2(0.0, -1.5), PAL_BRASS_HIGHLIGHT, 1.0, false)
-		draw_circle(left_tip, 3.2, PAL_NAIL_BRASS)
-		draw_circle(right_tip, 3.2, PAL_NAIL_BRASS)
-		prim += 4
+		var drew_balance_art := false
+
+		if alchemy_sheet != null and art != null:
+			var bal_src: Rect2 = art.ALCHEMY_TRAY_RECTS["balance"]
+			var bal_h := clampf(size.y - 18.0, 44.0, 76.0)
+			var bal_w := bal_h * (bal_src.size.x / maxf(1.0, bal_src.size.y))
+			var bal_tint := Color(1.0, 0.96, 0.86, 1.0) if balance_state == "affordable" else (Color(0.98, 0.84, 0.80, 0.98) if balance_state == "deficit" else Color(0.78, 0.76, 0.76, 0.90))
+			# Centerpiece C-026 brass balance subtly tilts around the apothecary fulcrum.
+			var scale_pivot := Vector2(fulcrum_x, size.y * 0.44)
+			draw_set_transform(scale_pivot, current_tilt * 0.85, Vector2.ONE)
+			draw_texture_rect_region(
+				alchemy_sheet,
+				Rect2(Vector2(-bal_w * 0.5, -bal_h * 0.46), Vector2(bal_w, bal_h)),
+				bal_src,
+				bal_tint
+			)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			draw_colored_polygon(_diamond(Vector2(fulcrum_x, 12.0), 3.8, 4.8), gem_col)
+			# Extended dynamic brass balance arms flanking the C-026 centerpiece.
+			var inner_arm := minf(beam_half * 0.46, bal_w * 0.54)
+			draw_line(pivot - dir * inner_arm, left_tip, PAL_BRASS_BEAM, 2.8, false)
+			draw_line(pivot + dir * inner_arm, right_tip, PAL_BRASS_BEAM, 2.8, false)
+			draw_circle(left_tip, 3.0, PAL_NAIL_BRASS)
+			draw_circle(right_tip, 3.0, PAL_NAIL_BRASS)
+			prim += 6
+			drew_balance_art = true
+			last_used_hand_drawn = true
+
+		if not drew_balance_art:
+			var pedestal := PackedVector2Array([
+				Vector2(fulcrum_x - 24.0, base_y),
+				Vector2(fulcrum_x + 24.0, base_y),
+				Vector2(fulcrum_x + 7.0, base_y - 12.0),
+				Vector2(fulcrum_x - 7.0, base_y - 12.0),
+			])
+			draw_colored_polygon(pedestal, PAL_IRON_PILLAR)
+			draw_line(Vector2(fulcrum_x, base_y - 12.0), pivot, PAL_BRASS_BEAM, 3.2, false)
+			draw_circle(pivot, 5.2, PAL_NAIL_IRON)
+			draw_colored_polygon(_diamond(pivot + Vector2(0.0, -11.0), 4.2, 5.4), gem_col)
+			draw_line(left_tip, right_tip, PAL_BRASS_BEAM, 3.6, false)
+			draw_line(left_tip + Vector2(0.0, -1.5), right_tip + Vector2(0.0, -1.5), PAL_BRASS_HIGHLIGHT, 1.0, false)
+			draw_circle(left_tip, 3.2, PAL_NAIL_BRASS)
+			draw_circle(right_tip, 3.2, PAL_NAIL_BRASS)
+			prim += 8
 
 		# Left Pan: 3 x input + 8 resin tribute weights
 		var drop := clampf(size.y * 0.27, 18.0, 25.0)
@@ -833,19 +927,31 @@ class AlchemyBalanceTray extends Control:
 			draw_string(font, Vector2(fulcrum_x - 24.0, base_y - 2.0), batch_tag, HORIZONTAL_ALIGNMENT_CENTER, 48.0, TYPE_SCALE.BREADCRUMB, PAL_COPPER_TEXT)
 			prim += 3
 
-		# === RIGHT CHAMBER: Sealed Amber 松脂串 (120 -> 1 -> 100) Wax-Cord Emblem ===
-		var rx0 := split_x + 14.0
-		var rw := size.x - rx0 - 14.0
+		# === RIGHT CHAMBER: Sealed Amber 松脂串 (120 -> 1 -> 100) C-026 Tray + Wax-Cord Emblem ===
+		var rx0 := split_x + 12.0
+		var rw := size.x - rx0 - 12.0
+		var tx0 := rx0
+		var tw := rw
+		if alchemy_sheet != null and art != null and rw >= 220.0:
+			var tray_src: Rect2 = art.ALCHEMY_TRAY_RECTS["tray"]
+			var tray_box := Rect2(rx0, 10.0, 84.0, maxf(44.0, size.y - 20.0))
+			var tray_tint := Color(1.0, 0.96, 0.88, 1.0) if (held_strands > 0 or can_seal_strand) else Color(0.76, 0.74, 0.74, 0.88)
+			if bool(art.draw_slice_fit(self, alchemy_sheet, tray_src, tray_box, tray_tint, 0.5, 0.5)):
+				prim += 1
+				tx0 = rx0 + 90.0
+				tw = maxf(120.0, size.x - tx0 - 12.0)
+				last_used_hand_drawn = true
+
 		var count_col := PAL_AMBER_TEXT if held_strands > 0 else PAL_HEADER_MUTED
 		if font != null:
-			draw_string(font, Vector2(rx0, 23.0), tr("封蜡松脂串"), HORIZONTAL_ALIGNMENT_LEFT, rw - 64.0, TYPE_SCALE.CAPTION, PAL_HEADER_TITLE)
-			draw_string(font, Vector2(rx0 + rw - 68.0, 23.0), "×%d" % held_strands, HORIZONTAL_ALIGNMENT_RIGHT, 68.0, TYPE_SCALE.CONTROL, count_col)
+			draw_string(font, Vector2(tx0, 23.0), tr("封蜡松脂串"), HORIZONTAL_ALIGNMENT_LEFT, maxf(70.0, tw - 62.0), TYPE_SCALE.CAPTION, PAL_HEADER_TITLE)
+			draw_string(font, Vector2(tx0 + tw - 64.0, 23.0), "×%d" % held_strands, HORIZONTAL_ALIGNMENT_RIGHT, 64.0, TYPE_SCALE.CONTROL, count_col)
 			prim += 2
 
 		# Draped braided wax-cord between brass end-knots
 		var cord_y := size.y * 0.50
-		var cord_left := rx0 + 10.0
-		var cord_right := rx0 + rw - 10.0
+		var cord_left := tx0 + 10.0
+		var cord_right := tx0 + tw - 10.0
 		var cord_pts := PackedVector2Array()
 		cord_pts.resize(7)
 		for idx in range(7):
@@ -882,18 +988,27 @@ class AlchemyBalanceTray extends Control:
 		prim += 2
 
 		# Bottom engraving: 120 -> 1 -> 100 rate & live resin balance droplet
-		var drop_pos := Vector2(rx0 + rw - 64.0, size.y - 16.0)
+		var drop_pos := Vector2(tx0 + tw - 62.0, size.y - 16.0)
 		draw_colored_polygon(_diamond(drop_pos, 3.6, 4.8), PAL_AMBER if can_seal_strand else PAL_RULE_MUTED)
 		prim += 1
 		var money_col := PAL_AMBER_TEXT if can_seal_strand else PAL_HEADER_MUTED
 		if font != null:
-			draw_string(font, Vector2(rx0, size.y - 12.0), "120→1→100", HORIZONTAL_ALIGNMENT_LEFT, 110.0, TYPE_SCALE.BREADCRUMB, PAL_COPPER_TEXT)
-			draw_string(font, Vector2(rx0 + rw - 58.0, size.y - 12.0), "%d" % resin_balance, HORIZONTAL_ALIGNMENT_RIGHT, 58.0, TYPE_SCALE.CAPTION, money_col)
+			draw_string(font, Vector2(tx0, size.y - 12.0), "120→1→100", HORIZONTAL_ALIGNMENT_LEFT, 106.0, TYPE_SCALE.BREADCRUMB, PAL_COPPER_TEXT)
+			draw_string(font, Vector2(tx0 + tw - 56.0, size.y - 12.0), "%d" % resin_balance, HORIZONTAL_ALIGNMENT_RIGHT, 56.0, TYPE_SCALE.CAPTION, money_col)
 			prim += 2
 		last_draw_primitives = prim
 
 
 class WishboardAlchemyChromeHelper extends RefCounted:
+	static var _ritual_art_present := -1
+
+	static func ritual_art() -> Variant:
+		if _ritual_art_present == -1:
+			_ritual_art_present = 1 if ResourceLoader.exists(RITUAL_ART_PATH) else 0
+		if _ritual_art_present == 0:
+			return null
+		return load(RITUAL_ART_PATH)
+
 	static func seal_state_for(row: Dictionary) -> String:
 		if row.is_empty():
 			return "empty"
