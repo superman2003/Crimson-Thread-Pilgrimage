@@ -210,6 +210,7 @@ const BOSS_TRAIL_SECONDS := 0.35
 const BOSS_TRAIL_FRAME_SECONDS := 1.0 / 30.0
 const TOAST_BASE_Y := 102.0
 const TOAST_UNDER_BANNER_Y := 204.0
+const TOAST_LOWER_Y := 456.0
 var _last_boss_sig: Array = []
 var _pinned_dirty := true
 var _last_pinned_key := ""
@@ -1126,6 +1127,19 @@ func _compute_toast_y() -> float:
     if is_instance_valid(boss_intro_banner) and boss_intro_banner.visible:
         var intro_bottom := maxf(BOSS_INTRO_BASE_Y, boss_intro_banner.position.y) + boss_intro_banner.size.y
         next_y = maxf(next_y, intro_bottom + 8.0)
+    # A rising camera can put the hood behind a reward under the region
+    # banner. Use a fixed lower row so the text never tracks a jump.
+    if toast.visible and toast_age < 5.5 and next_y < TOAST_LOWER_Y and level.active_overlay == "":
+        var actor := level.get("player") as Node2D
+        if is_instance_valid(actor) and actor.is_inside_tree():
+            var local := get_global_transform_with_canvas().affine_inverse() * actor.get_global_transform_with_canvas()
+            var body := local * preload("res://scripts/world_wayfinding.gd").PLAYER_CLEARANCE
+            var normal := Rect2(Vector2(toast.position.x, next_y), toast.size)
+            var lower := Rect2(Vector2(toast.position.x, TOAST_LOWER_Y), toast.size)
+            # Leave a little extra space before switching back at the edge.
+            var margin := 22.0 if toast.position.y == TOAST_LOWER_Y else 6.0
+            if normal.intersects(body.grow(margin)) and not lower.intersects(body.grow(6.0)):
+                return TOAST_LOWER_Y
     return next_y
 
 

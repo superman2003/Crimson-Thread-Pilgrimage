@@ -240,6 +240,14 @@ func high_route(region: String, parent_id: String, summit: Vector2, label: Strin
     await place(world, summit)
     check(world._room_for_position(summit).get("id") == parent_id and world.current_room_id == parent_id, region + ": no room owner at summit")
     check(world.ui_shell.location.text == label, region + ": wrong HUD floor")
+    if DisplayServer.get_name() != "headless":
+        await RenderingServer.frame_post_draw
+        var notice: Label = world.ui_shell.toast
+        var box := notice.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, notice.size)
+        var body: Rect2 = world.player.get_global_transform_with_canvas() * WAYFINDING.PLAYER_CLEARANCE
+        check(notice.is_visible_in_tree() and notice.modulate.a > 0.0 and not notice.text.is_empty(), "summit pickup feedback remains visible")
+        check(not box.intersects(body) and world.get_viewport_rect().encloses(box), region + ": pickup notice obscures the player")
+        await capture(region.left(9) + "_reward")
     check(bounds.has_point(summit), region + ": projection must include summit")
     check(not PINS.allowed(world.story_flags, region, world.config, summit), "cannot pin an uncharted floor")
     world.ui_shell.accessibility["navigation_assist"] = false
