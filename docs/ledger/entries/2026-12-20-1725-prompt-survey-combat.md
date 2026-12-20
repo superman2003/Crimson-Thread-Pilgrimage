@@ -6,6 +6,8 @@
 
 下劈改查实际接触冲量、一次结算、最低上升高度、转向与空挥。铸雨渠分别检查泵房路线与 E06 冲锋、返轮刃的有效阶段。两条伤害回放从坡面计算落点，购图回放经实际键盘确认底图与绘针。另一顺序在书库与黑曜按可站范围追击，并用目标的死亡信号确认战斗结果。
 
-Windows、Godot 4.6.1、OpenGL Compatibility、1280 × 720。图形运行 `interaction_survey_validation.gd` 含取景 113 项、`world_map_validation.gd` 752 项、`cartography_validation.gd` 4556 项通过。新档连续输入实走至铸雨渠，回访购图线 42 步，钱包 60 → 20，补绘后独立进程读档通过。两份实得渡槽档经书库取得双线跃，进入黑曜并取得灯影相位，在营地安坐，独立进程恢复通过。实走未授予进度、未关闭伤害。高处与首领取景使用独立定点样本，未登记为完整六区通关、实体手柄或混音验收。
+Windows、Godot 4.6.1、OpenGL Compatibility、1280 × 720。慢走、急停、折返、持续按方向键与模拟摇杆轻推共采样 505 帧，未见交互提示与实际目标冲突。图形运行 `interaction_survey_validation.gd` 含取景 122 项、`world_map_validation.gd` 752 项、`cartography_validation.gd` 4556 项通过。新档连续输入实走至铸雨渠，回访购图线 42 步，钱包 60 → 20，补绘后独立进程读档通过。两份实得渡槽档经书库取得双线跃，进入黑曜并取得灯影相位，在营地安坐，独立进程恢复通过。实走未授予进度、未关闭伤害。高处与首领取景使用独立定点样本，未登记为完整六区通关、实体手柄或混音验收。
+
+现行营地路线单独继承归档回放，保留原有王冠脚本、历史材料和校验规则。已导入的工程可运行 `python tools/run_camp_route.py --engine godot --native-gl --output <新目录>`，依次从新档走到初鸣钟龛、渡槽、黑曜营地，再由独立进程读回。各段检查上一份存档、进程来源和实得资源。历史归档链及 12 项反例校验通过。
 
 复核入口见 `.github/contracts/interaction-high-routes.yml`。在已导入工程上，可用 `godot --path godot --fixed-fps 60 --script res://scripts/interaction_survey_validation.gd` 复查。传入 `-- --capture-dir=已有目录绝对路径` 可另存实机图。

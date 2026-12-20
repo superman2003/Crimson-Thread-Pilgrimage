@@ -257,12 +257,23 @@ func _interact(portal_id: String, target_region: String, spawn: Vector2) -> void
     Input.action_release("interact")
     await process_frame
     if scene.world_passage.active:
-        _axis(signf(scene.world_passage.destination_point.x - scene.world_passage.source_point.x))
+        var direction := signf(scene.world_passage.destination_point.x - scene.world_passage.source_point.x)
+        var action := "move_right" if direction > 0 else "move_left"
+        _axis(direction)
         for frame in range(3600):
             await _tick()
             if not scene.world_passage.active:
                 break
+            # A desktop focus change can release a held synthetic key. Keep
+            # walking while crossing, without retrying a failed handover.
+            if not Input.is_action_pressed(action) and not scene.world_passage.settling and not scene.world_passage.retry_blocked:
+                print("DAMAGE_ROUTE_RESUME ", portal_id, " frame=", frame, " position=", scene.player.global_position)
+                _axis(direction)
         _release()
+        if scene.world_passage.active:
+            print("DAMAGE_ROUTE_TRANSIT_TIMEOUT ", portal_id, " position=", scene.player.global_position,
+                " target=", scene.world_passage.destination_point, " loader=", scene.world_loader.phase,
+                " settling=", scene.world_passage.settling, " blocked=", scene.world_passage.retry_blocked)
         _check(not scene.world_passage.active, "full pipe walked with collision and input")
     for frame in range(2000):
         if not _transition_busy():

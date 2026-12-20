@@ -37,7 +37,7 @@ func capture(name: String) -> void:
     var image := root.get_texture().get_image()
     check(image.save_png(captures.path_join(name + ".png")) == OK, "capture " + name)
 
-func fixture(region: String) -> Node:
+func fixture(region: String, freeze_player := true) -> Node:
     var world: Node = WORLD.instantiate()
     world.config_path = "res://data/" + region + ".json"
     world.world_resume = false
@@ -46,7 +46,7 @@ func fixture(region: String) -> Node:
     current_scene = world
     await READY.wait_for(world)
     await frames(6)
-    world.player.set_physics_process(false)
+    if freeze_player: world.player.set_physics_process(false)
     return world
 
 func place(world: Node, point: Vector2) -> void:
@@ -164,6 +164,67 @@ func opening() -> void:
     world.world_passage._return_to_source(true)
     await retire(world)
 
+# Sample after drawing. process_frame alone fires before HUD and signs have
+# resolved the new target and would compare two different frames.
+func prompt_matches(world: Node, target: Area2D) -> bool:
+    var ui: Node = world.ui_shell
+    var hint: Dictionary = ui.interaction_lesson
+    if not hint.is_empty() and (target == null or target.get_instance_id() != hint.target):
+        return false
+    var kind := String(target.get_meta("kind", "")) if target != null else ""
+    if ui.toast.text.contains("与人物交谈") and kind != "npc": return false
+    if ui.toast.text.contains("休息，恢复状态") and kind != "save_point": return false
+    if target == null: return true
+    var sign: Node = target.get_node_or_null("Wayfinding")
+    return sign != null and sign.nearby and not sign.interaction_caption.is_empty() and sign.key_hint == ui._short_binding("interact")
+
+
+func moving_prompts() -> void:
+    var world: Node = await fixture("demo_ch01_moss_bell_court", false)
+    var seen := {}
+    var samples := 0
+    var conflicts := 0
+    # Held movement from spawn, slow approach, abrupt stop, reversal, and
+    # partial left-stick motion through the real action map in both directions.
+    for leg in [
+        [1560, 1.0, false], [1666, 0.45, false], [1811, 1.0, false], [1570, 1.0, false],
+        [1811, 0.58, true], [1615, 0.58, true], [1710, 0.35, false],
+    ]:
+        var direction := signf(float(leg[0]) - world.player.position.x)
+        var action := "move_right" if direction > 0 else "move_left"
+        var use_stick: bool = leg[2]
+        var stick := InputEventJoypadMotion.new()
+        stick.axis = JOY_AXIS_LEFT_X
+        var settled := 0
+        for _tick in 600:
+            var moving: bool = settled == 0 and (leg[0] - world.player.position.x) * direction > 0
+            if use_stick:
+                stick.axis_value = leg[1] * direction if moving else 0.0
+                Input.parse_input_event(stick)
+            elif moving:
+                Input.action_press(action, leg[1])
+            else:
+                Input.action_release(action)
+            await RenderingServer.frame_post_draw
+            if world.player.position.x >= 1500:
+                samples += 1
+                var target: Area2D = world.interaction_target()
+                if target != null: seen[String(target.name)] = true
+                if not prompt_matches(world, target):
+                    if conflicts == 0: print("PROMPT_MISMATCH x=", world.player.position.x, " target=", target, " toast=", world.ui_shell.toast.text)
+                    conflicts += 1
+            if not moving:
+                settled += 1
+                if settled >= 12: break
+        Input.action_release(action)
+        check(settled == 12 and absf(world.player.position.x - leg[0]) < 34, "approach failed at " + str(leg))
+        if settled != 12: break
+    check(seen.has_all(["npc_threadsmith_apprentice", "History_ch01_moss_bell_court_daily", "save_first_bell", "moss_rain_pipe"]), "walk sees all four interactions")
+    check(samples > 0 and conflicts == 0, "rendered tutorials and prompts must agree with dispatch on every sample")
+    print("MOVING_PROMPTS samples=", samples, " conflicts=", conflicts)
+    await retire(world)
+
+
 func high_route(region: String, parent_id: String, summit: Vector2, label: String) -> void:
     var world: Node = await fixture(region)
     var journal := JOURNAL.region(world.story_flags, region)
@@ -257,6 +318,7 @@ func run() -> void:
     await opening()
     await high_route("demo_ch05_obsidian_pilgrim_road", "watch_tower", Vector2(3250,276), "风脊高台")
     await high_route("demo_ch06_silent_crown_core", "crown_antechamber", Vector2(2890,-1900), "观冠圣坛")
+    if DisplayServer.get_name() != "headless": await moving_prompts()
     check(await RETIRE.drain(self, 3000), "audio retirement")
     print("INTERACTION_SURVEY checks=%d failures=%d" % [checks, failures])
     quit(0 if failures == 0 else 1)

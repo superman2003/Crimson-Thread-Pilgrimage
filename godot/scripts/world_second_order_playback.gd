@@ -97,7 +97,7 @@ func canal_aqueduct() -> void:
         if failures>0:return
     _check(int(scene.inventory_counts.get("silk_wall_grip",0))==1,"wall grip comes from actual authored pickup")
     print("SECOND_ORDER_MISSED_MAP_SELLER "+JSON.stringify({"wallet":scene.currency_count,"map_owned":JOURNAL.owned(scene.story_flags,String(scene.config.id)),"quill_owned":SHOP_RUNTIME.owns_tool(scene,"quill"),"reason":"continue the original route without buying the optional map on the first pass"}))
-    for point in [Vector2(2040,1000),Vector2(2320,1080),_canal_sluice_ramp(),Vector2(2730,1160),Vector2(2990,1240)]:
+    for point in [Vector2(2040,1000),Vector2(2320,1080),Vector2(2540,1160),Vector2(2730,1160),Vector2(2990,1240)]:
         await _walk(point,"second-order C2 to actual aqueduct shrine",false,point.x==2730.0)
         if failures>0:return
     await _world_interact()
@@ -106,7 +106,7 @@ func canal_aqueduct() -> void:
     if failures==0:export_checkpoint("actual C1 lamp bytes -> original rain passage -> authored wall-grip pickup -> actual aqueduct shrine")
 func archive_obsidian_camp() -> void:
     # Return along previously reached C2 platforms; no positioning or transport shortcut.
-    for point in [Vector2(2730,1160),_canal_sluice_ramp(),Vector2(2320,1080),Vector2(2040,1000),Vector2(1700,920),Vector2(1350,836)]:
+    for point in [Vector2(2730,1160),Vector2(2540,1160),Vector2(2320,1080),Vector2(2040,1000),Vector2(1700,920),Vector2(1350,836)]:
         if point.x==1700.0:
             if not await order_walk_only(point):return # Stay under the actual overhead clapper on the connecting slope.
         else:await _walk(point,"actual aqueduct return to archive riser",false,point.x in [2730.0,2540.0])
@@ -127,9 +127,7 @@ func archive_obsidian_camp() -> void:
         print("SECOND_ORDER_AUTHORED_SUPPORT "+JSON.stringify({"id":probe[0],"x":probe[1],"expected_floor":probe[2],"hit":str(hit),"correct":correct,"collision_ready":scene._world_collision_ready()}))
     _check(supports_ok,"both original candle shipping supports exist as actual collision floors")
     if not supports_ok:return
-    # The candle is a narrow ledge. A stationary thrust from its left lip
-    # can recoil into the shaft. Stay inside the floor and follow the mite.
-    if not await order_melee_duel("E03", Vector2(1460, 1610)):return
+    if not await order_hold_duel("E03",1440.0):return
     if not await order_leap(Vector2(1640,2240),999,"single jump to candle east edge"):return
     if not await order_candle_opening():return
     if not await order_clear():return
@@ -139,21 +137,19 @@ func archive_obsidian_camp() -> void:
     if failures>0:return
     print("SECOND_ORDER_REGION_ORDER C1>C2>C3>C5; C4 not yet entered")
     _check(not int(scene.inventory_counts.get("thorn_downstrike",0))>0 and not bool(scene.story_flags.get("boss_down_ch04",false)),"C5 military branch is actually reached before greenhouse downstrike or Boss")
-    # Use the continuous street below the new trestles. Jumping at the
-    # former ground targets lands on br_trestle_b/c above the intended duel.
-    if not await order_leap(Vector2(1100,2764),35,"original lower pilgrimage road"):return
-    if not await order_melee_duel("E01", Vector2(995, 1290)):return
-    if not await order_walk_only(Vector2(1650,2708)):return
-    if not await order_melee_duel("E02", Vector2(1775, 2070)):return
-    if not await order_walk_only(Vector2(2298,2716)):return
-    if not await order_melee_duel("E03", Vector2(2535, 2830)):return
-    if not await order_walk_only(Vector2(3030,2830)):return
-    if not await order_leap(Vector2(3330,2760),999,"service shaft entrance"):return
-    # Land towards the right end of f3. The thick f5 deck over its left
-    # end otherwise stops the first jump and consumes the second at the lip.
-    for point in [Vector2(3470,2652),Vector2(3330,2544),Vector2(3470,2436),Vector2(3280,2328),Vector2(3470,2220),Vector2(3280,2112),Vector2(3460,2004)]:
-        var second := 999 if point.y == 2004.0 else (16 if point.y == 2436.0 else 20)
-        if not await order_leap(point,second,"original free shaft ascent"):return
+    # The original C5 lower road and free service shaft, using actual jump inputs.
+    for point in [Vector2(1100,2764),Vector2(1450,2708),Vector2(2000,2772),Vector2(2290,2716),Vector2(2590,2768),Vector2(3030,2830),Vector2(3330,2760)]:
+        order_air_down_target = "E02" if point.x==2000.0 else ""
+        var lower_landed := await order_leap(point,35,"original lower pilgrimage road")
+        order_air_down_target = "";Input.action_release("aim_down");Input.action_release("attack")
+        if not lower_landed:return
+        if point.x==1100.0:
+            if not await order_hold_duel("E01",1100.0):return
+        elif point.x!=3030.0 and point.x!=3330.0 and not await order_clear():return
+        if point.x==1450.0:
+            if not await order_walk_only(Vector2(1650,2708)):return
+    for point in [Vector2(3470,2652),Vector2(3280,2544),Vector2(3470,2436),Vector2(3280,2328),Vector2(3470,2220),Vector2(3280,2112),Vector2(3460,2004)]:
+        if not await order_leap(point,999 if point.y==2004.0 else 20,"original free shaft ascent"):return
     if not await order_leap(Vector2(3220,1868),999,"free shaft upper dock"):return
     if not await order_walk_only(Vector2(2800,1868)):return
     if not await order_walk_only(Vector2(2510,2608)):return
@@ -165,9 +161,7 @@ func archive_obsidian_camp() -> void:
         order_air_down_target = "";order_spear_approach=false;order_camp_guard_approach=false
         Input.action_release("aim_down");Input.action_release("attack");Input.action_release("skill_1")
         if not landed:return
-        if point.x == 1300.0:
-            if not await order_melee_duel("E06", Vector2(1200, 1290), true): return
-        elif point.x != 2150.0 and not await order_clear(): return
+        if point.x!=2150.0 and not await order_clear():return
     if not await order_walk_only(Vector2(190,1910)):return
     await _world_interact()
     _check(scene.active_save_point_id=="save_ch05_lower_loop","normal F rests at C5 camp before first C4 visit")
@@ -197,42 +191,6 @@ func order_candle_opening() -> bool:
         if frame%20==19:print("SECOND_ORDER_CANDLE_OPENING pending ",p.position," velocity=",p.velocity," wall=",p.is_on_wall()," second=",second_fired)
         if p.hp<=0:break
     _release();_check(false,"actual delayed second jump did not reach candle east floor");return false
-# The spear can backstep outside a stationary thrust. Follow it with real
-# basic attacks, staying on the safe span of the current ledge. A missing
-# streamed actor is not a kill: require the selected actor's actual signal.
-func order_melee_duel(spawn_id: String, limits: Vector2, from_right := false) -> bool:
-    _release()
-    combat_enabled = false
-    var foe: Node2D
-    for candidate in get_nodes_in_group("enemy"):
-        if candidate.get("spawn_id") == spawn_id and candidate.hp > 0 and candidate.global_position.distance_to(scene.player.global_position) < 600.0:
-            foe = candidate
-            break
-    if not is_instance_valid(foe):
-        _check(false, "missing live route opponent: " + spawn_id)
-        return false
-    var defeated: Array[String] = []
-    foe.died.connect(func(id: String, _boss: bool, _kind: String): defeated.append(id), CONNECT_ONE_SHOT)
-    for frame in 480:
-        if defeated.has(spawn_id):
-            _release()
-            print("SECOND_ORDER_DUEL_WON ", spawn_id, " hp=", scene.player.hp, " position=", scene.player.position)
-            await _recover()
-            return true
-        if not is_instance_valid(foe) or scene.player.hp <= 0: break
-        var enemy_dx: float = foe.position.x - scene.player.position.x
-        var aim := clampf(foe.position.x + (48.0 if from_right else -48.0), limits.x, limits.y)
-        var dx: float = aim - scene.player.position.x
-        var face := signf(enemy_dx) if scene.player.facing != signi(enemy_dx) else 0.0
-        _axis(signf(dx) if absf(dx) > 3 else face)
-        if absf(enemy_dx) < 85.0 and scene.player._can_start_action() and not Input.is_action_pressed("attack"):
-            Input.action_press("attack")
-            attack_pressed_frame = frames
-        await _tick()
-    _release()
-    _check(false, "melee duel did not finish: " + spawn_id)
-    return false
-
 func order_hold_duel(spawn_id: String,hold_x: float) -> bool:
     _release();combat_enabled=false
     var skill_at := -100
