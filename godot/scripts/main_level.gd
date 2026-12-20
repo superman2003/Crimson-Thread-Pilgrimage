@@ -233,9 +233,9 @@ const SPRITES := {
     "lever": "res://assets/sprites/gothicvania/demo/shortcut_lever.png",
     "save_point": "res://addons/MetroidvaniaSystem/Themes/Kenney/Symbols/Save.png",
     "map_background": "res://assets/sprites/gothicvania/demo/map_background_ch01.png",
-    "hud_key": "res://assets/sprites/ui/kenney/hud_key_yellow.png",
-    "hud_heart": "res://assets/sprites/ui/kenney/hud_heart_full.png",
-    "hud_coin": "res://assets/sprites/ui/kenney/hud_coins.png"
+    "hud_key": "res://assets/sprites/original_items/missing_items_and_ui_icons_patch.png",
+    "hud_heart": "res://assets/ui/hud/hud_health_vessel_states.png",
+    "hud_coin": "res://assets/sprites/original_items/missing_items_and_ui_icons_patch.png"
 }
 
 

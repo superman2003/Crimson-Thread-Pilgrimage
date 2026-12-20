@@ -1,0 +1,95 @@
+name: R20-5 P1 missing item icons, HUD bronze reliquary chrome, and PilgrimageButton 9-patch art
+
+on:
+  pull_request:
+    paths:
+      - 'godot/assets/sprites/original_items/manifest.json'
+      - 'godot/assets/sprites/original_items/missing_items_and_ui_icons_patch.png'
+      - 'godot/assets/ui/hud/hud_plate_and_panel_9patch.png'
+      - 'godot/assets/ui/hud/hud_health_vessel_states.png'
+      - 'godot/assets/ui/hud/hud_silk_spool_gauge.png'
+      - 'godot/assets/ui/hud/hud_crest_and_tactical_slots.png'
+      - 'godot/assets/ui/common/pilgrimage_button_9patch.png'
+      - 'godot/scripts/ui_reliquary_art.gd'
+      - 'godot/scripts/pilgrimage_chrome.gd'
+      - 'godot/scripts/hud_spool_chrome.gd'
+      - 'godot/scripts/heal_reservation_track.gd'
+      - 'godot/scripts/interface_theme.gd'
+      - 'godot/scripts/interface_hud.gd'
+      - 'godot/scripts/interface_build_refresh.gd'
+      - 'godot/scripts/pilgrimage_button.gd'
+      - 'godot/scripts/main_level.gd'
+      - 'godot/scripts/application_close.gd'
+      - 'godot/scripts/item_art_prewarm_validation.gd'
+      - 'godot/scripts/r20_icons_and_hud_art_validation.gd'
+      - '.github/contracts/r20-icons-and-hud-art.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r20-icons-and-hud-art-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Hydrate runtime UI, item, and audio assets
+        run: git lfs pull --include='godot/assets/**'
+      - name: Install Godot 4.6.1 and software GL support
+        run: |
+          GH_TOKEN="${{ github.token }}" gh release download 4.6.1-stable -R godotengine/godot -p "Godot_v4.6.1-stable_linux.x86_64.zip" -O "$RUNNER_TEMP/godot.zip" --clobber || curl --fail --location --retry 8 --retry-delay 15 --retry-all-errors --connect-timeout 30 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/4.6.1-stable/Godot_v4.6.1-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+      - name: Import Godot project resources
+        run: |
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          python3 tools/run_godot_import.py --engine "$engine" --recovery-mode --timeout 600 --log-dir "$RUNNER_TEMP/r20-icons-and-hud-art-logs/import"
+      - name: Validate P1 item icons, HUD reliquary sheets, PilgrimageButton 9-patch, and UI regressions
+        run: |
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          mkdir -p "$RUNNER_TEMP/r20-icons-and-hud-art-logs"
+          "$engine" --headless --audio-driver Dummy --path godot --script res://scripts/r20_icons_and_hud_art_validation.gd 2>&1 | tee "$RUNNER_TEMP/r20-icons-and-hud-art-logs/headless.log"
+          ! grep -E '^\s*(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/r20-icons-and-hud-art-logs/headless.log"
+          grep -F 'R20_ICONS_AND_HUD_ART_VALIDATION_PASS' "$RUNNER_TEMP/r20-icons-and-hud-art-logs/headless.log"
+          python3 - "$engine" "$RUNNER_TEMP/r20-icons-and-hud-art-logs" <<'PY'
+          import os, re, subprocess, sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path("tools").resolve()))
+          from software_gl import software_gl
+          engine, log_dir = sys.argv[1], Path(sys.argv[2])
+          with software_gl(log_dir / "xvfb") as gl_env:
+              env = dict(os.environ, **gl_env)
+              res = subprocess.run(
+                  [engine, "--display-driver", "x11", "--rendering-driver", "opengl3",
+                   "--disable-render-loop", "--fixed-fps", "60", "--audio-driver", "Dummy",
+                   "--verbose", "--path", "godot", "--script", "res://scripts/r20_icons_and_hud_art_validation.gd"],
+                  env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180
+              )
+          (log_dir / "opengl3.log").write_text(res.stdout, encoding="utf-8")
+          print(res.stdout, end="")
+          if res.returncode != 0 or re.search(r"^\s*(SCRIPT ERROR|ERROR|USER ERROR):", res.stdout, re.M) or "R20_ICONS_AND_HUD_ART_VALIDATION_PASS" not in res.stdout or "Leaked instance" in res.stdout or "resources still in use" in res.stdout:
+              raise SystemExit(1)
+          PY
+          python3 tools/run_heal_hud_contract.py --engine "$engine" --log-dir "$RUNNER_TEMP/r20-icons-and-hud-art-logs/heal_hud"
+          python3 tools/run_godot_regressions.py --engine "$engine" --software-gl \
+            --suite item_art_prewarm \
+            --suite ui_redesign \
+            --suite ui_world_integration \
+            --log-dir "$RUNNER_TEMP/r20-icons-and-hud-art-logs/regressions"
+          python3 tools/test_ui_text_colors.py
+          python3 tools/test_ui_type_scale.py
+          python3 tools/test_ui_spacing_scale.py
+          python3 tools/audit_particle_budget.py
+          python3 tools/audit_export_contents.py
+          python3 tools/validate_runtime_asset_dependencies.py
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: r20-icons-and-hud-art-logs
+          path: ${{ runner.temp }}/r20-icons-and-hud-art-logs
+          if-no-files-found: ignore

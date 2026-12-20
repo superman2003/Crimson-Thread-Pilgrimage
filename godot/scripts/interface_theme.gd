@@ -4,6 +4,7 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const CHROME := preload("res://scripts/pilgrimage_chrome.gd")
 const INSCRIBED_BUTTON := preload("res://scripts/pilgrimage_button.gd")
+const RELIQUARY_ART := preload("res://scripts/ui_reliquary_art.gd")
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 
 static func label(ui: Node, parent: Node, text: String, position_value: Vector2, size_value: Vector2, font_size: int, tint: Color) -> Label:
@@ -60,12 +61,16 @@ static func button(ui: Node, parent: Node, text: String, position_value: Vector2
     button.size=size_value
     button.add_theme_font_size_override("font_size",TYPE.ACTION)
     button.add_theme_color_override("font_color",ui.IVORY)
-    button.add_theme_stylebox_override("normal",ui._style(Color(.01,.025,.028,.35),Color("61553f")))
-    button.add_theme_stylebox_override("hover",ui._style(Color(.18,.06,.055,.25),ui.RED))
-    button.add_theme_stylebox_override("focus",ui._style(Color(0,0,0,0),ui.GOLD,2))
-    button.add_theme_stylebox_override("pressed",ui._style(Color(.25,.07,.06,.3),ui.RED,2))
+    var normal_box: StyleBox = RELIQUARY_ART.make_button_stylebox("normal", 10.0, 4.0, 10.0, 4.0, Color(0.95, 0.94, 0.92, 0.94))
+    var hover_box: StyleBox = RELIQUARY_ART.make_button_stylebox("focus", 10.0, 4.0, 10.0, 4.0, Color(1.0, 0.97, 0.92, 0.98))
+    var pressed_box: StyleBox = RELIQUARY_ART.make_button_stylebox("pressed", 10.0, 4.0, 10.0, 4.0, Color.WHITE)
+    var disabled_box: StyleBox = RELIQUARY_ART.make_button_stylebox("disabled", 10.0, 4.0, 10.0, 4.0, Color(0.90, 0.92, 0.94, 0.90))
+    button.add_theme_stylebox_override("normal", normal_box if normal_box != null else ui._style(Color(.01,.025,.028,.35),Color("61553f")))
+    button.add_theme_stylebox_override("hover", hover_box if hover_box != null else ui._style(Color(.18,.06,.055,.25),ui.RED))
+    button.add_theme_stylebox_override("focus", ui._style(Color(0,0,0,0),ui.GOLD,2))
+    button.add_theme_stylebox_override("pressed", pressed_box if pressed_box != null else ui._style(Color(.25,.07,.06,.3),ui.RED,2))
     button.add_theme_color_override("font_disabled_color",ui.MUTED.darkened(0.3))
-    button.add_theme_stylebox_override("disabled",ui._style(Color("182025"),Color("303c3d")))
+    button.add_theme_stylebox_override("disabled", disabled_box if disabled_box != null else ui._style(Color("182025"),Color("303c3d")))
     button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
     button.focus_mode=Control.FOCUS_ALL
     button.pressed.connect(action)

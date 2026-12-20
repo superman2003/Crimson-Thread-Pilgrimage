@@ -3,6 +3,7 @@ extends Node
 const RETIREMENT := preload("res://scripts/audio_retirement.gd")
 const AUDIO := preload("res://scripts/audio_director.gd")
 const HAND_DRAWN_ASSETS := preload("res://scripts/hand_drawn_assets.gd")
+const UI_RELIQUARY_ART := preload("res://scripts/ui_reliquary_art.gd")
 const WORLD_ATLAS := preload("res://scripts/world_atlas.gd")
 const WORLD_ROCK_MATERIAL := preload("res://scripts/world_rock_material.gd")
 const OWNER_NAME := "PilgrimageApplicationClose"
@@ -113,6 +114,7 @@ func _close_requested() -> void:
     AUDIO._stream_cache.clear()
     AUDIO._npc_voice_cache.clear()
     HAND_DRAWN_ASSETS.clear_caches()
+    UI_RELIQUARY_ART.clear_caches()
     WORLD_ATLAS.clear_caches()
     WORLD_ROCK_MATERIAL.clear_caches()
     var drained := await RETIREMENT.drain(tree)
