@@ -41,7 +41,6 @@ var rear_wall: Node2D
 var ornament_texture: Texture2D
 const WAYFINDING := preload("res://scripts/world_wayfinding.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
-const GIMMICK_ART := preload("res://scripts/world_gimmick_art.gd")
 const BELLWAY_GROUP := &"bellway_station_rig"
 const CUE_CLEAR_DISTANCE := 96.0
 var source_portal_id := ""
@@ -77,6 +76,7 @@ class BellwayLanternDriver extends Node:
 
 
 class BellwayStationRig extends Node2D:
+    const GIMMICK_ART_PATH := "res://scripts/world_gimmick_art.gd"
     const RESONANCE_DURATION := 0.52
     const CHIME_SFX := "res://assets/audio/sfx/generated/env_shrine_wrap.ogg"
     const BRONZE_DARK := Color("#1c1714")
@@ -99,6 +99,15 @@ class BellwayStationRig extends Node2D:
     const ARCH_SHADOW := Color(0.05, 0.045, 0.045, 0.54)
     const VISUAL_BOUNDS := Rect2(-76.0, -106.0, 152.0, 156.0)
     const DRAW_CULL_MARGIN := 260.0
+    static var _gimmick_art_present := -1
+
+    static func _gimmick_art() -> Variant:
+        if _gimmick_art_present == -1:
+            _gimmick_art_present = 1 if ResourceLoader.exists(GIMMICK_ART_PATH) else 0
+        if _gimmick_art_present == 0:
+            return null
+        return load(GIMMICK_ART_PATH)
+
     var portal_id := ""
     var region_id := ""
     var target_region_id := ""
@@ -227,7 +236,8 @@ class BellwayStationRig extends Node2D:
         if resonance_timer > 0.0:
             var p_glow := resonance_timer / RESONANCE_DURATION
             arch_tint = Color(arch_tint.r + p_glow * 0.14, arch_tint.g + p_glow * 0.08, arch_tint.b, arch_tint.a)
-        var station_art_drawn := GIMMICK_ART.draw_slice(self, "bellway_station_rig", "main", arch_rect, arch_tint)
+        var gimmick_art: Variant = _gimmick_art()
+        var station_art_drawn: bool = gimmick_art != null and bool(gimmick_art.draw_slice(self, "bellway_station_rig", "main", arch_rect, arch_tint))
         if station_art_drawn:
             last_art_draws += 1
         else:
