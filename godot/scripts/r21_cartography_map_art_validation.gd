@@ -104,6 +104,8 @@ func _verify_static_hygiene() -> void:
 	_check(not helper_src.contains("pre" + "load("), "ui_cartography_art.gd uses zero hard preloads")
 	_check(helper_src.contains("PNG_MAGIC") and helper_src.contains("load_png_from_buffer"),
 		"ui_cartography_art.gd implements 8-byte PNG magic check and Image.load_png_from_buffer fallback")
+	_check(helper_src.contains("_has_imported_ctex") and helper_src.contains("elif ResourceLoader.exists(path):"),
+		"ui_cartography_art.gd supports exported .pck builds without raw .png files alongside local .ctex/buffer paths")
 	_check(helper_src.contains("tree_exiting.connect(clear_caches, CONNECT_ONE_SHOT)"),
 		"ui_cartography_art.gd registers one-shot tree_exiting cache cleanup")
 
@@ -513,12 +515,25 @@ func _verify_live_world_integration(real_gl: bool) -> void:
 		_check(bool(summary.compass_art_drawn) and bool(summary.cocoon_art_drawn) and int(summary.badge_art_count) > 0 and int(summary.pin_art_count) == 3,
 			"live OpenGL3 MapMarkerCraftOverlay renders C-015 compass/cocoon and C-016 badges/pins")
 
-	# Test reduced_flash and DECORATIVE_MOTION freeze on live overlay.
+	# Test real flash_enabled=false accessibility setting, reduced_flash alias, and DECORATIVE_MOTION freeze on live overlay.
+	scene.ui_shell.accessibility["flash_enabled"] = true
+	scene.ui_shell.accessibility["reduced_flash"] = false
+	view._process(1.0 / 60.0)
+	await _sync_draw(real_gl)
+	_check(not bool(overlay.craft_summary().reduced_flash), "live MapMarkerCraftOverlay disables reduced_flash when flash_enabled=true")
+	scene.ui_shell.accessibility["flash_enabled"] = false
+	view._process(1.0 / 60.0)
+	await _sync_draw(real_gl)
+	_check(bool(overlay.craft_summary().reduced_flash), "live MapMarkerCraftOverlay activates reduced_flash when real flash_enabled=false")
+	scene.ui_shell.accessibility["flash_enabled"] = true
 	scene.ui_shell.accessibility["reduced_flash"] = true
 	view._process(1.0 / 60.0)
 	await _sync_draw(real_gl)
-	_check(bool(overlay.craft_summary().reduced_flash), "live MapMarkerCraftOverlay respects reduced_flash accessibility setting")
+	_check(bool(overlay.craft_summary().reduced_flash), "live MapMarkerCraftOverlay honors explicit reduced_flash=true alias")
 	scene.ui_shell.accessibility["reduced_flash"] = false
+	view._process(1.0 / 60.0)
+	await _sync_draw(real_gl)
+	_check(not bool(overlay.craft_summary().reduced_flash), "live MapMarkerCraftOverlay restores full glow when flash_enabled=true and reduced_flash=false")
 
 	MOTION.enabled = false
 	view._process(1.0 / 60.0)

@@ -142,23 +142,39 @@ static func _ensure_exit_cleanup() -> void:
 		tree.root.tree_exiting.connect(clear_caches, CONNECT_ONE_SHOT)
 
 
+static func _has_imported_ctex(path: String) -> bool:
+	var import_path := path + ".import"
+	if not FileAccess.file_exists(import_path):
+		return false
+	var cfg := ConfigFile.new()
+	if cfg.load(import_path) != OK:
+		return false
+	var remapped := String(cfg.get_value("remap", "path", ""))
+	return not remapped.is_empty() and FileAccess.file_exists(remapped)
+
+
 static func load_sheet(path: String) -> Texture2D:
 	if _fallback_override or path.is_empty():
 		return null
 	if _sheet_cache.has(path):
 		return _sheet_cache[path] as Texture2D
-	if not has_png_magic(path):
-		_sheet_cache[path] = null
-		return null
+	var has_source := FileAccess.file_exists(path)
 	var loaded: Texture2D = null
-	if ResourceLoader.exists(path):
-		loaded = ResourceLoader.load(path) as Texture2D
-	if loaded == null:
-		var bytes := FileAccess.get_file_as_bytes(path)
-		if bytes.size() >= 24:
-			var img := Image.new()
-			if img.load_png_from_buffer(bytes) == OK and img.get_width() > 0 and img.get_height() > 0:
-				loaded = ImageTexture.create_from_image(img)
+	if has_source:
+		if not has_png_magic(path):
+			_sheet_cache[path] = null
+			return null
+		if _has_imported_ctex(path) and ResourceLoader.exists(path):
+			loaded = ResourceLoader.load(path, "Texture2D") as Texture2D
+		if loaded == null:
+			var bytes := FileAccess.get_file_as_bytes(path)
+			if bytes.size() >= 24:
+				var img := Image.new()
+				if img.load_png_from_buffer(bytes) == OK and img.get_width() > 0 and img.get_height() > 0:
+					loaded = ImageTexture.create_from_image(img)
+	elif ResourceLoader.exists(path):
+		# Exported .pck builds strip raw .png sources and retain .import + .ctex.
+		loaded = ResourceLoader.load(path, "Texture2D") as Texture2D
 	if loaded != null and (loaded.get_width() <= 0 or loaded.get_height() <= 0):
 		loaded = null
 	_sheet_cache[path] = loaded

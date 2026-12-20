@@ -233,7 +233,7 @@ class Overlay extends Control:
 		if host != null:
 			var ui_shell: Variant = host.get("ui_shell")
 			if is_instance_valid(ui_shell) and ui_shell.has_method("get_accessibility"):
-				next_reduced = bool(ui_shell.get_accessibility("reduced_flash", false))
+				next_reduced = (not bool(ui_shell.get_accessibility("flash_enabled", true))) or bool(ui_shell.get_accessibility("reduced_flash", false))
 			var panel_node: Variant = host.get("map_panel")
 			if is_instance_valid(panel_node) and panel_node is Node:
 				var pin_list := (panel_node as Node).get_node_or_null("PlayerPinToolbar/PinList") as OptionButton
