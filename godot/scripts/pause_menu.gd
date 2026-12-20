@@ -7,6 +7,7 @@ const SPACING := preload("res://scripts/ui_spacing_scale.gd")
 const PROMPT_BINDINGS := preload("res://scripts/input_prompt_bindings.gd")
 const TITLE_CARD := preload("res://scripts/title_card.gd")
 const ACHIEVEMENT_NOTICE := preload("res://scripts/achievement_notice.gd")
+const TITLE_MENU_ART_PATH := "res://scripts/ui_title_menu_art.gd"
 const CLOSE_OWNER_NAME := "PilgrimageApplicationClose"
 const NODE_NAME := "PauseMenu"
 const PAL_OBSIDIAN := Color("091317")
@@ -135,6 +136,8 @@ class PauseVelvetBackdrop extends Control:
 
 class PausePanelChrome extends Control:
     var heading_ref: WeakRef
+    var last_draw_used_art := false
+    var _art_present := -1
 
     func _ready() -> void:
         mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -143,6 +146,13 @@ class PausePanelChrome extends Control:
         size_flags_horizontal = Control.SIZE_EXPAND_FILL
         size_flags_vertical = Control.SIZE_EXPAND_FILL
         resized.connect(queue_redraw)
+
+    func _art() -> Variant:
+        if _art_present == -1:
+            _art_present = 1 if ResourceLoader.exists(TITLE_MENU_ART_PATH, "Script") else 0
+        if _art_present == 0:
+            return null
+        return load(TITLE_MENU_ART_PATH)
 
     func _chamfer_polygon(rect: Rect2, cut: float) -> PackedVector2Array:
         var c := minf(cut, minf(rect.size.x, rect.size.y) * 0.45)
@@ -176,7 +186,33 @@ class PausePanelChrome extends Control:
             center + Vector2(-rx, 0.0),
         ])
         draw_colored_polygon(pts, fill)
-        draw_polyline(_closed_polyline(pts), rim, 1.0, true)
+        draw_polyline(_closed_polyline(pts), rim, 1.0)
+
+    func _draw_heading_divider() -> void:
+        var mid_x := size.x * 0.5
+        var heading_bottom := 52.0
+        var heading_ctrl: Variant = heading_ref.get_ref() if heading_ref != null else null
+        if is_instance_valid(heading_ctrl) and heading_ctrl is Control:
+            var hc := heading_ctrl as Control
+            if hc.size.y > 4.0:
+                heading_bottom = (hc.global_position.y - global_position.y) + hc.size.y
+        var divider_y := heading_bottom + 4.0
+        var needle_span := minf(size.x * 0.38, 194.0)
+        for sx: float in [-1.0, 1.0]:
+            var base_x: float = mid_x + sx * 14.0
+            var tip_x: float = mid_x + sx * needle_span
+            var blade := PackedVector2Array([
+                Vector2(base_x, divider_y - 1.9),
+                Vector2(tip_x, divider_y),
+                Vector2(base_x, divider_y + 1.9),
+                Vector2(base_x - sx * 3.5, divider_y),
+            ])
+            draw_colored_polygon(blade, PAL_BONE)
+            draw_line(Vector2(base_x, divider_y - 1.1), Vector2(tip_x, divider_y), PAL_SILVER_EDGE, 0.85)
+            draw_line(Vector2(base_x, divider_y + 1.2), Vector2(tip_x, divider_y), Color(PAL_COLD_IRON, 0.72), 0.85)
+            draw_arc(Vector2(base_x + sx * 10.0, divider_y), 2.5, 0.0, TAU, 10, PAL_BRASS, 0.9)
+        _draw_diamond(Vector2(mid_x, divider_y), 7.5, 4.5, PAL_OBSIDIAN, PAL_BRASS)
+        _draw_diamond(Vector2(mid_x, divider_y), 4.0, 2.5, PAL_THREAD, PAL_BONE)
 
     func _draw() -> void:
         if size.x <= 24.0 or size.y <= 24.0:
@@ -186,6 +222,14 @@ class PausePanelChrome extends Control:
         # Drop shadow backing behind the forged reliquary.
         var shadow_poly := _chamfer_polygon(outer_rect.grow(3.0), cut + 2.0)
         draw_colored_polygon(shadow_poly, Color(PAL_VELVET, 0.65))
+        # C-009 hand-drawn forged bronze Pause Reliquary frame (or procedural fallback).
+        var art: Variant = _art()
+        var drew_frame: int = int(art.draw_pause_reliquary_frame(self, outer_rect, Color.WHITE)) if art != null else 0
+        if drew_frame > 0:
+            last_draw_used_art = true
+            _draw_heading_divider()
+            return
+        last_draw_used_art = false
         # Chamfered obsidian slate fill.
         var outer_poly := _chamfer_polygon(outer_rect, cut)
         draw_colored_polygon(outer_poly, Color(PAL_OBSIDIAN, 0.96))
@@ -267,30 +311,7 @@ class PausePanelChrome extends Control:
         _draw_diamond(Vector2(mid_x, crown_y + 1.5), 4.8, 4.8, PAL_CRIMSON_DARK, PAL_BRASS)
         _draw_diamond(Vector2(mid_x, crown_y + 1.5), 2.3, 2.3, PAL_THREAD, PAL_BONE)
         # Forged twin bone-needle & crimson crest divider BELOW Heading.
-        var heading_bottom := 52.0
-        var heading_ctrl: Variant = heading_ref.get_ref() if heading_ref != null else null
-        if is_instance_valid(heading_ctrl) and heading_ctrl is Control:
-            var hc := heading_ctrl as Control
-            if hc.size.y > 4.0:
-                heading_bottom = (hc.global_position.y - global_position.y) + hc.size.y
-        var divider_y := heading_bottom + 4.0
-        var needle_span := minf(size.x * 0.38, 194.0)
-        for sx: float in [-1.0, 1.0]:
-            var base_x: float = mid_x + sx * 14.0
-            var tip_x: float = mid_x + sx * needle_span
-            # Tapered forged bone-needle blade pointing outward from central crest.
-            var blade := PackedVector2Array([
-                Vector2(base_x, divider_y - 1.9),
-                Vector2(tip_x, divider_y),
-                Vector2(base_x, divider_y + 1.9),
-                Vector2(base_x - sx * 3.5, divider_y),
-            ])
-            draw_colored_polygon(blade, PAL_BONE)
-            draw_line(Vector2(base_x, divider_y - 1.1), Vector2(tip_x, divider_y), PAL_SILVER_EDGE, 0.85, true)
-            draw_line(Vector2(base_x, divider_y + 1.2), Vector2(tip_x, divider_y), Color(PAL_COLD_IRON, 0.72), 0.85, true)
-            draw_arc(Vector2(base_x + sx * 10.0, divider_y), 2.5, 0.0, TAU, 10, PAL_BRASS, 0.9, true)
-        _draw_diamond(Vector2(mid_x, divider_y), 7.5, 4.5, PAL_OBSIDIAN, PAL_BRASS)
-        _draw_diamond(Vector2(mid_x, divider_y), 4.0, 2.5, PAL_THREAD, PAL_BONE)
+        _draw_heading_divider()
         # Bottom center brass anchor stud closing the reliquary frame.
         _draw_diamond(Vector2(mid_x, size.y - 3.5), 5.5, 3.2, PAL_OBSIDIAN, PAL_BRASS)
         draw_circle(Vector2(mid_x, size.y - 3.5), 1.5, PAL_THREAD)
@@ -302,8 +323,17 @@ class PauseFocusCursor extends Control:
     var has_tracked_focus := false
     var cursor_rect := Rect2()
     var target_rect := Rect2()
+    var last_draw_used_art := false
+    var _art_present := -1
     var _phase := 0.0
     var _redraw_accum := 0.0
+
+    func _art() -> Variant:
+        if _art_present == -1:
+            _art_present = 1 if ResourceLoader.exists(TITLE_MENU_ART_PATH, "Script") else 0
+        if _art_present == 0:
+            return null
+        return load(TITLE_MENU_ART_PATH)
 
     func _ready() -> void:
         mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -474,17 +504,42 @@ class PauseFocusCursor extends Control:
         var pulse_nudge := sin(_phase * 3.2) * 1.2 * breathe
         # Subtle gilded focus hairline hugging the top & bottom of the focused control.
         var hl_rect := cursor_rect.grow(1.5)
-        draw_rect(hl_rect, Color(PAL_BRASS, 0.52 * shimmer), false, 1.0, true)
+        draw_rect(hl_rect, Color(PAL_BRASS, 0.52 * shimmer), false, 1.0)
         draw_line(
             Vector2(cursor_rect.position.x + 8.0, cursor_rect.end.y + 1.5),
             Vector2(cursor_rect.end.x - 8.0, cursor_rect.end.y + 1.5),
             Color(PAL_THREAD, 0.72 * shimmer),
-            1.1,
-            true
+            1.1
         )
-        # Twin inward-pointing forged bone-needles & crimson silk knots flanking left & right.
+        # Twin inward-pointing forged bone-needles & crimson silk knots (C-009:cursor or procedural fallback).
         var left_tip := Vector2(cursor_rect.position.x - tip_gap + pulse_nudge, mid_y)
         var right_tip := Vector2(cursor_rect.end.x + tip_gap - pulse_nudge, mid_y)
+        var art: Variant = _art()
+        var sheet: Texture2D = art.pause_reliquary_sheet() as Texture2D if art != null else null
+        if sheet != null:
+            last_draw_used_art = true
+            var src: Rect2 = art.PAUSE_RELIQUARY_RECTS["cursor"] as Rect2
+            var dst_w := 30.0 if is_wide else 20.0
+            var dst_h := dst_w * (src.size.y / maxf(1.0, src.size.x))
+            var tip_x_frac := 104.0 / maxf(1.0, src.size.x)
+            var tip_y_frac := 22.5 / maxf(1.0, src.size.y)
+            # Left needle points RIGHT (+X).
+            draw_texture_rect_region(
+                sheet,
+                Rect2(left_tip.x - dst_w * tip_x_frac, left_tip.y - dst_h * tip_y_frac, dst_w, dst_h),
+                src,
+                Color.WHITE
+            )
+            # Right needle points LEFT (-X) via Godot 4.6 in-place horizontal flip (negative width over [pos.x, pos.x + dst_w]).
+            var right_x := right_tip.x - dst_w * (1.0 - tip_x_frac)
+            draw_texture_rect_region(
+                sheet,
+                Rect2(right_x, right_tip.y - dst_h * tip_y_frac, -dst_w, dst_h),
+                src,
+                Color.WHITE
+            )
+            return
+        last_draw_used_art = false
         _draw_bone_needle_and_knot(left_tip, 1.0, needle_len, breathe)
         _draw_bone_needle_and_knot(right_tip, -1.0, needle_len, breathe)
 

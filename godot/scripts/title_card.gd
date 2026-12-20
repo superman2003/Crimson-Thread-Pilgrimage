@@ -4,6 +4,7 @@ extends CanvasLayer
 ## themselves, and a headless run has nobody to press a button.
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const PROGRESS := preload("res://scripts/journey_progress.gd")
+const TITLE_MENU_ART_PATH := "res://scripts/ui_title_menu_art.gd"
 const CLOSE_OWNER_NAME := "PilgrimageApplicationClose"
 const WARNING_IVORY := Color("e8d7b8")
 const HEADING_IVORY := Color("f0e2c8")
@@ -53,6 +54,8 @@ class TitleTheaterBackdrop extends Control:
 	var redraw_accumulator := 0.0
 	var motion_step_count := 0
 	var draw_pass_count := 0
+	var last_draw_used_art := false
+	var _art_present := -1
 	var _motion_script: Variant = null
 	var _last_motion_on := true
 	var _cached_size := Vector2(-1.0, -1.0)
@@ -82,12 +85,20 @@ class TitleTheaterBackdrop extends Control:
 	func _init() -> void:
 		name = "TitleTheaterBackdrop"
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		focus_mode = Control.FOCUS_NONE
 		process_mode = Node.PROCESS_MODE_ALWAYS
 		if ResourceLoader.exists("res://scripts/decorative_motion.gd", "Script"):
 			_motion_script = load("res://scripts/decorative_motion.gd")
 		_last_motion_on = is_motion_enabled()
 		_ember_diamond.resize(4)
 		_init_motes_and_threads()
+
+	func _art() -> Variant:
+		if _art_present == -1:
+			_art_present = 1 if ResourceLoader.exists(TITLE_MENU_ART_PATH, "Script") else 0
+		if _art_present == 0:
+			return null
+		return load(TITLE_MENU_ART_PATH)
 
 	func _ready() -> void:
 		resized.connect(_on_resized)
@@ -287,7 +298,6 @@ class TitleTheaterBackdrop extends Control:
 			var ring_col := Color(VELVET_DARK.r, VELVET_DARK.g, VELVET_DARK.b, _vignette_alphas[r_idx])
 			draw_colored_polygon(_vignette_top_rings[r_idx], ring_col)
 			draw_colored_polygon(_vignette_bottom_rings[r_idx], ring_col)
-		draw_colored_polygon(_center_veil_poly, CENTER_VEIL)
 
 		# 2. Hanging crimson silk threads in the upper gothic alcoves (behind arch ribs).
 		for th in THREAD_COUNT:
@@ -296,20 +306,33 @@ class TitleTheaterBackdrop extends Control:
 			var sway := (sin(t * 0.85 + _thread_phase[th]) * 2.2) if motion_on else 0.0
 			var mid_pt := Vector2(top_x + sway * 0.55, len_px * 0.55)
 			var tip_pt := Vector2(top_x + sway, len_px)
-			draw_line(Vector2(top_x, 0.0), mid_pt, SILK_THREAD, 1.15, true)
-			draw_line(mid_pt, tip_pt, SILK_THREAD, 1.0, true)
+			draw_line(Vector2(top_x, 0.0), mid_pt, SILK_THREAD, 1.15)
+			draw_line(mid_pt, tip_pt, SILK_THREAD, 1.0)
 			draw_circle(mid_pt, 1.7, SILK_DEW)
 			draw_circle(tip_pt, 2.2, SILK_DEW)
 
-		# 3. Gothic sanctuary archway silhouettes & burnished-brass bevel ribs.
-		draw_colored_polygon(_arch_left_outer, ARCH_SHADOW)
-		draw_colored_polygon(_arch_right_outer, ARCH_SHADOW)
-		draw_polyline(_arch_left_rib, ARCH_IRON, 5.0, true)
-		draw_polyline(_arch_right_rib, ARCH_IRON, 5.0, true)
-		draw_polyline(_arch_left_rib, ARCH_BRASS, 1.5, true)
-		draw_polyline(_arch_right_rib, ARCH_BRASS, 1.5, true)
-		draw_polyline(_arch_left_tracery, ARCH_BRASS, 1.1, true)
-		draw_polyline(_arch_right_tracery, ARCH_BRASS, 1.1, true)
+		# 3. C-001 hand-drawn Gothic sanctuary proscenium frame (or procedural arch fallback).
+		var art: Variant = _art()
+		var theater_tex: Texture2D = art.title_theater_sheet() as Texture2D if art != null else null
+		if theater_tex != null:
+			last_draw_used_art = true
+			var src: Rect2 = art.TITLE_THEATER_RECTS["frame"] as Rect2
+			var pad_x := extent.x * 0.02
+			var pad_y := extent.y * 0.035
+			var dst := Rect2(-pad_x, -pad_y, extent.x + pad_x * 2.0, extent.y + pad_y * 2.0)
+			draw_texture_rect_region(theater_tex, dst, src, Color(0.95, 0.91, 0.87, 0.94))
+			draw_colored_polygon(_center_veil_poly, Color(CENTER_VEIL.r, CENTER_VEIL.g, CENTER_VEIL.b, 0.30))
+		else:
+			last_draw_used_art = false
+			draw_colored_polygon(_center_veil_poly, CENTER_VEIL)
+			draw_colored_polygon(_arch_left_outer, ARCH_SHADOW)
+			draw_colored_polygon(_arch_right_outer, ARCH_SHADOW)
+			draw_polyline(_arch_left_rib, ARCH_IRON, 5.0)
+			draw_polyline(_arch_right_rib, ARCH_IRON, 5.0)
+			draw_polyline(_arch_left_rib, ARCH_BRASS, 1.5)
+			draw_polyline(_arch_right_rib, ARCH_BRASS, 1.5)
+			draw_polyline(_arch_left_tracery, ARCH_BRASS, 1.1)
+			draw_polyline(_arch_right_tracery, ARCH_BRASS, 1.1)
 
 		# 4. Zero-GC fixed 22-mote sanctuary bell-dust & crimson silk embers.
 		for i in MOTE_COUNT:
@@ -343,17 +366,48 @@ class TitleCrestEmblem extends Control:
 	const GLOW_CRIMSON := Color(0.72, 0.18, 0.22, 0.13)
 
 	var draw_pass_count := 0
+	var last_draw_used_art := false
+	var _art_present := -1
 
 	func _init() -> void:
 		name = "TitleCrestEmblem"
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		focus_mode = Control.FOCUS_NONE
 		custom_minimum_size = Vector2(360.0, 64.0)
+
+	func _art() -> Variant:
+		if _art_present == -1:
+			_art_present = 1 if ResourceLoader.exists(TITLE_MENU_ART_PATH, "Script") else 0
+		if _art_present == 0:
+			return null
+		return load(TITLE_MENU_ART_PATH)
 
 	func _draw() -> void:
 		draw_pass_count += 1
 		var c := Vector2(size.x * 0.5, size.y * 0.5 + 1.0)
 		draw_circle(c, 28.0, GLOW_CRIMSON)
 		draw_circle(c, 19.0, GLOW_AMBER)
+
+		var art: Variant = _art()
+		var crest_sheet: Texture2D = art.title_crest_sheet() as Texture2D if art != null else null
+		if crest_sheet != null:
+			last_draw_used_art = true
+			var src: Rect2 = art.TITLE_CREST_RECTS["crest"] as Rect2
+			for side in [-1.0, 1.0]:
+				var s := float(side)
+				draw_line(c + Vector2(s * 34.0, 0.0), c + Vector2(s * 162.0, 0.0), BRASS_DIM, 1.05)
+				_draw_diamond(c + Vector2(s * 116.0, 0.0), 4.0, 2.8, BRASS, COLD_IRON)
+				_draw_diamond(c + Vector2(s * 156.0, 0.0), 3.0, 2.1, SILK_CRIMSON, BRASS_BRIGHT)
+			var dst_h := minf(size.y, 64.0)
+			var dst_w := dst_h * (src.size.x / maxf(1.0, src.size.y))
+			draw_texture_rect_region(
+				crest_sheet,
+				Rect2(c.x - dst_w * 0.5, c.y - dst_h * 0.5 - 1.0, dst_w, dst_h),
+				src,
+				Color.WHITE
+			)
+			return
+		last_draw_used_art = false
 
 		# Twin forged filigree Gothic wings & diamond finials.
 		for side in [-1.0, 1.0]:
@@ -434,7 +488,7 @@ class TitleCrestEmblem extends Control:
 		])
 		draw_colored_polygon(pts, fill)
 		pts.append(pts[0])
-		draw_polyline(pts, rim, 1.0, true)
+		draw_polyline(pts, rim, 1.0)
 
 
 class TitleDividerRule extends Control:
@@ -443,13 +497,45 @@ class TitleDividerRule extends Control:
 	const COLD_IRON := Color("241e26")
 	const SILK_CRIMSON := Color("cf3740")
 
+	var draw_pass_count := 0
+	var last_draw_used_art := false
+	var _art_present := -1
+
 	func _init() -> void:
 		name = "TitleDividerRule"
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		focus_mode = Control.FOCUS_NONE
 		custom_minimum_size = Vector2(340.0, 14.0)
 
+	func _art() -> Variant:
+		if _art_present == -1:
+			_art_present = 1 if ResourceLoader.exists(TITLE_MENU_ART_PATH, "Script") else 0
+		if _art_present == 0:
+			return null
+		return load(TITLE_MENU_ART_PATH)
+
 	func _draw() -> void:
+		draw_pass_count += 1
 		var c := size * 0.5
+		var art: Variant = _art()
+		var crest_sheet: Texture2D = art.title_crest_sheet() as Texture2D if art != null else null
+		if crest_sheet != null:
+			last_draw_used_art = true
+			var src: Rect2 = art.TITLE_CREST_RECTS["divider"] as Rect2
+			var dw := minf(size.x, 340.0)
+			var dh := 22.0
+			var sc := dh / maxf(1.0, src.size.y)
+			art.draw_five_patch_h(
+				self,
+				crest_sheet,
+				src,
+				Rect2(c.x - dw * 0.5, c.y - dh * 0.5, dw, dh),
+				64.0, 110.0, 64.0,
+				64.0 * sc, 110.0 * sc, 64.0 * sc,
+				Color.WHITE
+			)
+			return
+		last_draw_used_art = false
 		var span := minf(size.x * 0.47, 162.0)
 		for side in [-1.0, 1.0]:
 			var s := float(side)
@@ -488,16 +574,26 @@ class TitleFocusCursor extends Control:
 	var redraw_accumulator := 0.0
 	var motion_step_count := 0
 	var draw_pass_count := 0
+	var last_draw_used_art := false
+	var _art_present := -1
 	var _motion_script: Variant = null
 	var _last_motion_on := true
 
 	func _init() -> void:
 		name = "TitleFocusCursor"
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		focus_mode = Control.FOCUS_NONE
 		process_mode = Node.PROCESS_MODE_ALWAYS
 		if ResourceLoader.exists("res://scripts/decorative_motion.gd", "Script"):
 			_motion_script = load("res://scripts/decorative_motion.gd")
 		_last_motion_on = is_motion_enabled()
+
+	func _art() -> Variant:
+		if _art_present == -1:
+			_art_present = 1 if ResourceLoader.exists(TITLE_MENU_ART_PATH, "Script") else 0
+		if _art_present == 0:
+			return null
+		return load(TITLE_MENU_ART_PATH)
 
 	func is_motion_enabled() -> bool:
 		if _motion_script != null:
@@ -578,10 +674,31 @@ class TitleFocusCursor extends Control:
 		]:
 			var pt: Vector2 = corner[0]
 			var dir: Vector2 = corner[1]
-			draw_line(pt, pt + Vector2(dir.x * clasp, 0.0), BRASS, 1.25, true)
-			draw_line(pt, pt + Vector2(0.0, dir.y * clasp), BRASS, 1.25, true)
+			draw_line(pt, pt + Vector2(dir.x * clasp, 0.0), BRASS, 1.25)
+			draw_line(pt, pt + Vector2(0.0, dir.y * clasp), BRASS, 1.25)
 
-		# Twin inward-pointing forged bone-needles & crimson silk knots.
+		# Twin inward-pointing forged bone-needles & crimson silk knots (C-002:cursor or procedural fallback).
+		var art: Variant = _art()
+		var crest_sheet: Texture2D = art.title_crest_sheet() as Texture2D if art != null else null
+		if crest_sheet != null:
+			last_draw_used_art = true
+			var src: Rect2 = art.TITLE_CREST_RECTS["cursor"] as Rect2
+			var needle_scale := 0.38
+			var dst_w := src.size.x * needle_scale
+			var dst_h := src.size.y * needle_scale
+			# C-002:cursor has tip at (0,0) and shaft angled +0.723 rad toward tail (85,75);
+			# rotating right needle by -0.723 rad points tip straight LEFT with bow hanging down,
+			# and mirroring left needle with scale (-1, 1) + rot +0.723 rad points straight RIGHT.
+			var left_tip := Vector2(target_rect.position.x - 6.0 - poise, mid_y)
+			draw_set_transform(left_tip, 0.723, Vector2(-1.0, 1.0))
+			draw_texture_rect_region(crest_sheet, Rect2(0.0, 0.0, dst_w, dst_h), src, Color.WHITE)
+			var right_tip := Vector2(target_rect.end.x + 6.0 + poise, mid_y)
+			draw_set_transform(right_tip, -0.723, Vector2(1.0, 1.0))
+			draw_texture_rect_region(crest_sheet, Rect2(0.0, 0.0, dst_w, dst_h), src, Color.WHITE)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			return
+		last_draw_used_art = false
+
 		for side in [-1.0, 1.0]:
 			var s := float(side)
 			var tip_x := (target_rect.position.x - 8.0 - poise) if s < 0.0 else (target_rect.end.x + 8.0 + poise)

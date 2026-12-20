@@ -2,6 +2,15 @@ extends Control
 ## Resolution-independent engraved copper, name tags, and stitched folio edges.
 const MOTION := preload("res://scripts/decorative_motion.gd")
 const RELIQUARY_ART := preload("res://scripts/ui_reliquary_art.gd")
+const TITLE_MENU_ART_PATH := "res://scripts/ui_title_menu_art.gd"
+static var _title_menu_art_present := -1
+
+static func _title_menu_art() -> Variant:
+    if _title_menu_art_present == -1:
+        _title_menu_art_present = 1 if ResourceLoader.exists(TITLE_MENU_ART_PATH, "Script") else 0
+    if _title_menu_art_present == 0:
+        return null
+    return load(TITLE_MENU_ART_PATH)
 var kind := "frame"
 var hp := 0
 var maximum := 1
@@ -57,6 +66,7 @@ var _pulse_elapsed := 0.0
 var _motion_clock := 0.0
 var _last_drawn_active := false
 var _motion_redraws := 0
+var last_title_art_used := false
 
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -798,10 +808,39 @@ func _feathered_band(max_alpha: float) -> void:
         draw_rect(Rect2(float(i) * slice_w, 0.0, slice_w + 1.0, size.y), Color(INK, max_alpha * weight))
 
 func _area_banner() -> void:
-    _feathered_band(0.58)
+    _feathered_band(0.64)
     var mid_x := size.x * 0.5
     var rule_y := clampf(size.y * 0.60, 40.0, size.y - 24.0)
     var half_span := minf(size.x * 0.42, 300.0)
+    var art: Variant = _title_menu_art()
+    var banner_sheet: Texture2D = art.banners_boss_sheet() as Texture2D if art != null else null
+    if banner_sheet != null:
+        last_title_art_used = true
+        var src: Rect2 = art.BANNERS_BOSS_RECTS["area"] as Rect2
+        var fit_scale := minf((size.x - 12.0) / maxf(1.0, src.size.x), (size.y - 4.0) / maxf(1.0, src.size.y))
+        var draw_w := src.size.x * fit_scale
+        var draw_h := src.size.y * fit_scale
+        var is_boss_accent := banner_accent.r > banner_accent.g + 0.18
+        var tint := Color(0.90, 0.72, 0.70, 0.92) if is_boss_accent else Color(0.84, 0.78, 0.72, 0.90)
+        draw_texture_rect_region(
+            banner_sheet,
+            Rect2(mid_x - draw_w * 0.5, (size.y - draw_h) * 0.5, draw_w, draw_h),
+            src,
+            tint
+        )
+        # Feathered smoked-ink text bed over the central parchment band so ivory title & gold subtitle retain high contrast.
+        var veil_w := minf(draw_w * 0.72, half_span * 1.95)
+        var veil_x0 := mid_x - veil_w * 0.5
+        var veil_bands := 20
+        var v_slice := veil_w / float(veil_bands)
+        for i in veil_bands:
+            var u := (float(i) + 0.5) / float(veil_bands)
+            var w := sin(u * PI)
+            draw_rect(Rect2(veil_x0 + float(i) * v_slice, 6.0, v_slice + 1.0, maxf(4.0, size.y - 12.0)), Color(INK, 0.56 * w * w))
+        _diamond(Vector2(mid_x, rule_y), 6.0, Color(COPPER, 0.88))
+        _filled_diamond(Vector2(mid_x, rule_y), 2.6, banner_accent)
+        return
+    last_title_art_used = false
     draw_line(Vector2(mid_x - half_span, rule_y - 2.0), Vector2(mid_x - 16.0, rule_y - 2.0), Color(COPPER, 0.72), 1.0)
     draw_line(Vector2(mid_x + 16.0, rule_y - 2.0), Vector2(mid_x + half_span, rule_y - 2.0), Color(COPPER, 0.72), 1.0)
     draw_line(Vector2(mid_x - half_span * 0.68, rule_y + 2.0), Vector2(mid_x - 12.0, rule_y + 2.0), Color(COPPER, 0.42), 0.9)
@@ -849,6 +888,19 @@ func _boss_trail() -> void:
         draw_rect(Rect2(Vector2(0.0, 1.0), Vector2(size.x, size.y - 2.0)), TRACK_BG)
     else:
         draw_rect(Rect2(Vector2.ZERO, size), TRACK_BG)
+    var art: Variant = _title_menu_art()
+    var banner_sheet: Texture2D = art.banners_boss_sheet() as Texture2D if art != null else null
+    if banner_sheet != null and size.x > 4.0 and size.y > 1.0:
+        last_title_art_used = true
+        var boss_src: Rect2 = art.BANNERS_BOSS_RECTS["boss"] as Rect2
+        draw_texture_rect_region(
+            banner_sheet,
+            Rect2(0.0, 0.5, size.x, maxf(1.0, size.y - 1.0)),
+            Rect2(boss_src.position.x + 72.0, boss_src.position.y + 33.0, 416.0, 9.0),
+            Color(0.30, 0.22, 0.24, 0.68)
+        )
+    else:
+        last_title_art_used = false
     draw_line(Vector2(0.0, 0.6), Vector2(size.x, 0.6), Color(INK, 0.84), 1.2)
     if size.y >= 4.0:
         draw_line(Vector2(0.0, 1.6), Vector2(size.x, 1.6), Color(INK, 0.38), 0.85)
@@ -891,68 +943,73 @@ func _boss_frame() -> void:
     var top_edge := pad_y - 2.6
     var bot_edge := pad_y + inner_h + 2.6
 
-    # 1. Soft feathered ink relief shadow behind the forged bezel (no opaque box).
-    for band in 20:
-        var u := (float(band) + 0.5) / 20.0
-        var w := sin(u * PI)
-        var slice_w := (inner_w + 18.0) / 20.0
-        var bx := pad_x - 9.0 + float(band) * slice_w
-        draw_rect(Rect2(bx, top_edge - 1.2, slice_w + 0.8, (bot_edge - top_edge) + 3.2), Color(INK, 0.42 * w))
+    var art: Variant = _title_menu_art()
+    var drew_boss_art: int = int(art.draw_boss_bar_frame(self, pad_x, pad_y, inner_w, inner_h, Color.WHITE)) if art != null else 0
+    if drew_boss_art > 0:
+        last_title_art_used = true
+    else:
+        last_title_art_used = false
+        # 1. Soft feathered ink relief shadow behind the forged bezel (no opaque box).
+        for band in 20:
+            var u := (float(band) + 0.5) / 20.0
+            var w := sin(u * PI)
+            var slice_w := (inner_w + 18.0) / 20.0
+            var bx := pad_x - 9.0 + float(band) * slice_w
+            draw_rect(Rect2(bx, top_edge - 1.2, slice_w + 0.8, (bot_edge - top_edge) + 3.2), Color(INK, 0.42 * w))
+        # 2. Forged cold-iron & antique-copper double-bevel Gothic Boss Frame + top specular hairline.
+        var iron_outer := Rect2(left_edge, top_edge, right_edge - left_edge, bot_edge - top_edge)
+        var copper_inner := Rect2(pad_x - 1.2, pad_y - 1.2, inner_w + 2.4, inner_h + 2.4)
+        draw_rect(iron_outer.grow(0.9), Color(INK, 0.78), false, 1.8)
+        draw_rect(iron_outer, Color(COLD_IRON, 0.90), false, 1.3)
+        draw_rect(copper_inner, Color(COPPER, 0.88), false, 1.05)
+        draw_line(Vector2(left_edge + 5.0, top_edge - 0.4), Vector2(right_edge - 5.0, top_edge - 0.4), Color(SILVER_EDGE, 0.64), 0.75)
+        draw_line(Vector2(pad_x + 2.0, pad_y - 1.3), Vector2(pad_x + inner_w - 2.0, pad_y - 1.3), Color(BONE, 0.30), 0.65)
 
-    # 2. Forged cold-iron & antique-copper double-bevel Gothic Boss Frame + top specular hairline.
-    var iron_outer := Rect2(left_edge, top_edge, right_edge - left_edge, bot_edge - top_edge)
-    var copper_inner := Rect2(pad_x - 1.2, pad_y - 1.2, inner_w + 2.4, inner_h + 2.4)
-    draw_rect(iron_outer.grow(0.9), Color(INK, 0.78), false, 1.8)
-    draw_rect(iron_outer, Color(COLD_IRON, 0.90), false, 1.3)
-    draw_rect(copper_inner, Color(COPPER, 0.88), false, 1.05)
-    draw_line(Vector2(left_edge + 5.0, top_edge - 0.4), Vector2(right_edge - 5.0, top_edge - 0.4), Color(SILVER_EDGE, 0.64), 0.75)
-    draw_line(Vector2(pad_x + 2.0, pad_y - 1.3), Vector2(pad_x + inner_w - 2.0, pad_y - 1.3), Color(BONE, 0.30), 0.65)
+        # 3. Riveted corner brackets wrapping all 4 corners of the bezel.
+        var arm_x := 8.5
+        var arm_y := 3.8
+        for sx: float in [-1.0, 1.0]:
+            var cx := left_edge if sx < 0.0 else right_edge
+            var dx := -sx
+            for sy: float in [-1.0, 1.0]:
+                var cy := top_edge if sy < 0.0 else bot_edge
+                var dy := -sy
+                var bracket := PackedVector2Array([
+                    Vector2(cx, cy + dy * arm_y),
+                    Vector2(cx, cy),
+                    Vector2(cx + dx * arm_x, cy),
+                ])
+                draw_polyline(bracket, Color(SILVER_EDGE if sy < 0.0 else COPPER, 0.86), 1.35)
+                _rivet(Vector2(cx + dx * 2.2, cy + dy * 1.6), 1.2, sy < 0.0 and hp_ratio > 0.0)
 
-    # 3. Riveted corner brackets wrapping all 4 corners of the bezel.
-    var arm_x := 8.5
-    var arm_y := 3.8
-    for sx: float in [-1.0, 1.0]:
-        var cx := left_edge if sx < 0.0 else right_edge
-        var dx := -sx
-        for sy: float in [-1.0, 1.0]:
-            var cy := top_edge if sy < 0.0 else bot_edge
-            var dy := -sy
-            var bracket := PackedVector2Array([
-                Vector2(cx, cy + dy * arm_y),
-                Vector2(cx, cy),
-                Vector2(cx + dx * arm_x, cy),
+        # 4. Ornamental left/right spear-finial filigree wings.
+        for side: float in [-1.0, 1.0]:
+            var root_x := left_edge if side < 0.0 else right_edge
+            var spear := PackedVector2Array([
+                Vector2(root_x, mid_y - 3.4),
+                Vector2(root_x + side * 7.5, mid_y - 1.7),
+                Vector2(root_x + side * 16.5, mid_y),
+                Vector2(root_x + side * 7.5, mid_y + 1.7),
+                Vector2(root_x, mid_y + 3.4),
             ])
-            draw_polyline(bracket, Color(SILVER_EDGE if sy < 0.0 else COPPER, 0.86), 1.35)
-            _rivet(Vector2(cx + dx * 2.2, cy + dy * 1.6), 1.2, sy < 0.0 and hp_ratio > 0.0)
-
-    # 4. Ornamental left/right spear-finial filigree wings.
-    for side: float in [-1.0, 1.0]:
-        var root_x := left_edge if side < 0.0 else right_edge
-        var spear := PackedVector2Array([
-            Vector2(root_x, mid_y - 3.4),
-            Vector2(root_x + side * 7.5, mid_y - 1.7),
-            Vector2(root_x + side * 16.5, mid_y),
-            Vector2(root_x + side * 7.5, mid_y + 1.7),
-            Vector2(root_x, mid_y + 3.4),
-        ])
-        draw_colored_polygon(spear, FORGED_SLATE)
-        var spear_rim := spear.duplicate()
-        spear_rim.append(spear[0])
-        draw_polyline(spear_rim, Color(SILVER_EDGE, 0.82), 0.85)
-        draw_polyline(PackedVector2Array([
-            Vector2(root_x + side * 1.2, mid_y - 3.6),
-            Vector2(root_x + side * 6.4, mid_y - 5.6),
-            Vector2(root_x + side * 10.6, mid_y - 3.0),
-        ]), Color(COPPER, 0.82), 0.95)
-        draw_polyline(PackedVector2Array([
-            Vector2(root_x + side * 1.2, mid_y + 3.6),
-            Vector2(root_x + side * 6.4, mid_y + 5.6),
-            Vector2(root_x + side * 10.6, mid_y + 3.0),
-        ]), Color(COPPER, 0.76), 0.95)
-        var jewel_c := Vector2(root_x + side * 5.2, mid_y)
-        _filled_diamond(jewel_c, 3.0, BRASS_DARK)
-        _diamond(jewel_c, 3.3, GOLD)
-        _filled_diamond(jewel_c, 1.3, BONE)
+            draw_colored_polygon(spear, FORGED_SLATE)
+            var spear_rim := spear.duplicate()
+            spear_rim.append(spear[0])
+            draw_polyline(spear_rim, Color(SILVER_EDGE, 0.82), 0.85)
+            draw_polyline(PackedVector2Array([
+                Vector2(root_x + side * 1.2, mid_y - 3.6),
+                Vector2(root_x + side * 6.4, mid_y - 5.6),
+                Vector2(root_x + side * 10.6, mid_y - 3.0),
+            ]), Color(COPPER, 0.82), 0.95)
+            draw_polyline(PackedVector2Array([
+                Vector2(root_x + side * 1.2, mid_y + 3.6),
+                Vector2(root_x + side * 6.4, mid_y + 5.6),
+                Vector2(root_x + side * 10.6, mid_y + 3.0),
+            ]), Color(COPPER, 0.76), 0.95)
+            var jewel_c := Vector2(root_x + side * 5.2, mid_y)
+            _filled_diamond(jewel_c, 3.0, BRASS_DARK)
+            _diamond(jewel_c, 3.3, GOLD)
+            _filled_diamond(jewel_c, 1.3, BONE)
 
     # 5. Phase Locket Medallions at each phase_marks ratio (intact sealed gold/bone vs fractured split-diamond copper crest).
     for locket: Dictionary in boss_phase_locket_states():
@@ -993,9 +1050,28 @@ func _boss_frame() -> void:
             _diamond(bot_c, 1.9, Color(COPPER, 0.42))
 
 func _win_banner() -> void:
-    _feathered_band(0.72)
+    _feathered_band(0.76)
     var mid_x := size.x * 0.5
     var half_span := minf(size.x * 0.44, 430.0)
+    var art: Variant = _title_menu_art()
+    var banner_sheet: Texture2D = art.banners_boss_sheet() as Texture2D if art != null else null
+    if banner_sheet != null:
+        last_title_art_used = true
+        var src: Rect2 = art.BANNERS_BOSS_RECTS["victory"] as Rect2
+        var crest_w := minf(size.x * 0.56, 480.0)
+        var crest_h := crest_w * (src.size.y / maxf(1.0, src.size.x))
+        draw_texture_rect_region(
+            banner_sheet,
+            Rect2(mid_x - crest_w * 0.5, -crest_h * 0.56, crest_w, crest_h),
+            src,
+            Color.WHITE
+        )
+        draw_line(Vector2(mid_x - half_span * 0.82, size.y - 5.0), Vector2(mid_x + half_span * 0.82, size.y - 5.0), Color(COPPER, 0.58), 1.0)
+        _diamond(Vector2(mid_x - half_span * 0.82, size.y - 5.0), 3.4, Color(COPPER, 0.74))
+        _diamond(Vector2(mid_x + half_span * 0.82, size.y - 5.0), 3.4, Color(COPPER, 0.74))
+        _diamond(Vector2(mid_x, size.y - 5.0), 4.2, GOLD)
+        return
+    last_title_art_used = false
     draw_line(Vector2(mid_x - half_span, 5.0), Vector2(mid_x + half_span, 5.0), Color(COPPER, 0.62), 1.0)
     draw_line(Vector2(mid_x - half_span * 0.82, size.y - 5.0), Vector2(mid_x + half_span * 0.82, size.y - 5.0), Color(COPPER, 0.52), 1.0)
     _diamond(Vector2(mid_x - half_span, 5.0), 3.8, Color(COPPER, 0.78))

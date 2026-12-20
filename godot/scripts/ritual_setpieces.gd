@@ -15,6 +15,15 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 const FONT := preload("res://assets/fonts/GlobalTypeface.otf")
 const ORIGINAL_ART := preload("res://scripts/hand_drawn_assets.gd")
+const TITLE_MENU_ART_PATH := "res://scripts/ui_title_menu_art.gd"
+static var _title_menu_art_present := -1
+
+static func _title_menu_art() -> Variant:
+	if _title_menu_art_present == -1:
+		_title_menu_art_present = 1 if ResourceLoader.exists(TITLE_MENU_ART_PATH, "Script") else 0
+	if _title_menu_art_present == 0:
+		return null
+	return load(TITLE_MENU_ART_PATH)
 
 const CONTROLLER_NAME := "RitualSetpieces"
 const OVERLAY_CANVAS_NAME := "RitualOverlayCanvas"
@@ -151,12 +160,14 @@ class BossCalligraphyLayer extends Control:
 	var title_label: Label = null
 	var subtitle_label: Label = null
 	var seal_label: Label = null
+	var last_calligraphy_used_art: bool = false
 
 	func _init() -> void:
 		name = "BossCalligraphyScroll"
 		position = Vector2(650.0, 456.0)
 		size = Vector2(560.0, 112.0)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		focus_mode = Control.FOCUS_NONE
 		visible = false
 
 		title_label = Label.new()
@@ -1436,7 +1447,36 @@ func _draw_boss_calligraphy(scroll: Control) -> void:
 			4.6 - float(bristle_i) * 0.5
 		)
 
-	# 2. Crimson silk divider line & gold calligraphy hairlines.
+	# 2. C-007 hand-drawn gilded bronze banner framing (upper scroll rim & lower victory filigree crest).
+	var art: Variant = _title_menu_art()
+	var banner_sheet: Texture2D = art.banners_boss_sheet() as Texture2D if art != null else null
+	var span_w := maxf(0.0, 452.0 - left_x)
+	if banner_sheet != null and span_w > 24.0:
+		if scroll is BossCalligraphyLayer:
+			(scroll as BossCalligraphyLayer).last_calligraphy_used_art = true
+		var area_src: Rect2 = art.BANNERS_BOSS_RECTS["area"] as Rect2
+		var top_h := 24.0
+		var top_w := minf(span_w, top_h * (area_src.size.x / maxf(1.0, area_src.size.y)) * 1.65)
+		scroll.draw_texture_rect_region(
+			banner_sheet,
+			Rect2(466.0 - top_w, -10.0, top_w, top_h),
+			area_src,
+			Color(0.92, 0.80, 0.72, 0.78 * sweep)
+		)
+		var victory_src: Rect2 = art.BANNERS_BOSS_RECTS["victory"] as Rect2
+		var crest_h := 26.0
+		var crest_w := minf(span_w, crest_h * (victory_src.size.x / maxf(1.0, victory_src.size.y)))
+		var crest_x := clampf(248.0 - crest_w * 0.5, left_x + 12.0, 466.0 - crest_w)
+		scroll.draw_texture_rect_region(
+			banner_sheet,
+			Rect2(crest_x, h - 22.0, crest_w, crest_h),
+			victory_src,
+			Color(1.0, 0.96, 0.90, 0.92 * sweep)
+		)
+	elif scroll is BossCalligraphyLayer:
+		(scroll as BossCalligraphyLayer).last_calligraphy_used_art = false
+
+	# 3. Crimson silk divider line & gold calligraphy hairlines.
 	scroll.draw_line(
 		Vector2(left_x + 28.0, 62.0),
 		Vector2(466.0, 62.0),

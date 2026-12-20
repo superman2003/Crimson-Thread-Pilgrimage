@@ -1,6 +1,7 @@
 extends RefCounted
 ## Region-owned presentation. No enemies, world state or input are retained.
 ## Self-contained (zero external preloads) so isolated danger-caption contracts run cleanly.
+const TITLE_MENU_ART_PATH := "res://scripts/ui_title_menu_art.gd"
 var panel: PanelContainer
 var labels: Array[Label]=[]
 var style: StyleBoxFlat
@@ -75,12 +76,22 @@ class DangerHeraldicTrim extends Control:
     const GILDED_NEEDLE_SOFT := Color(0.88, 0.72, 0.42, 0.62)
 
     var high_contrast := true
+    var last_draw_used_art := false
+    var _art_present := -1
     var _last_primitive_count := 0
     var _diamond := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
     var _chevron := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 
     func _init() -> void:
         mouse_filter = Control.MOUSE_FILTER_IGNORE
+        focus_mode = Control.FOCUS_NONE
+
+    func _art() -> Variant:
+        if _art_present == -1:
+            _art_present = 1 if ResourceLoader.exists(TITLE_MENU_ART_PATH, "Script") else 0
+        if _art_present == 0:
+            return null
+        return load(TITLE_MENU_ART_PATH)
 
     func set_high_contrast(enabled: bool) -> void:
         if high_contrast == enabled:
@@ -107,6 +118,21 @@ class DangerHeraldicTrim extends Control:
         var crimson := CRIMSON_RULE_HIGH if high_contrast else CRIMSON_RULE_SOFT
         var copper := COPPER_RULE_HIGH if high_contrast else COPPER_RULE_SOFT
         var gilded := GILDED_NEEDLE_HIGH if high_contrast else GILDED_NEEDLE_SOFT
+
+        # C-012 hand-drawn forged thorny danger warning banner (or procedural heraldic trim fallback).
+        var art: Variant = _art()
+        if art != null:
+            var tint := Color(1.0, 0.98, 0.98, 0.95) if high_contrast else Color(0.92, 0.90, 0.92, 0.68)
+            var drawn: int = int(art.draw_danger_warning_banner(self, Rect2(-16.0, -10.0, w + 32.0, h + 20.0), tint))
+            if drawn > 0:
+                last_draw_used_art = true
+                _last_primitive_count += drawn
+                var rule_inset := minf(28.0, w * 0.14)
+                draw_line(Vector2(rule_inset, 2.0), Vector2(w - rule_inset, 2.0), Color(gilded.r, gilded.g, gilded.b, gilded.a * 0.45), 1.0, false)
+                draw_line(Vector2(rule_inset, h - 2.0), Vector2(w - rule_inset, h - 2.0), Color(gilded.r, gilded.g, gilded.b, gilded.a * 0.45), 1.0, false)
+                _last_primitive_count += 2
+                return
+        last_draw_used_art = false
 
         # Obsidian-velvet inner framing wash.
         draw_rect(Rect2(2.0, 2.0, w - 4.0, h - 4.0), veil, true)
