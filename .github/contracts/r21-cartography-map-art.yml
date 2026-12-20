@@ -1,0 +1,105 @@
+name: R21-2 P1 parchment cartography, compass rose, beacons, markers, pins, and route cues art
+
+on:
+  pull_request:
+    paths:
+      - 'godot/assets/ui/map/cartography_frame_and_compass_rose.png'
+      - 'godot/assets/ui/map/map_room_parchment_tiles.png'
+      - 'godot/assets/ui/map/map_compass_and_cocoon_beacon.png'
+      - 'godot/assets/ui/map/map_markers_and_pins_sheet.png'
+      - 'godot/assets/ui/map/map_route_arrow_and_gate_seal.png'
+      - 'godot/scripts/ui_cartography_art.gd'
+      - 'godot/scripts/survey_map_surface.gd'
+      - 'godot/scripts/hand_drawn_map_room.gd'
+      - 'godot/scripts/cartography_runtime.gd'
+      - 'godot/scripts/map_marker_craft.gd'
+      - 'godot/scripts/death_recovery_map.gd'
+      - 'godot/scripts/map_player_pins.gd'
+      - 'godot/scripts/atlas_route_cue.gd'
+      - 'godot/scripts/r21_cartography_map_art_validation.gd'
+      - '.github/contracts/r21-cartography-map-art.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r21-cartography-map-art-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Hydrate runtime map, UI, and audio assets
+        run: git lfs pull --include='godot/assets/**'
+      - name: Install Godot 4.6.1 and software GL support
+        run: |
+          GH_TOKEN="${{ github.token }}" gh release download 4.6.1-stable -R godotengine/godot -p "Godot_v4.6.1-stable_linux.x86_64.zip" -O "$RUNNER_TEMP/godot.zip" --clobber || curl --fail --location --retry 8 --retry-delay 15 --retry-all-errors --connect-timeout 30 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/4.6.1-stable/Godot_v4.6.1-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+      - name: Import Godot project resources
+        run: |
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          python3 tools/run_godot_import.py --engine "$engine" --recovery-mode --timeout 600 --log-dir "$RUNNER_TEMP/r21-cartography-map-art-logs/import"
+      - name: Validate P1 cartography sheets (C-013..C-017) and map regressions
+        run: |
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          mkdir -p "$RUNNER_TEMP/r21-cartography-map-art-logs"
+          "$engine" --headless --audio-driver Dummy --path godot --script res://scripts/r21_cartography_map_art_validation.gd 2>&1 | tee "$RUNNER_TEMP/r21-cartography-map-art-logs/headless.log"
+          ! grep -E '^\s*(SCRIPT ERROR|ERROR|USER ERROR):' "$RUNNER_TEMP/r21-cartography-map-art-logs/headless.log"
+          grep -F 'R21_CARTOGRAPHY_MAP_ART_VALIDATION_PASS' "$RUNNER_TEMP/r21-cartography-map-art-logs/headless.log"
+          python3 - "$engine" "$RUNNER_TEMP/r21-cartography-map-art-logs" <<'PY'
+          import os, re, subprocess, sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path("tools").resolve()))
+          from software_gl import software_gl
+          engine, log_dir = sys.argv[1], Path(sys.argv[2])
+          suites = [
+              ("r21_opengl3", "res://scripts/r21_cartography_map_art_validation.gd", "R21_CARTOGRAPHY_MAP_ART_VALIDATION_PASS", True),
+              ("r10_map_craft", "res://scripts/r10_title_map_craft_validation.gd", "R10_TITLE_MAP_CRAFT_VALIDATION_PASS", False),
+              ("r12_compass_pins", "res://scripts/r12_map_compass_pins_validation.gd", "R12_MAP_COMPASS_PINS_VALIDATION_PASS", False),
+              ("r15_route_cues", "res://scripts/r15_wayfinding_clues_craft_validation.gd", "R15_WAYFINDING_CLUES_CRAFT_VALIDATION_PASS", False),
+              ("r19_map_room", "res://scripts/r19_seal_hud_cartography_craft_validation.gd", "R19_SEAL_HUD_CARTOGRAPHY_CRAFT_VALIDATION_PASS", False),
+              ("map_control_layout", "res://scripts/map_control_layout_validation.gd", "MAP_CONTROL_LAYOUT ", False),
+              ("map_floor_labels", "res://scripts/map_floor_labels_validation.gd", "MAP_FLOOR_LABELS ", False),
+          ]
+          with software_gl(log_dir / "xvfb") as gl_env:
+              env = dict(os.environ, **gl_env)
+              for tag, script, marker, check_leaks in suites:
+                  cmd = [engine, "--display-driver", "x11", "--rendering-driver", "opengl3",
+                         "--disable-render-loop", "--fixed-fps", "60", "--audio-driver", "Dummy",
+                         "--path", "godot", "--script", script]
+                  if check_leaks:
+                      cmd.insert(7, "--verbose")
+                  res = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180)
+                  (log_dir / f"{tag}.log").write_text(res.stdout, encoding="utf-8")
+                  print(f"=== {tag} (exit={res.returncode}) ===")
+                  print("\n".join(res.stdout.splitlines()[-8:]))
+                  bad = res.returncode != 0 or re.search(r"^\s*(SCRIPT ERROR|ERROR|USER ERROR):", res.stdout, re.M) is not None or marker not in res.stdout
+                  if tag in ("map_control_layout", "map_floor_labels") and "failures=0" not in res.stdout:
+                      bad = True
+                  if check_leaks and ("Leaked instance" in res.stdout or "resources still in use" in res.stdout):
+                      bad = True
+                  if bad:
+                      print(res.stdout)
+                      raise SystemExit(1)
+          PY
+          python3 tools/run_map_pin_relocation_contract.py --engine "$engine" --log-dir "$RUNNER_TEMP/r21-cartography-map-art-logs/map_pin_relocation"
+          python3 tools/run_godot_regressions.py --engine "$engine" --software-gl \
+            --suite cartography \
+            --suite death_recovery_map \
+            --suite map_player_pins \
+            --suite survey_map_knowledge \
+            --suite world_map \
+            --log-dir "$RUNNER_TEMP/r21-cartography-map-art-logs/regressions"
+          python3 tools/audit_particle_budget.py
+          python3 tools/validate_runtime_asset_dependencies.py
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: r21-cartography-map-art-logs
+          path: ${{ runner.temp }}/r21-cartography-map-art-logs
+          if-no-files-found: ignore

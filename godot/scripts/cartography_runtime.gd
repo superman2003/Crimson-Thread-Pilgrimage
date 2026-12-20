@@ -3,6 +3,7 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const JOURNAL := preload("res://scripts/pilgrimage_cartography.gd")
 const SURFACE := preload("res://scripts/survey_map_surface.gd")
 const INK := preload("res://scripts/hand_drawn_map_room.gd")
+const CARTOGRAPHY_ART_PATH := "res://scripts/ui_cartography_art.gd"
 const KNOWLEDGE := preload("res://scripts/survey_map_knowledge.gd")
 const STATE := preload("res://scripts/world_state.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
@@ -238,29 +239,52 @@ class CartographerPaperTrail extends Node2D:
         elapsed = fposmod(_motion.elapsed, 3600.0)
         queue_redraw()
 
+    static var _trail_art_present := -1
+
+    static func _trail_art() -> Variant:
+        if _trail_art_present == -1:
+            _trail_art_present = 1 if ResourceLoader.exists(CARTOGRAPHY_ART_PATH) else 0
+        if _trail_art_present == 0:
+            return null
+        return load(CARTOGRAPHY_ART_PATH)
+
     func _draw() -> void:
         if _last_owned or trail_items.is_empty():
             return
         var motion_on := DECORATIVE_MOTION.enabled
+        var art: Variant = _trail_art()
+        var parchment_tex: Texture2D = art.room_parchment_sheet() if art != null else null
+        var parchment_src: Rect2 = art.ROOM_TILE_RECTS["parchment"] if art != null else Rect2()
+        var paper_tint: Color = art.chapter_room_tint(region_id, "light_vellum_explored") if art != null else Color.WHITE
+        var scrap_tint := Color(lerpf(0.92, paper_tint.r + 0.14, 0.35), lerpf(0.88, paper_tint.g + 0.12, 0.35), lerpf(0.80, paper_tint.b + 0.10, 0.35), 0.94)
         for item in trail_items:
             var center: Vector2 = item.offset
             var dir: Vector2 = item.dir
             var tilt := float(item.tilt)
             var pulse := 0.82 + 0.18 * sin(elapsed * 2.3 + float(item.phase)) if motion_on else 0.86
-            draw_set_transform(center, tilt, Vector2.ONE)
-            var sheet := PackedVector2Array([
-                Vector2(-9.5, -6.0),
-                Vector2(8.5, -6.5),
-                Vector2(10.0, 4.5),
-                Vector2(-8.0, 6.0),
-            ])
-            draw_colored_polygon(sheet, Color(VELLUM_SHADOW, 0.45))
-            draw_set_transform(center + Vector2(0.0, -1.2), tilt, Vector2.ONE)
-            draw_colored_polygon(sheet, Color(VELLUM, 0.92))
-            draw_polyline(PackedVector2Array([sheet[0], sheet[1], sheet[2], sheet[3], sheet[0]]), Color(SALT_INK, 0.78), 1.3, true)
-            draw_line(Vector2(-5.5, -2.0), Vector2(5.5, -2.2), Color(RULE_INK, 0.72), 1.1, true)
-            draw_line(Vector2(-4.5, 1.5), Vector2(3.5, 1.2), Color(RULE_INK, 0.62), 1.0, true)
-            draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+            if parchment_tex != null:
+                draw_set_transform(center + Vector2(0.0, 1.2), tilt, Vector2.ONE)
+                draw_texture_rect_region(parchment_tex, Rect2(-10.5, -7.0, 21.0, 14.0), parchment_src, Color(0.10, 0.08, 0.06, 0.42))
+                draw_set_transform(center + Vector2(0.0, -1.0), tilt, Vector2.ONE)
+                draw_texture_rect_region(parchment_tex, Rect2(-10.5, -7.0, 21.0, 14.0), parchment_src, scrap_tint)
+                draw_line(Vector2(-5.5, -1.8), Vector2(5.2, -2.0), Color(RULE_INK, 0.65), 1.0)
+                draw_line(Vector2(-4.5, 1.5), Vector2(3.5, 1.2), Color(RULE_INK, 0.56), 1.0)
+                draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+            else:
+                draw_set_transform(center, tilt, Vector2.ONE)
+                var sheet := PackedVector2Array([
+                    Vector2(-9.5, -6.0),
+                    Vector2(8.5, -6.5),
+                    Vector2(10.0, 4.5),
+                    Vector2(-8.0, 6.0),
+                ])
+                draw_colored_polygon(sheet, Color(VELLUM_SHADOW, 0.45))
+                draw_set_transform(center + Vector2(0.0, -1.2), tilt, Vector2.ONE)
+                draw_colored_polygon(sheet, Color(VELLUM, 0.92))
+                draw_polyline(PackedVector2Array([sheet[0], sheet[1], sheet[2], sheet[3], sheet[0]]), Color(SALT_INK, 0.78), 1.3, true)
+                draw_line(Vector2(-5.5, -2.0), Vector2(5.5, -2.2), Color(RULE_INK, 0.72), 1.1, true)
+                draw_line(Vector2(-4.5, 1.5), Vector2(3.5, 1.2), Color(RULE_INK, 0.62), 1.0, true)
+                draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
             var normal := Vector2(-dir.y, dir.x)
             for step_i in 3:
                 var step_pos := center + dir * (13.0 + float(step_i) * 9.5) + normal * (2.6 if step_i % 2 == 0 else -2.6)
@@ -497,7 +521,15 @@ class CartographerChantBeacon extends Node2D:
 
 
 class SurveyDraftLinks extends Control:
+    static var _links_art_present := -1
     var links: Array[Dictionary] = []
+
+    static func _links_art() -> Variant:
+        if _links_art_present == -1:
+            _links_art_present = 1 if ResourceLoader.exists(CARTOGRAPHY_ART_PATH) else 0
+        if _links_art_present == 0:
+            return null
+        return load(CARTOGRAPHY_ART_PATH)
 
     func _init() -> void:
         mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -524,14 +556,16 @@ class SurveyDraftLinks extends Control:
             draw_line(b - normal, b + normal, sep, 1.4, true)
         if size.x > 180.0 and size.y > 140.0:
             var rose := Vector2(size.x - 54.0, 48.0)
-            draw_arc(rose, 14.0, 0.0, TAU, 24, Color(SURFACE.INK, 0.22), 1.2, true)
-            draw_line(rose + Vector2(0.0, -19.0), rose + Vector2(0.0, 19.0), Color(SURFACE.INK, 0.26), 1.2, true)
-            draw_line(rose + Vector2(-17.0, 0.0), rose + Vector2(17.0, 0.0), Color(SURFACE.INK, 0.22), 1.1, true)
-            draw_colored_polygon(PackedVector2Array([
-                rose + Vector2(0.0, -19.0),
-                rose + Vector2(-3.5, -9.0),
-                rose + Vector2(3.5, -9.0),
-            ]), Color(SURFACE.GOLD, 0.38))
+            var art: Variant = _links_art()
+            if art == null or not bool(art.draw_compass_rose(self, rose, 18.0, Color(0.95, 0.90, 0.80, 0.30))):
+                draw_arc(rose, 14.0, 0.0, TAU, 24, Color(SURFACE.INK, 0.22), 1.2, true)
+                draw_line(rose + Vector2(0.0, -19.0), rose + Vector2(0.0, 19.0), Color(SURFACE.INK, 0.26), 1.2, true)
+                draw_line(rose + Vector2(-17.0, 0.0), rose + Vector2(17.0, 0.0), Color(SURFACE.INK, 0.22), 1.1, true)
+                draw_colored_polygon(PackedVector2Array([
+                    rose + Vector2(0.0, -19.0),
+                    rose + Vector2(-3.5, -9.0),
+                    rose + Vector2(3.5, -9.0),
+                ]), Color(SURFACE.GOLD, 0.38))
 static func setup(level: Node) -> void:
     var sellers: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/cartography_sellers.json"))
     var seller: Dictionary=sellers.get(String(level.config.id),{})
@@ -853,8 +887,12 @@ static func render(level: Node) -> void:
     var terrain: Array[PackedVector2Array]=terrain_polygons(level)
     var surface := SURFACE.new()
     surface.name = "SurveySilhouette"
+    surface.region_id = id
     surface.size = host.size
     host.add_child(surface)
+    var current: Dictionary=level._room_for_position(level.player.global_position)
+    var positioned := shows_position(level)
+    var current_room_id := String(current.get("id","")) if positioned else ""
     var draft_links := SurveyDraftLinks.new()
     draft_links.name = "SurveyDraftLinks"
     draft_links.size = host.size
@@ -882,14 +920,22 @@ static func render(level: Node) -> void:
         outline.size=rect.size
         outline.draw_ink=false
         outline.detailed=detailed
+        outline.region_id=id
+        outline.is_current_room=(not current_room_id.is_empty() and room_id==current_room_id)
+        outline.room_state="hidden" if (detailed and not public_room(room)) else ("explored" if detailed else "draft")
         # A large room explored only in part shows just its charted sections.
         var parts: Array[Rect2]=[]
         if detailed and not JOURNAL.charted_whole(level.story_flags,id,room): parts=map_parts(level,id,room,bounds,draw_size)
         if not detailed: surface.base_rooms.append(rect)
-        elif parts.is_empty(): surface.charted_rooms.append(rect)
+        elif parts.is_empty():
+            surface.charted_rooms.append(rect)
+            if not public_room(room): surface.hidden_rooms.append(rect)
         else:
             if public_room(room): surface.base_rooms.append(rect)
             surface.charted_rooms.append_array(parts)
+            if not public_room(room): surface.hidden_rooms.append_array(parts)
+        if outline.is_current_room:
+            surface.current_room_rect=rect
         outline.seed_value=room_id.hash()
         if detailed:
             outline.contours=room_terrain(level,room,terrain)
@@ -942,8 +988,6 @@ static func render(level: Node) -> void:
         marker.add_theme_color_override("font_color", SURFACE.GOLD if record.open else SURFACE.CLOSED)
         host.add_child(marker)
     # Position is a navigation aid, not a newly inked room outline.
-    var current: Dictionary=level._room_for_position(level.player.global_position)
-    var positioned := shows_position(level)
     if positioned and ids.has(String(current.get("id",""))):
         var dot:=Label.new()
         dot.mouse_filter=Control.MOUSE_FILTER_IGNORE

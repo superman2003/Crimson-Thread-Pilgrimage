@@ -2,9 +2,18 @@ extends RefCounted
 const READOUT:=preload("res://scripts/death_recovery_readout.gd")
 const ATLAS:=preload("res://scripts/world_atlas.gd")
 const PINS:=preload("res://scripts/map_player_pins_runtime.gd")
+const CARTOGRAPHY_ART_PATH:="res://scripts/ui_cartography_art.gd"
 const BUTTON:="DeathRecoveryButton"
 const WINDOW:="DeathRecoveryWindow"
 const RECT:=Rect2(810,18,126,34)
+static var _cartography_art_present:=-1
+
+static func _art() -> Variant:
+    if _cartography_art_present==-1:
+        _cartography_art_present=1 if ResourceLoader.exists(CARTOGRAPHY_ART_PATH) else 0
+    if _cartography_art_present==0:
+        return null
+    return load(CARTOGRAPHY_ART_PATH)
 
 static func snapshot(level: Node) -> Dictionary:
     if level.world_state==null:return READOUT.describe({}, {}, {}, "")
@@ -27,6 +36,12 @@ static func snapshot(level: Node) -> Dictionary:
                 if not data.is_empty():configs[region]=data
     return READOUT.describe(cache,level.story_flags,configs,String(level.config.get("id","")))
 
+static func cocoon_icon_texture() -> Texture2D:
+    var art: Variant=_art()
+    if art==null:
+        return null
+    return art.beacon_slice_texture("cocoon") as Texture2D
+
 static func setup(level: Node) -> void:
     if not level.world_mode or not is_instance_valid(level.map_panel) or level.map_panel.has_node(BUTTON):return
     var host: WeakRef=weakref(level)
@@ -35,6 +50,13 @@ static func setup(level: Node) -> void:
     button.name=BUTTON
     button.add_theme_font_size_override("font_size",14)
     button.tooltip_text="查看遗留碎钱、已知落点与召回取舍；不会移动角色或花费资源。"
+    var cocoon_icon := cocoon_icon_texture()
+    if cocoon_icon != null:
+        button.icon = cocoon_icon
+        button.expand_icon = true
+        button.clip_text = true
+        button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+        button.size = RECT.size
     var title:=level.map_panel.get_node_or_null("SurveyMapTitle") as Label
     if title!=null:
         title.size.x=640
@@ -89,6 +111,10 @@ static func open(host: WeakRef, parent: WeakRef) -> void:
         dialog.add_child(text)
         var locate_button:=dialog.add_button("在图上查看",false,"locate")
         locate_button.name="LocateKnot"
+        var locate_icon := cocoon_icon_texture()
+        if locate_icon != null:
+            locate_button.icon = locate_icon
+            locate_button.expand_icon = true
         dialog.add_button("刷新记录",true,"refresh")
         var window: WeakRef=weakref(dialog)
         dialog.custom_action.connect(func(action: String):
@@ -161,6 +187,8 @@ static func render(level: Node) -> void:
     marker.add_theme_constant_override("outline_size",4)
     marker.set_meta("death_cache_anchor",point)
     marker.set_meta("death_cache_region",String(data.region))
+    marker.set_meta("beacon_art_slice","cocoon")
+    marker.set_meta("beacon_art_available",cocoon_icon_texture() != null)
     var raw_cache: Variant=level.world_state.data.get("death_cache",{}) if level.world_state!=null else {}
     if raw_cache is Dictionary:
         marker.set_meta("death_cache_currency",int(raw_cache.get("currency",0)))
