@@ -4,6 +4,7 @@ extends RefCounted
 ## methods of the same names, so callers and validations are unaffected.
 const ART := preload("res://scripts/hand_drawn_assets.gd")
 const TYPE := preload("res://scripts/ui_type_scale.gd")
+const TITLE_MENU_ART_PATH := "res://scripts/ui_title_menu_art.gd"
 const SPEAKER_TITLE_WIDTH := 740.0
 const TITLE_CONTROL_GAP := 12.0
 const PORTRAIT_WELL_RECT := Rect2(Vector2(18.0, 16.0), Vector2(188.0, 220.0))
@@ -26,10 +27,20 @@ const PAL_OBSIDIAN := Color("091317")
 class DialoguePortraitFrame extends Control:
     const ANIM_STEP := 1.0 / 30.0
     var portrait_ref: WeakRef
+    var speaker_ref: WeakRef
     var candle_glow_active := false
     var candle_glow_strength := 0.0
+    var last_draw_used_art := false
+    var _art_present := -1
     var _phase := 0.0
     var _redraw_accum := 0.0
+
+    func _art() -> Variant:
+        if _art_present == -1:
+            _art_present = 1 if ResourceLoader.exists(TITLE_MENU_ART_PATH, "Script") else 0
+        if _art_present == 0:
+            return null
+        return load(TITLE_MENU_ART_PATH)
 
     func _ready() -> void:
         mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -245,6 +256,51 @@ class DialoguePortraitFrame extends Control:
         # Right calligraphic terminal finial.
         _draw_diamond(Vector2(x1 - 4.0, y), 3.0, 2.2, PAL_OBSIDIAN, PAL_COPPER)
 
+    func _draw_speaker_nameplate_art(art: Variant, sheet: Texture2D) -> void:
+        var name_x := 221.0
+        var name_w := SPEAKER_TITLE_WIDTH
+        var spk: Variant = speaker_ref.get_ref() if speaker_ref != null else null
+        if is_instance_valid(spk) and spk is Control:
+            var sc := spk as Control
+            if sc.size.x > 40.0:
+                name_x = sc.position.x
+                name_w = sc.size.x
+        var src: Rect2 = art.DIALOGUE_PORTRAIT_RECTS["speaker"] as Rect2
+        var dst_h := 40.0
+        var scale_y := dst_h / maxf(1.0, src.size.y)
+        var dst_x := name_x - 11.0
+        var max_w := maxf(180.0, minf(name_w + 22.0, size.x - dst_x - 16.0))
+        var dst := Rect2(dst_x, 17.0, max_w, dst_h)
+        # Keep left/right Gothic endcaps compact (11px) so speaker glyph 0 at name_x sits cleanly on dark velvet.
+        art.draw_five_patch_h(
+            self,
+            sheet,
+            src,
+            dst,
+            36.0, 30.0, 36.0,
+            11.0, 30.0 * scale_y, 11.0,
+            Color.WHITE
+        )
+
+    func _draw_divider_art(art: Variant, sheet: Texture2D) -> void:
+        var y := DIVIDER_RULE_Y
+        var x0 := DIVIDER_RULE_X0
+        var x1 := minf(DIVIDER_RULE_X1, size.x - 24.0)
+        if x1 <= x0 + 60.0:
+            return
+        var src: Rect2 = art.DIALOGUE_PORTRAIT_RECTS["divider"] as Rect2
+        var dst_h := 14.0
+        var scale_y := dst_h / maxf(1.0, src.size.y)
+        art.draw_five_patch_h(
+            self,
+            sheet,
+            src,
+            Rect2(x0, y - dst_h * 0.5, x1 - x0, dst_h),
+            28.0, 38.0, 28.0,
+            28.0 * scale_y, 38.0 * scale_y, 28.0 * scale_y,
+            Color.WHITE
+        )
+
     func _draw() -> void:
         if size.x <= 240.0 or size.y <= 240.0:
             return
@@ -252,6 +308,15 @@ class DialoguePortraitFrame extends Control:
         var mat := well.grow(-3.0)
         if candle_glow_active:
             _draw_candle_underglow(well, candle_glow_strength)
+        var art: Variant = _art()
+        var sheet: Texture2D = art.dialogue_portrait_sheet() as Texture2D if art != null else null
+        if sheet != null:
+            last_draw_used_art = true
+            art.draw_dialogue_portrait_frame(self, Rect2(10.0, 8.0, 200.0, 232.0), Color.WHITE)
+            _draw_speaker_nameplate_art(art, sheet)
+            _draw_divider_art(art, sheet)
+            return
+        last_draw_used_art = false
         _draw_stitched_matting(mat)
         _draw_gothic_corner_filigree(well)
         _draw_calligraphic_divider()
@@ -277,6 +342,8 @@ static func build_dialogue(ui: Node) -> void:
     ui.dialogue.add_child(portrait_frame)
     ui.dialogue_name=ui._label(ui.dialogue,"",Vector2(221,19),Vector2(SPEAKER_TITLE_WIDTH,37),TYPE.DISPLAY,ui.GOLD)
     ui.dialogue_name.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+    portrait_frame.speaker_ref = weakref(ui.dialogue_name)
+    ui.dialogue_name.resized.connect(portrait_frame.queue_redraw)
     ui.dialogue_identity=ui._label(ui.dialogue,"",Vector2(221,57),Vector2(770,28),14,ui.MUTED)
     ui.dialogue_scroll=ScrollContainer.new()
     ui.dialogue_scroll.position=Vector2(221,93)
@@ -461,6 +528,9 @@ static func _update_speaker_title_width(ui: Node) -> void:
     if is_instance_valid(ui.dialogue_inquiry_button) and ui.dialogue_inquiry_button.visible:
         right_edge = minf(right_edge, ui.dialogue_inquiry_button.position.x - TITLE_CONTROL_GAP)
     ui.dialogue_name.size.x = maxf(180.0, right_edge - ui.dialogue_name.position.x)
+    var portrait_frame: Node = ui.dialogue.get_node_or_null("DialoguePortraitFrame")
+    if is_instance_valid(portrait_frame) and portrait_frame is Control:
+        (portrait_frame as Control).queue_redraw()
 
 
 static func set_route_details_visible(ui: Node, visible: bool) -> void:
