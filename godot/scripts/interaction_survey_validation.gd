@@ -79,6 +79,7 @@ func check_prompt(world: Node, expected: String) -> void:
     var box: Rect2
     if target.has_node("InspectionCaption"):
         var label: Label = target.get_node("InspectionCaption")
+        check(Rect2(-130, -108, 260, 180).encloses(label.get_rect()), "relic caption inside original inspection frame")
         box = label.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, label.size)
     else:
         var caption: Node2D = sign.get_node("Caption")

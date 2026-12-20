@@ -443,13 +443,22 @@ func _caption_layer() -> Node2D:
 
 # Keep the sign's authored anchor and collision intact. Lay out only its text
 # in viewport space so scaled signs and the history label keep the same gap.
-static func clear_player(canvas: CanvasItem, rect: Rect2, player: Node2D) -> Rect2:
+static func clear_player(canvas: CanvasItem, rect: Rect2, player: Node2D, local_frame := Rect2()) -> Rect2:
     if not is_instance_valid(player) or not canvas.is_inside_tree() or not player.is_inside_tree():
         return rect
     var transform := canvas.get_global_transform_with_canvas()
     var projected := transform * rect
-    var body := (player.get_global_transform_with_canvas() * PLAYER_CLEARANCE).grow(CAPTION_MARGIN)
+    var body := player.get_global_transform_with_canvas() * PLAYER_CLEARANCE
     var view := canvas.get_viewport_rect().grow(-CAPTION_MARGIN)
+    if local_frame.has_area():
+        # A relic has a smaller authored frame. Its caption fits above a
+        # standing player, or below the feet when crossing the plinth in air.
+        var frame := view.intersection(transform * local_frame)
+        if frame.size.x >= projected.size.x and frame.size.y >= body.size.y + 2.0 * projected.size.y:
+            view = frame
+    # Keep room for either placement even when the camera zooms out.
+    var gap := (view.size.y - body.size.y - 2.0 * projected.size.y) * 0.5
+    body = body.grow(clampf(gap, 0.0, CAPTION_MARGIN))
     var original := projected.position
     projected.position.x = clampf(original.x, view.position.x, maxf(view.position.x, view.end.x - projected.size.x))
     projected.position.y = clampf(original.y, view.position.y, maxf(view.position.y, view.end.y - projected.size.y))
