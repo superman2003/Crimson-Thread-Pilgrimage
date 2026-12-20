@@ -11,6 +11,7 @@ extends Node2D
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const PLATFORM_BODY := preload("res://scripts/world_platform_body.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
+const GIMMICK_ART := preload("res://scripts/world_gimmick_art.gd")
 
 const GROUP_ROOT := "kinetic_obsidian_crown"
 const GROUP_GIMMICK := "obsidian_crown_gimmick"
@@ -299,6 +300,7 @@ class GaleGustZone extends Node2D:
 	var last_draw_culled := false
 	var _last_onscreen := false
 	var _last_primitive_count := 0
+	var last_art_draws := 0
 
 	func _local_draw_bounds() -> Rect2:
 		return Rect2(-28.0, -24.0, zone_rect.size.x + 56.0, zone_rect.size.y + 44.0)
@@ -444,12 +446,30 @@ class GaleGustZone extends Node2D:
 		if not onscreen:
 			last_draw_culled = true
 			_last_primitive_count = 0
+			last_art_draws = 0
 			return
 		last_draw_culled = false
+		last_art_draws = 0
 		var prims := 0
 		var reduced_flash := CraftDraw.is_reduced_flash(self)
 		var motion_on := DECORATIVE_MOTION.enabled
 		var vis := maxf(gust_intensity, pre_gust_telegraph * 0.45)
+
+		# 0. Hand-Drawn Basalt Wind-Vent Archway (A-024) anchored at upwind boundary
+		var vent_h := clampf(h * 0.68, 72.0, 128.0)
+		var vent_w := vent_h * (214.0 / 204.0)
+		var vent_x := -10.0 if wind_dir_x > 0.0 else (w - vent_w + 10.0)
+		var vent_tint := Color(1.0 + vis * 0.14, 1.0 + vis * 0.06, 1.0, 0.96)
+		if GIMMICK_ART.draw_slice(
+			self,
+			"crown_phase_bridge_gale_vent",
+			"wind_vent",
+			Rect2(vent_x, h - vent_h, vent_w, vent_h),
+			vent_tint,
+			wind_dir_x < 0.0
+		):
+			last_art_draws += 1
+			prims += 6
 
 		# 1. Basalt wind-vane totem markers at both zone boundaries (always readable even in lull)
 		var ink := Color(0.06, 0.05, 0.09, 0.96)
@@ -572,6 +592,7 @@ class FunicularCarriage extends Node2D:
 	var last_draw_culled := false
 	var _last_onscreen := false
 	var _last_primitive_count := 0
+	var last_art_draws := 0
 
 	func _local_draw_bounds() -> Rect2:
 		var min_x := minf(start_pos.x, end_pos.x) - deck_width * 0.5 - 88.0
@@ -761,8 +782,10 @@ class FunicularCarriage extends Node2D:
 		if not onscreen:
 			last_draw_culled = true
 			_last_primitive_count = 0
+			last_art_draws = 0
 			return
 		last_draw_culled = false
+		last_art_draws = 0
 		var prims := 0
 		var reduced_flash := CraftDraw.is_reduced_flash(self)
 		var dark := Color(0.07, 0.06, 0.10, 0.97)
@@ -777,29 +800,43 @@ class FunicularCarriage extends Node2D:
 		if perp.y > 0.0:
 			perp = -perp
 
-		# 1. Diagonal toothed iron rack-rail, sleepers & overhead traction cable
-		draw_line(start_pos + Vector2(0, 16), end_pos + Vector2(0, 16), dark, 13.0, false)
-		draw_line(start_pos + Vector2(0, 13), end_pos + Vector2(0, 13), basalt, 7.0, false)
-		draw_line(start_pos + Vector2(0, 10), end_pos + Vector2(0, 10), iron, 3.2, false)
+		# 1. Overhead traction cables & Hand-Drawn Diagonal Toothed Rack-Rail (A-022)
 		draw_line(start_pos + Vector2(0, -56), end_pos + Vector2(0, -56), Color(iron.r, iron.g, iron.b, 0.70), 2.4, false)
 		draw_line(start_pos + Vector2(0, -50), end_pos + Vector2(0, -50), Color(bronze.r, bronze.g, bronze.b, 0.48), 1.4, false)
-		prims += 5
-		# Diagonal toothed iron rack teeth & heavy cross-tie sleepers
-		var tooth_d := 14.0
-		while tooth_d < span - 12.0:
-			var tp := start_pos + dir * tooth_d + Vector2(0, 10)
-			draw_line(tp, tp + perp * 5.2, iron.lightened(0.22), 3.4, false)
-			tooth_d += 12.0
-			prims += 1
-		var sleeper_d := 22.0
-		while sleeper_d < span - 14.0:
-			var sp := start_pos + dir * sleeper_d + Vector2(0, 16)
-			draw_line(sp - perp * 10.0, sp + perp * 8.0, dark, 6.2, false)
-			draw_line(sp - perp * 8.5, sp + perp * 6.5, bronze, 3.2, false)
-			draw_circle(sp - perp * 5.0, 1.8, brass_hi)
-			draw_circle(sp + perp * 4.0, 1.8, brass_hi)
-			sleeper_d += 34.0
-			prims += 4
+		prims += 2
+		var tiled_rail := GIMMICK_ART.draw_tiled_segment(
+			self,
+			"obsidian_funicular_carriage",
+			"rack_rail_tile",
+			start_pos + Vector2(0, 14),
+			end_pos + Vector2(0, 14),
+			24.0,
+			"x",
+			Color.WHITE
+		)
+		if tiled_rail > 0:
+			last_art_draws += tiled_rail
+			prims += tiled_rail * 3
+		else:
+			draw_line(start_pos + Vector2(0, 16), end_pos + Vector2(0, 16), dark, 13.0, false)
+			draw_line(start_pos + Vector2(0, 13), end_pos + Vector2(0, 13), basalt, 7.0, false)
+			draw_line(start_pos + Vector2(0, 10), end_pos + Vector2(0, 10), iron, 3.2, false)
+			prims += 3
+			var tooth_d := 14.0
+			while tooth_d < span - 12.0:
+				var tp := start_pos + dir * tooth_d + Vector2(0, 10)
+				draw_line(tp, tp + perp * 5.2, iron.lightened(0.22), 3.4, false)
+				tooth_d += 12.0
+				prims += 1
+			var sleeper_d := 22.0
+			while sleeper_d < span - 14.0:
+				var sp := start_pos + dir * sleeper_d + Vector2(0, 16)
+				draw_line(sp - perp * 10.0, sp + perp * 8.0, dark, 6.2, false)
+				draw_line(sp - perp * 8.5, sp + perp * 6.5, bronze, 3.2, false)
+				draw_circle(sp - perp * 5.0, 1.8, brass_hi)
+				draw_circle(sp + perp * 4.0, 1.8, brass_hi)
+				sleeper_d += 34.0
+				prims += 4
 
 		# 2. Station bull-wheels & call-lever posts at both ends
 		for idx in 2:
@@ -822,52 +859,63 @@ class FunicularCarriage extends Node2D:
 			draw_circle(base + Vector2(tilt, -47), 4.8, ember if moving else copper)
 			prims += 15
 
-		# 3. Carriage deck, forged obsidian-bronze guardrail stanchions & meshing pinion drive gear
+		# 3. Hand-Drawn Obsidian-Bronze Funicular Carriage (A-022) + dynamic drive pinion, lantern & dispatch lever
 		var cab := carriage_body.position if is_instance_valid(carriage_body) else start_pos
 		var hw := deck_width * 0.5
-		# Overhead haulage trolley & A-frame suspension struts
-		draw_rect(Rect2(cab.x - 14.0, cab.y - 61.0, 28.0, 10.0), dark)
-		draw_rect(Rect2(cab.x - 11.0, cab.y - 59.0, 22.0, 6.0), copper)
-		draw_line(cab + Vector2(-hw + 18, 0), cab + Vector2(-8, -54), dark, 4.6, false)
-		draw_line(cab + Vector2(hw - 18, 0), cab + Vector2(8, -54), dark, 4.6, false)
-		draw_line(cab + Vector2(-hw + 18, 0), cab + Vector2(-8, -54), bronze, 2.0, false)
-		draw_line(cab + Vector2(hw - 18, 0), cab + Vector2(8, -54), bronze, 2.0, false)
-		# Meshing central brass pinion drive gear biting into diagonal rack-rail + guide rollers
+		var cw := deck_width + 26.0
+		var ch := cw * (208.0 / 214.0)
+		var cab_art_rect := Rect2(cab.x - cw * 0.5, cab.y - ch * 0.6827, cw, ch)
+		var cab_art_drawn := GIMMICK_ART.draw_slice(self, "obsidian_funicular_carriage", "carriage", cab_art_rect, Color.WHITE)
+		if cab_art_drawn:
+			last_art_draws += 1
+			prims += 26
+		else:
+			# Overhead haulage trolley & A-frame suspension struts
+			draw_rect(Rect2(cab.x - 14.0, cab.y - 61.0, 28.0, 10.0), dark)
+			draw_rect(Rect2(cab.x - 11.0, cab.y - 59.0, 22.0, 6.0), copper)
+			draw_line(cab + Vector2(-hw + 18, 0), cab + Vector2(-8, -54), dark, 4.6, false)
+			draw_line(cab + Vector2(hw - 18, 0), cab + Vector2(8, -54), dark, 4.6, false)
+			draw_line(cab + Vector2(-hw + 18, 0), cab + Vector2(-8, -54), bronze, 2.0, false)
+			draw_line(cab + Vector2(hw - 18, 0), cab + Vector2(8, -54), bronze, 2.0, false)
+			for side: float in [-1.0, 1.0]:
+				var roller := Vector2(cab.x + side * (hw - 24.0), cab.y + deck_height + 4.5)
+				draw_circle(roller, 8.0, dark)
+				draw_circle(roller, 5.8, iron)
+				draw_arc(roller, 6.2, 0.0, TAU, 14, copper, 1.8, false)
+				var rspoke := Vector2.from_angle(wheel_angle * 1.8) * 4.5
+				draw_line(roller - rspoke, roller + rspoke, brass_hi, 1.3, false)
+				draw_circle(roller, 2.2, brass_hi)
+			# Beveled obsidian-iron carriage deck & rivets
+			draw_rect(Rect2(cab.x - hw, cab.y, deck_width, deck_height), dark)
+			draw_rect(Rect2(cab.x - hw + 2.0, cab.y + 2.0, deck_width - 4.0, deck_height - 4.0), iron)
+			draw_rect(Rect2(cab.x - hw + 4.0, cab.y + deck_height - 7.0, deck_width - 8.0, 5.0), bronze)
+			draw_line(Vector2(cab.x - hw, cab.y + 1.4), Vector2(cab.x + hw, cab.y + 1.4), brass_hi, 2.8, false)
+			for rv_i in 5:
+				var rvx := lerpf(cab.x - hw + 10.0, cab.x + hw - 10.0, float(rv_i) / 4.0)
+				draw_circle(Vector2(rvx, cab.y + deck_height - 4.5), 1.7, brass_hi)
+			# Forged obsidian-bronze guardrail stanchions on both flanks
+			for side: float in [-1.0, 1.0]:
+				var outer_x: float = cab.x + side * (hw - 6.0)
+				var inner_x: float = cab.x + side * (hw - 34.0)
+				draw_line(Vector2(outer_x, cab.y), Vector2(outer_x, cab.y - 32.0), dark, 5.0, false)
+				draw_line(Vector2(outer_x, cab.y), Vector2(outer_x, cab.y - 32.0), bronze, 2.4, false)
+				draw_line(Vector2(inner_x, cab.y), Vector2(inner_x, cab.y - 26.0), dark, 4.2, false)
+				draw_line(Vector2(inner_x, cab.y), Vector2(inner_x, cab.y - 26.0), bronze, 2.0, false)
+				draw_line(Vector2(outer_x, cab.y - 30.0), Vector2(inner_x, cab.y - 26.0), dark, 4.2, false)
+				draw_line(Vector2(outer_x, cab.y - 30.0), Vector2(inner_x, cab.y - 26.0), copper, 2.2, false)
+				draw_line(Vector2(outer_x, cab.y - 16.0), Vector2(inner_x, cab.y - 16.0), copper.darkened(0.18), 1.8, false)
+				draw_circle(Vector2(outer_x, cab.y - 33.0), 3.2, brass_hi)
+			prims += 34
+		# Dynamic meshing central brass pinion drive gear biting into diagonal rack-rail
 		var pinion_c := Vector2(cab.x, cab.y + deck_height + 5.5)
-		draw_rect(Rect2(cab.x - 18.0, cab.y + deck_height - 3.0, 36.0, 11.0), dark)
+		if not cab_art_drawn:
+			draw_rect(Rect2(cab.x - 18.0, cab.y + deck_height - 3.0, 36.0, 11.0), dark)
 		CraftDraw.draw_gear_wheel(self, pinion_c, 11.0, 10, wheel_angle * 1.45, dark, bronze, copper, brass_hi, ember)
-		for side: float in [-1.0, 1.0]:
-			var roller := Vector2(cab.x + side * (hw - 24.0), cab.y + deck_height + 4.5)
-			draw_circle(roller, 8.0, dark)
-			draw_circle(roller, 5.8, iron)
-			draw_arc(roller, 6.2, 0.0, TAU, 14, copper, 1.8, false)
-			var rspoke := Vector2.from_angle(wheel_angle * 1.8) * 4.5
-			draw_line(roller - rspoke, roller + rspoke, brass_hi, 1.3, false)
-			draw_circle(roller, 2.2, brass_hi)
-		# Beveled obsidian-iron carriage deck & rivets
-		draw_rect(Rect2(cab.x - hw, cab.y, deck_width, deck_height), dark)
-		draw_rect(Rect2(cab.x - hw + 2.0, cab.y + 2.0, deck_width - 4.0, deck_height - 4.0), iron)
-		draw_rect(Rect2(cab.x - hw + 4.0, cab.y + deck_height - 7.0, deck_width - 8.0, 5.0), bronze)
-		draw_line(Vector2(cab.x - hw, cab.y + 1.4), Vector2(cab.x + hw, cab.y + 1.4), brass_hi, 2.8, false)
-		for rv_i in 5:
-			var rvx := lerpf(cab.x - hw + 10.0, cab.x + hw - 10.0, float(rv_i) / 4.0)
-			draw_circle(Vector2(rvx, cab.y + deck_height - 4.5), 1.7, brass_hi)
-		# Forged obsidian-bronze guardrail stanchions on both flanks
-		for side: float in [-1.0, 1.0]:
-			var outer_x: float = cab.x + side * (hw - 6.0)
-			var inner_x: float = cab.x + side * (hw - 34.0)
-			draw_line(Vector2(outer_x, cab.y), Vector2(outer_x, cab.y - 32.0), dark, 5.0, false)
-			draw_line(Vector2(outer_x, cab.y), Vector2(outer_x, cab.y - 32.0), bronze, 2.4, false)
-			draw_line(Vector2(inner_x, cab.y), Vector2(inner_x, cab.y - 26.0), dark, 4.2, false)
-			draw_line(Vector2(inner_x, cab.y), Vector2(inner_x, cab.y - 26.0), bronze, 2.0, false)
-			draw_line(Vector2(outer_x, cab.y - 30.0), Vector2(inner_x, cab.y - 26.0), dark, 4.2, false)
-			draw_line(Vector2(outer_x, cab.y - 30.0), Vector2(inner_x, cab.y - 26.0), copper, 2.2, false)
-			draw_line(Vector2(outer_x, cab.y - 16.0), Vector2(inner_x, cab.y - 16.0), copper.darkened(0.18), 1.8, false)
-			draw_circle(Vector2(outer_x, cab.y - 33.0), 3.2, brass_hi)
-		# 4. Swaying amber carriage lantern suspended from forged gooseneck bracket
+		# 4. Dynamic swaying amber carriage lantern overlay & dispatch lever
 		var hook_pt := cab + Vector2(-hw * 0.36, -34.0)
-		draw_line(cab + Vector2(-hw + 20.0, -24.0), hook_pt, dark, 3.6, false)
-		draw_line(cab + Vector2(-hw + 20.0, -24.0), hook_pt, bronze, 1.8, false)
+		if not cab_art_drawn:
+			draw_line(cab + Vector2(-hw + 20.0, -24.0), hook_pt, dark, 3.6, false)
+			draw_line(cab + Vector2(-hw + 20.0, -24.0), hook_pt, bronze, 1.8, false)
 		var l_dir := Vector2(sin(lantern_sway), cos(lantern_sway))
 		var l_perp := Vector2(l_dir.y, -l_dir.x)
 		var l_top := hook_pt + l_dir * 6.0
@@ -902,7 +950,7 @@ class FunicularCarriage extends Node2D:
 		draw_line(lv_base, lv_tip, dark, 4.8, false)
 		draw_line(lv_base, lv_tip, copper, 2.4, false)
 		draw_circle(lv_tip, 4.8, ember if moving else brass_hi)
-		prims += 48
+		prims += 16
 		_last_primitive_count = prims
 
 
@@ -917,6 +965,7 @@ class ClockworkConveyor extends Node2D:
 	var last_draw_culled := false
 	var _last_onscreen := false
 	var _last_primitive_count := 0
+	var last_art_draws := 0
 
 	func _local_draw_bounds() -> Rect2:
 		return Rect2(-24.0, -20.0, belt_rect.size.x + 48.0, belt_rect.size.y + 40.0)
@@ -989,8 +1038,10 @@ class ClockworkConveyor extends Node2D:
 		if not onscreen:
 			last_draw_culled = true
 			_last_primitive_count = 0
+			last_art_draws = 0
 			return
 		last_draw_culled = false
+		last_art_draws = 0
 		var prims := 0
 		var dark := Color(0.07, 0.08, 0.13, 0.98)
 		var housing := Color(0.20, 0.23, 0.32, 0.96)
@@ -1001,24 +1052,36 @@ class ClockworkConveyor extends Node2D:
 		var crimson := Color(0.86, 0.28, 0.36, 0.90)
 		var r := h * 0.5
 
-		# 1. Belt girder casing, tensioner collars & tensioner frame rivets
-		draw_rect(Rect2(0.0, 0.0, w, h), dark)
-		draw_rect(Rect2(4.0, 3.5, w - 8.0, h - 7.0), housing)
-		draw_rect(Rect2(r + 6.0, 5.5, maxf(8.0, w - (r + 6.0) * 2.0), h - 11.0), dark.lightened(0.05))
-		# Threaded bronze tensioner screw collars near both pulley housings
-		for tx_end: float in [r * 2.0 + 6.0, w - r * 2.0 - 12.0]:
-			draw_rect(Rect2(tx_end, 4.0, 6.0, h - 8.0), copper)
-			draw_line(Vector2(tx_end + 3.0, 5.0), Vector2(tx_end + 3.0, h - 5.0), brass_hi, 1.4, false)
-		# Evenly spaced tensioner frame rivets along upper & lower girder rails
-		var riv_x := r * 2.0 + 18.0
-		while riv_x < w - r * 2.0 - 16.0:
-			draw_circle(Vector2(riv_x, 5.2), 1.6, dark)
-			draw_circle(Vector2(riv_x, 5.2), 1.0, brass_hi)
-			draw_circle(Vector2(riv_x, h - 5.2), 1.6, dark)
-			draw_circle(Vector2(riv_x, h - 5.2), 1.0, copper.lightened(0.18))
-			riv_x += 26.0
-			prims += 4
-		prims += 7
+		# 1. Hand-Drawn Cathedral Clockwork Conveyor Casing (A-023) with safe procedural fallback
+		var conv_tex := GIMMICK_ART.texture("crown_clockwork_conveyor_pendulum")
+		if conv_tex != null:
+			var seg_count := maxi(1, int(round(w / 170.0)))
+			var total_span := w + 16.0
+			var seg_w := total_span / float(seg_count)
+			var body_h := clampf(seg_w * (151.0 / 214.0) * 0.85, 58.0, 96.0)
+			var top_y := -body_h * 0.397
+			for seg_i in seg_count:
+				var seg_rect := Rect2(-8.0 + float(seg_i) * seg_w, top_y, seg_w + 1.0, body_h)
+				if GIMMICK_ART.draw_slice(self, "crown_clockwork_conveyor_pendulum", "conveyor", seg_rect, Color.WHITE):
+					last_art_draws += 1
+					prims += 12
+		else:
+			# Belt girder casing, tensioner collars & tensioner frame rivets
+			draw_rect(Rect2(0.0, 0.0, w, h), dark)
+			draw_rect(Rect2(4.0, 3.5, w - 8.0, h - 7.0), housing)
+			draw_rect(Rect2(r + 6.0, 5.5, maxf(8.0, w - (r + 6.0) * 2.0), h - 11.0), dark.lightened(0.05))
+			for tx_end: float in [r * 2.0 + 6.0, w - r * 2.0 - 12.0]:
+				draw_rect(Rect2(tx_end, 4.0, 6.0, h - 8.0), copper)
+				draw_line(Vector2(tx_end + 3.0, 5.0), Vector2(tx_end + 3.0, h - 5.0), brass_hi, 1.4, false)
+			var riv_x := r * 2.0 + 18.0
+			while riv_x < w - r * 2.0 - 16.0:
+				draw_circle(Vector2(riv_x, 5.2), 1.6, dark)
+				draw_circle(Vector2(riv_x, 5.2), 1.0, brass_hi)
+				draw_circle(Vector2(riv_x, h - 5.2), 1.6, dark)
+				draw_circle(Vector2(riv_x, h - 5.2), 1.0, copper.lightened(0.18))
+				riv_x += 26.0
+				prims += 4
+			prims += 7
 
 		# 2. Moving articulated brass tread plates along top carry run & bottom return run
 		var tread_step := 20.0
@@ -1079,6 +1142,7 @@ class GearPendulumPerch extends Node2D:
 	var last_draw_culled := false
 	var _last_onscreen := false
 	var _last_primitive_count := 0
+	var last_art_draws := 0
 
 	func _local_draw_bounds() -> Rect2:
 		var reach_x := sin(max_angle_rad) * arm_length + deck_width * 0.5 + 48.0
@@ -1174,8 +1238,10 @@ class GearPendulumPerch extends Node2D:
 		if not onscreen:
 			last_draw_culled = true
 			_last_primitive_count = 0
+			last_art_draws = 0
 			return
 		last_draw_culled = false
+		last_art_draws = 0
 		var prims := 0
 		var dark := Color(0.07, 0.08, 0.13, 0.97)
 		var frame := Color(0.26, 0.30, 0.40, 0.95)
@@ -1196,9 +1262,19 @@ class GearPendulumPerch extends Node2D:
 			var lim_dir := Vector2(sin(lim_sign * max_angle_rad), cos(lim_sign * max_angle_rad))
 			draw_line(pivot + lim_dir * (arm_length - 6.0), pivot + lim_dir * (arm_length + 6.0), Color(brass.r, brass.g, brass.b, 0.42), 2.0, false)
 
-		# 2. Pivot escapement crown wheel & anchor pallet fork
-		draw_rect(Rect2(pivot.x - 16.0, pivot.y - 28.0, 32.0, 10.0), dark)
-		draw_rect(Rect2(pivot.x - 12.0, pivot.y - 26.0, 24.0, 6.0), bronze)
+		# 2. Hand-Drawn Pivot Escapement Housing (A-023) + live rotating crown wheel & pallet fork
+		if GIMMICK_ART.draw_slice(
+			self,
+			"crown_clockwork_conveyor_pendulum",
+			"pendulum_pivot",
+			Rect2(pivot.x - 36.0, pivot.y - 46.0, 64.0, 88.0),
+			Color.WHITE
+		):
+			last_art_draws += 1
+			prims += 8
+		else:
+			draw_rect(Rect2(pivot.x - 16.0, pivot.y - 28.0, 32.0, 10.0), dark)
+			draw_rect(Rect2(pivot.x - 12.0, pivot.y - 26.0, 24.0, 6.0), bronze)
 		CraftDraw.draw_gear_wheel(self, pivot, 17.0, 12, -current_angle * 2.2, dark, frame, brass, brass_hi, crimson)
 		# Escapement anchor pallet fork engaging the crown wheel top teeth
 		var pallet_tilt := current_angle * 0.35
@@ -1245,25 +1321,34 @@ class GearPendulumPerch extends Node2D:
 		draw_line(weight_c + arm_dir * 12.0, finial_tip, brass_hi, 1.8, false)
 		prims += 10
 
-		# 5. Gimbal-leveled horizontal pilgrim standing deck (always level!)
+		# 5. Hand-Drawn Gimbal-Leveled Hanging Perch Cradle (A-023) with safe procedural fallback
 		var hw := deck_width * 0.5
-		# Gimbal trunnion ring & suspension yokes cradling deck center
-		draw_circle(gimbal, 18.0, dark)
-		draw_arc(gimbal, 15.5, 0.0, TAU, 20, brass, 2.6, false)
-		draw_arc(gimbal, 9.5, 0.0, TAU, 16, crimson, 1.6, false)
-		draw_rect(Rect2(bob.x - hw, bob.y, deck_width, deck_height), dark)
-		draw_rect(Rect2(bob.x - hw + 2.0, bob.y + 2.0, deck_width - 4.0, deck_height - 4.0), frame)
-		# Inlaid silver-bone pilgrim trim & chamfered bronze end-caps
-		draw_rect(Rect2(bob.x - hw, bob.y, 12.0, deck_height), bronze)
-		draw_rect(Rect2(bob.x + hw - 12.0, bob.y, 12.0, deck_height), bronze)
-		draw_line(Vector2(bob.x - hw, bob.y + 1.4), Vector2(bob.x + hw, bob.y + 1.4), brass_hi, 2.8, false)
-		draw_line(Vector2(bob.x - hw + 14.0, bob.y + deck_height - 3.5), Vector2(bob.x + hw - 14.0, bob.y + deck_height - 3.5), bone, 1.5, false)
-		# Gimbal trunnion pivot pins & flank rivets
-		draw_circle(gimbal, 3.6, brass_hi)
-		for rx: float in [bob.x - hw + 6.0, bob.x - hw * 0.48, bob.x + hw * 0.48, bob.x + hw - 6.0]:
-			draw_circle(Vector2(rx, bob.y + deck_height * 0.5), 2.3, dark)
-			draw_circle(Vector2(rx, bob.y + deck_height * 0.5), 1.4, brass_hi)
-		prims += 18
+		var perch_w := deck_width + 18.0
+		var perch_h := clampf(perch_w * (85.0 / 74.0) * 0.66, 72.0, 118.0)
+		var perch_rect := Rect2(bob.x - perch_w * 0.5, bob.y - perch_h * 0.612, perch_w, perch_h)
+		if GIMMICK_ART.draw_slice(self, "crown_clockwork_conveyor_pendulum", "pendulum_perch", perch_rect, Color.WHITE):
+			last_art_draws += 1
+			draw_line(Vector2(bob.x - hw + 6.0, bob.y + 1.2), Vector2(bob.x + hw - 6.0, bob.y + 1.2), brass_hi, 2.0, false)
+			draw_circle(gimbal, 3.6, brass_hi)
+			prims += 16
+		else:
+			# Gimbal trunnion ring & suspension yokes cradling deck center
+			draw_circle(gimbal, 18.0, dark)
+			draw_arc(gimbal, 15.5, 0.0, TAU, 20, brass, 2.6, false)
+			draw_arc(gimbal, 9.5, 0.0, TAU, 16, crimson, 1.6, false)
+			draw_rect(Rect2(bob.x - hw, bob.y, deck_width, deck_height), dark)
+			draw_rect(Rect2(bob.x - hw + 2.0, bob.y + 2.0, deck_width - 4.0, deck_height - 4.0), frame)
+			# Inlaid silver-bone pilgrim trim & chamfered bronze end-caps
+			draw_rect(Rect2(bob.x - hw, bob.y, 12.0, deck_height), bronze)
+			draw_rect(Rect2(bob.x + hw - 12.0, bob.y, 12.0, deck_height), bronze)
+			draw_line(Vector2(bob.x - hw, bob.y + 1.4), Vector2(bob.x + hw, bob.y + 1.4), brass_hi, 2.8, false)
+			draw_line(Vector2(bob.x - hw + 14.0, bob.y + deck_height - 3.5), Vector2(bob.x + hw - 14.0, bob.y + deck_height - 3.5), bone, 1.5, false)
+			# Gimbal trunnion pivot pins & flank rivets
+			draw_circle(gimbal, 3.6, brass_hi)
+			for rx: float in [bob.x - hw + 6.0, bob.x - hw * 0.48, bob.x + hw * 0.48, bob.x + hw - 6.0]:
+				draw_circle(Vector2(rx, bob.y + deck_height * 0.5), 2.3, dark)
+				draw_circle(Vector2(rx, bob.y + deck_height * 0.5), 1.4, brass_hi)
+			prims += 18
 		_last_primitive_count = prims
 
 
@@ -1286,6 +1371,7 @@ class ResonancePhaseBridge extends Node2D:
 	var last_draw_culled := false
 	var _last_onscreen := false
 	var _last_primitive_count := 0
+	var last_art_draws := 0
 
 	func _local_draw_bounds() -> Rect2:
 		return Rect2(-26.0, -34.0, bridge_rect.size.x + 52.0, bridge_rect.size.y + 68.0)
@@ -1363,8 +1449,10 @@ class ResonancePhaseBridge extends Node2D:
 		if not onscreen:
 			last_draw_culled = true
 			_last_primitive_count = 0
+			last_art_draws = 0
 			return
 		last_draw_culled = false
+		last_art_draws = 0
 		var prims := 0
 		var reduced_flash := CraftDraw.is_reduced_flash(self)
 		var mid := Vector2(w * 0.5, h * 0.5)
@@ -1396,38 +1484,45 @@ class ResonancePhaseBridge extends Node2D:
 			prims += 12
 
 		if solid_active:
-			# 2. Solid inlaid silver-bone harmonic bridge filigree + crisp pre-vanish chime flicker tell
+			# 2. Hand-Drawn Solid Resonance Phase Bridge (A-024) + dynamic pre-vanish harmonic tells
 			var pulse_freq := 10.0 if reduced_flash else 24.0
 			var pulse := 0.5 + 0.5 * sin(elapsed * pulse_freq) if warning_active else 1.0
-			var fill_alpha := lerpf(0.58 if reduced_flash else 0.48, 0.95, pulse) if warning_active else 0.95
-			var fill_col := Color(0.18, 0.21, 0.31, fill_alpha)
+			var fill_alpha := lerpf(0.58 if reduced_flash else 0.48, 0.98, pulse) if warning_active else 0.98
 			var edge_col := crimson.lerp(brass, pulse) if warning_active else bone
-			draw_rect(Rect2(8.0, 0.0, w - 16.0, h), Color(dark.r, dark.g, dark.b, fill_alpha))
-			draw_rect(Rect2(10.0, 2.0, w - 20.0, h - 4.0), fill_col)
-			draw_line(Vector2(8.0, 1.5), Vector2(w - 8.0, 1.5), edge_col, 2.8, false)
-			draw_line(Vector2(8.0, h - 1.5), Vector2(w - 8.0, h - 1.5), Color(silver.r, silver.g, silver.b, fill_alpha * 0.78), 1.6, false)
-			# Inlaid silver-bone diamond filigree lattice spanning bridge interior
-			var fil_step := 24.0
-			var fx := 18.0
-			var fil_col := Color(bone.r, bone.g, bone.b, fill_alpha * 0.65)
-			while fx < w - 26.0:
-				var diamond := PackedVector2Array([
-					Vector2(fx, h * 0.5),
-					Vector2(fx + fil_step * 0.5, 3.5),
-					Vector2(fx + fil_step, h * 0.5),
-					Vector2(fx + fil_step * 0.5, h - 3.5),
-					Vector2(fx, h * 0.5),
-				])
-				draw_polyline(diamond, fil_col, 1.3, false)
-				fx += fil_step
-				prims += 1
-			# Twin taut harmonic crimson resonance cords
+			var solid_h := clampf(h * 2.55, 44.0, 64.0)
+			var solid_rect := Rect2(2.0, -solid_h * 0.360, w - 4.0, solid_h)
+			var solid_tint := Color(1.0, 0.88 if warning_active else 1.0, 0.88 if warning_active else 1.0, fill_alpha)
+			if GIMMICK_ART.draw_slice(self, "crown_phase_bridge_gale_vent", "phase_solid", solid_rect, solid_tint):
+				last_art_draws += 1
+				draw_line(Vector2(8.0, 1.2), Vector2(w - 8.0, 1.2), edge_col, 2.2, false)
+				prims += 12
+			else:
+				var fill_col := Color(0.18, 0.21, 0.31, fill_alpha)
+				draw_rect(Rect2(8.0, 0.0, w - 16.0, h), Color(dark.r, dark.g, dark.b, fill_alpha))
+				draw_rect(Rect2(10.0, 2.0, w - 20.0, h - 4.0), fill_col)
+				draw_line(Vector2(8.0, 1.5), Vector2(w - 8.0, 1.5), edge_col, 2.8, false)
+				draw_line(Vector2(8.0, h - 1.5), Vector2(w - 8.0, h - 1.5), Color(silver.r, silver.g, silver.b, fill_alpha * 0.78), 1.6, false)
+				var fil_step := 24.0
+				var fx := 18.0
+				var fil_col := Color(bone.r, bone.g, bone.b, fill_alpha * 0.65)
+				while fx < w - 26.0:
+					var diamond := PackedVector2Array([
+						Vector2(fx, h * 0.5),
+						Vector2(fx + fil_step * 0.5, 3.5),
+						Vector2(fx + fil_step, h * 0.5),
+						Vector2(fx + fil_step * 0.5, h - 3.5),
+						Vector2(fx, h * 0.5),
+					])
+					draw_polyline(diamond, fil_col, 1.3, false)
+					fx += fil_step
+					prims += 1
+			# Twin taut harmonic crimson resonance cords overlaid
 			for s_i in 2:
 				var sy := 6.0 + float(s_i) * 8.0
 				var amp := (2.6 if not reduced_flash else 1.2) if warning_active else 0.4
 				var jitter := sin(elapsed * 36.0 + float(s_i) * 2.1) * amp
-				draw_line(Vector2(10.0, sy), Vector2(w * 0.5, sy + jitter), Color(crimson.r, crimson.g, crimson.b, fill_alpha), 1.5, false)
-				draw_line(Vector2(w * 0.5, sy + jitter), Vector2(w - 10.0, sy), Color(crimson.r, crimson.g, crimson.b, fill_alpha), 1.5, false)
+				draw_line(Vector2(10.0, sy), Vector2(w * 0.5, sy + jitter), Color(crimson.r, crimson.g, crimson.b, fill_alpha * 0.85), 1.5, false)
+				draw_line(Vector2(w * 0.5, sy + jitter), Vector2(w - 10.0, sy), Color(crimson.r, crimson.g, crimson.b, fill_alpha * 0.85), 1.5, false)
 			# Central bronze chime-medallion inlay & pre-vanish chime flicker tell
 			draw_circle(mid, 5.2, dark)
 			draw_circle(mid, 3.4, crimson if warning_active else brass)
@@ -1441,26 +1536,32 @@ class ResonancePhaseBridge extends Node2D:
 				prims += 2
 			prims += 10
 		else:
-			# 3. Phase-out state: translucent ghost-thread lattice & rematerialize chord telegraph
+			# 3. Phase-out state: Hand-Drawn Ghost Resonance Bridge (A-024) + rematerialize dial telegraph
 			var tele_freq := 10.0 if reduced_flash else 20.0
 			var tele_boost := (0.5 + 0.5 * sin(elapsed * tele_freq)) if rematerialize_telegraph else 0.0
 			var ghost_col := ghost.lerp(Color(0.94, 0.82, 0.50, 0.52 if reduced_flash else 0.76), tele_boost)
-			var thread_col := Color(ghost_col.r, ghost_col.g, ghost_col.b, ghost_col.a * 0.68)
-			var dash_x := 10.0
-			while dash_x < w - 14.0:
-				var end_x := minf(w - 10.0, dash_x + 12.0)
-				draw_line(Vector2(dash_x, 1.5), Vector2(end_x, 1.5), ghost_col, 2.0, false)
-				draw_line(Vector2(dash_x, h - 1.5), Vector2(end_x, h - 1.5), ghost_col, 1.4, false)
-				dash_x += 20.0
-				prims += 2
-			# Translucent cross-woven ghost-thread lattice across non-solid span
-			var lat_x := 14.0
-			while lat_x < w - 24.0:
-				var nx := minf(w - 12.0, lat_x + 22.0)
-				draw_line(Vector2(lat_x, 2.5), Vector2(nx, h - 2.5), thread_col, 1.1, false)
-				draw_line(Vector2(lat_x, h - 2.5), Vector2(nx, 2.5), thread_col, 1.1, false)
-				lat_x += 22.0
-				prims += 2
+			var ghost_h := clampf(h * 2.35, 40.0, 58.0)
+			var ghost_rect := Rect2(2.0, -ghost_h * 0.416, w - 4.0, ghost_h)
+			var ghost_tint := Color(0.82, 0.92, 1.0, 0.48).lerp(Color(1.0, 0.94, 0.72, 0.74 if not reduced_flash else 0.58), tele_boost)
+			if GIMMICK_ART.draw_slice(self, "crown_phase_bridge_gale_vent", "phase_ghost", ghost_rect, ghost_tint):
+				last_art_draws += 1
+				prims += 10
+			else:
+				var thread_col := Color(ghost_col.r, ghost_col.g, ghost_col.b, ghost_col.a * 0.68)
+				var dash_x := 10.0
+				while dash_x < w - 14.0:
+					var end_x := minf(w - 10.0, dash_x + 12.0)
+					draw_line(Vector2(dash_x, 1.5), Vector2(end_x, 1.5), ghost_col, 2.0, false)
+					draw_line(Vector2(dash_x, h - 1.5), Vector2(end_x, h - 1.5), ghost_col, 1.4, false)
+					dash_x += 20.0
+					prims += 2
+				var lat_x := 14.0
+				while lat_x < w - 24.0:
+					var nx := minf(w - 12.0, lat_x + 22.0)
+					draw_line(Vector2(lat_x, 2.5), Vector2(nx, h - 2.5), thread_col, 1.1, false)
+					draw_line(Vector2(lat_x, h - 2.5), Vector2(nx, 2.5), thread_col, 1.1, false)
+					lat_x += 22.0
+					prims += 2
 			var ghost_dur := maxf(0.01, beat_period * (1.0 - solid_ratio))
 			var ghost_elapsed := fposmod(elapsed + phase_offset * beat_period, beat_period) - beat_period * solid_ratio
 			var dial_ratio := clampf(ghost_elapsed / ghost_dur, 0.0, 1.0)
