@@ -2,6 +2,7 @@ extends RefCounted
 ## WP-R12-2: Pilgrim Bag velvet reliquary specimen stage, forged bone-needle
 ## category signets, currency silk-cord framing, and illuminated journal folio.
 const MOTION := preload("res://scripts/decorative_motion.gd")
+const LOOM_BAG_ART_PATH := "res://scripts/ui_loom_bag_art.gd"
 
 ## Named palette constants (U01 palette contract; zero inline literal text colours).
 const PAL_INK := Color("091719")
@@ -59,6 +60,7 @@ static func mount(ui: Node) -> void:
 		reliquary.position = Vector2.ZERO
 		reliquary.size = ui.bag.size
 		reliquary.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		reliquary.focus_mode = Control.FOCUS_NONE
 		ui.bag.add_child(reliquary)
 	var folio := ui.bag.get_node_or_null("JournalFolioChrome") as JournalFolioChrome
 	if folio == null:
@@ -67,6 +69,7 @@ static func mount(ui: Node) -> void:
 		folio.position = Vector2.ZERO
 		folio.size = ui.bag.size
 		folio.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		folio.focus_mode = Control.FOCUS_NONE
 		folio.visible = false
 		ui.bag.add_child(folio)
 	# Keep both ornamental layers right after the frame and wells, strictly behind icons, labels and buttons.
@@ -155,8 +158,31 @@ class BagReliquaryChrome extends Control:
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		focus_mode = Control.FOCUS_NONE
 		set_process(false)
 		resized.connect(queue_redraw)
+
+	static var _art_script_present := -1
+
+	static func _loom_bag_art() -> Variant:
+		if _art_script_present == -1:
+			_art_script_present = 1 if ResourceLoader.exists(LOOM_BAG_ART_PATH) else 0
+		if _art_script_present == 0:
+			return null
+		return load(LOOM_BAG_ART_PATH)
+
+	func using_hand_drawn_art() -> bool:
+		var art: Variant = _loom_bag_art()
+		return art != null and (art.bag_stage_sheet() as Texture2D) != null
+
+	func _is_reduced_flash() -> bool:
+		var art: Variant = _loom_bag_art()
+		if art == null:
+			return false
+		var ui := _host_ui()
+		if ui != null:
+			return bool(art.is_reduced_flash(ui))
+		return bool(art.is_reduced_flash(self))
 
 	func _notification(what: int) -> void:
 		if what == NOTIFICATION_TRANSLATION_CHANGED:
@@ -424,7 +450,7 @@ class BagReliquaryChrome extends Control:
 			c + Vector2(-radius * 0.72, 0.0),
 			c + Vector2(0.0, -radius),
 		])
-		draw_polyline(pts, tint, width, true)
+		draw_polyline(pts, tint, width, false)
 
 	func _draw_filled_diamond(c: Vector2, radius: float, tint: Color) -> void:
 		var pts := PackedVector2Array([
@@ -451,9 +477,9 @@ class BagReliquaryChrome extends Control:
 		draw_colored_polygon(outer, Color(PAL_FORGED_SLATE, 0.88))
 		var edge := outer.duplicate()
 		edge.append(outer[0])
-		draw_polyline(edge, Color(PAL_BRASS, 0.78), 1.05, true)
-		draw_line(corner + Vector2(sx * 2.0, sy * 2.0), corner + Vector2(sx * 14.0, sy * 2.0), Color(PAL_SILVER_EDGE, 0.45), 0.7, true)
-		draw_line(corner + Vector2(sx * 2.0, sy * 2.0), corner + Vector2(sx * 2.0, sy * 14.0), Color(PAL_SILVER_EDGE, 0.45), 0.7, true)
+		draw_polyline(edge, Color(PAL_BRASS, 0.78), 1.05, false)
+		draw_line(corner + Vector2(sx * 2.0, sy * 2.0), corner + Vector2(sx * 14.0, sy * 2.0), Color(PAL_SILVER_EDGE, 0.45), 0.7, false)
+		draw_line(corner + Vector2(sx * 2.0, sy * 2.0), corner + Vector2(sx * 2.0, sy * 14.0), Color(PAL_SILVER_EDGE, 0.45), 0.7, false)
 		_draw_rivet(corner + Vector2(sx * 6.5, sy * 6.5), 1.65, true)
 		draw_circle(corner + Vector2(sx * 14.5, sy * 3.0), 1.0, Color(accent, 0.72))
 		draw_circle(corner + Vector2(sx * 3.0, sy * 14.5), 1.0, Color(accent, 0.72))
@@ -466,9 +492,9 @@ class BagReliquaryChrome extends Control:
 		var inner := rect.grow(-2.0)
 		draw_rect(inner, Color(PAL_VELVET_RELIQUARY, 0.32 if not is_journal else 0.16))
 		# Outer cold-iron & inner engraved antique-brass double reliquary border.
-		draw_rect(rect, Color(PAL_COLD_IRON, 0.62 if not is_journal else 0.42), false, 1.25, true)
+		draw_rect(rect, Color(PAL_COLD_IRON, 0.62 if not is_journal else 0.42), false, 1.25, false)
 		var brass_inset := rect.grow(-4.0)
-		draw_rect(brass_inset, Color(PAL_BRASS, 0.56 if not is_journal else 0.34), false, 0.85, true)
+		draw_rect(brass_inset, Color(PAL_BRASS, 0.56 if not is_journal else 0.34), false, 0.85, false)
 		# Four forged corner spandrels with antique-brass rivets.
 		_draw_corner_spandrel(rect.position, 1.0, 1.0, accent)
 		_draw_corner_spandrel(Vector2(rect.end.x, rect.position.y), -1.0, 1.0, accent)
@@ -487,7 +513,7 @@ class BagReliquaryChrome extends Control:
 		draw_colored_polygon(keystone, PAL_FORGED_SLATE)
 		var key_closed := keystone.duplicate()
 		key_closed.append(keystone[0])
-		draw_polyline(key_closed, PAL_BRASS, 0.9, true)
+		draw_polyline(key_closed, PAL_BRASS, 0.9, false)
 		_draw_filled_diamond(Vector2(mid_x, rect.position.y + 1.0), 2.2, accent if specimen_family != "empty" else PAL_COLD_IRON)
 		# Soft radial warm-amber museum pedestal halo behind ui.bag_icon.
 		_draw_specimen_pedestal(accent)
@@ -497,13 +523,42 @@ class BagReliquaryChrome extends Control:
 	func _draw_specimen_pedestal(accent: Color) -> void:
 		var c := icon_center
 		var has_item := specimen_family != "empty"
+		var reduced_flash := _is_reduced_flash()
 		var breath := 0.0
 		if has_item and MOTION.enabled:
 			breath = sin(_pulse_elapsed * TAU * 0.55) * 0.045
 		var bloom_boost := 0.0
-		if has_item and _halo_bloom_timer > 0.0 and MOTION.enabled:
+		if has_item and _halo_bloom_timer > 0.0 and MOTION.enabled and not reduced_flash:
 			var bt := clampf(_halo_bloom_timer / HALO_BLOOM_SECONDS, 0.0, 1.0)
 			bloom_boost = sin(bt * PI) * 0.14
+		var art: Variant = _loom_bag_art()
+		var stage_sheet: Texture2D = art.bag_stage_sheet() as Texture2D if art != null else null
+		if stage_sheet != null:
+			var stage_src: Rect2 = art.BAG_STAGE_RECTS["stage"] as Rect2
+			var stage_h := 132.0
+			var stage_w := stage_h * (stage_src.size.x / maxf(1.0, stage_src.size.y))
+			var stage_dst := Rect2(c.x - stage_w * 0.5, WELL_RECT.position.y + 3.0, stage_w, stage_h)
+			var stage_tint := Color.WHITE if has_item else Color(0.76, 0.78, 0.82, 0.76)
+			draw_texture_rect_region(stage_sheet, stage_dst, stage_src, stage_tint)
+			if has_item:
+				var halo_mix := PAL_AMBER_WARM.lerp(accent, 0.48)
+				for step in 5:
+					var u := float(step) / 4.0
+					var radius := lerpf(44.0, 14.0, u) * (1.0 + breath)
+					var falloff := (0.025 + 0.045 * u * u) + bloom_boost * (1.0 - u * 0.5) * 0.55
+					draw_circle(c, radius, Color(halo_mix, clampf(falloff, 0.015, 0.16)))
+			if is_wish_deliverable or is_pinned:
+				var badge_tint := PAL_GOLD if is_wish_deliverable else PAL_THREAD
+				var plinth_y := c.y + 45.0
+				_draw_diamond(Vector2(c.x - 68.0, plinth_y), 3.0, badge_tint, 0.95)
+				_draw_diamond(Vector2(c.x + 68.0, plinth_y), 3.0, badge_tint, 0.95)
+			var signet_source := specimen_family if specimen_family in ["tools", "relics", "materials", "quest"] else active_category
+			var signet_key: String = String(art.category_to_signet_key(signet_source))
+			var signet_src: Rect2 = art.BAG_STAGE_RECTS[signet_key] as Rect2
+			var plaque_c := Vector2(1042.0, 174.0)
+			draw_circle(plaque_c + Vector2(1.0, 1.5), 20.0, Color(PAL_INK, 0.52))
+			art.draw_slice_centered(self, stage_sheet, signet_src, plaque_c, Vector2(38.0, 38.0), Color.WHITE if has_item else Color(0.80, 0.82, 0.86, 0.82))
+			return
 		# Recessed circular velvet showcase medallion behind the icon.
 		draw_circle(c, 55.0, Color(PAL_INK, 0.42))
 		if has_item:
@@ -515,17 +570,17 @@ class BagReliquaryChrome extends Control:
 				var ring_color := halo_mix.lerp(PAL_AMBER_WARM, u * 0.55)
 				draw_circle(c, radius, Color(ring_color, clampf(falloff, 0.02, 0.28)))
 			# Engraved circular museum astrolabe plinth rings & cardinal ticks.
-			draw_arc(c, 47.0, 0.0, TAU, 44, Color(PAL_BRASS, 0.48), 0.95, true)
-			draw_arc(c, 42.0, 0.0, TAU, 40, Color(accent, 0.40), 0.75, true)
-			draw_arc(c, 52.0, -PI * 0.85, -PI * 0.15, 20, Color(PAL_COPPER, 0.36), 0.7, true)
-			draw_arc(c, 52.0, PI * 0.15, PI * 0.85, 20, Color(PAL_COPPER, 0.36), 0.7, true)
+			draw_arc(c, 47.0, 0.0, TAU, 44, Color(PAL_BRASS, 0.48), 0.95, false)
+			draw_arc(c, 42.0, 0.0, TAU, 40, Color(accent, 0.40), 0.75, false)
+			draw_arc(c, 52.0, -PI * 0.85, -PI * 0.15, 20, Color(PAL_COPPER, 0.36), 0.7, false)
+			draw_arc(c, 52.0, PI * 0.15, PI * 0.85, 20, Color(PAL_COPPER, 0.36), 0.7, false)
 			for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-				draw_line(c + dir * 43.0, c + dir * 50.0, Color(PAL_GOLD, 0.70), 1.0, true)
+				draw_line(c + dir * 43.0, c + dir * 50.0, Color(PAL_GOLD, 0.70), 1.0, false)
 			_draw_diamond(c + Vector2(-50.0, 0.0), 3.0, Color(accent, 0.78), 0.85)
 			_draw_diamond(c + Vector2(50.0, 0.0), 3.0, Color(accent, 0.78), 0.85)
 		else:
-			draw_arc(c, 45.0, 0.0, TAU, 36, Color(PAL_COLD_IRON, 0.30), 0.85, true)
-			draw_arc(c, 37.0, 0.0, TAU, 32, Color(PAL_COPPER, 0.22), 0.7, true)
+			draw_arc(c, 45.0, 0.0, TAU, 36, Color(PAL_COLD_IRON, 0.30), 0.85, false)
+			draw_arc(c, 37.0, 0.0, TAU, 32, Color(PAL_COPPER, 0.22), 0.7, false)
 		# Tapered forged-brass museum pedestal ledge below icon (y ≈ 258, cleanly above bag_name at y = 273).
 		var plinth_y := c.y + 45.0
 		var half_w := 62.0
@@ -536,8 +591,8 @@ class BagReliquaryChrome extends Control:
 			Vector2(c.x - half_w + 10.0, plinth_y + 4.5),
 		])
 		draw_colored_polygon(plinth, Color(PAL_BRASS_DARK, 0.76 if has_item else 0.42))
-		draw_line(Vector2(c.x - half_w - 8.0, plinth_y), Vector2(c.x + half_w + 8.0, plinth_y), Color(PAL_BRASS if has_item else PAL_COLD_IRON, 0.75 if has_item else 0.35), 1.05, true)
-		draw_line(Vector2(c.x - half_w + 10.0, plinth_y + 4.5), Vector2(c.x + half_w - 10.0, plinth_y + 4.5), Color(PAL_INK, 0.65), 1.0, true)
+		draw_line(Vector2(c.x - half_w - 8.0, plinth_y), Vector2(c.x + half_w + 8.0, plinth_y), Color(PAL_BRASS if has_item else PAL_COLD_IRON, 0.75 if has_item else 0.35), 1.05, false)
+		draw_line(Vector2(c.x - half_w + 10.0, plinth_y + 4.5), Vector2(c.x + half_w - 10.0, plinth_y + 4.5), Color(PAL_INK, 0.65), 1.0, false)
 		_draw_filled_diamond(Vector2(c.x, plinth_y + 2.0), 3.2, accent if has_item else PAL_COLD_IRON)
 		if is_wish_deliverable or is_pinned:
 			var badge_tint := PAL_GOLD if is_wish_deliverable else PAL_THREAD
@@ -550,9 +605,9 @@ class BagReliquaryChrome extends Control:
 		var left_x := rect.position.x + 22.0
 		var right_x := rect.end.x - 22.0
 		# Forged bone-needle horizontal shaft between item header/category (y<=340) and description (y>=354).
-		draw_line(Vector2(left_x + 7.0, y + 1.0), Vector2(right_x, y + 1.0), Color(PAL_INK, 0.55), 1.8, true)
-		draw_line(Vector2(left_x + 7.0, y), Vector2(mid_x - 10.0, y), Color(PAL_BONE, 0.72), 1.1, true)
-		draw_line(Vector2(mid_x + 10.0, y), Vector2(right_x - 7.0, y), Color(PAL_BONE, 0.72), 1.1, true)
+		draw_line(Vector2(left_x + 7.0, y + 1.0), Vector2(right_x, y + 1.0), Color(PAL_INK, 0.55), 1.8, false)
+		draw_line(Vector2(left_x + 7.0, y), Vector2(mid_x - 10.0, y), Color(PAL_BONE, 0.72), 1.1, false)
+		draw_line(Vector2(mid_x + 10.0, y), Vector2(right_x - 7.0, y), Color(PAL_BONE, 0.72), 1.1, false)
 		# Pointed right needle tip.
 		var tip := PackedVector2Array([
 			Vector2(right_x - 8.0, y - 2.0),
@@ -563,53 +618,53 @@ class BagReliquaryChrome extends Control:
 		# Left hollow needle-eye & delicate crimson silk thread tail.
 		var eye_c := Vector2(left_x + 3.0, y)
 		draw_circle(eye_c, 3.2, PAL_DARK_IRON)
-		draw_arc(eye_c, 3.2, 0.0, TAU, 14, Color(PAL_BONE, 0.80), 0.9, true)
+		draw_arc(eye_c, 3.2, 0.0, TAU, 14, Color(PAL_BONE, 0.80), 0.9, false)
 		draw_polyline(PackedVector2Array([
 			eye_c + Vector2(-7.0, 2.2),
 			eye_c + Vector2(-2.5, -1.2),
 			eye_c + Vector2(1.5, 0.4),
-		]), Color(PAL_THREAD, 0.85), 0.95, true)
+		]), Color(PAL_THREAD, 0.85), 0.95, false)
 		# Central engraved diamond filigree clasp.
 		_draw_filled_diamond(Vector2(mid_x, y), 4.6, PAL_DARK_IRON)
 		_draw_diamond(Vector2(mid_x, y), 4.8, PAL_BRASS if not detail_expanded else PAL_GOLD, 1.05)
 		_draw_filled_diamond(Vector2(mid_x, y), 2.2, accent if specimen_family != "empty" else PAL_COPPER)
 		# Flanking calligraphic tick curls.
-		draw_line(Vector2(mid_x - 16.0, y - 2.5), Vector2(mid_x - 11.0, y), Color(PAL_COPPER, 0.65), 0.8, true)
-		draw_line(Vector2(mid_x - 16.0, y + 2.5), Vector2(mid_x - 11.0, y), Color(PAL_COPPER, 0.65), 0.8, true)
-		draw_line(Vector2(mid_x + 16.0, y - 2.5), Vector2(mid_x + 11.0, y), Color(PAL_COPPER, 0.65), 0.8, true)
-		draw_line(Vector2(mid_x + 16.0, y + 2.5), Vector2(mid_x + 11.0, y), Color(PAL_COPPER, 0.65), 0.8, true)
+		draw_line(Vector2(mid_x - 16.0, y - 2.5), Vector2(mid_x - 11.0, y), Color(PAL_COPPER, 0.65), 0.8, false)
+		draw_line(Vector2(mid_x - 16.0, y + 2.5), Vector2(mid_x - 11.0, y), Color(PAL_COPPER, 0.65), 0.8, false)
+		draw_line(Vector2(mid_x + 16.0, y - 2.5), Vector2(mid_x + 11.0, y), Color(PAL_COPPER, 0.65), 0.8, false)
+		draw_line(Vector2(mid_x + 16.0, y + 2.5), Vector2(mid_x + 11.0, y), Color(PAL_COPPER, 0.65), 0.8, false)
 		# Subtle expanded-lore frame brackets outside bag_description when Detail is expanded.
 		if detail_expanded:
 			var df := DESCRIPTION_FRAME_RECT
 			var tick := 10.0
-			draw_line(df.position, df.position + Vector2(tick, 0.0), Color(PAL_BRASS, 0.58), 0.9, true)
-			draw_line(df.position, df.position + Vector2(0.0, tick), Color(PAL_BRASS, 0.58), 0.9, true)
-			draw_line(Vector2(df.end.x, df.position.y), Vector2(df.end.x - tick, df.position.y), Color(PAL_BRASS, 0.58), 0.9, true)
-			draw_line(Vector2(df.end.x, df.position.y), Vector2(df.end.x, df.position.y + tick), Color(PAL_BRASS, 0.58), 0.9, true)
-			draw_line(Vector2(df.position.x, df.end.y), Vector2(df.position.x + tick, df.end.y), Color(PAL_BRASS, 0.58), 0.9, true)
-			draw_line(Vector2(df.position.x, df.end.y), Vector2(df.position.x, df.end.y - tick), Color(PAL_BRASS, 0.58), 0.9, true)
-			draw_line(df.end, df.end - Vector2(tick, 0.0), Color(PAL_BRASS, 0.58), 0.9, true)
-			draw_line(df.end, df.end - Vector2(0.0, tick), Color(PAL_BRASS, 0.58), 0.9, true)
+			draw_line(df.position, df.position + Vector2(tick, 0.0), Color(PAL_BRASS, 0.58), 0.9, false)
+			draw_line(df.position, df.position + Vector2(0.0, tick), Color(PAL_BRASS, 0.58), 0.9, false)
+			draw_line(Vector2(df.end.x, df.position.y), Vector2(df.end.x - tick, df.position.y), Color(PAL_BRASS, 0.58), 0.9, false)
+			draw_line(Vector2(df.end.x, df.position.y), Vector2(df.end.x, df.position.y + tick), Color(PAL_BRASS, 0.58), 0.9, false)
+			draw_line(Vector2(df.position.x, df.end.y), Vector2(df.position.x + tick, df.end.y), Color(PAL_BRASS, 0.58), 0.9, false)
+			draw_line(Vector2(df.position.x, df.end.y), Vector2(df.position.x, df.end.y - tick), Color(PAL_BRASS, 0.58), 0.9, false)
+			draw_line(df.end, df.end - Vector2(tick, 0.0), Color(PAL_BRASS, 0.58), 0.9, false)
+			draw_line(df.end, df.end - Vector2(0.0, tick), Color(PAL_BRASS, 0.58), 0.9, false)
 		# Lower subtle rule between description (y<=514) and action buttons (y>=533).
 		var ly := LOWER_RULE_Y
-		draw_line(Vector2(left_x + 6.0, ly), Vector2(right_x - 6.0, ly), Color(PAL_COPPER, 0.36), 0.75, true)
+		draw_line(Vector2(left_x + 6.0, ly), Vector2(right_x - 6.0, ly), Color(PAL_COPPER, 0.36), 0.75, false)
 		_draw_diamond(Vector2(left_x + 6.0, ly), 2.5, Color(PAL_BRASS, 0.52), 0.8)
 		_draw_diamond(Vector2(right_x - 6.0, ly), 2.5, Color(PAL_BRASS, 0.52), 0.8)
 
 	func _draw_tab_signet_bar() -> void:
 		var rail_y := tab_bottom_y + 4.0
 		# Cold-iron baseline rail running neatly in the y=174..186 channel below bag_tabs.
-		draw_line(Vector2(tab_strip_span.x, rail_y), Vector2(tab_strip_span.y, rail_y), Color(PAL_COLD_IRON, 0.36), 0.9, true)
+		draw_line(Vector2(tab_strip_span.x, rail_y), Vector2(tab_strip_span.y, rail_y), Color(PAL_COLD_IRON, 0.36), 0.9, false)
 		var left_x := _indicator_x + 4.0
 		var right_x := _indicator_x + maxf(18.0, _indicator_w) - 4.0
 		var mid_x := (left_x + right_x) * 0.5
 		# Forged bone-needle active tab underline with crimson silk binding and micro-crest.
-		draw_line(Vector2(left_x, rail_y + 1.1), Vector2(right_x, rail_y + 1.1), Color(PAL_INK, 0.72), 2.4, true)
-		draw_line(Vector2(left_x + 4.0, rail_y), Vector2(right_x - 5.0, rail_y), PAL_BONE, 1.5, true)
-		draw_line(Vector2(mid_x - 14.0, rail_y), Vector2(mid_x + 14.0, rail_y), PAL_THREAD, 1.8, true)
+		draw_line(Vector2(left_x, rail_y + 1.1), Vector2(right_x, rail_y + 1.1), Color(PAL_INK, 0.72), 2.4, false)
+		draw_line(Vector2(left_x + 4.0, rail_y), Vector2(right_x - 5.0, rail_y), PAL_BONE, 1.5, false)
+		draw_line(Vector2(mid_x - 14.0, rail_y), Vector2(mid_x + 14.0, rail_y), PAL_THREAD, 1.8, false)
 		# Needle eye on left, pointed spearhead tip on right.
 		draw_circle(Vector2(left_x + 2.0, rail_y), 2.1, PAL_DARK_IRON)
-		draw_arc(Vector2(left_x + 2.0, rail_y), 2.1, 0.0, TAU, 12, PAL_GOLD, 0.85, true)
+		draw_arc(Vector2(left_x + 2.0, rail_y), 2.1, 0.0, TAU, 12, PAL_GOLD, 0.85, false)
 		var spear := PackedVector2Array([
 			Vector2(right_x - 6.0, rail_y - 2.0),
 			Vector2(right_x + 2.0, rail_y),
@@ -618,17 +673,25 @@ class BagReliquaryChrome extends Control:
 		draw_colored_polygon(spear, PAL_BONE)
 		# Category micro-crest emblem centered cleanly at (mid_x, rail_y + 1.0).
 		var crest_c := Vector2(mid_x, rail_y + 1.0)
+		var art: Variant = _loom_bag_art()
+		var stage_sheet: Texture2D = art.bag_stage_sheet() as Texture2D if art != null else null
+		if stage_sheet != null:
+			var signet_key: String = String(art.category_to_signet_key(active_category))
+			var signet_src: Rect2 = art.BAG_STAGE_RECTS[signet_key] as Rect2
+			draw_circle(crest_c + Vector2(0.5, 0.8), 9.4, Color(PAL_INK, 0.84))
+			art.draw_slice_centered(self, stage_sheet, signet_src, crest_c, Vector2(18.0, 18.0), Color.WHITE)
+			return
 		_draw_filled_diamond(crest_c, 4.6, PAL_DARK_IRON)
 		_draw_diamond(crest_c, 4.8, PAL_BRASS, 0.95)
 		match active_category:
 			"织具":
-				draw_line(crest_c + Vector2(-2.6, 2.2), crest_c + Vector2(2.6, -2.2), PAL_BONE, 0.95, true)
+				draw_line(crest_c + Vector2(-2.6, 2.2), crest_c + Vector2(2.6, -2.2), PAL_BONE, 0.95, false)
 				draw_circle(crest_c, 1.35, PAL_THREAD)
 			"遗物":
 				_draw_filled_diamond(crest_c, 2.3, PAL_GOLD)
 			"材料":
-				draw_line(crest_c + Vector2(-2.0, 1.8), crest_c + Vector2(-0.5, -2.0), PAL_COPPER_SLATE, 1.1, true)
-				draw_line(crest_c + Vector2(0.5, 1.8), crest_c + Vector2(2.0, -1.6), PAL_BONE, 1.0, true)
+				draw_line(crest_c + Vector2(-2.0, 1.8), crest_c + Vector2(-0.5, -2.0), PAL_COPPER_SLATE, 1.1, false)
+				draw_line(crest_c + Vector2(0.5, 1.8), crest_c + Vector2(2.0, -1.6), PAL_BONE, 1.0, false)
 			"要物":
 				draw_circle(crest_c, 2.1, PAL_IVORY_SEAL)
 				draw_circle(crest_c, 0.9, PAL_THREAD)
@@ -637,14 +700,21 @@ class BagReliquaryChrome extends Control:
 					crest_c + Vector2(-2.5, -1.0),
 					crest_c + Vector2(0.0, 1.8),
 					crest_c + Vector2(2.5, -1.0),
-				]), PAL_BONE, 1.0, true)
+				]), PAL_BONE, 1.0, false)
 			_:
-				draw_line(crest_c - Vector2(3.0, 0.0), crest_c + Vector2(3.0, 0.0), PAL_GOLD, 0.9, true)
-				draw_line(crest_c - Vector2(0.0, 3.0), crest_c + Vector2(0.0, 3.0), PAL_GOLD, 0.9, true)
+				draw_line(crest_c - Vector2(3.0, 0.0), crest_c + Vector2(3.0, 0.0), PAL_GOLD, 0.9, false)
+				draw_line(crest_c - Vector2(0.0, 3.0), crest_c + Vector2(0.0, 3.0), PAL_GOLD, 0.9, false)
 				draw_circle(crest_c, 1.1, PAL_THREAD)
 
 	func _draw_currency_flourish() -> void:
 		var r := CURRENCY_FRAME_RECT
+		var art: Variant = _loom_bag_art()
+		var stage_sheet: Texture2D = art.bag_stage_sheet() as Texture2D if art != null else null
+		if stage_sheet != null:
+			var counter_src: Rect2 = art.BAG_STAGE_RECTS["counter"] as Rect2
+			var dst := Rect2(r.position.x - 4.0, r.position.y - 3.4, r.size.x + 8.0, 66.0)
+			art.draw_three_patch_h(self, stage_sheet, counter_src, dst, 54.0, 44.0, 40.0, 32.0, Color.WHITE)
+			return
 		var cut := 7.0
 		var oct := PackedVector2Array([
 			Vector2(r.position.x + cut, r.position.y),
@@ -659,9 +729,9 @@ class BagReliquaryChrome extends Control:
 		draw_colored_polygon(oct, Color(PAL_DARK_IRON, 0.62))
 		var oct_closed := oct.duplicate()
 		oct_closed.append(oct[0])
-		draw_polyline(oct_closed, Color(PAL_BRASS, 0.66), 1.0, true)
+		draw_polyline(oct_closed, Color(PAL_BRASS, 0.66), 1.0, false)
 		var inner_top := Vector2(r.position.x + cut + 4.0, r.position.y + 2.5)
-		draw_line(inner_top, Vector2(r.end.x - cut - 4.0, r.position.y + 2.5), Color(PAL_COPPER, 0.38), 0.7, true)
+		draw_line(inner_top, Vector2(r.end.x - cut - 4.0, r.position.y + 2.5), Color(PAL_COPPER, 0.38), 0.7, false)
 		# Draped crimson silk cord along the lower cradle rim.
 		var cord := PackedVector2Array()
 		for step in 13:
@@ -669,16 +739,16 @@ class BagReliquaryChrome extends Control:
 			var px := lerpf(r.position.x + 5.0, r.end.x - 5.0, t)
 			var py := r.end.y - 1.0 + sin(t * PI) * 3.0
 			cord.append(Vector2(px, py))
-		draw_polyline(cord, Color(PAL_SILK_SHADOW, 0.75), 1.8, true)
-		draw_polyline(cord, PAL_THREAD, 0.95, true)
-		draw_polyline(cord, Color(PAL_SILK_GLINT, 0.42), 0.45, true)
+		draw_polyline(cord, Color(PAL_SILK_SHADOW, 0.75), 1.8, false)
+		draw_polyline(cord, PAL_THREAD, 0.95, false)
+		draw_polyline(cord, Color(PAL_SILK_GLINT, 0.42), 0.45, false)
 		# Twin engraved amber resin beads on the left and right shoulders.
 		for bx in [r.position.x + 3.0, r.end.x - 3.0]:
 			var bc := Vector2(bx, r.get_center().y)
 			draw_circle(bc + Vector2(0.5, 0.8), 4.1, Color(PAL_INK, 0.70))
 			draw_circle(bc, 3.6, PAL_BRASS_DARK)
 			draw_circle(bc, 2.9, PAL_AMBER_WARM)
-			draw_arc(bc, 3.4, 0.0, TAU, 14, PAL_GOLD, 0.85, true)
+			draw_arc(bc, 3.4, 0.0, TAU, 14, PAL_GOLD, 0.85, false)
 			draw_circle(bc - Vector2(0.9, 1.0), 1.05, PAL_BONE)
 		# Center bottom brass clasp diamond.
 		var clasp := Vector2(r.get_center().x, r.end.y + 2.0)
@@ -715,8 +785,31 @@ class JournalFolioChrome extends Control:
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		focus_mode = Control.FOCUS_NONE
 		set_process(false)
 		resized.connect(queue_redraw)
+
+	static var _art_script_present := -1
+
+	static func _loom_bag_art() -> Variant:
+		if _art_script_present == -1:
+			_art_script_present = 1 if ResourceLoader.exists(LOOM_BAG_ART_PATH) else 0
+		if _art_script_present == 0:
+			return null
+		return load(LOOM_BAG_ART_PATH)
+
+	func using_hand_drawn_art() -> bool:
+		var art: Variant = _loom_bag_art()
+		return art != null and (art.journal_folio_sheet() as Texture2D) != null
+
+	func _is_reduced_flash() -> bool:
+		var art: Variant = _loom_bag_art()
+		if art == null:
+			return false
+		var ui := _host_ui()
+		if ui != null:
+			return bool(art.is_reduced_flash(ui))
+		return bool(art.is_reduced_flash(self))
 
 	func _notification(what: int) -> void:
 		if what == NOTIFICATION_TRANSLATION_CHANGED:
@@ -970,7 +1063,7 @@ class JournalFolioChrome extends Control:
 			c + Vector2(-radius * 0.72, 0.0),
 			c + Vector2(0.0, -radius),
 		])
-		draw_polyline(pts, tint, width, true)
+		draw_polyline(pts, tint, width, false)
 
 	func _draw_filled_diamond(c: Vector2, radius: float, tint: Color) -> void:
 		var pts := PackedVector2Array([
@@ -987,17 +1080,17 @@ class JournalFolioChrome extends Control:
 		draw_rect(rect.grow(-5.0), Color(PAL_PARCHMENT_EDGE, 0.055))
 		# Stitched parchment folio margin rules.
 		var outer_margin := rect.grow(-6.0)
-		draw_rect(outer_margin, Color(PAL_PARCHMENT_EDGE, 0.42), false, 0.9, true)
+		draw_rect(outer_margin, Color(PAL_PARCHMENT_EDGE, 0.42), false, 0.9, false)
 		var inner_margin := rect.grow(-9.5)
-		draw_rect(inner_margin, Color(PAL_BRASS, 0.24), false, 0.7, true)
+		draw_rect(inner_margin, Color(PAL_BRASS, 0.24), false, 0.7, false)
 		# Left binding spine stitch line (x=731.5, strictly left of bag_name x=734 & bag_description x=738).
 		var spine_x := rect.position.x + 7.5
-		draw_line(Vector2(spine_x, rect.position.y + 14.0), Vector2(spine_x, rect.end.y - 14.0), Color(PAL_SILK_SHADOW, 0.65), 1.4, true)
+		draw_line(Vector2(spine_x, rect.position.y + 14.0), Vector2(spine_x, rect.end.y - 14.0), Color(PAL_SILK_SHADOW, 0.65), 1.4, false)
 		var stitch_y := rect.position.y + 24.0
 		while stitch_y <= rect.end.y - 24.0:
 			draw_circle(Vector2(spine_x, stitch_y), 1.15, PAL_INK)
-			draw_line(Vector2(spine_x - 2.6, stitch_y - 2.2), Vector2(spine_x + 2.2, stitch_y + 2.2), Color(PAL_THREAD, 0.62), 0.85, true)
-			draw_line(Vector2(spine_x - 2.2, stitch_y + 2.2), Vector2(spine_x + 2.6, stitch_y - 2.2), Color(PAL_COPPER, 0.52), 0.75, true)
+			draw_line(Vector2(spine_x - 2.6, stitch_y - 2.2), Vector2(spine_x + 2.2, stitch_y + 2.2), Color(PAL_THREAD, 0.62), 0.85, false)
+			draw_line(Vector2(spine_x - 2.2, stitch_y + 2.2), Vector2(spine_x + 2.6, stitch_y - 2.2), Color(PAL_COPPER, 0.52), 0.75, false)
 			stitch_y += 18.0
 		# Non-overlapping reading-pane corner framing ticks outside bag_description (Rect2(738,354,330,160)).
 		var df := DESCRIPTION_FRAME_RECT
@@ -1011,38 +1104,63 @@ class JournalFolioChrome extends Control:
 			var pt: Vector2 = corner_data[0]
 			var dx: Vector2 = corner_data[1]
 			var dy: Vector2 = corner_data[2]
-			draw_line(pt, pt + dx, Color(PAL_PARCHMENT_EDGE, 0.52), 0.9, true)
-			draw_line(pt, pt + dy, Color(PAL_PARCHMENT_EDGE, 0.52), 0.9, true)
+			draw_line(pt, pt + dx, Color(PAL_PARCHMENT_EDGE, 0.52), 0.9, false)
+			draw_line(pt, pt + dy, Color(PAL_PARCHMENT_EDGE, 0.52), 0.9, false)
 		# Lower folio rule above action buttons (y = 523.5, clear of description <=514 and bag_pin >=533).
-		draw_line(Vector2(rect.position.x + 24.0, LOWER_RULE_Y), Vector2(rect.end.x - 24.0, LOWER_RULE_Y), Color(PAL_PARCHMENT_EDGE, 0.40), 0.8, true)
+		draw_line(Vector2(rect.position.x + 24.0, LOWER_RULE_Y), Vector2(rect.end.x - 24.0, LOWER_RULE_Y), Color(PAL_PARCHMENT_EDGE, 0.40), 0.8, false)
+		var art: Variant = _loom_bag_art()
+		var folio_sheet: Texture2D = art.journal_folio_sheet() as Texture2D if art != null else null
+		if folio_sheet != null:
+			var tl_src: Rect2 = art.JOURNAL_FOLIO_RECTS["top_left"] as Rect2
+			var tr_src: Rect2 = art.JOURNAL_FOLIO_RECTS["top_right"] as Rect2
+			var bl_src: Rect2 = art.JOURNAL_FOLIO_RECTS["bottom_left"] as Rect2
+			var br_src: Rect2 = art.JOURNAL_FOLIO_RECTS["bottom_right"] as Rect2
+			draw_texture_rect_region(folio_sheet, Rect2(rect.position.x + 6.0, rect.position.y + 6.0, 38.0, 31.0), tl_src, Color(1.0, 1.0, 1.0, 0.86))
+			draw_texture_rect_region(folio_sheet, Rect2(rect.end.x - 42.5, rect.position.y + 6.0, 36.5, 31.0), tr_src, Color(1.0, 1.0, 1.0, 0.86))
+			draw_texture_rect_region(folio_sheet, Rect2(rect.position.x + 6.0, rect.end.y - 30.0, 36.0, 24.0), bl_src, Color(1.0, 1.0, 1.0, 0.78))
+			draw_texture_rect_region(folio_sheet, Rect2(rect.end.x - 41.5, rect.end.y - 30.0, 35.5, 24.0), br_src, Color(1.0, 1.0, 1.0, 0.78))
 
 	func _draw_quill_header_flourish() -> void:
 		var rect := WELL_RECT
 		var crown_x := 881.5
 		var crown_y := rect.position.y + 15.0
+		var art: Variant = _loom_bag_art()
+		var folio_sheet: Texture2D = art.journal_folio_sheet() as Texture2D if art != null else null
+		if folio_sheet != null:
+			var quill_src: Rect2 = art.JOURNAL_FOLIO_RECTS["quill"] as Rect2
+			var qh := 40.0
+			var qw := qh * (quill_src.size.x / maxf(1.0, quill_src.size.y))
+			draw_texture_rect_region(folio_sheet, Rect2(crown_x - qw * 0.5, rect.position.y + 1.0, qw, qh), quill_src, Color(1.0, 1.0, 1.0, 0.94))
+			var emblem_c := Vector2(881.5, 213.5)
+			draw_arc(emblem_c, 45.0, 0.0, TAU, 36, Color(PAL_PARCHMENT_EDGE, 0.28), 0.85, false)
+			var mid_x := rect.get_center().x
+			var div_y := DIVIDER_RULE_Y
+			draw_texture_rect_region(folio_sheet, Rect2(rect.position.x + 28.0, div_y - 8.5, rect.size.x - 56.0, 17.0), art.QUILL_DIVIDER_SUBRECT as Rect2, Color(1.0, 1.0, 1.0, 0.92))
+			draw_circle(Vector2(mid_x, div_y), 1.6, PAL_THREAD if has_active_entry and not entry_is_read else PAL_GOLD)
+			return
 		# Symmetrical gothic header scroll rules above bag_icon (y=166).
-		draw_line(Vector2(rect.position.x + 56.0, crown_y), Vector2(crown_x - 16.0, crown_y), Color(PAL_BRASS, 0.54), 0.9, true)
-		draw_line(Vector2(crown_x + 16.0, crown_y), Vector2(rect.end.x - 56.0, crown_y), Color(PAL_BRASS, 0.54), 0.9, true)
-		draw_line(Vector2(rect.position.x + 84.0, crown_y + 3.0), Vector2(crown_x - 12.0, crown_y + 3.0), Color(PAL_PARCHMENT_EDGE, 0.34), 0.7, true)
-		draw_line(Vector2(crown_x + 12.0, crown_y + 3.0), Vector2(rect.end.x - 84.0, crown_y + 3.0), Color(PAL_PARCHMENT_EDGE, 0.34), 0.7, true)
+		draw_line(Vector2(rect.position.x + 56.0, crown_y), Vector2(crown_x - 16.0, crown_y), Color(PAL_BRASS, 0.54), 0.9, false)
+		draw_line(Vector2(crown_x + 16.0, crown_y), Vector2(rect.end.x - 56.0, crown_y), Color(PAL_BRASS, 0.54), 0.9, false)
+		draw_line(Vector2(rect.position.x + 84.0, crown_y + 3.0), Vector2(crown_x - 12.0, crown_y + 3.0), Color(PAL_PARCHMENT_EDGE, 0.34), 0.7, false)
+		draw_line(Vector2(crown_x + 12.0, crown_y + 3.0), Vector2(rect.end.x - 84.0, crown_y + 3.0), Color(PAL_PARCHMENT_EDGE, 0.34), 0.7, false)
 		# Gothic quill-and-seal crown centerpiece at (881.5, 151).
 		var c := Vector2(crown_x, crown_y)
 		_draw_filled_diamond(c, 5.2, PAL_DARK_IRON)
 		_draw_diamond(c, 5.4, PAL_GOLD, 0.95)
 		# Crossed miniature quill nibs flanking the crown diamond.
-		draw_line(c + Vector2(-9.0, 3.0), c + Vector2(9.0, -3.0), Color(PAL_BONE, 0.72), 0.9, true)
-		draw_line(c + Vector2(-9.0, -3.0), c + Vector2(9.0, 3.0), Color(PAL_COPPER, 0.65), 0.85, true)
+		draw_line(c + Vector2(-9.0, 3.0), c + Vector2(9.0, -3.0), Color(PAL_BONE, 0.72), 0.9, false)
+		draw_line(c + Vector2(-9.0, -3.0), c + Vector2(9.0, 3.0), Color(PAL_COPPER, 0.65), 0.85, false)
 		_draw_filled_diamond(c, 2.0, PAL_THREAD)
 		# Delicate illuminated folio crest ring behind moss_lens icon (881.5, 213.5).
 		var emblem_c := Vector2(881.5, 213.5)
-		draw_arc(emblem_c, 45.0, 0.0, TAU, 36, Color(PAL_PARCHMENT_EDGE, 0.32), 0.85, true)
-		draw_arc(emblem_c, 49.0, -PI * 0.75, -PI * 0.25, 16, Color(PAL_BRASS, 0.42), 0.8, true)
-		draw_arc(emblem_c, 49.0, PI * 0.25, PI * 0.75, 16, Color(PAL_BRASS, 0.42), 0.8, true)
+		draw_arc(emblem_c, 45.0, 0.0, TAU, 36, Color(PAL_PARCHMENT_EDGE, 0.32), 0.85, false)
+		draw_arc(emblem_c, 49.0, -PI * 0.75, -PI * 0.25, 16, Color(PAL_BRASS, 0.42), 0.8, false)
+		draw_arc(emblem_c, 49.0, PI * 0.25, PI * 0.75, 16, Color(PAL_BRASS, 0.42), 0.8, false)
 		# Calligraphic parchment ink-rule & quill nib divider between category label (y<=340) and body (y>=354).
 		var mid_x := rect.get_center().x
 		var y := DIVIDER_RULE_Y
-		draw_line(Vector2(rect.position.x + 22.0, y), Vector2(mid_x - 14.0, y), Color(PAL_PARCHMENT_EDGE, 0.62), 0.95, true)
-		draw_line(Vector2(mid_x + 14.0, y), Vector2(rect.end.x - 22.0, y), Color(PAL_PARCHMENT_EDGE, 0.62), 0.95, true)
+		draw_line(Vector2(rect.position.x + 22.0, y), Vector2(mid_x - 14.0, y), Color(PAL_PARCHMENT_EDGE, 0.62), 0.95, false)
+		draw_line(Vector2(mid_x + 14.0, y), Vector2(rect.end.x - 22.0, y), Color(PAL_PARCHMENT_EDGE, 0.62), 0.95, false)
 		var nib := PackedVector2Array([
 			Vector2(mid_x - 11.0, y),
 			Vector2(mid_x, y - 4.2),
@@ -1052,24 +1170,38 @@ class JournalFolioChrome extends Control:
 		draw_colored_polygon(nib, PAL_DARK_IRON)
 		var nib_closed := nib.duplicate()
 		nib_closed.append(nib[0])
-		draw_polyline(nib_closed, PAL_GOLD, 0.9, true)
-		draw_line(Vector2(mid_x - 5.0, y), Vector2(mid_x + 5.0, y), PAL_BONE, 0.85, true)
+		draw_polyline(nib_closed, PAL_GOLD, 0.9, false)
+		draw_line(Vector2(mid_x - 5.0, y), Vector2(mid_x + 5.0, y), PAL_BONE, 0.85, false)
 		draw_circle(Vector2(mid_x, y), 1.4, PAL_THREAD if has_active_entry and not entry_is_read else PAL_GOLD)
 
 	func _draw_wax_completion_seal() -> void:
 		var c := WAX_SEAL_CENTER
 		if not wax_seal_active:
 			# Subtle unsealed corner medallion hairline so the header corner stays balanced.
-			draw_arc(c, 18.0, 0.0, TAU, 24, Color(PAL_PARCHMENT_EDGE, 0.14), 0.75, true)
+			draw_arc(c, 18.0, 0.0, TAU, 24, Color(PAL_PARCHMENT_EDGE, 0.14), 0.75, false)
 			_draw_diamond(c, 4.0, Color(PAL_PARCHMENT_EDGE, 0.18), 0.7)
 			return
 		var stamp_scale := 1.0
 		var sheen := 0.0
+		var reduced_flash := _is_reduced_flash()
 		if _seal_stamp_timer > 0.0 and MOTION.enabled:
 			var t := clampf(_seal_stamp_timer / SEAL_STAMP_SECONDS, 0.0, 1.0)
 			stamp_scale = 1.0 + 0.08 * t
-			sheen = sin(t * PI) * 0.35
+			if not reduced_flash:
+				sheen = sin(t * PI) * 0.35
 		var r := WAX_SEAL_RADIUS * stamp_scale
+		var art: Variant = _loom_bag_art()
+		var folio_sheet: Texture2D = art.journal_folio_sheet() as Texture2D if art != null else null
+		if folio_sheet != null:
+			var seal_key: String = String(art.wax_seal_to_key(wax_seal_kind))
+			var src: Rect2 = art.JOURNAL_FOLIO_RECTS[seal_key] as Rect2
+			var d := r * 2.0
+			var draw_w := d
+			var draw_h := d * (src.size.y / maxf(1.0, src.size.x))
+			draw_circle(c + Vector2(1.4, 2.0), r * 0.94, Color(PAL_INK, 0.50))
+			var tint := Color(0.92, 0.88, 0.86, 0.96) if wax_seal_kind == "bestiary_defeated" else Color(1.0 + sheen * 0.25, 1.0 + sheen * 0.18, 1.0 + sheen * 0.10, 1.0)
+			art.draw_slice_centered(self, folio_sheet, src, c, Vector2(draw_w, draw_h), tint)
+			return
 		# Twin short crimson-gold silk seal tails tucked beneath the wax puddle (still >= 29px above bag_name).
 		var left_tail := PackedVector2Array([
 			c + Vector2(-9.0, r * 0.62),
@@ -1087,8 +1219,8 @@ class JournalFolioChrome extends Control:
 		])
 		draw_colored_polygon(left_tail, Color(PAL_SILK_SHADOW, 0.88))
 		draw_colored_polygon(right_tail, Color(PAL_WAX_CRIMSON, 0.86))
-		draw_line(c + Vector2(-6.0, r * 0.75), c + Vector2(-9.0, r + 10.0), Color(PAL_WAX_GOLD, 0.65), 0.8, true)
-		draw_line(c + Vector2(6.0, r * 0.75), c + Vector2(9.5, r + 9.5), Color(PAL_WAX_GOLD, 0.65), 0.8, true)
+		draw_line(c + Vector2(-6.0, r * 0.75), c + Vector2(-9.0, r + 10.0), Color(PAL_WAX_GOLD, 0.65), 0.8, false)
+		draw_line(c + Vector2(6.0, r * 0.75), c + Vector2(9.5, r + 9.5), Color(PAL_WAX_GOLD, 0.65), 0.8, false)
 		# Organic 16-lobe scalloped crimson wax puddle silhouette + ink shadow.
 		var wax_shadow := PackedVector2Array()
 		var wax_body := PackedVector2Array()
@@ -1103,25 +1235,25 @@ class JournalFolioChrome extends Control:
 		draw_colored_polygon(wax_body, PAL_WAX_CRIMSON)
 		var wax_closed := wax_body.duplicate()
 		wax_closed.append(wax_body[0])
-		draw_polyline(wax_closed, Color(PAL_SILK_SHADOW, 0.88), 1.2, true)
+		draw_polyline(wax_closed, Color(PAL_SILK_SHADOW, 0.88), 1.2, false)
 		# Double-struck raised wax bevel ring.
 		draw_circle(c, r * 0.76, Color(PAL_SILK_SHADOW, 0.45))
 		draw_circle(c, r * 0.70, PAL_WAX_CRIMSON)
-		draw_arc(c, r * 0.78, -PI * 0.88, -PI * 0.12, 18, Color(PAL_SILK_GLINT, 0.56 + sheen), 1.3, true)
-		draw_arc(c, r * 0.74, 0.0, TAU, 28, Color(PAL_WAX_GOLD, 0.88), 1.25, true)
-		draw_arc(c, r * 0.61, 0.0, TAU, 24, Color(PAL_GOLD, 0.58), 0.75, true)
+		draw_arc(c, r * 0.78, -PI * 0.88, -PI * 0.12, 18, Color(PAL_SILK_GLINT, 0.56 + sheen), 1.3, false)
+		draw_arc(c, r * 0.74, 0.0, TAU, 28, Color(PAL_WAX_GOLD, 0.88), 1.25, false)
+		draw_arc(c, r * 0.61, 0.0, TAU, 24, Color(PAL_GOLD, 0.58), 0.75, false)
 		# Embossed gilded completion emblem inside the wax seal.
 		var emblem_tint := PAL_WAX_GOLD.lerp(PAL_BONE, sheen)
 		match wax_seal_kind:
 			"quest_complete":
 				# Four-point pilgrim star + completion check-chevron.
-				draw_line(c - Vector2(9.5, 0.0), c + Vector2(9.5, 0.0), Color(emblem_tint, 0.78), 1.0, true)
-				draw_line(c - Vector2(0.0, 9.5), c + Vector2(0.0, 9.5), Color(emblem_tint, 0.78), 1.0, true)
+				draw_line(c - Vector2(9.5, 0.0), c + Vector2(9.5, 0.0), Color(emblem_tint, 0.78), 1.0, false)
+				draw_line(c - Vector2(0.0, 9.5), c + Vector2(0.0, 9.5), Color(emblem_tint, 0.78), 1.0, false)
 				draw_polyline(PackedVector2Array([
 					c + Vector2(-5.5, 0.5),
 					c + Vector2(-1.2, 5.0),
 					c + Vector2(6.5, -4.5),
-				]), PAL_BONE, 1.8, true)
+				]), PAL_BONE, 1.8, false)
 			"bestiary_boss":
 				# Imperial 3-prong crown + crossed needle emblem for defeated Bosses.
 				draw_polyline(PackedVector2Array([
@@ -1133,20 +1265,20 @@ class JournalFolioChrome extends Control:
 					c + Vector2(9.0, -4.0),
 					c + Vector2(8.0, 3.5),
 					c + Vector2(-8.0, 3.5),
-				]), emblem_tint, 1.35, true)
-				draw_line(c + Vector2(-6.5, 6.5), c + Vector2(6.5, 6.5), PAL_BONE, 1.15, true)
+				]), emblem_tint, 1.35, false)
+				draw_line(c + Vector2(-6.5, 6.5), c + Vector2(6.5, 6.5), PAL_BONE, 1.15, false)
 				draw_circle(c + Vector2(0.0, -8.5), 1.4, PAL_BONE)
 			"bestiary_defeated":
 				# Crossed bone-needles & gilded diamond for defeated bestiary foes.
-				draw_line(c + Vector2(-7.5, -7.5), c + Vector2(7.5, 7.5), emblem_tint, 1.35, true)
-				draw_line(c + Vector2(7.5, -7.5), c + Vector2(-7.5, 7.5), emblem_tint, 1.35, true)
+				draw_line(c + Vector2(-7.5, -7.5), c + Vector2(7.5, 7.5), emblem_tint, 1.35, false)
+				draw_line(c + Vector2(7.5, -7.5), c + Vector2(-7.5, 7.5), emblem_tint, 1.35, false)
 				_draw_filled_diamond(c, 3.6, PAL_BONE)
 			"testimony_collected":
 				# Embossed scroll-and-quill diamond sigil for collected testimonies.
-				draw_rect(Rect2(c - Vector2(6.0, 7.5), Vector2(12.0, 15.0)), emblem_tint, false, 1.15, true)
-				draw_line(c + Vector2(-3.2, -3.0), c + Vector2(3.2, -3.0), PAL_BONE, 0.9, true)
-				draw_line(c + Vector2(-3.2, 0.5), c + Vector2(3.2, 0.5), PAL_BONE, 0.9, true)
-				draw_line(c + Vector2(-3.2, 4.0), c + Vector2(2.0, 4.0), PAL_BONE, 0.9, true)
+				draw_rect(Rect2(c - Vector2(6.0, 7.5), Vector2(12.0, 15.0)), emblem_tint, false, 1.15, false)
+				draw_line(c + Vector2(-3.2, -3.0), c + Vector2(3.2, -3.0), PAL_BONE, 0.9, false)
+				draw_line(c + Vector2(-3.2, 0.5), c + Vector2(3.2, 0.5), PAL_BONE, 0.9, false)
+				draw_line(c + Vector2(-3.2, 4.0), c + Vector2(2.0, 4.0), PAL_BONE, 0.9, false)
 			_:
 				# Radiant crimson-gold rose ring for completed main line / chosen ending.
 				_draw_diamond(c, 9.0, emblem_tint, 1.25)
@@ -1156,6 +1288,19 @@ class JournalFolioChrome extends Control:
 		if not bookmark_ribbon_active:
 			return
 		var r := BOOKMARK_RIBBON_RECT
+		var art: Variant = _loom_bag_art()
+		var folio_sheet: Texture2D = art.journal_folio_sheet() as Texture2D if art != null else null
+		if folio_sheet != null:
+			var src: Rect2 = art.JOURNAL_FOLIO_RECTS["bookmark"] as Rect2
+			var ribbon_h := r.size.y
+			var ribbon_w := minf(r.size.x, ribbon_h * (src.size.x / maxf(1.0, src.size.y)))
+			var pivot := Vector2(r.get_center().x, r.position.y)
+			var sway_rad := sin(_sway_elapsed * TAU * 0.45) * deg_to_rad(1.6) if MOTION.enabled else 0.0
+			draw_set_transform(pivot, sway_rad, Vector2.ONE)
+			draw_texture_rect_region(folio_sheet, Rect2(-ribbon_w * 0.5 + 1.5, 1.8, ribbon_w, ribbon_h), src, Color(PAL_INK, 0.45))
+			draw_texture_rect_region(folio_sheet, Rect2(-ribbon_w * 0.5, 0.0, ribbon_w, ribbon_h), src, Color.WHITE)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			return
 		var sway := sin(_sway_elapsed * TAU * 0.45) * 1.6 if MOTION.enabled else 0.0
 		var left_x := r.position.x
 		var right_x := r.end.x
@@ -1183,14 +1328,14 @@ class JournalFolioChrome extends Control:
 			Vector2(right_x - 4.0 + sway * 0.9, bot_y - 4.0),
 		])
 		draw_colored_polygon(right_fold, Color(PAL_SILK_SHADOW, 0.44))
-		draw_line(Vector2(left_x + 3.0, top_y + 2.0), Vector2(left_x + 3.0 + sway * 0.92, bot_y - 6.0), Color(PAL_GOLD, 0.78), 0.9, true)
-		draw_line(Vector2(right_x - 3.0, top_y + 2.0), Vector2(right_x - 3.0 + sway * 0.92, bot_y - 6.0), Color(PAL_GOLD, 0.78), 0.9, true)
+		draw_line(Vector2(left_x + 3.0, top_y + 2.0), Vector2(left_x + 3.0 + sway * 0.92, bot_y - 6.0), Color(PAL_GOLD, 0.78), 0.9, false)
+		draw_line(Vector2(right_x - 3.0, top_y + 2.0), Vector2(right_x - 3.0 + sway * 0.92, bot_y - 6.0), Color(PAL_GOLD, 0.78), 0.9, false)
 		var rim := ribbon.duplicate()
 		rim.append(ribbon[0])
-		draw_polyline(rim, Color(PAL_SILK_SHADOW, 0.85), 0.95, true)
+		draw_polyline(rim, Color(PAL_SILK_SHADOW, 0.85), 0.95, false)
 		# Gilded stitched clasp bar at top edge & woven silk star-diamond ornament.
 		draw_rect(Rect2(left_x - 2.0, top_y - 1.0, r.size.x + 4.0, 4.5), PAL_BRASS)
-		draw_line(Vector2(left_x - 2.0, top_y - 1.0), Vector2(right_x + 2.0, top_y - 1.0), PAL_BONE, 0.8, true)
+		draw_line(Vector2(left_x - 2.0, top_y - 1.0), Vector2(right_x + 2.0, top_y - 1.0), PAL_BONE, 0.8, false)
 		var star_c := Vector2(mid_x + sway * 0.45, top_y + 34.0)
 		_draw_diamond(star_c, 5.2, PAL_WAX_GOLD, 1.0)
 		_draw_filled_diamond(star_c, 2.2, PAL_BONE)
@@ -1201,9 +1346,9 @@ class JournalFolioChrome extends Control:
 			return
 		var y := bar.position.y + 1.0
 		var mid_x := bar.get_center().x
-		draw_line(Vector2(bar.position.x, y + 0.8), Vector2(bar.end.x, y + 0.8), Color(PAL_INK, 0.65), 1.8, true)
-		draw_line(Vector2(bar.position.x, y), Vector2(bar.end.x, y), PAL_GOLD, 1.35, true)
-		draw_line(Vector2(mid_x - minf(12.0, bar.size.x * 0.3), y), Vector2(mid_x + minf(12.0, bar.size.x * 0.3), y), PAL_THREAD, 1.5, true)
+		draw_line(Vector2(bar.position.x, y + 0.8), Vector2(bar.end.x, y + 0.8), Color(PAL_INK, 0.65), 1.8, false)
+		draw_line(Vector2(bar.position.x, y), Vector2(bar.end.x, y), PAL_GOLD, 1.35, false)
+		draw_line(Vector2(mid_x - minf(12.0, bar.size.x * 0.3), y), Vector2(mid_x + minf(12.0, bar.size.x * 0.3), y), PAL_THREAD, 1.5, false)
 		_draw_filled_diamond(Vector2(mid_x, y), 2.5, PAL_BONE)
 
 	func _draw() -> void:
