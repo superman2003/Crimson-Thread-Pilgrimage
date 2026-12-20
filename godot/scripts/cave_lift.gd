@@ -18,12 +18,20 @@ var landing_prompts: Array[Label]=[]
 const PROMPTS=preload("res://scripts/input_prompt_bindings.gd")
 const LEVEL_INTERACTION := preload("res://scripts/level_interaction.gd")
 const INK_ART := preload("res://scripts/world_structural_ink_art.gd")
+const MECH_ART := preload("res://scripts/world_mechanism_art.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 const CROWN_PULLEY_RADIUS := 18.0
 const SIDE_PULLEY_RADIUS := 15.0
 const COUNTERWEIGHT_PULLEY_RADIUS := 11.5
 const BOTTOM_TENSION_RADIUS := 11.0
 const DOCK_GLEAM_DURATION := 0.22
+const CAB_ART_SCALE := Vector2(0.80, 0.80)
+const CAB_ART_ANCHOR := Vector2(0.0, 24.0)
+const LANTERN_ART_PIVOT := Vector2(0.0, -82.0)
+const LANTERN_ART_SCALE := Vector2(0.28, 0.28)
+const SHEAVE_ART_SCALE := Vector2(0.36, 0.36)
+const SHEAVE_WHEEL_CENTER_OFFSET := Vector2(0.0, -18.0)
+const COUNTERWEIGHT_ART_SCALE := Vector2(0.28, 0.28)
 static var _cached_global_font: Font = null
 
 static func _global_font() -> Font:
@@ -40,6 +48,7 @@ var _cached_key_check_msec := -1000
 var _last_prompt_state: Array = []
 var theme_id := "moss_cavern"
 var cab_art: Node2D
+var _used_hand_drawn_shaft := false
 
 const LIFT_PALETTES := {
     "moss_cavern": {
@@ -112,10 +121,18 @@ class LiftCabArt extends Node2D:
     var is_moving := false
     var dock_gleam_timer := 0.0
     var dock_dust_enabled := true
+    var _used_hand_drawn_cab := false
+    var _used_hand_drawn_lantern := false
 
     func _init() -> void:
         set_process(false)
         set_physics_process(false)
+
+    func cab_biome_index() -> int:
+        return MECH_ART.biome_index(cab_theme_id)
+
+    func lantern_frame_index() -> int:
+        return 1 if (is_moving or lantern_glow_boost > 0.25) else 0
 
     func configure(palette_data: Dictionary, theme_value: String = "moss_cavern") -> void:
         pal = palette_data
@@ -198,9 +215,19 @@ class LiftCabArt extends Node2D:
         var trim: Color = pal.trim
         var lamp: Color = pal.lamp
 
+        if MECH_ART.draw_slice(self, "A-001", cab_biome_index(), CAB_ART_ANCHOR, CAB_ART_SCALE):
+            _used_hand_drawn_cab = true
+            INK_ART._record_pass("lift_cab", INK_ART.canonical_biome(cab_theme_id))
+        else:
+            _used_hand_drawn_cab = false
+            _draw_procedural_cab(dark, frame, metal, trim, lamp)
+        _draw_swaying_transit_lantern(dark, metal, trim, lamp)
+        _draw_dock_latch_gleam(trim, lamp)
+
+    func _draw_procedural_cab(dark: Color, frame: Color, metal: Color, trim: Color, lamp: Color) -> void:
         # 1. Overhead suspension crown yoke & twin cable clevis rings (y = -74 .. -54)
-        draw_line(Vector2(-46.0, -68.0), Vector2(46.0, -68.0), dark, 6.5, true)
-        draw_line(Vector2(-44.0, -69.5), Vector2(44.0, -69.5), trim, 1.8, true)
+        draw_line(Vector2(-46.0, -68.0), Vector2(46.0, -68.0), dark, 6.5, false)
+        draw_line(Vector2(-44.0, -69.5), Vector2(44.0, -69.5), trim, 1.8, false)
         var crown_arch := PackedVector2Array([
             Vector2(-60.0, -54.0),
             Vector2(-44.0, -68.0),
@@ -208,14 +235,14 @@ class LiftCabArt extends Node2D:
             Vector2(44.0, -68.0),
             Vector2(60.0, -54.0),
         ])
-        draw_polyline(crown_arch, dark, 5.5, true)
-        draw_polyline(crown_arch, metal, 2.6, true)
+        draw_polyline(crown_arch, dark, 5.5, false)
+        draw_polyline(crown_arch, metal, 2.6, false)
         for hx: float in [-42.0, 42.0]:
             draw_circle(Vector2(hx, -71.0), 4.8, dark)
-            draw_arc(Vector2(hx, -71.0), 4.2, 0.0, TAU, 14, trim, 1.8, true)
+            draw_arc(Vector2(hx, -71.0), 4.2, 0.0, TAU, 14, trim, 1.8, false)
 
         # Crown canopy housing glow base under crown center
-        draw_line(Vector2(0.0, -72.0), Vector2(0.0, -63.0), dark, 2.0, true)
+        draw_line(Vector2(0.0, -72.0), Vector2(0.0, -63.0), dark, 2.0, false)
         var canopy_glow_r := lerpf(9.5, 13.5, lantern_glow_boost)
         var canopy_glow_a := lerpf(0.18, 0.30, lantern_glow_boost)
         draw_circle(Vector2(0.0, -58.0), canopy_glow_r, Color(lamp.r, lamp.g, lamp.b, canopy_glow_a))
@@ -228,83 +255,105 @@ class LiftCabArt extends Node2D:
         # 2. Side corner stanchions & low open-entry ornate balustrades (free side entry!)
         for side: float in [-1.0, 1.0]:
             var post_x := side * 60.0
-            draw_line(Vector2(post_x, -56.0), Vector2(post_x, 0.0), dark, 5.2, true)
-            draw_line(Vector2(post_x - side * 0.8, -55.0), Vector2(post_x - side * 0.8, 0.0), metal, 2.2, true)
+            draw_line(Vector2(post_x, -56.0), Vector2(post_x, 0.0), dark, 5.2, false)
+            draw_line(Vector2(post_x - side * 0.8, -55.0), Vector2(post_x - side * 0.8, 0.0), metal, 2.2, false)
             # Waist-high carved/wrought side guard rail with open center doorway
             var inner_x := side * 32.0
-            draw_line(Vector2(post_x, -26.0), Vector2(inner_x, -26.0), dark, 4.2, true)
-            draw_line(Vector2(post_x, -27.0), Vector2(inner_x, -27.0), trim, 1.6, true)
-            draw_line(Vector2(inner_x, -26.0), Vector2(inner_x, 0.0), dark, 3.6, true)
+            draw_line(Vector2(post_x, -26.0), Vector2(inner_x, -26.0), dark, 4.2, false)
+            draw_line(Vector2(post_x, -27.0), Vector2(inner_x, -27.0), trim, 1.6, false)
+            draw_line(Vector2(inner_x, -26.0), Vector2(inner_x, 0.0), dark, 3.6, false)
             # Filigree balusters inside side panel
             for b_i in 2:
                 var bx := lerpf(inner_x, post_x, 0.34 + float(b_i) * 0.34)
-                draw_line(Vector2(bx, -25.0), Vector2(bx, 0.0), metal, 1.8, true)
+                draw_line(Vector2(bx, -25.0), Vector2(bx, 0.0), metal, 1.8, false)
                 draw_circle(Vector2(bx, -13.0), 2.0, trim)
             # Upper corner knee gusset
-            draw_line(Vector2(post_x, -42.0), Vector2(side * 46.0, -66.0), metal, 2.2, true)
+            draw_line(Vector2(post_x, -42.0), Vector2(side * 46.0, -66.0), metal, 2.2, false)
 
         # 3. Structural 132x22 physical deck fascia [(-66, 0) .. (66, 22)] + docking buffers
         draw_rect(Rect2(-66.0, 0.0, 132.0, 22.0), dark)
         draw_rect(Rect2(-64.0, 2.0, 128.0, 17.5), frame)
         # Top walkable tread plate
-        draw_line(Vector2(-66.0, 1.2), Vector2(66.0, 1.2), trim, 2.6, true)
-        draw_line(Vector2(-65.0, 20.8), Vector2(65.0, 20.8), metal.darkened(0.18), 2.2, true)
+        draw_line(Vector2(-66.0, 1.2), Vector2(66.0, 1.2), trim, 2.6, false)
+        draw_line(Vector2(-65.0, 20.8), Vector2(65.0, 20.8), metal.darkened(0.18), 2.2, false)
         # Deck truss divisions & rivets
         for dx: float in [-44.0, -22.0, 0.0, 22.0, 44.0]:
-            draw_line(Vector2(dx, 3.0), Vector2(dx, 19.0), dark, 2.0, true)
+            draw_line(Vector2(dx, 3.0), Vector2(dx, 19.0), dark, 2.0, false)
             draw_circle(Vector2(dx + 11.0 if dx < 44.0 else -55.0, 11.0), 1.8, trim)
         # Underside spring buffer shoes & brass docking latch lugs at y = 22..27 (pure visual below collider)
         for shoe_x: float in [-48.0, 48.0]:
             draw_rect(Rect2(shoe_x - 8.0, 21.5, 16.0, 4.5), dark)
-            draw_line(Vector2(shoe_x - 6.0, 25.5), Vector2(shoe_x + 6.0, 25.5), metal, 1.8, true)
-            draw_line(Vector2(shoe_x - 9.5, 22.5), Vector2(shoe_x - 6.0, 22.5), trim, 1.5, true)
-            draw_line(Vector2(shoe_x + 6.0, 22.5), Vector2(shoe_x + 9.5, 22.5), trim, 1.5, true)
+            draw_line(Vector2(shoe_x - 6.0, 25.5), Vector2(shoe_x + 6.0, 25.5), metal, 1.8, false)
+            draw_line(Vector2(shoe_x - 9.5, 22.5), Vector2(shoe_x - 6.0, 22.5), trim, 1.5, false)
+            draw_line(Vector2(shoe_x + 6.0, 22.5), Vector2(shoe_x + 9.5, 22.5), trim, 1.5, false)
         _draw_biome_cab_craft(dark, metal, trim, lamp)
         INK_ART.draw_lift_cab_ink_details(self, cab_theme_id, pal)
-        _draw_swaying_transit_lantern(dark, metal, trim, lamp)
-        _draw_dock_latch_gleam(trim, lamp)
 
     func _draw_biome_cab_craft(dark: Color, metal: Color, trim: Color, lamp: Color) -> void:
         match cab_theme_id:
             "rain_foundry":
                 # Riveted copper pressure tubes along upper corners
                 for side: float in [-1.0, 1.0]:
-                    draw_line(Vector2(side * 54.0, -58.0), Vector2(side * 46.0, -68.0), trim, 2.4, true)
+                    draw_line(Vector2(side * 54.0, -58.0), Vector2(side * 46.0, -68.0), trim, 2.4, false)
                     draw_circle(Vector2(side * 54.0, -58.0), 3.0, dark)
-                    draw_arc(Vector2(side * 54.0, -58.0), 2.4, 0.0, TAU, 10, lamp, 1.2, true)
+                    draw_arc(Vector2(side * 54.0, -58.0), 2.4, 0.0, TAU, 10, lamp, 1.2, false)
             "salt_archive":
                 # Twin alabaster astrolabe rings flanking crown yoke
                 for side: float in [-1.0, 1.0]:
-                    draw_arc(Vector2(side * 24.0, -70.0), 5.0, 0.0, TAU, 14, trim, 1.4, true)
+                    draw_arc(Vector2(side * 24.0, -70.0), 5.0, 0.0, TAU, 14, trim, 1.4, false)
                     draw_circle(Vector2(side * 24.0, -70.0), 1.6, lamp)
             "string_greenhouse":
                 # Gilded botanical scroll curls above side balustrades
                 for side: float in [-1.0, 1.0]:
-                    draw_arc(Vector2(side * 46.0, -31.0), 4.5, PI * 0.1, PI * 1.4, 10, trim, 1.5, true)
+                    draw_arc(Vector2(side * 46.0, -31.0), 4.5, PI * 0.1, PI * 1.4, 10, trim, 1.5, false)
             "obsidian_pilgrim":
                 # Forged iron ember-louvers across the deck fascia & spire barbs
                 for side: float in [-1.0, 1.0]:
                     draw_colored_polygon(PackedVector2Array([
                         Vector2(side * 60.0, -56.0), Vector2(side * 64.0, -64.0), Vector2(side * 55.0, -59.0)
                     ]), metal)
-                draw_line(Vector2(-18.0, 11.0), Vector2(18.0, 11.0), Color(lamp.r, lamp.g, lamp.b, 0.45), 2.0, true)
+                draw_line(Vector2(-18.0, 11.0), Vector2(18.0, 11.0), Color(lamp.r, lamp.g, lamp.b, 0.45), 2.0, false)
             "silent_crown":
                 # Triple-pointed filigree crown crest & twin crimson silk tassels
                 draw_polyline(PackedVector2Array([
                     Vector2(-18.0, -73.0), Vector2(-10.0, -82.0), Vector2(0.0, -76.0),
                     Vector2(10.0, -82.0), Vector2(18.0, -73.0)
-                ]), trim, 1.8, true)
+                ]), trim, 1.8, false)
                 for side: float in [-1.0, 1.0]:
-                    draw_line(Vector2(side * 34.0, -68.0), Vector2(side * 34.0, -58.0), trim, 1.8, true)
+                    draw_line(Vector2(side * 34.0, -68.0), Vector2(side * 34.0, -58.0), trim, 1.8, false)
             _:
                 # Moss cavern antique bronze bell-ears atop corner posts
                 for side: float in [-1.0, 1.0]:
-                    draw_arc(Vector2(side * 57.0, -56.0), 4.2, PI, TAU, 10, trim, 1.5, true)
+                    draw_arc(Vector2(side * 57.0, -56.0), 4.2, PI, TAU, 10, trim, 1.5, false)
 
     func _draw_swaying_transit_lantern(dark: Color, metal: Color, trim: Color, lamp: Color) -> void:
-        var pivot := Vector2(0.0, -53.2)
         var angle := lantern_angle if DECORATIVE_MOTION.enabled else 0.0
         var axis := Vector2(sin(angle), cos(angle))
+        var lantern_tex := MECH_ART.asset_texture("A-003")
+        if lantern_tex != null:
+            _used_hand_drawn_lantern = true
+            var pivot := LANTERN_ART_PIVOT if _used_hand_drawn_cab else Vector2(0.0, -53.2)
+            var halo_center := pivot + axis * 15.5
+            var lit_strength := clampf(lantern_glow_boost, 0.0, 1.0)
+            if is_moving and not DECORATIVE_MOTION.enabled:
+                lit_strength = maxf(lit_strength, 0.65)
+            if lit_strength > 0.05:
+                var outer_r := lerpf(11.0, 21.0, lit_strength)
+                var inner_r := lerpf(6.0, 11.5, lit_strength)
+                draw_circle(halo_center, outer_r, Color(lamp.r, lamp.g, lamp.b, 0.22 * lit_strength))
+                draw_circle(halo_center, inner_r, Color(lamp.r, lamp.g, lamp.b, 0.36 * lit_strength))
+            draw_set_transform(pivot, -angle, Vector2.ONE)
+            var frame_idx := lantern_frame_index()
+            if lit_strength > 0.05 and lit_strength < 0.95 and DECORATIVE_MOTION.enabled:
+                MECH_ART.draw_slice(self, "A-003", 0, Vector2.ZERO, LANTERN_ART_SCALE)
+                MECH_ART.draw_slice(self, "A-003", 1, Vector2.ZERO, LANTERN_ART_SCALE, Color(1.0, 1.0, 1.0, lit_strength))
+            else:
+                MECH_ART.draw_slice(self, "A-003", frame_idx, Vector2.ZERO, LANTERN_ART_SCALE)
+            draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+            return
+
+        _used_hand_drawn_lantern = false
+        var pivot := Vector2(0.0, -53.2)
         var perp := Vector2(axis.y, -axis.x)
         var top_cap := pivot + axis * 2.4
         var center := pivot + axis * 7.8
@@ -319,8 +368,8 @@ class LiftCabArt extends Node2D:
         draw_circle(center, inner_r, Color(lamp.r, lamp.g, lamp.b, inner_a))
 
         # Forged brass gimbal ring and suspension link
-        draw_arc(pivot, 2.2, 0.0, TAU, 10, trim, 1.3, true)
-        draw_line(pivot, top_cap, dark, 1.8, true)
+        draw_arc(pivot, 2.2, 0.0, TAU, 10, trim, 1.3, false)
+        draw_line(pivot, top_cap, dark, 1.8, false)
 
         # Swaying hexagonal brass-and-glass transit lantern cage
         var cage := PackedVector2Array([
@@ -340,11 +389,11 @@ class LiftCabArt extends Node2D:
         ])
         var glass_col := lamp.lightened(0.18 * lantern_glow_boost)
         draw_colored_polygon(glass, Color(glass_col.r, glass_col.g, glass_col.b, lerpf(0.72, 0.94, lantern_glow_boost)))
-        draw_polyline(cage, trim, 1.25, true)
-        draw_line(cage[cage.size() - 1], cage[0], trim, 1.25, true)
-        draw_line(top_cap + axis * 0.6, bottom_cap - axis * 0.6, dark, 1.1, true)
+        draw_polyline(cage, trim, 1.25, false)
+        draw_line(cage[cage.size() - 1], cage[0], trim, 1.25, false)
+        draw_line(top_cap + axis * 0.6, bottom_cap - axis * 0.6, dark, 1.1, false)
         draw_circle(center, lerpf(1.7, 2.5, lantern_glow_boost), Color(1.0, 0.98, 0.88, 0.96))
-        draw_line(bottom_cap, bottom_cap + axis * 2.8, metal, 1.5, true)
+        draw_line(bottom_cap, bottom_cap + axis * 2.8, metal, 1.5, false)
 
     func _draw_dock_latch_gleam(trim: Color, lamp: Color) -> void:
         if dock_gleam_timer <= 0.0:
@@ -362,8 +411,8 @@ class LiftCabArt extends Node2D:
             # Crisp brass latch-lock glint cross at deck shoe
             var hx := 9.0 + 6.0 * gleam
             var hy := 4.5 + 3.0 * gleam
-            draw_line(c + Vector2(-hx, 0.0), c + Vector2(hx, 0.0), star_col, 2.0, true)
-            draw_line(c + Vector2(0.0, -hy), c + Vector2(0.0, hy), flash_col, 1.6, true)
+            draw_line(c + Vector2(-hx, 0.0), c + Vector2(hx, 0.0), star_col, 2.0, false)
+            draw_line(c + Vector2(0.0, -hy), c + Vector2(0.0, hy), flash_col, 1.6, false)
             draw_circle(c, 2.4 * gleam + 0.8, Color(1.0, 0.98, 0.86, 0.90 * gleam))
             if dock_dust_enabled:
                 var side_dir := -1.0 if shoe_x < 0.0 else 1.0
@@ -449,27 +498,33 @@ func _draw() -> void:
     var cable: Color = pal.cable
     var lamp: Color = pal.lamp
 
-    var head_y := top_y - 122.0
+    var has_cab_art := MECH_ART.asset_texture("A-001") != null
+    var has_shaft_art := MECH_ART.asset_texture("A-002") != null
+    _used_hand_drawn_shaft = has_shaft_art
+
+    var head_y := top_y - (148.0 if has_cab_art else 122.0)
     var pit_y := bottom_y + 28.0
     var cab_y := basket.position.y if is_instance_valid(basket) else bottom_y
-    var yoke_y := maxf(head_y + 18.0, cab_y - 71.0)
+    var yoke_y := maxf(head_y + (12.0 if has_cab_art else 18.0), cab_y - (140.0 if has_cab_art else 71.0))
+    var cable_half_span := 38.4 if has_cab_art else 42.0
     var cw_x := x + 76.0
 
     # 1. Recessed twin shaft guide rails + counterweight guide channel + periodic cross-ties
     var rail_back := Color(dark.r, dark.g, dark.b, 0.62)
     var rail_edge := Color(metal.r, metal.g, metal.b, 0.42)
     for rx: float in [x - 66.0, x + 66.0]:
-        draw_line(Vector2(rx, head_y), Vector2(rx, pit_y), rail_back, 6.0, true)
-        draw_line(Vector2(rx - 1.2, head_y), Vector2(rx - 1.2, pit_y), rail_edge, 1.5, true)
+        draw_line(Vector2(rx, head_y), Vector2(rx, pit_y), rail_back, 6.0, false)
+        draw_line(Vector2(rx - 1.2, head_y), Vector2(rx - 1.2, pit_y), rail_edge, 1.5, false)
     # Dedicated wrought-iron counterweight guide rails behind/beside the cab shaft
-    for cwr: float in [cw_x - 10.5, cw_x + 10.5]:
-        draw_line(Vector2(cwr, head_y + 6.0), Vector2(cwr, bottom_y + 22.0), Color(dark.r, dark.g, dark.b, 0.56), 3.0, true)
-        draw_line(Vector2(cwr, head_y + 6.0), Vector2(cwr, bottom_y + 22.0), Color(metal.r, metal.g, metal.b, 0.34), 1.0, true)
+    var cw_rail_half := 15.0 if has_shaft_art else 10.5
+    for cwr: float in [cw_x - cw_rail_half, cw_x + cw_rail_half]:
+        draw_line(Vector2(cwr, head_y + 6.0), Vector2(cwr, bottom_y + 22.0), Color(dark.r, dark.g, dark.b, 0.56), 3.0, false)
+        draw_line(Vector2(cwr, head_y + 6.0), Vector2(cwr, bottom_y + 22.0), Color(metal.r, metal.g, metal.b, 0.34), 1.0, false)
     var tie_y := head_y + 64.0
     while tie_y < pit_y - 36.0:
-        draw_line(Vector2(x - 66.0, tie_y), Vector2(x - 54.0, tie_y), rail_back, 3.0, true)
-        draw_line(Vector2(x + 54.0, tie_y), Vector2(x + 66.0, tie_y), rail_back, 3.0, true)
-        draw_line(Vector2(cw_x - 10.5, tie_y), Vector2(cw_x + 10.5, tie_y), Color(dark.r, dark.g, dark.b, 0.44), 2.0, true)
+        draw_line(Vector2(x - 66.0, tie_y), Vector2(x - 54.0, tie_y), rail_back, 3.0, false)
+        draw_line(Vector2(x + 54.0, tie_y), Vector2(x + 66.0, tie_y), rail_back, 3.0, false)
+        draw_line(Vector2(cw_x - cw_rail_half, tie_y), Vector2(cw_x + cw_rail_half, tie_y), Color(dark.r, dark.g, dark.b, 0.44), 2.0, false)
         tie_y += 160.0
 
     # 2. Overhead headframe girder, central Rotating Crown Pulley Sheave Wheel & side sheaves
@@ -479,68 +534,91 @@ func _draw() -> void:
     var cw_angle := -pulley_wheel_angle(COUNTERWEIGHT_PULLEY_RADIUS)
     var tension_angle := -pulley_wheel_angle(BOTTOM_TENSION_RADIUS)
 
-    # Arched cast-iron headframe crown housing cradling the overhead crown sheave
-    var crown_hood := PackedVector2Array([
-        Vector2(x - 32.0, head_y - 8.0),
-        Vector2(x - 24.0, head_y - 30.0),
-        Vector2(x, head_y - 37.0),
-        Vector2(x + 24.0, head_y - 30.0),
-        Vector2(x + 32.0, head_y - 8.0),
-    ])
-    draw_colored_polygon(crown_hood, Color(dark.r, dark.g, dark.b, 0.88))
-    draw_polyline(crown_hood, metal, 2.2, true)
-    _draw_biome_headframe_ornament(x, head_y, dark, metal, trim, lamp)
-    _draw_pulley_wheel(crown_center, CROWN_PULLEY_RADIUS, crown_angle, dark, metal, trim, 6)
+    if has_shaft_art:
+        # Upright hand-drawn Gothic cast-iron crown bracket cradling the bronze pulley wheel,
+        # paired with rotating spoke glints driven directly by `pulley_wheel_angle(CROWN_PULLEY_RADIUS)`.
+        MECH_ART.draw_slice(self, "A-002", 0, crown_center + SHEAVE_WHEEL_CENTER_OFFSET, SHEAVE_ART_SCALE)
+        var wheel_axle := crown_center + Vector2(0.0, -4.3)
+        var spoke_r := CROWN_PULLEY_RADIUS * 0.78
+        for s_i in 3:
+            var dir := Vector2.from_angle(crown_angle + float(s_i) * PI / 3.0)
+            draw_line(wheel_axle - dir * spoke_r, wheel_axle + dir * spoke_r, Color(trim.r, trim.g, trim.b, 0.42), 1.5, false)
+        draw_circle(wheel_axle, 3.0, dark)
+        draw_circle(wheel_axle, 1.6, trim)
+    else:
+        # Arched cast-iron headframe crown housing cradling the overhead crown sheave
+        var crown_hood := PackedVector2Array([
+            Vector2(x - 32.0, head_y - 8.0),
+            Vector2(x - 24.0, head_y - 30.0),
+            Vector2(x, head_y - 37.0),
+            Vector2(x + 24.0, head_y - 30.0),
+            Vector2(x + 32.0, head_y - 8.0),
+        ])
+        draw_colored_polygon(crown_hood, Color(dark.r, dark.g, dark.b, 0.88))
+        draw_polyline(crown_hood, metal, 2.2, false)
+        _draw_biome_headframe_ornament(x, head_y, dark, metal, trim, lamp)
+        _draw_pulley_wheel(crown_center, CROWN_PULLEY_RADIUS, crown_angle, dark, metal, trim, 6)
 
     # Overhead headframe cross-girder & taut horizontal drive-cable run over crown wheel
     draw_rect(Rect2(x - 78.0, head_y - 10.0, 168.0, 14.0), dark)
     draw_rect(Rect2(x - 75.0, head_y - 8.0, 162.0, 9.5), frame)
-    draw_line(Vector2(x - 78.0, head_y - 10.0), Vector2(x + 90.0, head_y - 10.0), trim, 2.0, true)
-    draw_line(Vector2(x - 42.0, head_y - 10.0), Vector2(x - 16.0, head_y - 26.0), cable, 2.2, true)
-    draw_line(Vector2(x + 16.0, head_y - 26.0), Vector2(x + 42.0, head_y - 10.0), cable, 2.2, true)
-    draw_line(Vector2(x + 42.0, head_y - 8.0), Vector2(cw_x, head_y - 6.0), cable, 1.8, true)
+    draw_line(Vector2(x - 78.0, head_y - 10.0), Vector2(x + 90.0, head_y - 10.0), trim, 2.0, false)
+    draw_line(Vector2(x - cable_half_span, head_y - 10.0), Vector2(x - 16.0, head_y - 26.0), cable, 2.2, false)
+    draw_line(Vector2(x + 16.0, head_y - 26.0), Vector2(x + cable_half_span, head_y - 10.0), cable, 2.2, false)
+    draw_line(Vector2(x + cable_half_span, head_y - 8.0), Vector2(cw_x, head_y - 6.0), cable, 1.8, false)
 
-    for sx: float in [x - 42.0, x + 42.0]:
+    for sx: float in [x - cable_half_span, x + cable_half_span]:
         _draw_pulley_wheel(Vector2(sx, head_y + 4.0), SIDE_PULLEY_RADIUS, side_angle, dark, metal, trim, 4)
     _draw_pulley_wheel(Vector2(cw_x, head_y + 4.0), COUNTERWEIGHT_PULLEY_RADIUS, cw_angle, dark, metal, trim, 4)
 
     # 3. Taut twin hoist cables/chains from overhead sheaves to cab crown yoke
-    for cx: float in [x - 42.0, x + 42.0]:
-        draw_line(Vector2(cx, head_y + 6.0), Vector2(cx, yoke_y), dark, 4.0, true)
-        draw_line(Vector2(cx - 0.6, head_y + 6.0), Vector2(cx - 0.6, yoke_y), cable, 1.8, true)
+    for cx: float in [x - cable_half_span, x + cable_half_span]:
+        draw_line(Vector2(cx, head_y + 6.0), Vector2(cx, yoke_y), dark, 4.0, false)
+        draw_line(Vector2(cx - 0.6, head_y + 6.0), Vector2(cx - 0.6, yoke_y), cable, 1.8, false)
         var link_y := head_y + 18.0
         while link_y < yoke_y - 8.0:
-            draw_line(Vector2(cx - 2.2, link_y), Vector2(cx + 2.2, link_y), trim, 1.3, true)
+            draw_line(Vector2(cx - 2.2, link_y), Vector2(cx + 2.2, link_y), trim, 1.3, false)
             link_y += 22.0
 
     # 4. Opposite-moving wrought-iron counterweight block along cw_x (y = top_y + bottom_y - basket.y)
     var cw_y := counterweight_y()
-    draw_line(Vector2(cw_x, head_y + 6.0), Vector2(cw_x, cw_y - 22.0), dark, 3.0, true)
-    draw_line(Vector2(cw_x, head_y + 6.0), Vector2(cw_x, cw_y - 22.0), cable, 1.4, true)
-    draw_arc(Vector2(cw_x, cw_y - 20.0), 3.6, 0.0, TAU, 10, trim, 1.6, true)
-    # Side guide shoes clamping counterweight to its guide channel
-    for sy_off: float in [-12.0, 12.0]:
-        draw_line(Vector2(cw_x - 11.5, cw_y + sy_off), Vector2(cw_x + 11.5, cw_y + sy_off), trim, 2.2, true)
-    draw_rect(Rect2(cw_x - 9.5, cw_y - 17.0, 19.0, 34.0), dark)
-    draw_rect(Rect2(cw_x - 7.5, cw_y - 15.0, 15.0, 30.0), frame)
-    for band_off: float in [-8.0, 0.0, 8.0]:
-        draw_line(Vector2(cw_x - 8.5, cw_y + band_off), Vector2(cw_x + 8.5, cw_y + band_off), metal, 2.0, true)
-    draw_line(Vector2(cw_x - 6.5, cw_y - 14.0), Vector2(cw_x - 6.5, cw_y + 14.0), trim, 1.4, true)
-    # Lower tension tail-cable from counterweight bottom shackle around bottom tension guide wheel
     var tension_center := Vector2(cw_x, bottom_y + 18.0)
-    if cw_y + 17.0 < tension_center.y - 6.0:
-        draw_arc(Vector2(cw_x, cw_y + 19.5), 3.0, 0.0, TAU, 10, trim, 1.4, true)
-        draw_line(Vector2(cw_x, cw_y + 21.0), Vector2(cw_x, tension_center.y - 6.0), dark, 2.6, true)
-        draw_line(Vector2(cw_x, cw_y + 21.0), Vector2(cw_x, tension_center.y - 6.0), cable, 1.2, true)
-    INK_ART.draw_lift_shaft_ink_details(self, theme_id, x, head_y, cw_x, cw_y, crown_angle, pal)
+    if has_shaft_art:
+        var cw_top_ring := cw_y - 25.0
+        var cw_bot := cw_y + 29.0
+        draw_line(Vector2(cw_x, head_y + 6.0), Vector2(cw_x, cw_top_ring), dark, 3.0, false)
+        draw_line(Vector2(cw_x, head_y + 6.0), Vector2(cw_x, cw_top_ring), cable, 1.4, false)
+        if cw_bot < tension_center.y - 6.0:
+            draw_line(Vector2(cw_x, cw_bot), Vector2(cw_x, tension_center.y - 6.0), dark, 2.6, false)
+            draw_line(Vector2(cw_x, cw_bot), Vector2(cw_x, tension_center.y - 6.0), cable, 1.2, false)
+        MECH_ART.draw_slice(self, "A-002", 1, Vector2(cw_x, cw_y), COUNTERWEIGHT_ART_SCALE)
+        INK_ART._record_pass("lift_shaft", INK_ART.canonical_biome(theme_id))
+    else:
+        draw_line(Vector2(cw_x, head_y + 6.0), Vector2(cw_x, cw_y - 22.0), dark, 3.0, false)
+        draw_line(Vector2(cw_x, head_y + 6.0), Vector2(cw_x, cw_y - 22.0), cable, 1.4, false)
+        draw_arc(Vector2(cw_x, cw_y - 20.0), 3.6, 0.0, TAU, 10, trim, 1.6, false)
+        # Side guide shoes clamping counterweight to its guide channel
+        for sy_off: float in [-12.0, 12.0]:
+            draw_line(Vector2(cw_x - 11.5, cw_y + sy_off), Vector2(cw_x + 11.5, cw_y + sy_off), trim, 2.2, false)
+        draw_rect(Rect2(cw_x - 9.5, cw_y - 17.0, 19.0, 34.0), dark)
+        draw_rect(Rect2(cw_x - 7.5, cw_y - 15.0, 15.0, 30.0), frame)
+        for band_off: float in [-8.0, 0.0, 8.0]:
+            draw_line(Vector2(cw_x - 8.5, cw_y + band_off), Vector2(cw_x + 8.5, cw_y + band_off), metal, 2.0, false)
+        draw_line(Vector2(cw_x - 6.5, cw_y - 14.0), Vector2(cw_x - 6.5, cw_y + 14.0), trim, 1.4, false)
+        # Lower tension tail-cable from counterweight bottom shackle around bottom tension guide wheel
+        if cw_y + 17.0 < tension_center.y - 6.0:
+            draw_arc(Vector2(cw_x, cw_y + 19.5), 3.0, 0.0, TAU, 10, trim, 1.4, false)
+            draw_line(Vector2(cw_x, cw_y + 21.0), Vector2(cw_x, tension_center.y - 6.0), dark, 2.6, false)
+            draw_line(Vector2(cw_x, cw_y + 21.0), Vector2(cw_x, tension_center.y - 6.0), cable, 1.2, false)
+        INK_ART.draw_lift_shaft_ink_details(self, theme_id, x, head_y, cw_x, cw_y, crown_angle, pal)
 
     # 5. Bottom pit docking buffer plinth & Bottom Tension Guide Wheel assembly
     draw_rect(Rect2(x - 68.0, bottom_y + 22.0, 158.0, 7.0), dark)
-    draw_line(Vector2(x - 66.0, bottom_y + 22.5), Vector2(x + 88.0, bottom_y + 22.5), metal, 2.0, true)
-    draw_line(Vector2(x + 48.0, bottom_y + 25.0), Vector2(cw_x, bottom_y + 25.0), cable, 1.6, true)
+    draw_line(Vector2(x - 66.0, bottom_y + 22.5), Vector2(x + 88.0, bottom_y + 22.5), metal, 2.0, false)
+    draw_line(Vector2(x + 48.0, bottom_y + 25.0), Vector2(cw_x, bottom_y + 25.0), cable, 1.6, false)
     for bx: float in [x - 48.0, x + 48.0]:
         draw_rect(Rect2(bx - 7.0, bottom_y + 17.0, 14.0, 6.0), frame)
-        draw_line(Vector2(bx - 6.0, bottom_y + 17.5), Vector2(bx + 6.0, bottom_y + 17.5), trim, 1.8, true)
+        draw_line(Vector2(bx - 6.0, bottom_y + 17.5), Vector2(bx + 6.0, bottom_y + 17.5), trim, 1.8, false)
         _draw_pulley_wheel(Vector2(bx, bottom_y + 25.5), 7.5, pulley_wheel_angle(7.5), dark, metal, trim, 4)
     # Dedicated bottom tension guide wheel under the counterweight shaft
     draw_rect(Rect2(cw_x - 13.0, bottom_y + 12.0, 26.0, 15.0), Color(dark.r, dark.g, dark.b, 0.85))
@@ -555,19 +633,19 @@ func _draw() -> void:
         for side: float in [-1.0, 1.0]:
             var pawl_x := x + side * 66.0
             draw_rect(Rect2(pawl_x - 4.0, landing_y + 16.0, 8.0, 7.0), dark)
-            draw_line(Vector2(pawl_x - side * 4.0, landing_y + 19.5), Vector2(pawl_x + side * 2.0, landing_y + 19.5), trim if docked else metal, 2.0, true)
+            draw_line(Vector2(pawl_x - side * 4.0, landing_y + 19.5), Vector2(pawl_x + side * 2.0, landing_y + 19.5), trim if docked else metal, 2.0, false)
             if docked and dock_flash > 0.05:
                 draw_circle(Vector2(pawl_x - side * 3.0, landing_y + 19.5), 5.5 * dock_flash, Color(lamp.r, lamp.g, lamp.b, 0.45 * dock_flash))
-        draw_line(Vector2(post_x, landing_y - 68.0), Vector2(post_x, landing_y), dark, 5.0, true)
-        draw_line(Vector2(post_x - 1.0, landing_y - 66.0), Vector2(post_x - 1.0, landing_y), metal, 2.0, true)
+        draw_line(Vector2(post_x, landing_y - 68.0), Vector2(post_x, landing_y), dark, 5.0, false)
+        draw_line(Vector2(post_x - 1.0, landing_y - 66.0), Vector2(post_x - 1.0, landing_y), metal, 2.0, false)
         draw_rect(Rect2(post_x - 8.0, landing_y - 5.0, 16.0, 5.5), dark)
         # Bracket arm + call bell / indicator housing
-        draw_line(Vector2(post_x, landing_y - 60.0), Vector2(post_x - 13.0, landing_y - 60.0), dark, 3.6, true)
+        draw_line(Vector2(post_x, landing_y - 60.0), Vector2(post_x - 13.0, landing_y - 60.0), dark, 3.6, false)
         var bell_c := Vector2(post_x - 12.0, landing_y - 47.0)
         if docked:
             draw_circle(bell_c, 13.0 + 3.0 * dock_flash, Color(lamp.r, lamp.g, lamp.b, 0.22 + 0.18 * dock_flash))
         draw_circle(bell_c, 8.5, dark)
-        draw_arc(bell_c, 7.5, 0.0, TAU, 16, trim if docked else metal, 2.0, true)
+        draw_arc(bell_c, 7.5, 0.0, TAU, 16, trim if docked else metal, 2.0, false)
         draw_circle(bell_c, 3.2, lamp if docked else trim.darkened(0.25))
 
 
@@ -577,7 +655,7 @@ func _draw_biome_headframe_ornament(cx: float, head_y: float, dark: Color, metal
             # Copper boiler pressure dial & twin exhaust stacks on headframe
             for side: float in [-1.0, 1.0]:
                 draw_rect(Rect2(cx + side * 56.0 - 4.0, head_y - 24.0, 8.0, 14.0), dark)
-                draw_line(Vector2(cx + side * 56.0, head_y - 24.0), Vector2(cx + side * 56.0, head_y - 10.0), trim, 2.0, true)
+                draw_line(Vector2(cx + side * 56.0, head_y - 24.0), Vector2(cx + side * 56.0, head_y - 10.0), trim, 2.0, false)
         "salt_archive":
             # Fluted salt-alabaster obelisk finials above side sheaves
             for side: float in [-1.0, 1.0]:
@@ -589,7 +667,7 @@ func _draw_biome_headframe_ornament(cx: float, head_y: float, dark: Color, metal
         "string_greenhouse":
             # Hanging botanical ironwork vine scrolls under girder eaves
             for side: float in [-1.0, 1.0]:
-                draw_arc(Vector2(cx + side * 58.0, head_y - 12.0), 6.0, PI, TAU, 12, trim, 1.6, true)
+                draw_arc(Vector2(cx + side * 58.0, head_y - 12.0), 6.0, PI, TAU, 12, trim, 1.6, false)
         "obsidian_pilgrim":
             # Forged obsidian censer spikes flanking the crown housing
             for side: float in [-1.0, 1.0]:
@@ -598,27 +676,27 @@ func _draw_biome_headframe_ornament(cx: float, head_y: float, dark: Color, metal
                     Vector2(cx + side * 44.0, head_y - 28.0),
                     Vector2(cx + side * 46.0, head_y - 10.0),
                 ]), dark)
-                draw_line(Vector2(cx + side * 34.0, head_y - 10.0), Vector2(cx + side * 44.0, head_y - 28.0), trim, 1.4, true)
+                draw_line(Vector2(cx + side * 34.0, head_y - 10.0), Vector2(cx + side * 44.0, head_y - 28.0), trim, 1.4, false)
         "silent_crown":
             # Silent Crown tri-spire crest over the central pulley wheel
             draw_polyline(PackedVector2Array([
                 Vector2(cx - 20.0, head_y - 32.0), Vector2(cx - 12.0, head_y - 44.0),
                 Vector2(cx, head_y - 50.0), Vector2(cx + 12.0, head_y - 44.0),
                 Vector2(cx + 20.0, head_y - 32.0),
-            ]), trim, 2.0, true)
+            ]), trim, 2.0, false)
             draw_circle(Vector2(cx, head_y - 50.0), 2.4, lamp)
         _:
             # Moss cavern antique bronze bell-cap crest atop crown housing
-            draw_arc(Vector2(cx, head_y - 36.0), 7.0, PI, TAU, 12, trim, 1.8, true)
+            draw_arc(Vector2(cx, head_y - 36.0), 7.0, PI, TAU, 12, trim, 1.8, false)
 
 
 func _draw_pulley_wheel(center: Vector2, radius: float, angle: float, dark: Color, metal: Color, trim: Color, spokes: int = 4) -> void:
     draw_circle(center, radius + 1.8, dark)
-    draw_arc(center, radius, 0.0, TAU, 24, metal, 3.4, true)
-    draw_arc(center, radius - 2.0, 0.0, TAU, 20, trim, 1.2, true)
+    draw_arc(center, radius, 0.0, TAU, 24, metal, 3.4, false)
+    draw_arc(center, radius - 2.0, 0.0, TAU, 20, trim, 1.2, false)
     for s_i in spokes:
         var dir := Vector2.from_angle(angle + float(s_i) * PI / float(spokes))
-        draw_line(center - dir * (radius - 2.5), center + dir * (radius - 2.5), metal, 1.8, true)
+        draw_line(center - dir * (radius - 2.5), center + dir * (radius - 2.5), metal, 1.8, false)
     draw_circle(center, 3.6, dark)
     draw_circle(center, 2.0, trim)
 
