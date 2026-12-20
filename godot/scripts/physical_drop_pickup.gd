@@ -4,6 +4,7 @@ extends Node2D
 const POLICY := preload("res://scripts/combat_visual_policy.gd")
 const LEVEL_PICKUPS := preload("res://scripts/level_pickups.gd")
 const LEVEL_AUDIO := preload("res://scripts/level_audio.gd")
+const RELIC_ART := preload("res://scripts/world_relic_wayfinding_art.gd")
 
 const POOL_NODE_NAME := "PhysicalDropPool"
 const POOL_CAPACITY := 16
@@ -381,14 +382,47 @@ func _draw_magnet_ribbon(reduced: bool) -> void:
         var frac := float(idx + 1) / float(seg_count)
         var p0 := spine[idx]
         var p1 := spine[idx + 1]
-        draw_line(p0, p1, Color(SILK_CRIMSON.r, SILK_CRIMSON.g, SILK_CRIMSON.b, minf(alpha_cap, 0.78 * frac)), lerpf(0.7, 4.6, frac), true)
-        draw_line(p0, p1, Color(SILK_GOLD.r, SILK_GOLD.g, SILK_GOLD.b, minf(alpha_cap, 0.88 * frac)), lerpf(0.4, 2.3, frac), true)
+        draw_line(p0, p1, Color(SILK_CRIMSON.r, SILK_CRIMSON.g, SILK_CRIMSON.b, minf(alpha_cap, 0.78 * frac)), lerpf(0.7, 4.6, frac))
+        draw_line(p0, p1, Color(SILK_GOLD.r, SILK_GOLD.g, SILK_GOLD.b, minf(alpha_cap, 0.88 * frac)), lerpf(0.4, 2.3, frac))
         if idx >= seg_count - 2:
-            draw_line(p0, p1, Color(SILK_IVORY.r, SILK_IVORY.g, SILK_IVORY.b, minf(alpha_cap, 0.92 * frac)), 1.0, true)
+            draw_line(p0, p1, Color(SILK_IVORY.r, SILK_IVORY.g, SILK_IVORY.b, minf(alpha_cap, 0.92 * frac)), 1.0)
     # Two tiny silk-sheen sparkles trailing along the pull ribbon.
     if seg_count >= 2:
         var m0 := spine[maxi(0, seg_count - 2)].lerp(spine[seg_count - 1], 0.45)
         draw_circle(m0, 1.4, Color(SILK_GOLD.r, SILK_GOLD.g, SILK_GOLD.b, minf(alpha_cap, 0.80)))
+
+
+func art_slice_index() -> int:
+    if drop_kind == "shard" or drop_kind == "shell":
+        return 1
+    if drop_kind == "chime" or drop_kind == "energy" or drop_kind == "coin":
+        return 2
+    return 0
+
+
+func _draw_hand_drawn_drop(reduced: bool, shimmer: float) -> bool:
+    var slice_idx := art_slice_index()
+    var halo_col := Color(0.78, 0.88, 0.96, 1.0) if slice_idx == 1 else (Color(0.86, 0.70, 0.42, 1.0) if slice_idx == 2 else Color(0.94, 0.46, 0.22, 1.0))
+    var halo_a := minf(0.16, 0.16 * shimmer) if reduced else (0.24 * shimmer)
+    var draw_rot := 0.0
+    var draw_size := Vector2(11.0, 19.0)
+    if slice_idx == 1:
+        draw_rot = spin_phase + (age * 6.5 if not resting_on_floor else 0.35)
+        draw_size = Vector2(14.0, 19.0)
+    elif slice_idx == 2:
+        draw_rot = sin(spin_phase + age * 4.8) * (0.24 if not resting_on_floor else 0.06)
+        draw_size = Vector2(17.0, 16.5)
+    else:
+        draw_rot = sin(spin_phase + age * 4.2) * (0.26 if not resting_on_floor else 0.04)
+        draw_size = Vector2(11.0, 19.0)
+    if not RELIC_ART.has_sheet("A-074"):
+        return false
+    draw_circle(Vector2.ZERO, 7.6, Color(halo_col.r, halo_col.g, halo_col.b, halo_a))
+    var tint := Color(1.0, 1.0, 1.0, 1.0) if reduced else Color(0.95 + 0.08 * shimmer, 0.95 + 0.08 * shimmer, 0.94 + 0.06 * shimmer, 1.0)
+    draw_set_transform(Vector2.ZERO, draw_rot, Vector2.ONE)
+    var drawn := RELIC_ART.draw_centered(self, "A-074", slice_idx, Vector2.ZERO, draw_size, tint, true)
+    draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+    return drawn
 
 
 func _draw() -> void:
@@ -404,6 +438,8 @@ func _draw() -> void:
             draw_set_transform(Vector2(0.0, float(shadow.offset_y)), 0.0, Vector2(1.0, 0.34))
             draw_circle(Vector2.ZERO, float(shadow.rx), Color(0.07, 0.08, 0.11, float(shadow.alpha)))
             draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+    if _draw_hand_drawn_drop(reduced, shimmer):
+        return
     if drop_kind == "shard":
         var ang := spin_phase + (age * 6.5 if not resting_on_floor else 0.35)
         var d1 := Vector2(cos(ang), sin(ang))
@@ -427,12 +463,12 @@ func _draw() -> void:
         draw_colored_polygon(lit_face, lit_col)
         draw_colored_polygon(shade_face, shade_col)
         # Sharp metallic-chitin spine glint & tip sparkle.
-        draw_line(tail * 0.75, tip * 0.92, Color(0.98, 0.99, 1.0, 0.55 + 0.40 * facet_flip), 1.35, true)
-        draw_polyline(PackedVector2Array([tip, right_wing, tail, left_wing, tip]), Color(0.95, 0.98, 1.0, shimmer * 0.88), 1.15, true)
+        draw_line(tail * 0.75, tip * 0.92, Color(0.98, 0.99, 1.0, 0.55 + 0.40 * facet_flip), 1.35)
+        draw_polyline(PackedVector2Array([tip, right_wing, tail, left_wing, tip]), Color(0.95, 0.98, 1.0, shimmer * 0.88), 1.15)
         if facet_flip > 0.62 and not reduced:
             var glint_pos := tip * 0.55 + right_wing * 0.28
-            draw_line(glint_pos - Vector2(3.2, 0.0), glint_pos + Vector2(3.2, 0.0), Color(1.0, 1.0, 1.0, 0.90), 1.1, true)
-            draw_line(glint_pos - Vector2(0.0, 3.2), glint_pos + Vector2(0.0, 3.2), Color(1.0, 1.0, 1.0, 0.90), 1.1, true)
+            draw_line(glint_pos - Vector2(3.2, 0.0), glint_pos + Vector2(3.2, 0.0), Color(1.0, 1.0, 1.0, 0.90), 1.1)
+            draw_line(glint_pos - Vector2(0.0, 3.2), glint_pos + Vector2(0.0, 3.2), Color(1.0, 1.0, 1.0, 0.90), 1.1)
     else:
         var rot := spin_phase + (age * 4.2 if not resting_on_floor else 0.25)
         var axis := Vector2(cos(rot), sin(rot))
@@ -458,10 +494,10 @@ func _draw() -> void:
         ])
         draw_colored_polygon(gold_facet, Color("#f6b846"))
         # Warm crimson-ruby lower rim bounce & crisp ivory-gold specular highlight.
-        draw_arc(Vector2.ZERO, 4.2, 0.45, 2.35, 10, Color(0.96, 0.26, 0.36, 0.78), 1.35, true)
+        draw_arc(Vector2.ZERO, 4.2, 0.45, 2.35, 10, Color(0.96, 0.26, 0.36, 0.78), 1.35)
         draw_circle(Vector2(-1.6, -1.8), 1.85, Color(1.0, 0.95, 0.74, shimmer))
         if not reduced:
             draw_circle(Vector2(-2.1, -2.2), 0.9, Color(1.0, 0.99, 0.92, 0.96))
         # Subtle rosary string eye dot at center-bottom.
         draw_circle(Vector2(0.8, 1.2), 0.85, Color("#3a1914"))
-        draw_arc(Vector2.ZERO, 5.2, 0.0, TAU, 16, Color(0.56, 0.24, 0.10, 0.90), 1.1, true)
+        draw_arc(Vector2.ZERO, 5.2, 0.0, TAU, 16, Color(0.56, 0.24, 0.10, 0.90), 1.1)

@@ -2,6 +2,7 @@ extends RefCounted
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
 const FIELD_CONTRACTS := preload("res://scripts/field_contracts.gd")
+const RELIC_ART := preload("res://scripts/world_relic_wayfinding_art.gd")
 const DEFAULT_SPAWN_CONTACT_GRACE_SECONDS := 0.2
 const OVERHEAD_DODGE_MAX_SECONDS := 2.0
 const OVERHEAD_HORIZONTAL_MARGIN := 32.0
@@ -361,33 +362,46 @@ class EchoTrialBellVisual extends Node2D:
             draw_arc(ring_center, ring_r, 0.0, TAU, 28, Color(gold.r, gold.g, gold.b, ring_alpha), 2.0)
             prims += 1
 
-        # Hanging flared bronze echo bell pivoted at top crossbeam
-        draw_set_transform(Vector2(0.0, -36.0), _sway_angle, Vector2.ONE)
-        draw_line(Vector2(0.0, 0.0), Vector2(0.0, 10.0), silk_col, 2.5)
-        draw_arc(Vector2(0.0, 11.0), 4.2, PI, TAU, 10, bronze_hi, 2.0)
-        var bell_body := PackedVector2Array([
-            Vector2(-7.0, 13.0), Vector2(7.0, 13.0),
-            Vector2(11.0, 28.0), Vector2(16.0, 39.0),
-            Vector2(-16.0, 39.0), Vector2(-11.0, 28.0)
-        ])
-        draw_colored_polygon(bell_body, bronze_mid)
-        draw_colored_polygon(PackedVector2Array([
-            Vector2(-6.0, 14.0), Vector2(-1.5, 14.0),
-            Vector2(-4.5, 38.0), Vector2(-13.0, 38.0)
-        ]), bronze_hi)
-        draw_colored_polygon(PackedVector2Array([
-            Vector2(3.0, 14.0), Vector2(6.5, 14.0),
-            Vector2(14.5, 38.0), Vector2(7.0, 38.0)
-        ]), bronze_dark)
-        draw_line(Vector2(-10.0, 25.0), Vector2(10.0, 25.0), bronze_dark, 2.0)
-        draw_line(Vector2(-15.5, 38.5), Vector2(15.5, 38.5), bronze_hi, 2.2)
-        draw_polyline(bell_body, bronze_dark, 1.6)
-        draw_line(Vector2(0.0, 38.0), Vector2(0.0, 45.0), iron, 2.2)
-        draw_circle(Vector2(0.0, 46.0), 3.4, bronze_hi if state != "cleared" else stone_hi)
-        if challenge_kind == "tracking_hunt" or challenge_kind == "optional_boss":
-            draw_line(Vector2(0.0, 49.0), Vector2(0.0, 56.0), silk_col, 2.0)
-        draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-        prims += 11
+        # Hand-drawn Echo Trial Bell (A-057 cell 0: echo) planted on the stepped stele plinth,
+        # with swinging clapper/tassel accents and clean procedural fallback.
+        var bell_tint := Color(0.68, 0.78, 0.72, 1.0) if state == "cleared" else Color.WHITE.lerp(gold, 0.10)
+        bell_tint.a = 1.0
+        if RELIC_ART.draw_anchored(self, "A-057", 0, Vector2(0.0, 28.0), Vector2(0.76, 0.76), bell_tint, true):
+            var clapper_dx := sin(_sway_angle) * 24.0
+            draw_circle(Vector2(-19.0, 26.0), 2.0, bronze_hi)
+            draw_circle(Vector2(19.0, 26.0), 2.0, bronze_hi)
+            draw_line(Vector2(0.0, 2.0), Vector2(clapper_dx, 10.0), iron, 2.0)
+            draw_circle(Vector2(clapper_dx, 11.0), 3.0, bronze_hi if state != "cleared" else stone_hi)
+            draw_line(Vector2(clapper_dx, 14.0), Vector2(clapper_dx * 1.25, 22.0), silk_col, 2.0)
+            prims += 6
+        else:
+            # Hanging flared bronze echo bell pivoted at top crossbeam
+            draw_set_transform(Vector2(0.0, -36.0), _sway_angle, Vector2.ONE)
+            draw_line(Vector2(0.0, 0.0), Vector2(0.0, 10.0), silk_col, 2.5)
+            draw_arc(Vector2(0.0, 11.0), 4.2, PI, TAU, 10, bronze_hi, 2.0)
+            var bell_body := PackedVector2Array([
+                Vector2(-7.0, 13.0), Vector2(7.0, 13.0),
+                Vector2(11.0, 28.0), Vector2(16.0, 39.0),
+                Vector2(-16.0, 39.0), Vector2(-11.0, 28.0)
+            ])
+            draw_colored_polygon(bell_body, bronze_mid)
+            draw_colored_polygon(PackedVector2Array([
+                Vector2(-6.0, 14.0), Vector2(-1.5, 14.0),
+                Vector2(-4.5, 38.0), Vector2(-13.0, 38.0)
+            ]), bronze_hi)
+            draw_colored_polygon(PackedVector2Array([
+                Vector2(3.0, 14.0), Vector2(6.5, 14.0),
+                Vector2(14.5, 38.0), Vector2(7.0, 38.0)
+            ]), bronze_dark)
+            draw_line(Vector2(-10.0, 25.0), Vector2(10.0, 25.0), bronze_dark, 2.0)
+            draw_line(Vector2(-15.5, 38.5), Vector2(15.5, 38.5), bronze_hi, 2.2)
+            draw_polyline(bell_body, bronze_dark, 1.6)
+            draw_line(Vector2(0.0, 38.0), Vector2(0.0, 45.0), iron, 2.2)
+            draw_circle(Vector2(0.0, 46.0), 3.4, bronze_hi if state != "cleared" else stone_hi)
+            if challenge_kind == "tracking_hunt" or challenge_kind == "optional_boss":
+                draw_line(Vector2(0.0, 49.0), Vector2(0.0, 56.0), silk_col, 2.0)
+            draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+            prims += 11
 
         # Permanent ceremonial wax-and-gold completion seal on plinth when cleared
         if state == "cleared":
@@ -456,10 +470,11 @@ class ChallengeLockSealVisual extends Node2D:
             draw_line(Vector2(-half.x - 2.0, y - 4.0), Vector2(half.x + 2.0, y - 4.0), bronze_hi, 1.5)
         draw_line(Vector2(-half.x + 3.0, -half.y * 0.68), Vector2(half.x - 3.0, half.y * 0.68), silk, 2.6)
         draw_line(Vector2(half.x - 3.0, -half.y * 0.68), Vector2(-half.x + 3.0, half.y * 0.68), silk, 2.6)
-        # Central crimson wax lock seal
-        draw_circle(Vector2.ZERO, 10.5, wax)
-        draw_arc(Vector2.ZERO, 10.5, 0.0, TAU, 16, gold, 2.0)
-        draw_circle(Vector2.ZERO, 3.2, gold)
+        # Central crimson wax lock seal (A-071 wax_seal medallion with procedural fallback)
+        if not RELIC_ART.draw_centered(self, "A-071", 23, Vector2.ZERO, Vector2(26.0, 26.0), Color.WHITE, true):
+            draw_circle(Vector2.ZERO, 10.5, wax)
+            draw_arc(Vector2.ZERO, 10.5, 0.0, TAU, 16, gold, 2.0)
+            draw_circle(Vector2.ZERO, 3.2, gold)
 
 
 class ChallengeVictorySealBurst extends Node2D:
@@ -505,8 +520,10 @@ class ChallengeVictorySealBurst extends Node2D:
         var alpha := (0.45 if calm else 0.90) * fade
         draw_arc(Vector2.ZERO, outer_r, 0.0, TAU, 28, Color(gold.r, gold.g, gold.b, alpha), 2.8)
         draw_arc(Vector2.ZERO, outer_r * 0.68, 0.0, TAU, 24, Color(silk.r, silk.g, silk.b, alpha * 0.92), 2.2)
-        draw_circle(Vector2.ZERO, 13.0 * (0.9 + 0.15 * fade), Color(wax.r, wax.g, wax.b, alpha))
-        draw_arc(Vector2.ZERO, 13.0, 0.0, TAU, 18, Color(gold.r, gold.g, gold.b, alpha), 2.0)
+        var seal_dim := 28.0 * (0.9 + 0.15 * fade)
+        if not RELIC_ART.draw_centered(self, "A-071", 23, Vector2.ZERO, Vector2(seal_dim, seal_dim), Color(1.0, 1.0, 1.0, alpha), true):
+            draw_circle(Vector2.ZERO, 13.0 * (0.9 + 0.15 * fade), Color(wax.r, wax.g, wax.b, alpha))
+            draw_arc(Vector2.ZERO, 13.0, 0.0, TAU, 18, Color(gold.r, gold.g, gold.b, alpha), 2.0)
         VisualCraft.draw_relief_glyph(self, Vector2.ZERO, glyph_type, Color(gold.r, gold.g, gold.b, alpha), Color(1.0, 0.92, 0.78, alpha * 0.85), 0.78)
         for ray_i in range(8):
             var ang := float(ray_i) * PI * 0.25
@@ -656,20 +673,24 @@ class HuntEmberTrackVisual extends Node2D:
         var ember_hi := Color("#f5c26b") if not traced else Color("#9e8074")
         var thread_col := Color("#c44552") if not traced else Color("#8a4650")
         var breath := 0.68 if (traced or reduced_flash or not DECORATIVE_MOTION.enabled) else 0.70 + 0.30 * sin(motion.elapsed * 2.8)
-        draw_colored_polygon(PackedVector2Array([
-            Vector2(-24.0, 22.0), Vector2(-14.0, 12.0), Vector2(12.0, 11.0),
-            Vector2(24.0, 21.0), Vector2(16.0, 28.0), Vector2(-18.0, 28.0)
-        ]), scorch)
-        for offset: float in [-10.0, -2.0, 7.0]:
-            draw_line(Vector2(offset - 5.0, 24.0), Vector2(offset + 5.0, 14.0), ash, 2.0)
-        draw_circle(Vector2(0.0, 17.0), 8.5, Color(ember_core.r, ember_core.g, ember_core.b, (0.28 if reduced_flash else 0.42) * breath))
-        draw_colored_polygon(PackedVector2Array([
-            Vector2(-7.0, 20.0), Vector2(-2.0, 12.0), Vector2(5.0, 14.0), Vector2(8.0, 21.0), Vector2(0.0, 23.0)
-        ]), ember_core)
-        draw_circle(Vector2(-1.0, 17.0), 3.0, Color(ember_hi.r, ember_hi.g, ember_hi.b, breath))
-        draw_polyline(PackedVector2Array([
-            Vector2(-14.0, 19.0), Vector2(-4.0, 14.0), Vector2(6.0, 18.0), Vector2(15.0, 13.0)
-        ]), thread_col, 2.0)
+        var track_tint := Color(0.56, 0.52, 0.56, 0.90) if traced else Color(1.0, 0.92 + 0.08 * breath, 0.86 + 0.14 * breath, 1.0)
+        if not RELIC_ART.draw_anchored(self, "A-057", 1, Vector2(0.0, 30.0), Vector2(0.56, 0.44), track_tint, true):
+            draw_colored_polygon(PackedVector2Array([
+                Vector2(-24.0, 22.0), Vector2(-14.0, 12.0), Vector2(12.0, 11.0),
+                Vector2(24.0, 21.0), Vector2(16.0, 28.0), Vector2(-18.0, 28.0)
+            ]), scorch)
+            for offset: float in [-10.0, -2.0, 7.0]:
+                draw_line(Vector2(offset - 5.0, 24.0), Vector2(offset + 5.0, 14.0), ash, 2.0)
+            draw_circle(Vector2(0.0, 17.0), 8.5, Color(ember_core.r, ember_core.g, ember_core.b, (0.28 if reduced_flash else 0.42) * breath))
+            draw_colored_polygon(PackedVector2Array([
+                Vector2(-7.0, 20.0), Vector2(-2.0, 12.0), Vector2(5.0, 14.0), Vector2(8.0, 21.0), Vector2(0.0, 23.0)
+            ]), ember_core)
+            draw_circle(Vector2(-1.0, 17.0), 3.0, Color(ember_hi.r, ember_hi.g, ember_hi.b, breath))
+            draw_polyline(PackedVector2Array([
+                Vector2(-14.0, 19.0), Vector2(-4.0, 14.0), Vector2(6.0, 18.0), Vector2(15.0, 13.0)
+            ]), thread_col, 2.0)
+        else:
+            draw_circle(Vector2(0.0, 17.0), 10.0, Color(ember_core.r, ember_core.g, ember_core.b, (0.14 if reduced_flash else 0.24) * breath))
         if not traced:
             var lift := 0.0 if not DECORATIVE_MOTION.enabled else sin(motion.elapsed * 2.2) * 3.5
             draw_circle(Vector2(-9.0, 3.0 - lift), 2.0, Color(ember_hi.r, ember_hi.g, ember_hi.b, 0.82 * breath))
@@ -709,14 +730,15 @@ class FragileCourierVesselVisual extends Node2D:
         var center := Vector2(0.0, bob)
         draw_circle(center, 11.5, Color(0.72, 0.94, 0.88, 0.14 if reduced_flash else 0.24))
         draw_arc(center, 11.5, 0.0, TAU, 16, Color(0.84, 0.72, 0.42, 0.55), 1.4)
-        draw_colored_polygon(PackedVector2Array([
-            center + Vector2(0.0, -10.0), center + Vector2(7.0, -2.0),
-            center + Vector2(4.0, 8.0), center + Vector2(-4.0, 8.0), center + Vector2(-7.0, -2.0)
-        ]), Color(0.86, 0.97, 0.94, 0.92))
-        draw_rect(Rect2(center + Vector2(-3.0, -13.0), Vector2(6.0, 3.5)), Color("#d8b66c"))
-        draw_polyline(PackedVector2Array([
-            center + Vector2(-5.0, -2.0), center + Vector2(0.0, -6.0), center + Vector2(5.0, -2.0)
-        ]), Color("#c44552"), 1.6)
+        if not RELIC_ART.draw_centered(self, "A-057", 2, center, Vector2(22.0, 34.0), Color.WHITE, true):
+            draw_colored_polygon(PackedVector2Array([
+                center + Vector2(0.0, -10.0), center + Vector2(7.0, -2.0),
+                center + Vector2(4.0, 8.0), center + Vector2(-4.0, 8.0), center + Vector2(-7.0, -2.0)
+            ]), Color(0.86, 0.97, 0.94, 0.92))
+            draw_rect(Rect2(center + Vector2(-3.0, -13.0), Vector2(6.0, 3.5)), Color("#d8b66c"))
+            draw_polyline(PackedVector2Array([
+                center + Vector2(-5.0, -2.0), center + Vector2(0.0, -6.0), center + Vector2(5.0, -2.0)
+            ]), Color("#c44552"), 1.6)
 
 
 class GrandHuntCrimsonTrailVisual extends Node2D:
@@ -747,18 +769,22 @@ class GrandHuntCrimsonTrailVisual extends Node2D:
         var pulse := 0.72 if (reduced_flash or not DECORATIVE_MOTION.enabled) else 0.72 + 0.26 * sin(motion.elapsed * 3.4)
         var crimson := Color(0.86, 0.18, 0.26, pulse)
         var bright := Color(1.0, 0.44, 0.48, pulse * (0.8 if reduced_flash else 1.0))
-        draw_colored_polygon(PackedVector2Array([
-            Vector2(-22.0, 22.0), Vector2(22.0, 22.0), Vector2(18.0, 27.0), Vector2(-18.0, 27.0)
-        ]), Color(0.18, 0.06, 0.08, 0.76))
-        draw_polyline(PackedVector2Array([
-            Vector2(-18.0 * dir_f, 22.0), Vector2(-4.0 * dir_f, 17.0),
-            Vector2(10.0 * dir_f, 19.0), Vector2(24.0 * dir_f, 14.0)
-        ]), crimson, 2.8)
-        draw_polyline(PackedVector2Array([
-            Vector2(14.0 * dir_f, 10.0), Vector2(25.0 * dir_f, 14.0), Vector2(15.0 * dir_f, 20.0)
-        ]), bright, 2.2)
-        draw_circle(Vector2(-8.0 * dir_f, 20.0), 3.0, bright)
-        draw_circle(Vector2(6.0 * dir_f, 18.0), 2.4, crimson)
+        var trail_tint := Color(1.0, 0.92, 0.94, clampf(pulse + 0.22, 0.70, 1.0))
+        if RELIC_ART.draw_centered(self, "A-057", 3, Vector2(0.0, 17.0), Vector2(36.0, 38.0), trail_tint, true, lair_direction > 0):
+            draw_circle(Vector2(14.0 * dir_f, 18.0), 2.4, bright)
+        else:
+            draw_colored_polygon(PackedVector2Array([
+                Vector2(-22.0, 22.0), Vector2(22.0, 22.0), Vector2(18.0, 27.0), Vector2(-18.0, 27.0)
+            ]), Color(0.18, 0.06, 0.08, 0.76))
+            draw_polyline(PackedVector2Array([
+                Vector2(-18.0 * dir_f, 22.0), Vector2(-4.0 * dir_f, 17.0),
+                Vector2(10.0 * dir_f, 19.0), Vector2(24.0 * dir_f, 14.0)
+            ]), crimson, 2.8)
+            draw_polyline(PackedVector2Array([
+                Vector2(14.0 * dir_f, 10.0), Vector2(25.0 * dir_f, 14.0), Vector2(15.0 * dir_f, 20.0)
+            ]), bright, 2.2)
+            draw_circle(Vector2(-8.0 * dir_f, 20.0), 3.0, bright)
+            draw_circle(Vector2(6.0 * dir_f, 18.0), 2.4, crimson)
 ## Optional challenges: shrines, hunt tracks, the locked arena, and first-clear rewards.
 ## Moved out of main_level.gd unchanged in behaviour; the level keeps one-line
 ## methods of the same names, so callers and validations are unaffected.

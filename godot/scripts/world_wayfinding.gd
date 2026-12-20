@@ -1,6 +1,15 @@
 extends Node2D
 ## In-world obsidian-bronze plaques and single-line velvet proximity capsules.
 const COORD := preload("res://scripts/world_coordinates.gd")
+const RELIC_ART_PATH := "res://scripts/world_relic_wayfinding_art.gd"
+static var _relic_art_present := -1
+
+static func _relic_art() -> Variant:
+    if _relic_art_present == -1:
+        _relic_art_present = 1 if ResourceLoader.exists(RELIC_ART_PATH) else 0
+    if _relic_art_present == 0:
+        return null
+    return load(RELIC_ART_PATH)
 const INK := Color(0.86, 0.79, 0.66, 0.94)
 const CAPTION_INK := Color(0.91, 0.85, 0.74, 0.96)
 const OBSIDIAN_SLATE := Color(0.06, 0.06, 0.08, 0.86)
@@ -191,8 +200,24 @@ func mount_craft_profile() -> Dictionary:
         "antialiased": false,
     }
 
+func _draw_mount_art(c: Vector2, gain: float) -> bool:
+    var art: Variant = _relic_art()
+    if art == null:
+        return false
+    var tint := _tone(Color.WHITE, gain)
+    var mount_idx: int = int(art.mount_index_for(mount))
+    if mount == "stone" or mount == "plinth":
+        return bool(art.draw_anchored(self, "A-070", mount_idx, Vector2(c.x, 30.0), Vector2(0.86, 0.90), tint, true))
+    if mount == "lantern" or mount == "hanger":
+        return bool(art.draw_anchored(self, "A-070", mount_idx, Vector2(c.x, c.y - 39.5), Vector2(0.72, 0.72), tint, true))
+    if mount == "post":
+        return bool(art.draw_anchored(self, "A-070", mount_idx, Vector2(c.x - 10.0, 30.0), Vector2(0.96, 0.90), tint, true))
+    return bool(art.draw_anchored(self, "A-070", mount_idx, Vector2(c.x - 42.0, c.y - 9.0), Vector2(0.66, 0.66), tint, true))
+
 func _housing(c: Vector2, _wide: bool = true) -> void:
     var gain := _proximity_gain()
+    if _draw_mount_art(c, gain):
+        return
     var w := 20.0
     var h := 9.5
     var slate := _tone(OBSIDIAN_SLATE, gain)
@@ -332,31 +357,39 @@ func _draw() -> void:
         var relief_shadow := _tone(RELIEF_SHADOW, gain)
         var brass_hi := _tone(BRONZE_HI, gain, 0.94)
         var brass_rim := _tone(BRONZE_RIM, gain)
+        var art_tint := _tone(Color.WHITE, gain)
+        var art: Variant = _relic_art()
         _housing(c, true)
         var glyph_pos := c + Vector2(-8.2, 0.0)
-        _draw_icon_on(self, symbol, glyph_pos + Vector2(0.0, 0.8), 0.36, relief_shadow, 1.9)
-        _draw_icon_on(self, symbol, glyph_pos, 0.36, glyph_col, 1.65)
+        var drew_glyph: bool = art != null and bool(art.draw_centered(self, "A-071", int(art.emblem_index_for(symbol)), glyph_pos, Vector2(15.0, 15.0), art_tint, true))
+        if not drew_glyph:
+            _draw_icon_on(self, symbol, glyph_pos + Vector2(0.0, 0.8), 0.36, relief_shadow, 1.9)
+            _draw_icon_on(self, symbol, glyph_pos, 0.36, glyph_col, 1.65)
         if interact_to_enter:
             var pass_pos := c + Vector2(8.6, 0.0)
-            _draw_icon_on(self, "passage", pass_pos + Vector2(0.0, 0.8), 0.34, relief_shadow, 1.8)
-            _draw_icon_on(self, "passage", pass_pos, 0.34, glyph_col, 1.55)
+            var drew_pass: bool = art != null and bool(art.draw_centered(self, "A-071", int(art.emblem_index_for("passage")), pass_pos, Vector2(14.5, 14.5), art_tint, true))
+            if not drew_pass:
+                _draw_icon_on(self, "passage", pass_pos + Vector2(0.0, 0.8), 0.34, relief_shadow, 1.8)
+                _draw_icon_on(self, "passage", pass_pos, 0.34, glyph_col, 1.55)
         else:
-            # Directional forged brass pointer arrowhead (convex beveled facets).
             var dir := direction.normalized() if direction.length_squared() > 0.0001 else Vector2.RIGHT
             var arrow_c := c + Vector2(8.8, 0.0)
-            var normal := Vector2(-dir.y, dir.x)
-            var tail := arrow_c - dir * 5.6
-            var tip := arrow_c + dir * 6.0
-            var notch := tip - dir * 3.7
-            var wing_a := tip - dir * 5.4 + normal * 3.5
-            var wing_b := tip - dir * 5.4 - normal * 3.5
-            draw_line(tail, notch, brass_rim, 1.8)
-            draw_line(tail - normal * 2.0, tail + normal * 2.0, brass_hi, 1.3)
-            draw_colored_polygon(PackedVector2Array([tip, wing_a, notch]), brass_hi)
-            draw_colored_polygon(PackedVector2Array([tip, notch, wing_b]), brass_rim)
-            draw_polyline(PackedVector2Array([tip, wing_a, notch, wing_b, tip]), glyph_col, 1.1)
+            var drew_dir: bool = art != null and bool(art.draw_centered(self, "A-071", int(art.direction_emblem_index(dir)), arrow_c, Vector2(14.5, 14.5), art_tint, true))
+            if not drew_dir:
+                # Directional forged brass pointer arrowhead (convex beveled facets).
+                var normal := Vector2(-dir.y, dir.x)
+                var tail := arrow_c - dir * 5.6
+                var tip := arrow_c + dir * 6.0
+                var notch := tip - dir * 3.7
+                var wing_a := tip - dir * 5.4 + normal * 3.5
+                var wing_b := tip - dir * 5.4 - normal * 3.5
+                draw_line(tail, notch, brass_rim, 1.8)
+                draw_line(tail - normal * 2.0, tail + normal * 2.0, brass_hi, 1.3)
+                draw_colored_polygon(PackedVector2Array([tip, wing_a, notch]), brass_hi)
+                draw_colored_polygon(PackedVector2Array([tip, notch, wing_b]), brass_rim)
+                draw_polyline(PackedVector2Array([tip, wing_a, notch, wing_b, tip]), glyph_col, 1.1)
         if gate_state != "open":
-            # Corner-recessed octagonal seal medallion + iron padlock crossbar emblem.
+            # Corner-recessed seal medallion + iron padlock crossbar emblem.
             var badge := c + Vector2(18.0, -8.0)
             var lock_col := _tone(LOCK_AMBER, gain, 0.96)
             var iron := _tone(IRON_MOUNT, gain, 0.96)
@@ -364,12 +397,15 @@ func _draw() -> void:
             draw_line(badge + Vector2(-6.8, 1.2), badge + Vector2(6.8, 1.2), brass_rim, 1.1)
             draw_circle(badge + Vector2(-6.6, 1.6), 1.15, lock_col)
             draw_circle(badge + Vector2(6.6, 1.6), 1.15, lock_col)
-            var seal_poly := _plaque_polygon(badge, 5.2, 5.2, 1.7)
-            draw_colored_polygon(seal_poly, _tone(OBSIDIAN_CORE, gain, 0.98))
-            var seal_edge := seal_poly.duplicate()
-            seal_edge.append(seal_poly[0])
-            draw_polyline(seal_edge, lock_col, 1.25)
-            _draw_icon_on(self, "lock" if gate_state == "far_side" else "ability", badge, 0.22, lock_col, 1.35)
+            var gate_kind := "lock" if gate_state == "far_side" else "ability"
+            var drew_gate: bool = art != null and bool(art.draw_centered(self, "A-071", int(art.emblem_index_for(gate_kind)), badge, Vector2(12.5, 12.5), _tone(Color.WHITE, gain, 0.98), true))
+            if not drew_gate:
+                var seal_poly := _plaque_polygon(badge, 5.2, 5.2, 1.7)
+                draw_colored_polygon(seal_poly, _tone(OBSIDIAN_CORE, gain, 0.98))
+                var seal_edge := seal_poly.duplicate()
+                seal_edge.append(seal_poly[0])
+                draw_polyline(seal_edge, lock_col, 1.25)
+                _draw_icon_on(self, gate_kind, badge, 0.22, lock_col, 1.35)
     _caption_layer().queue_redraw()
 
 ## The sign itself may hang behind the actors (a portal plate is scenery), but
@@ -452,7 +488,11 @@ func _draw_caption(canvas: Node2D) -> void:
             Vector2(edge_x - stud, center_y),
         ]), BRONZE_HI)
     var icon_center := Vector2(pill_rect.position.x + pad_x + 5.2 * text_scale, center_y)
-    _draw_icon_on(canvas, symbol, icon_center, 0.34 * text_scale, BRONZE_HI, maxf(1.2, 1.45 * text_scale))
+    var cap_icon_dim := 13.5 * text_scale
+    var cap_art: Variant = _relic_art()
+    var drew_cap_icon: bool = cap_art != null and bool(cap_art.draw_centered(canvas, "A-071", int(cap_art.emblem_index_for(symbol)), icon_center, Vector2(cap_icon_dim, cap_icon_dim), Color.WHITE, true))
+    if not drew_cap_icon:
+        _draw_icon_on(canvas, symbol, icon_center, 0.34 * text_scale, BRONZE_HI, maxf(1.2, 1.45 * text_scale))
     var divider_x := pill_rect.position.x + pad_x + 12.2 * text_scale
     canvas.draw_line(Vector2(divider_x, center_y - 5.2 * text_scale), Vector2(divider_x, center_y + 5.2 * text_scale), BRONZE_RIM, maxf(1.0, text_scale))
     canvas.draw_circle(Vector2(divider_x, center_y - 5.6 * text_scale), 1.0 * text_scale, BRONZE_HI)
