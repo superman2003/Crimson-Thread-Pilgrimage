@@ -8,6 +8,7 @@ extends RefCounted
 const MOTION := preload("res://scripts/decorative_motion.gd")
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const GLOBAL_FONT_PATH := "res://assets/fonts/GlobalTypeface.otf"
+const DESK_ART_PATH := "res://scripts/ui_sanctum_desk_art.gd"
 
 # Forged bronze, dark slate parchment, crimson silk, and sealing wax palette.
 const PAL_BACKPLATE := Color(0.067, 0.098, 0.114, 0.96)
@@ -37,6 +38,12 @@ const PAL_IVORY := Color(0.910, 0.843, 0.722, 1.0)
 const PAL_IVORY_MUTED := Color(0.569, 0.600, 0.588, 0.90)
 const PAL_TEXT_GOLD := Color(0.941, 0.816, 0.569, 1.0)
 const PAL_TEXT_FRACTURE := Color(0.835, 0.471, 0.424, 1.0)
+const PAL_ART_WHITE := Color(1.0, 1.0, 1.0, 1.0)
+const PAL_ART_DIM := Color(0.720, 0.730, 0.760, 0.76)
+const PAL_ART_CORRUPT := Color(0.840, 0.520, 0.500, 0.86)
+const PAL_ART_BACKUP := Color(0.940, 0.820, 0.640, 0.90)
+const PAL_ART_ARCH := Color(0.960, 0.910, 0.840, 0.84)
+const PAL_ART_BANNER := Color(0.920, 0.860, 0.780, 0.34)
 
 const ROMAN_SLOTS: Array[String] = ["I", "II", "III"]
 const ROMAN_REGIONS: Array[String] = ["I", "II", "III", "IV", "V", "VI"]
@@ -51,10 +58,19 @@ const REGION_ORDER: Array[String] = [
 
 
 class _ReliquaryBanner extends Control:
+	static var _desk_art_present: int = -1
 	var last_primitive_count: int = 0
 	var motion_redraws: int = 0
 	var pulse_phase: float = 0.0
+	var used_hand_drawn_art: bool = false
 	var _anim_clock: float = 0.0
+
+	func _load_desk_art() -> Variant:
+		if _desk_art_present == -1:
+			_desk_art_present = 1 if ResourceLoader.exists(DESK_ART_PATH) else 0
+		if _desk_art_present == 0:
+			return null
+		return load(DESK_ART_PATH)
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -180,9 +196,13 @@ class SaveSlotSealBanner extends _ReliquaryBanner:
 		var prims := 0
 		if size.x < 48.0 or size.y < 24.0:
 			last_primitive_count = 0
+			used_hand_drawn_art = false
 			return
 		var font := _resolve_font()
 		var pulse := 0.5 + 0.5 * sin(pulse_phase) if MOTION.enabled else 0.5
+		var art: Variant = _load_desk_art()
+		var locket_sheet: Texture2D = art.save_bellroad_sheet() as Texture2D if art != null else null
+		used_hand_drawn_art = locket_sheet != null
 		# Recessed reliquary tray and bronze frame.
 		draw_rect(Rect2(Vector2.ZERO, size), PAL_BACKPLATE, true)
 		draw_rect(Rect2(Vector2(0.5, 0.5), size - Vector2.ONE), PAL_BRONZE_DIM, false, 1.0, false)
@@ -255,38 +275,70 @@ class SaveSlotSealBanner extends _ReliquaryBanner:
 			var primary_r := minf(12.5, card_h * 0.35)
 			var backup_r := minf(8.0, card_h * 0.24)
 
-			if p_valid:
-				draw_circle(primary_center, primary_r, PAL_WAX_RED)
-				draw_arc(primary_center, primary_r, 0.0, TAU, 20, PAL_GOLD if is_active else PAL_WAX_RIM, 1.3, false)
-				prims += 2
-			elif p_exists:
-				# Fractured iron band across damaged/corrupt primary slot.
-				draw_circle(primary_center, primary_r, PAL_IRON_DARK)
-				draw_arc(primary_center, primary_r, 0.0, TAU, 16, PAL_IRON_FRACTURE, 1.4, false)
-				draw_line(primary_center + Vector2(-primary_r * 0.85, -primary_r * 0.55), primary_center + Vector2(primary_r * 0.85, primary_r * 0.55), PAL_IRON_FRACTURE, 1.6, false)
-				prims += 3
-			else:
-				draw_circle(primary_center, primary_r, PAL_SLATE_EMPTY)
-				draw_arc(primary_center, primary_r, 0.0, TAU, 16, PAL_SLATE_EDGE, 1.0, false)
-				prims += 2
-
-			# Roman numeral etched inside the primary medallion.
-			var roman_tint := PAL_IVORY if p_valid else (PAL_TEXT_FRACTURE if p_exists else PAL_IVORY_MUTED)
-			_draw_centered_text(font, primary_center, ROMAN_SLOTS[idx], TYPE.CAPTION, roman_tint)
-			prims += 1
-
-			# Backup wax satellite medallion.
-			if b_valid:
-				draw_circle(backup_center, backup_r, PAL_WAX_BACKUP)
-				draw_arc(backup_center, backup_r, 0.0, TAU, 16, PAL_WAX_BACKUP_RIM, 1.2, false)
-				prims += 2
-			elif b_exists:
-				draw_circle(backup_center, backup_r, PAL_IRON_DARK)
-				draw_line(backup_center + Vector2(-backup_r * 0.7, -backup_r * 0.7), backup_center + Vector2(backup_r * 0.7, backup_r * 0.7), PAL_IRON_FRACTURE, 1.3, false)
-				prims += 2
-			else:
-				draw_arc(backup_center, backup_r, 0.0, TAU, 14, PAL_SLATE_EDGE, 1.0, false)
+			if locket_sheet != null:
+				var locket_key := "empty"
+				var locket_tint := PAL_ART_DIM
+				if is_selected and p_valid:
+					locket_key = "selected"
+					locket_tint = PAL_ART_WHITE
+				elif is_active or p_valid:
+					locket_key = "active"
+					locket_tint = PAL_ART_WHITE
+				elif p_exists and not p_valid:
+					locket_key = "empty"
+					locket_tint = PAL_ART_CORRUPT
+				var locket_src: Rect2 = art.SAVE_BELLROAD_RECTS[locket_key] as Rect2
+				var locket_box := Rect2(card_x + 6.0, card_y - 2.0, minf(34.0, card_w * 0.24), card_h + 4.0)
+				prims += int(art.draw_slice_fit(self, locket_sheet, locket_src, locket_box, locket_tint))
+				if p_exists and not p_valid:
+					var lc := locket_box.get_center()
+					draw_line(lc + Vector2(-8.0, -7.0), lc + Vector2(8.0, 7.0), PAL_IRON_FRACTURE, 1.6, false)
+					prims += 1
+				var roman_center := Vector2(card_x + card_w * 0.44, card_y + card_h * 0.52)
+				var roman_tint := PAL_TEXT_GOLD if (is_selected and p_valid) else (PAL_IVORY if p_valid else (PAL_TEXT_FRACTURE if p_exists else PAL_IVORY_MUTED))
+				_draw_centered_text(font, roman_center, ROMAN_SLOTS[idx], TYPE.CAPTION, roman_tint)
 				prims += 1
+				var bak_key := "selected" if b_valid else "empty"
+				var bak_tint := PAL_ART_BACKUP if b_valid else (PAL_ART_CORRUPT if b_exists else PAL_ART_DIM)
+				var bak_src: Rect2 = art.SAVE_BELLROAD_RECTS[bak_key] as Rect2
+				var bak_box := Rect2(backup_center - Vector2(11.0, card_h * 0.44), Vector2(22.0, card_h * 0.88))
+				prims += int(art.draw_slice_fit(self, locket_sheet, bak_src, bak_box, bak_tint))
+				if b_exists and not b_valid:
+					draw_line(backup_center + Vector2(-6.0, -6.0), backup_center + Vector2(6.0, 6.0), PAL_IRON_FRACTURE, 1.4, false)
+					prims += 1
+			else:
+				if p_valid:
+					draw_circle(primary_center, primary_r, PAL_WAX_RED)
+					draw_arc(primary_center, primary_r, 0.0, TAU, 20, PAL_GOLD if is_active else PAL_WAX_RIM, 1.3, false)
+					prims += 2
+				elif p_exists:
+					# Fractured iron band across damaged/corrupt primary slot.
+					draw_circle(primary_center, primary_r, PAL_IRON_DARK)
+					draw_arc(primary_center, primary_r, 0.0, TAU, 16, PAL_IRON_FRACTURE, 1.4, false)
+					draw_line(primary_center + Vector2(-primary_r * 0.85, -primary_r * 0.55), primary_center + Vector2(primary_r * 0.85, primary_r * 0.55), PAL_IRON_FRACTURE, 1.6, false)
+					prims += 3
+				else:
+					draw_circle(primary_center, primary_r, PAL_SLATE_EMPTY)
+					draw_arc(primary_center, primary_r, 0.0, TAU, 16, PAL_SLATE_EDGE, 1.0, false)
+					prims += 2
+
+				# Roman numeral etched inside the primary medallion.
+				var roman_tint := PAL_IVORY if p_valid else (PAL_TEXT_FRACTURE if p_exists else PAL_IVORY_MUTED)
+				_draw_centered_text(font, primary_center, ROMAN_SLOTS[idx], TYPE.CAPTION, roman_tint)
+				prims += 1
+
+				# Backup wax satellite medallion.
+				if b_valid:
+					draw_circle(backup_center, backup_r, PAL_WAX_BACKUP)
+					draw_arc(backup_center, backup_r, 0.0, TAU, 16, PAL_WAX_BACKUP_RIM, 1.2, false)
+					prims += 2
+				elif b_exists:
+					draw_circle(backup_center, backup_r, PAL_IRON_DARK)
+					draw_line(backup_center + Vector2(-backup_r * 0.7, -backup_r * 0.7), backup_center + Vector2(backup_r * 0.7, backup_r * 0.7), PAL_IRON_FRACTURE, 1.3, false)
+					prims += 2
+				else:
+					draw_arc(backup_center, backup_r, 0.0, TAU, 14, PAL_SLATE_EDGE, 1.0, false)
+					prims += 1
 
 			# Visual backup -> primary recovery bridge arc when action == "recover" on selected slot.
 			if is_selected and operation == "recover":
@@ -372,13 +424,23 @@ class BellRoadNetworkBanner extends _ReliquaryBanner:
 		var prims := 0
 		if size.x < 64.0 or size.y < 24.0:
 			last_primitive_count = 0
+			used_hand_drawn_art = false
 			return
 		var font := _resolve_font()
 		var pulse := 0.5 + 0.5 * sin(pulse_phase) if MOTION.enabled else 0.5
+		var art: Variant = _load_desk_art()
+		var arch_sheet: Texture2D = art.save_bellroad_sheet() as Texture2D if art != null else null
+		used_hand_drawn_art = arch_sheet != null
 		# Dark slate compass chamber and hammered bronze frame.
 		draw_rect(Rect2(Vector2.ZERO, size), PAL_BACKPLATE, true)
 		draw_rect(Rect2(Vector2(0.5, 0.5), size - Vector2.ONE), PAL_BRONZE_DIM, false, 1.0, false)
 		prims += 2
+		if arch_sheet != null:
+			var arch_src: Rect2 = art.SAVE_BELLROAD_RECTS["arch"] as Rect2
+			var arch_h := maxf(20.0, size.y - 4.0)
+			var arch_w := minf(size.x - 28.0, clampf(arch_h * 4.4, 150.0, 260.0))
+			var arch_rect := Rect2((size.x - arch_w) * 0.5, 2.0, arch_w, arch_h)
+			prims += int(art.draw_slice_direct(self, arch_sheet, arch_src, arch_rect, PAL_ART_ARCH))
 
 		# Compute the 6 Bell-Road sanctuary node positions along the forged arch.
 		var nodes := PackedVector2Array()
@@ -516,10 +578,14 @@ class AchievementTallyBanner extends _ReliquaryBanner:
 		var prims := 0
 		if size.x < 80.0 or size.y < 24.0:
 			last_primitive_count = 0
+			used_hand_drawn_art = false
 			return
 		var font := _resolve_font()
 		var complete := total_count > 0 and earned_count >= total_count
 		var pulse := 0.5 + 0.5 * sin(pulse_phase) if MOTION.enabled else 0.5
+		var art: Variant = _load_desk_art()
+		var ach_sheet: Texture2D = art.achievement_sheet() as Texture2D if art != null else null
+		used_hand_drawn_art = ach_sheet != null
 
 		# Forged slate plaque and antique bronze frame.
 		draw_rect(Rect2(Vector2.ZERO, size), PAL_BACKPLATE, true)
@@ -529,14 +595,26 @@ class AchievementTallyBanner extends _ReliquaryBanner:
 		# Left gilded pilgrimage wax-seal tally crest.
 		var crest_center := Vector2(24.0, size.y * 0.5)
 		var crest_r := minf(14.0, size.y * 0.34)
-		var wax_fill := PAL_WAX_RED if earned_count > 0 else PAL_SLATE_EMPTY
-		var crest_rim := PAL_COMPLETE_GLINT if complete else (PAL_GOLD if earned_count > 0 else PAL_SLATE_EDGE)
-		draw_circle(crest_center, crest_r, wax_fill)
-		draw_arc(crest_center, crest_r, 0.0, TAU, 20, crest_rim, 1.5 if complete else 1.2, false)
-		prims += 2
-		var inner_r := 3.8 + (pulse * 0.6 if complete else 0.0)
-		draw_colored_polygon(_diamond_points(crest_center, inner_r), PAL_COMPLETE_GLINT if complete else (PAL_GOLD if earned_count > 0 else PAL_SLATE_EDGE))
-		prims += 1
+		if ach_sheet != null:
+			var banner_src: Rect2 = art.ACHIEVEMENT_RECTS["banner"] as Rect2
+			prims += int(art.draw_three_patch_h(self, ach_sheet, banner_src, Rect2(2.0, 2.0, size.x - 4.0, size.y - 4.0), 113.0, 68.0, 48.0, 32.0, PAL_ART_BANNER))
+			var seal_key := "earned" if earned_count > 0 else "locked"
+			var seal_src: Rect2 = art.ACHIEVEMENT_RECTS[seal_key] as Rect2
+			var seal_d := minf(36.0, size.y - 6.0)
+			var seal_box := Rect2(crest_center - Vector2(seal_d * 0.5, seal_d * 0.5), Vector2(seal_d, seal_d))
+			prims += int(art.draw_slice_fit(self, ach_sheet, seal_src, seal_box, PAL_ART_WHITE if earned_count > 0 else PAL_ART_DIM))
+			if complete:
+				draw_arc(crest_center, crest_r + 1.5 + pulse * 0.6, 0.0, TAU, 18, PAL_COMPLETE_GLINT, 1.3, false)
+				prims += 1
+		else:
+			var wax_fill := PAL_WAX_RED if earned_count > 0 else PAL_SLATE_EMPTY
+			var crest_rim := PAL_COMPLETE_GLINT if complete else (PAL_GOLD if earned_count > 0 else PAL_SLATE_EDGE)
+			draw_circle(crest_center, crest_r, wax_fill)
+			draw_arc(crest_center, crest_r, 0.0, TAU, 20, crest_rim, 1.5 if complete else 1.2, false)
+			prims += 2
+			var inner_r := 3.8 + (pulse * 0.6 if complete else 0.0)
+			draw_colored_polygon(_diamond_points(crest_center, inner_r), PAL_COMPLETE_GLINT if complete else (PAL_GOLD if earned_count > 0 else PAL_SLATE_EDGE))
+			prims += 1
 
 		# Numeric tally "earned/total" next to the wax crest and percentage at right.
 		var ratio_text := "%d/%d" % [earned_count, total_count]

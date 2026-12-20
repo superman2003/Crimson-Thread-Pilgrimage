@@ -15,6 +15,7 @@ extends RefCounted
 const MOTION := preload("res://scripts/decorative_motion.gd")
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const GLOBAL_FONT_PATH := "res://assets/fonts/GlobalTypeface.otf"
+const DESK_ART_PATH := "res://scripts/ui_sanctum_desk_art.gd"
 
 # Forged bronze, dark slate parchment, bone ivory, crimson silk, optical swatch, and wax palette.
 const PAL_BACKPLATE := Color(0.067, 0.098, 0.114, 0.96)
@@ -53,16 +54,33 @@ const PAL_PRISM_PROTAN := Color(0.345, 0.565, 0.875, 0.96)
 const PAL_PRISM_DEUTAN := Color(0.863, 0.635, 0.251, 0.96)
 const PAL_RAY_PROTAN := Color(0.494, 0.694, 0.941, 0.72)
 const PAL_RAY_DEUTAN := Color(0.922, 0.749, 0.369, 0.72)
+const PAL_ART_WHITE := Color(1.0, 1.0, 1.0, 1.0)
+const PAL_ART_DIM := Color(0.620, 0.640, 0.670, 0.62)
+const PAL_ART_OATH_WASH := Color(0.920, 0.860, 0.780, 0.24)
+const PAL_ART_PRISM_OFF := Color(0.760, 0.780, 0.820, 0.72)
+const PAL_ART_PRISM_PROTAN := Color(0.840, 0.920, 1.0, 0.94)
+const PAL_ART_PRISM_DEUTAN := Color(1.0, 0.930, 0.780, 0.94)
+const PAL_ART_FOLIO := Color(0.860, 0.800, 0.720, 0.34)
+const PAL_ART_RECEIPT := Color(0.880, 0.820, 0.740, 0.36)
 
 const ROMAN_TIERS: Array[String] = ["I", "II", "III"]
 const FPS_SCALE: Array[int] = [0, 30, 60, 120, 144]
 
 
 class _SanctumBanner extends Control:
+	static var _desk_art_present: int = -1
 	var last_primitive_count: int = 0
 	var motion_redraws: int = 0
 	var pulse_phase: float = 0.0
+	var used_hand_drawn_art: bool = false
 	var _anim_clock: float = 0.0
+
+	func _load_desk_art() -> Variant:
+		if _desk_art_present == -1:
+			_desk_art_present = 1 if ResourceLoader.exists(DESK_ART_PATH) else 0
+		if _desk_art_present == 0:
+			return null
+		return load(DESK_ART_PATH)
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -149,12 +167,19 @@ class DifficultyOathBanner extends _SanctumBanner:
 		var prims := 0
 		if size.x < 64.0 or size.y < 24.0:
 			last_primitive_count = 0
+			used_hand_drawn_art = false
 			return
 		var font := _resolve_font()
 		var pulse := 0.5 + 0.5 * sin(pulse_phase) if MOTION.enabled else 0.5
+		var art: Variant = _load_desk_art()
+		var oath_sheet: Texture2D = art.difficulty_prism_sheet() as Texture2D if art != null else null
+		used_hand_drawn_art = oath_sheet != null
 
 		# Forged bronze backplate, rim, and horizontal connecting oath thread.
 		draw_rect(Rect2(Vector2.ZERO, size), PAL_BACKPLATE, true)
+		if oath_sheet != null:
+			var oath_src: Rect2 = art.DIFFICULTY_PRISM_RECTS["oath"] as Rect2
+			prims += int(art.draw_slice_fit(self, oath_sheet, oath_src, Rect2(6.0, 1.0, size.x - 12.0, size.y - 2.0), PAL_ART_OATH_WASH))
 		draw_rect(Rect2(Vector2(0.5, 0.5), size - Vector2.ONE), PAL_BRONZE_DIM, false, 1.0, false)
 		draw_line(Vector2(10.0, size.y * 0.5), Vector2(size.x - 10.0, size.y * 0.5), PAL_BRONZE_HAIRLINE, 1.0, false)
 		prims += 3
@@ -219,7 +244,16 @@ class DifficultyOathBanner extends _SanctumBanner:
 
 			var crest_c := Vector2(bx + bay_w * 0.32, bay_y + bay_h * 0.52)
 			var crest_r := minf(10.0, bay_h * 0.34)
-			if tier_id == "gentle":
+			if oath_sheet != null:
+				var seal_src: Rect2 = art.difficulty_oath_seal_rect(tier_id) as Rect2
+				var seal_d := minf(bay_h - 1.0, 32.0)
+				var seal_box := Rect2(crest_c - Vector2(seal_d * 0.5, seal_d * 0.5), Vector2(seal_d, seal_d))
+				prims += int(art.draw_slice_fit(self, oath_sheet, seal_src, seal_box, PAL_ART_WHITE if is_active else PAL_ART_DIM))
+				if is_active:
+					var halo_tint := PAL_CRIMSON_SOFT if tier_id == "harsh" else PAL_GOLD_SOFT
+					draw_arc(crest_c, crest_r + 2.4 + pulse * 0.6, 0.0, TAU, 16, halo_tint, 1.1, false)
+					prims += 1
+			elif tier_id == "gentle":
 				# Gentle: Sanctuary Lantern Ring (halo ring, warm inner flame diamond, hanging bail).
 				draw_arc(crest_c, crest_r, 0.0, TAU, 16, crest_tint, 1.5 if is_active else 1.1, false)
 				draw_colored_polygon(_diamond_points(crest_c + Vector2(0.0, 0.5), crest_r * 0.48), PAL_GOLD if is_active else PAL_BRONZE_DIM)
@@ -334,9 +368,13 @@ class DisplayCalibrationBanner extends _SanctumBanner:
 		var prims := 0
 		if size.x < 96.0 or size.y < 24.0:
 			last_primitive_count = 0
+			used_hand_drawn_art = false
 			return
 		var font := _resolve_font()
 		var swing := sin(pulse_phase) if MOTION.enabled else 0.0
+		var art: Variant = _load_desk_art()
+		var prism_sheet: Texture2D = art.difficulty_prism_sheet() as Texture2D if art != null else null
+		used_hand_drawn_art = prism_sheet != null
 
 		# Outer optical instrument frame and central brass divider.
 		draw_rect(Rect2(Vector2.ZERO, size), PAL_BACKPLATE, true)
@@ -348,6 +386,14 @@ class DisplayCalibrationBanner extends _SanctumBanner:
 		# Left section: Forged optical prism chamber + 3 high-contrast pilgrimage signal swatches.
 		var chamber := Rect2(8.0, 5.0, split_x - 16.0, size.y - 10.0)
 		draw_rect(chamber, PAL_OPTICAL_WELL, true)
+		if prism_sheet != null:
+			var prism_src: Rect2 = art.DIFFICULTY_PRISM_RECTS["prism"] as Rect2
+			var prism_art_tint := PAL_ART_PRISM_OFF
+			if colour_assist == "protan":
+				prism_art_tint = PAL_ART_PRISM_PROTAN
+			elif colour_assist == "deutan":
+				prism_art_tint = PAL_ART_PRISM_DEUTAN
+			prims += int(art.draw_slice_fit(self, prism_sheet, prism_src, chamber.grow(-1.0), prism_art_tint))
 		draw_rect(chamber, PAL_GOLD if colour_assist != "off" else PAL_BRONZE_DIM, false, 1.2, false)
 		prims += 2
 
@@ -517,12 +563,19 @@ class InquiryThreadBanner extends _SanctumBanner:
 		var prims := 0
 		if size.x < 120.0 or size.y < 24.0:
 			last_primitive_count = 0
+			used_hand_drawn_art = false
 			return
 		var font := _resolve_font()
 		var pulse := 0.5 + 0.5 * sin(pulse_phase) if MOTION.enabled else 0.5
+		var art: Variant = _load_desk_art()
+		var folio_sheet: Texture2D = art.inquiry_receipt_sheet() as Texture2D if art != null else null
+		used_hand_drawn_art = folio_sheet != null
 
 		# Illuminated manuscript folio header backplate + double gilt border + corner fleurons.
 		draw_rect(Rect2(Vector2.ZERO, size), PAL_BACKPLATE, true)
+		if folio_sheet != null:
+			var inq_src: Rect2 = art.INQUIRY_RECEIPT_RECTS["inquiry"] as Rect2
+			prims += int(art.draw_slice_direct(self, folio_sheet, inq_src, Rect2(4.0, 2.0, size.x - 8.0, size.y - 4.0), PAL_ART_FOLIO))
 		draw_rect(Rect2(Vector2(0.5, 0.5), size - Vector2.ONE), PAL_BRONZE, false, 1.2, false)
 		draw_rect(Rect2(Vector2(3.5, 3.5), size - Vector2(7.0, 7.0)), PAL_BRONZE_HAIRLINE, false, 1.0, false)
 		var fleuron_pts := PackedVector2Array([
@@ -730,13 +783,21 @@ class ReceiptLedgerBanner extends _SanctumBanner:
 		var prims := 0
 		if size.x < 180.0 or size.y < 24.0:
 			last_primitive_count = 0
+			used_hand_drawn_art = false
 			return
 		var font := _resolve_font()
 		var pulse := 0.5 + 0.5 * sin(pulse_phase) if MOTION.enabled else 0.5
 		var mid_y := size.y * 0.5
+		var art: Variant = _load_desk_art()
+		var receipt_sheet: Texture2D = art.inquiry_receipt_sheet() as Texture2D if art != null else null
+		used_hand_drawn_art = receipt_sheet != null
 
 		# Forged account header plate and rim.
 		draw_rect(Rect2(Vector2.ZERO, size), PAL_BACKPLATE, true)
+		var divider_x := maxf(260.0, size.x - 216.0)
+		if receipt_sheet != null:
+			var rec_src: Rect2 = art.INQUIRY_RECEIPT_RECTS["receipt"] as Rect2
+			prims += int(art.draw_slice_direct(self, receipt_sheet, rec_src, Rect2(4.0, 2.0, divider_x - 8.0, size.y - 4.0), PAL_ART_RECEIPT))
 		draw_rect(Rect2(Vector2(0.5, 0.5), size - Vector2.ONE), PAL_IRON_FRACTURE if has_problem else PAL_BRONZE_DIM, false, 1.2, false)
 		prims += 2
 
@@ -757,7 +818,6 @@ class ReceiptLedgerBanner extends _SanctumBanner:
 		prims += 3
 
 		# Center: 32-slot ring-buffer pip strip (batched draw_multiline keeps all 32 slots crisp in <= 6 prims).
-		var divider_x := maxf(260.0, size.x - 216.0)
 		var tray_left := 48.0
 		var tray_right := maxf(tray_left + 128.0, divider_x - 64.0)
 		var tray_rect := Rect2(tray_left, 8.0, tray_right - tray_left, size.y - 16.0)

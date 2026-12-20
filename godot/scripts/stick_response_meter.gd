@@ -5,8 +5,18 @@ extends Control
 var axes: Array = []
 var threshold := 0.2
 var last_primitive_count := 0
+var used_hand_drawn_art := false
 const NAMES := ["左 X", "左 Y", "右 X", "右 Y"]
 const FONT_SIZE := 14
+const DESK_ART_PATH := "res://scripts/ui_sanctum_desk_art.gd"
+static var _desk_art_present := -1
+
+static func _desk_art() -> Variant:
+	if _desk_art_present == -1:
+		_desk_art_present = 1 if ResourceLoader.exists(DESK_ART_PATH) else 0
+	if _desk_art_present == 0:
+		return null
+	return load(DESK_ART_PATH)
 
 const PAL_LABEL := Color("e8d7b8")
 const PAL_READOUT_IDLE := Color("a2b3aa")
@@ -24,6 +34,9 @@ const PAL_CROSSHAIR := Color(0.840, 0.765, 0.610, 0.82)
 const PAL_IVORY := Color("f0e6d2")
 const PAL_AURIC := Color("dbb05c")
 const PAL_TENSION := Color(0.840, 0.395, 0.315, 0.92)
+const PAL_ART_RAIL_BED := Color(0.920, 0.850, 0.740, 0.16)
+const PAL_ART_DIAL_TINT := Color(0.960, 0.910, 0.840, 0.96)
+const PAL_DIAL_DEADZONE := Color(0.845, 0.680, 0.390, 0.68)
 
 
 static func response(value: float, deadzone: float) -> float:
@@ -55,10 +68,15 @@ static func _append_segment(buffer: PackedVector2Array, from_pt: Vector2, to_pt:
 
 func _draw() -> void:
 	if size.x < 16.0 or size.y < 16.0:
+		used_hand_drawn_art = false
 		return
 	var font := get_theme_default_font()
-	var start := 66.0
-	var width := maxf(80.0, size.x - 285.0)
+	var art: Variant = _desk_art()
+	var calib_sheet: Texture2D = art.settings_calibrator_sheet() as Texture2D if art != null else null
+	used_hand_drawn_art = calib_sheet != null
+	var show_dial := calib_sheet != null and size.x >= 560.0 and size.y >= 84.0
+	var start := 64.0 if show_dial else 66.0
+	var width := maxf(80.0, size.x - (368.0 if show_dial else 285.0))
 	var half_w := width * 0.5
 	var center := start + half_w
 	var safe_threshold := clampf(threshold, 0.1, 0.6) if is_finite(threshold) else 0.2
@@ -70,6 +88,9 @@ func _draw() -> void:
 	# Recessed dark-iron calibrator housing + forged bronze corner clasps.
 	var housing := Rect2(Vector2.ZERO, size)
 	draw_rect(housing, PAL_HOUSING_BG, true)
+	if calib_sheet != null:
+		var rail_src: Rect2 = art.SETTINGS_CALIBRATOR_RECTS["rail"] as Rect2
+		primitives += int(art.draw_slice_direct(self, calib_sheet, rail_src, Rect2(start - 4.0, 6.0, width + 8.0, size.y - 12.0), PAL_ART_RAIL_BED))
 	draw_rect(housing.grow(-0.5), PAL_HOUSING_BORDER, false, 1.0)
 	var clasps := PackedVector2Array()
 	var cl := 8.0
@@ -188,7 +209,7 @@ func _draw() -> void:
 		if font != null:
 			draw_string(
 				font,
-				Vector2(start + width + 12.0, y + 4.0),
+				Vector2(start + width + 10.0, y + 4.0),
 				tr("原始 %+.2f → 预估 %+.2f") % [raw, output],
 				HORIZONTAL_ALIGNMENT_LEFT,
 				-1,
@@ -196,5 +217,25 @@ func _draw() -> void:
 				PAL_READOUT_ACTIVE if absf(output) > 0.001 else PAL_READOUT_IDLE
 			)
 			primitives += 1
+
+	if show_dial:
+		var dial_d := minf(96.0, size.y - 16.0)
+		var dial_rect := Rect2(size.x - dial_d - 10.0, (size.y - dial_d) * 0.5, dial_d, dial_d)
+		var stick_src: Rect2 = art.SETTINGS_CALIBRATOR_RECTS["stick"] as Rect2
+		primitives += int(art.draw_slice_fit(self, calib_sheet, stick_src, dial_rect, PAL_ART_DIAL_TINT))
+		var dial_c := dial_rect.get_center()
+		var dial_r := dial_d * 0.34
+		draw_arc(dial_c, dial_r * safe_threshold, 0.0, TAU, 20, PAL_DIAL_DEADZONE, 1.2, false)
+		primitives += 1
+		if has_samples:
+			var raw_vec := Vector2(raw_samples[0], raw_samples[1])
+			if raw_vec.length() > 1.0:
+				raw_vec = raw_vec.normalized()
+			var out_vec := Vector2(out_samples[0], out_samples[1])
+			if out_vec.length() > 1.0:
+				out_vec = out_vec.normalized()
+			draw_colored_polygon(_diamond_points(dial_c + raw_vec * dial_r, 3.4, 3.4), PAL_IVORY)
+			draw_colored_polygon(_diamond_points(dial_c + out_vec * dial_r, 3.8, 3.8), PAL_AURIC)
+			primitives += 2
 
 	last_primitive_count = primitives

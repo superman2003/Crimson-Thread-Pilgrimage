@@ -7,6 +7,7 @@ extends RefCounted
 const MOTION := preload("res://scripts/decorative_motion.gd")
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const GLOBAL_FONT_PATH := "res://assets/fonts/GlobalTypeface.otf"
+const DESK_ART_PATH := "res://scripts/ui_sanctum_desk_art.gd"
 const COURSE_SLOTS := 12
 
 # Named forged-bronze, dark-parchment, crimson-silk, and cold-iron palette.
@@ -31,6 +32,10 @@ const PAL_LANTERN_HALO := Color(0.914, 0.667, 0.310, 0.42)
 const PAL_IVORY := Color(0.902, 0.835, 0.714, 1.0)
 const PAL_TEXT_GOLD := Color(0.945, 0.824, 0.569, 1.0)
 const PAL_TEXT_MUTED := Color(0.580, 0.616, 0.608, 0.92)
+const PAL_ART_WHITE := Color(1.0, 1.0, 1.0, 1.0)
+const PAL_ART_RACK := Color(0.950, 0.900, 0.840, 0.86)
+const PAL_ART_DIM := Color(0.660, 0.680, 0.720, 0.76)
+const PAL_LANTERN_COLD_VEIL := Color(0.067, 0.094, 0.118, 0.52)
 
 
 static func create_mastery_banner() -> Control:
@@ -38,6 +43,7 @@ static func create_mastery_banner() -> Control:
 
 
 class PracticeMasteryBanner extends Control:
+	static var _desk_art_present: int = -1
 	const PULSE_SPEED := 3.6
 	const LEFT_BAY_WIDTH := 62.0
 	const RIGHT_BAY_WIDTH := 106.0
@@ -55,7 +61,15 @@ class PracticeMasteryBanner extends Control:
 	var pulse_phase: float = 0.0
 	var motion_redraws: int = 0
 	var last_primitive_count: int = 0
+	var used_hand_drawn_art: bool = false
 	var _anim_clock: float = 0.0
+
+	func _load_desk_art() -> Variant:
+		if _desk_art_present == -1:
+			_desk_art_present = 1 if ResourceLoader.exists(DESK_ART_PATH) else 0
+		if _desk_art_present == 0:
+			return null
+		return load(DESK_ART_PATH)
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -162,40 +176,59 @@ class PracticeMasteryBanner extends Control:
 		var rect := Rect2(Vector2.ZERO, size)
 		if rect.size.x < 120.0 or rect.size.y < 24.0:
 			last_primitive_count = 0
+			used_hand_drawn_art = false
 			return
 		var p := 0
 		var w := rect.size.x
 		var h := rect.size.y
 		var cy := h * 0.5
+		var art: Variant = _load_desk_art()
+		var rack_sheet: Texture2D = art.practice_rack_sheet() as Texture2D if art != null else null
+		used_hand_drawn_art = rack_sheet != null
 
 		# Outer forged bronze frame & recessed dark-slate parchment plaque.
 		draw_rect(rect, PAL_BACKPLATE, true)
 		draw_rect(rect.grow(-2.0), PAL_PARCHMENT, true)
 		draw_rect(rect.grow(-0.5), PAL_BRONZE_DIM, false, 1.5)
-		draw_line(Vector2(6.0, 3.0), Vector2(w - 6.0, 3.0), PAL_BRONZE_HAIRLINE, 1.0)
-		draw_line(Vector2(6.0, h - 3.0), Vector2(w - 6.0, h - 3.0), PAL_BRONZE_HAIRLINE, 1.0)
-		p += 5
+		p += 3
 
 		# Bay divider hairlines.
 		var left_div_x := LEFT_BAY_WIDTH
 		var right_div_x := maxf(left_div_x + 120.0, w - RIGHT_BAY_WIDTH)
-		draw_line(Vector2(left_div_x, 6.0), Vector2(left_div_x, h - 6.0), PAL_BRONZE_HAIRLINE, 1.0)
-		draw_line(Vector2(right_div_x, 6.0), Vector2(right_div_x, h - 6.0), PAL_BRONZE_HAIRLINE, 1.0)
-		p += 2
+		if rack_sheet != null:
+			var rack_src: Rect2 = art.PRACTICE_RACK_RECTS["rack"] as Rect2
+			var rack_right := minf(w - 46.0, right_div_x + 36.0)
+			var rack_rect := Rect2(4.0, 1.0, maxf(112.0, rack_right - 4.0), h - 2.0)
+			p += int(art.draw_three_patch_h(self, rack_sheet, rack_src, rack_rect, 68.0, 71.0, LEFT_BAY_WIDTH - 4.0, 38.0, PAL_ART_RACK))
+		else:
+			draw_line(Vector2(6.0, 3.0), Vector2(w - 6.0, 3.0), PAL_BRONZE_HAIRLINE, 1.0)
+			draw_line(Vector2(6.0, h - 3.0), Vector2(w - 6.0, h - 3.0), PAL_BRONZE_HAIRLINE, 1.0)
+			draw_line(Vector2(left_div_x, 6.0), Vector2(left_div_x, h - 6.0), PAL_BRONZE_HAIRLINE, 1.0)
+			draw_line(Vector2(right_div_x, 6.0), Vector2(right_div_x, h - 6.0), PAL_BRONZE_HAIRLINE, 1.0)
+			p += 4
 
 		# Left Bay: Rack-Proximity Sanctuary Lantern Glyph (lit amber vs cold iron).
-		p += _draw_sanctuary_lantern(Vector2(left_div_x * 0.5, cy))
+		p += _draw_sanctuary_lantern(Vector2(left_div_x * 0.5, cy), rack_sheet)
 
 		# Center Bay: 12 Forged Bronze-and-Silk Trial Medallions on a silk-strung rail.
-		p += _draw_medallion_rack(left_div_x + 12.0, right_div_x - 12.0, cy)
+		p += _draw_medallion_rack(left_div_x + 12.0, right_div_x - 12.0, cy, art, rack_sheet)
 
 		# Right Bay: Forged Brass Stopwatch Pulse & Mastery Tally.
-		p += _draw_stopwatch_bay(right_div_x + 10.0, w - 8.0, cy)
+		p += _draw_stopwatch_bay(right_div_x + 10.0, w - 8.0, cy, rack_sheet)
 
 		last_primitive_count = p
 
-	func _draw_sanctuary_lantern(center: Vector2) -> int:
+	func _draw_sanctuary_lantern(center: Vector2, rack_sheet: Texture2D = null) -> int:
 		var p := 0
+		if rack_sheet != null:
+			if rack_nearby:
+				draw_arc(center + Vector2(0.0, 1.0), 15.0, 0.0, TAU, 16, PAL_LANTERN_HALO, 2.0)
+				draw_colored_polygon(_diamond_points(center + Vector2(0.0, 1.0), 3.4, 5.4), PAL_LANTERN_CORE)
+				p += 2
+			else:
+				draw_rect(Rect2(center + Vector2(-12.0, -14.0), Vector2(24.0, 28.0)), PAL_LANTERN_COLD_VEIL, true)
+				p += 1
+			return p
 		var frame_col := PAL_BRONZE if rack_nearby else PAL_IRON_RIM
 		var chamber_col := PAL_LANTERN_AMBER if rack_nearby else PAL_IRON_RECESS
 		if rack_nearby:
@@ -224,7 +257,7 @@ class PracticeMasteryBanner extends Control:
 			p += 1
 		return p
 
-	func _draw_medallion_rack(left_x: float, right_x: float, cy: float) -> int:
+	func _draw_medallion_rack(left_x: float, right_x: float, cy: float, art: Variant = null, rack_sheet: Texture2D = null) -> int:
 		var p := 0
 		var span := maxf(right_x - left_x, 96.0)
 		var step := span / float(COURSE_SLOTS)
@@ -232,10 +265,11 @@ class PracticeMasteryBanner extends Control:
 		var rail_start := Vector2(left_x + step * 0.5, cy)
 		var rail_end := Vector2(left_x + step * (float(COURSE_SLOTS) - 0.5), cy)
 
-		# Horizontal forged bronze bar & crimson silk runner cord behind medallions.
-		draw_line(rail_start, rail_end, PAL_BRONZE_DIM, 2.0)
-		draw_line(rail_start + Vector2(0.0, -2.5), rail_end + Vector2(0.0, -2.5), PAL_CRIMSON_SOFT, 1.0)
-		p += 2
+		if rack_sheet == null:
+			# Horizontal forged bronze bar & crimson silk runner cord behind medallions.
+			draw_line(rail_start, rail_end, PAL_BRONZE_DIM, 2.0)
+			draw_line(rail_start + Vector2(0.0, -2.5), rail_end + Vector2(0.0, -2.5), PAL_CRIMSON_SOFT, 1.0)
+			p += 2
 
 		var pulse_wave := 0.5 + 0.5 * sin(pulse_phase) if (session_active and MOTION.enabled) else 0.5
 		for index in COURSE_SLOTS:
@@ -245,7 +279,13 @@ class PracticeMasteryBanner extends Control:
 			var is_active := bool(entry.get("active", false))
 			var center := Vector2(left_x + step * (float(index) + 0.5), cy)
 
-			if state == "completed":
+			if rack_sheet != null and art != null:
+				var med_src: Rect2 = art.practice_medallion_rect(state) as Rect2
+				var med_d := clampf(radius * 2.35, 14.0, 26.0)
+				var med_box := Rect2(center - Vector2(med_d * 0.5, med_d * 0.5), Vector2(med_d, med_d))
+				var med_tint := PAL_ART_DIM if state == "locked" else PAL_ART_WHITE
+				p += int(art.draw_slice_fit(self, rack_sheet, med_src, med_box, med_tint))
+			elif state == "completed":
 				draw_circle(center, radius, PAL_CRIMSON_VELVET)
 				draw_arc(center, radius, 0.0, TAU, 16, PAL_GOLD, 2.0)
 				draw_colored_polygon(_diamond_points(center, radius * 0.56, radius * 0.56), PAL_AURIC_STAMP)
@@ -280,7 +320,7 @@ class PracticeMasteryBanner extends Control:
 				p += 3
 		return p
 
-	func _draw_stopwatch_bay(left_x: float, right_x: float, cy: float) -> int:
+	func _draw_stopwatch_bay(left_x: float, right_x: float, cy: float, rack_sheet: Texture2D = null) -> int:
 		var p := 0
 		var dial_r := 10.5
 		var dial_center := Vector2(left_x + dial_r + 2.0, cy + 1.0)
@@ -292,10 +332,12 @@ class PracticeMasteryBanner extends Control:
 			p += 1
 
 		# Stopwatch crown stem, dark dial face, and forged brass bezel.
-		draw_line(dial_center + Vector2(0.0, -dial_r - 3.5), dial_center + Vector2(0.0, -dial_r), rim_col, 2.0)
-		draw_circle(dial_center, dial_r - 0.5, PAL_BACKPLATE)
+		if rack_sheet == null:
+			draw_line(dial_center + Vector2(0.0, -dial_r - 3.5), dial_center + Vector2(0.0, -dial_r), rim_col, 2.0)
+			p += 1
+		draw_circle(dial_center, dial_r - 1.5 if rack_sheet != null else dial_r - 0.5, PAL_BACKPLATE)
 		draw_arc(dial_center, dial_r, 0.0, TAU, 16, rim_col, 1.8)
-		p += 3
+		p += 2
 
 		if session_active:
 			var hand_angle := fmod(active_seconds, 15.0) * (TAU / 15.0) - PI * 0.5

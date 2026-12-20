@@ -2,6 +2,8 @@ extends Node
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const RECORD := preload("res://scripts/achievements.gd")
 const CHROME_PATH := "res://scripts/journey_reliquary_chrome.gd"
+const DESK_ART_PATH := "res://scripts/ui_sanctum_desk_art.gd"
+static var _desk_art_present := -1
 ## In-game entry to the achievement list, beside the difficulty launcher.
 ## Read-only: earning happens when the journey is saved.
 var ui: Control
@@ -11,6 +13,13 @@ var list: ItemList
 
 static func _chrome() -> GDScript:
     return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
+
+static func _desk_art() -> Variant:
+    if _desk_art_present == -1:
+        _desk_art_present = 1 if ResourceLoader.exists(DESK_ART_PATH) else 0
+    if _desk_art_present == 0:
+        return null
+    return load(DESK_ART_PATH)
 
 static func install(shell: Control) -> void:
     if shell.has_node("AchievementsDesk"):return
@@ -44,8 +53,23 @@ func ensure_window() -> void:
         list.custom_minimum_size=Vector2(300,194)
     preload("res://scripts/settings_dialog_layout.gd").install(window,column,Vector2i(460,420))
 
+func _apply_row_icons() -> void:
+    if not is_instance_valid(list):return
+    var art: Variant=_desk_art()
+    var earned_icon: Texture2D=art.achievement_seal_icon(true) as Texture2D if art!=null else null
+    var locked_icon: Texture2D=art.achievement_seal_icon(false) as Texture2D if art!=null else null
+    if earned_icon!=null and locked_icon!=null:
+        list.fixed_icon_size=Vector2i(20,20)
+        for index in range(list.item_count):
+            var earned:=String(list.get_item_text(index)).begins_with("● ")
+            list.set_item_icon(index,earned_icon if earned else locked_icon)
+    else:
+        list.fixed_icon_size=Vector2i.ZERO
+        for index in range(list.item_count):
+            list.set_item_icon(index,null)
+
 func open() -> void:
     if not ui.settings.is_visible_in_tree():return
-    ensure_window();RECORD.fill(list)
+    ensure_window();RECORD.fill(list);_apply_row_icons()
     if is_instance_valid(tally_banner):tally_banner.sync_from_list(list)
     window.popup_centered();list.grab_focus()
