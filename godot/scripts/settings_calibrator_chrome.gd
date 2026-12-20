@@ -2,6 +2,15 @@ extends Control
 ## Procedural forged-brass filigree, acoustic tuning-fork hallmark, and vernier
 ## calibration scales behind the Dual-Well Settings Sanctum.
 const MOTION := preload("res://scripts/decorative_motion.gd")
+const DESK_ART_PATH := "res://scripts/ui_sanctum_desk_art.gd"
+static var _desk_art_present := -1
+
+static func _desk_art() -> Variant:
+	if _desk_art_present == -1:
+		_desk_art_present = 1 if ResourceLoader.exists(DESK_ART_PATH) else 0
+	if _desk_art_present == 0:
+		return null
+	return load(DESK_ART_PATH)
 
 const PANEL_SIZE := Vector2(1010.0, 618.0)
 const AUDIO_WELL := Rect2(22.0, 98.0, 458.0, 280.0)
@@ -54,6 +63,10 @@ const PAL_SELECT_WASH := Color(0.760, 0.585, 0.325, 0.11)
 const PAL_SELECT_RAIL := Color(0.840, 0.675, 0.395, 0.55)
 const PAL_FORK_IDLE := Color(0.698, 0.569, 0.408, 0.78)
 const PAL_FORK_LIT := Color(0.885, 0.465, 0.365, 0.94)
+const PAL_ART_RAIL_WASH := Color(0.920, 0.850, 0.740, 0.16)
+const PAL_ART_FORK_IDLE := Color(0.860, 0.790, 0.680, 0.88)
+const PAL_ART_FORK_LIT := Color(1.0, 0.940, 0.840, 1.0)
+const PAL_ART_STICK_HALLMARK := Color(0.920, 0.840, 0.720, 0.86)
 
 var active_audio_row := 0
 var audio_volumes := PackedFloat32Array([100.0, 100.0, 100.0, 100.0])
@@ -61,6 +74,7 @@ var accessibility_ratios := PackedFloat32Array([4.0 / 9.0, 1.0 / 3.0, 1.0, 1.0, 
 var pulse_elapsed := 0.0
 var redraw_serial := 0
 var last_primitive_count := 0
+var used_hand_drawn_art := false
 
 var _ui_ref: WeakRef
 var _motion_clock := 0.0
@@ -240,12 +254,22 @@ static func _append_well_clasps(outer_buf: PackedVector2Array, inner_buf: Packed
 
 func _draw() -> void:
 	if size.x < 16.0 or size.y < 16.0:
+		used_hand_drawn_art = false
 		return
 	redraw_serial += 1
 	var primitives := 0
 	var pulse := 0.5 + 0.5 * sin(pulse_elapsed * 3.2) if MOTION.enabled else 0.0
+	var art: Variant = _desk_art()
+	var calib_sheet: Texture2D = art.settings_calibrator_sheet() as Texture2D if art != null else null
+	used_hand_drawn_art = calib_sheet != null
 
-	# 1. Dual-well double-line architectural frames.
+	# 1. Dual-well double-line architectural frames & subtle hand-drawn brass rail underlay.
+	if calib_sheet != null:
+		var rail_src: Rect2 = art.SETTINGS_CALIBRATOR_RECTS["rail"] as Rect2
+		var audio_rail_dst := Rect2(AUDIO_WELL.position.x + 8.0, AUDIO_ROW_Y0 - 10.0, AUDIO_WELL.size.x - 16.0, 152.0)
+		var access_rail_dst := Rect2(ACCESS_WELL.position.x + 8.0, 130.0, ACCESS_WELL.size.x - 16.0, 168.0)
+		primitives += int(art.draw_slice_direct(self, calib_sheet, rail_src, audio_rail_dst, PAL_ART_RAIL_WASH))
+		primitives += int(art.draw_slice_direct(self, calib_sheet, rail_src, access_rail_dst, PAL_ART_RAIL_WASH))
 	draw_rect(AUDIO_WELL, PAL_WELL_OUTER, false, 1.4)
 	draw_rect(AUDIO_WELL.grow(-3.0), PAL_WELL_INNER, false, 1.0)
 	draw_rect(ACCESS_WELL, PAL_WELL_OUTER, false, 1.4)
@@ -284,20 +308,8 @@ func _draw() -> void:
 	# 3. Engraved acoustic tuning-fork hallmark in the Audio Well header (x = 121..238, y = 113).
 	var fork_y := 113.0
 	var active_ratio := clampf(audio_volumes[active_audio_row] / 100.0, 0.0, 1.0)
-	var fork_tines := PackedVector2Array([
-		Vector2(157.0, fork_y - 4.8),
-		Vector2(141.0, fork_y - 4.8),
-		Vector2(136.5, fork_y - 2.8),
-		Vector2(134.8, fork_y),
-		Vector2(136.5, fork_y + 2.8),
-		Vector2(141.0, fork_y + 4.8),
-		Vector2(157.0, fork_y + 4.8),
-	])
-	var fork_details := PackedVector2Array()
-	_append_segment(fork_details, Vector2(123.0, fork_y), Vector2(134.8, fork_y))
-	_append_segment(fork_details, Vector2(131.5, fork_y - 3.2), Vector2(131.5, fork_y + 3.2))
-	# Twin acoustic harmonic wave brackets ahead of the tines.
 	var wave_spread := 0.8 * pulse * active_ratio
+	var fork_details := PackedVector2Array()
 	_append_segment(fork_details, Vector2(161.0, fork_y - 4.2 - wave_spread), Vector2(163.0, fork_y - 1.8))
 	_append_segment(fork_details, Vector2(163.0, fork_y - 1.8), Vector2(163.0, fork_y + 1.8))
 	_append_segment(fork_details, Vector2(163.0, fork_y + 1.8), Vector2(161.0, fork_y + 4.2 + wave_spread))
@@ -308,12 +320,35 @@ func _draw() -> void:
 	_append_segment(fork_details, Vector2(174.0, fork_y), Vector2(236.0, fork_y))
 	_append_segment(fork_details, Vector2(236.0, fork_y - 2.2), Vector2(236.0, fork_y + 2.2))
 
-	draw_polyline(fork_tines, PAL_BRASS_BRIGHT, 1.6)
-	draw_multiline(fork_details, PAL_COPPER, 1.1)
-	var jewel_tint := PAL_FORK_IDLE.lerp(PAL_FORK_LIT, clampf(active_ratio * (0.65 + 0.35 * pulse), 0.0, 1.0))
-	draw_colored_polygon(_diamond_points(Vector2(152.0, fork_y), 2.7, 2.7), jewel_tint)
-	draw_colored_polygon(_diamond_points(Vector2(121.0, fork_y), 2.2, 2.2), PAL_BRASS)
-	primitives += 4
+	if calib_sheet != null:
+		var fork_src: Rect2 = art.SETTINGS_CALIBRATOR_RECTS["tuning_fork"] as Rect2
+		var fork_tint := PAL_ART_FORK_IDLE.lerp(PAL_ART_FORK_LIT, clampf(active_ratio * (0.65 + 0.35 * pulse), 0.0, 1.0))
+		primitives += int(art.draw_slice_fit(self, calib_sheet, fork_src, Rect2(118.0, 99.0, 28.0, 28.0), fork_tint))
+		var stick_src: Rect2 = art.SETTINGS_CALIBRATOR_RECTS["stick"] as Rect2
+		var stick_box := Rect2(ACCESS_WELL.position.x + ACCESS_WELL.size.x - 36.0, 100.0, 26.0, 26.0)
+		primitives += int(art.draw_slice_fit(self, calib_sheet, stick_src, stick_box, PAL_ART_STICK_HALLMARK))
+		draw_multiline(fork_details, PAL_COPPER, 1.1)
+		var jewel_tint := PAL_FORK_IDLE.lerp(PAL_FORK_LIT, clampf(active_ratio * (0.65 + 0.35 * pulse), 0.0, 1.0))
+		draw_colored_polygon(_diamond_points(Vector2(152.0, fork_y), 2.5, 2.5), jewel_tint)
+		primitives += 2
+	else:
+		var fork_tines := PackedVector2Array([
+			Vector2(157.0, fork_y - 4.8),
+			Vector2(141.0, fork_y - 4.8),
+			Vector2(136.5, fork_y - 2.8),
+			Vector2(134.8, fork_y),
+			Vector2(136.5, fork_y + 2.8),
+			Vector2(141.0, fork_y + 4.8),
+			Vector2(157.0, fork_y + 4.8),
+		])
+		_append_segment(fork_details, Vector2(123.0, fork_y), Vector2(134.8, fork_y))
+		_append_segment(fork_details, Vector2(131.5, fork_y - 3.2), Vector2(131.5, fork_y + 3.2))
+		draw_polyline(fork_tines, PAL_BRASS_BRIGHT, 1.6)
+		draw_multiline(fork_details, PAL_COPPER, 1.1)
+		var jewel_tint := PAL_FORK_IDLE.lerp(PAL_FORK_LIT, clampf(active_ratio * (0.65 + 0.35 * pulse), 0.0, 1.0))
+		draw_colored_polygon(_diamond_points(Vector2(152.0, fork_y), 2.7, 2.7), jewel_tint)
+		draw_colored_polygon(_diamond_points(Vector2(121.0, fork_y), 2.2, 2.2), PAL_BRASS)
+		primitives += 4
 
 	# 4. Active audio row selection band + sculpted auric needle cursor pip.
 	var sel_y := AUDIO_ROW_Y0 + float(active_audio_row) * AUDIO_ROW_STEP

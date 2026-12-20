@@ -6,9 +6,18 @@ const WINDOW:="ShrineReturnWindow"
 const QUOTE:="shrine_quote"
 const BANNER:="BellRoadNetworkBanner"
 const CHROME_PATH:="res://scripts/journey_reliquary_chrome.gd"
+const DESK_ART_PATH:="res://scripts/ui_sanctum_desk_art.gd"
+static var _desk_art_present:=-1
 
 static func _chrome() -> GDScript:
     return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
+
+static func _desk_art() -> Variant:
+    if _desk_art_present==-1:
+        _desk_art_present=1 if ResourceLoader.exists(DESK_ART_PATH) else 0
+    if _desk_art_present==0:
+        return null
+    return load(DESK_ART_PATH)
 
 static func setup(level: Node) -> void:
     if not level.world_mode or not is_instance_valid(level.map_panel) or level.map_panel.has_node(BUTTON):return
@@ -86,6 +95,7 @@ static func open(host: WeakRef, owner: WeakRef) -> void:
     window.set_meta("stations",rows)
     window.set_meta(QUOTE,{})
     for row in rows:list.add_item(String(row.region_name)+" · "+String(row.title))
+    _apply_station_icons(list,level,rows)
     if rows.is_empty():
         window.find_child("Route",true,false).text="尚无可靠的钟龛安坐记录。正常探索并安坐后，再来查看。"
         window.get_ok_button().disabled=true
@@ -145,6 +155,23 @@ static func confirm(host: WeakRef, owner: WeakRef, dialog: WeakRef) -> void:
         _sync_banner(window,level,window.get_meta("stations",[]),String(quote.get("target",{}).get("region","")),{})
         return
     window.hide()
+
+static func _apply_station_icons(list: ItemList, level: Node, rows: Array) -> void:
+    if not is_instance_valid(list):return
+    var art: Variant=_desk_art()
+    var has_art:=art!=null and bool(art.has_sheet(art.SHEET_SAVE_LOCKETS))
+    if not has_art:
+        list.fixed_icon_size=Vector2i.ZERO
+        for idx in range(list.item_count):list.set_item_icon(idx,null)
+        return
+    var current_region:=String(level.config.get("id","")) if is_instance_valid(level) and level.get("config") is Dictionary else ""
+    var active_icon: Texture2D=art.save_locket_icon("active") as Texture2D
+    var arch_icon: Texture2D=art.bellroad_arch_icon() as Texture2D
+    list.fixed_icon_size=Vector2i(24,18)
+    for idx in range(mini(list.item_count,rows.size())):
+        var row: Dictionary=rows[idx] if rows[idx] is Dictionary else {}
+        var is_current:=not current_region.is_empty() and String(row.get("region",""))==current_region
+        list.set_item_icon(idx,active_icon if is_current else arch_icon)
 
 static func focus_source(host: WeakRef, owner: WeakRef) -> void:
     if not valid(host,owner):return

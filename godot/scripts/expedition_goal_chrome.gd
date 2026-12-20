@@ -9,6 +9,7 @@ extends RefCounted
 const MOTION := preload("res://scripts/decorative_motion.gd")
 const TYPE := preload("res://scripts/ui_type_scale.gd")
 const GLOBAL_FONT_PATH := "res://assets/fonts/GlobalTypeface.otf"
+const DESK_ART_PATH := "res://scripts/ui_sanctum_desk_art.gd"
 
 # Forged brass, obsidian slate, crimson silk, and sealing wax palette.
 const PAL_BACKPLATE := Color(0.067, 0.098, 0.114, 0.96)
@@ -34,16 +35,31 @@ const PAL_IVORY := Color(0.910, 0.843, 0.722, 1.0)
 const PAL_IVORY_MUTED := Color(0.569, 0.600, 0.588, 0.90)
 const PAL_TEXT_GOLD := Color(0.941, 0.816, 0.569, 1.0)
 const PAL_SOCKET_NUMERAL := Color(0.369, 0.424, 0.443, 0.88)
+const PAL_ART_WHITE := Color(1.0, 1.0, 1.0, 1.0)
+const PAL_ART_NORMAL := Color(0.950, 0.910, 0.850, 0.96)
+const PAL_ART_MUTED := Color(0.550, 0.580, 0.600, 0.46)
+const PAL_ART_ITINERARY := Color(0.960, 0.910, 0.840, 0.78)
+const PAL_ART_ASTROLABE := Color(0.960, 0.900, 0.820, 0.92)
+const PAL_ART_ASTROLABE_DIM := Color(0.680, 0.690, 0.720, 0.68)
 
 const ROMAN_SIX: Array[String] = ["I", "II", "III", "IV", "V", "VI"]
 const ATLAS_KINDS: Array[String] = ["all", "room", "gate", "shortcut", "hazard", "pin", "clue", "exit"]
 
 
 class _InstrumentBanner extends Control:
+	static var _desk_art_present: int = -1
 	var last_primitive_count: int = 0
 	var motion_redraws: int = 0
 	var pulse_phase: float = 0.0
+	var used_hand_drawn_art: bool = false
 	var _anim_clock: float = 0.0
+
+	func _load_desk_art() -> Variant:
+		if _desk_art_present == -1:
+			_desk_art_present = 1 if ResourceLoader.exists(DESK_ART_PATH) else 0
+		if _desk_art_present == 0:
+			return null
+		return load(DESK_ART_PATH)
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -184,10 +200,14 @@ class ItineraryChainBanner extends _InstrumentBanner:
 		var prims := 0
 		if size.x < 120.0 or size.y < 24.0:
 			last_primitive_count = 0
+			used_hand_drawn_art = false
 			return
 		var font := _resolve_font()
 		var pulse := 0.5 + 0.5 * sin(pulse_phase) if MOTION.enabled else 0.5
 		var mid_y := size.y * 0.5
+		var art: Variant = _load_desk_art()
+		var exp_sheet: Texture2D = art.expedition_astrolabe_sheet() as Texture2D if art != null else null
+		used_hand_drawn_art = exp_sheet != null
 
 		# Forged obsidian-slate tray and bronze bezel.
 		draw_rect(Rect2(Vector2.ZERO, size), PAL_BACKPLATE, true)
@@ -239,6 +259,13 @@ class ItineraryChainBanner extends _InstrumentBanner:
 		var chain_left := left_div_x + 28.0
 		var chain_right := right_div_x - 28.0
 		var chain_span := maxf(60.0, chain_right - chain_left)
+		if exp_sheet != null:
+			var itin_src: Rect2 = art.EXPEDITION_ASTROLABE_RECTS["itinerary"] as Rect2
+			var corr_w := maxf(80.0, right_div_x - left_div_x - 12.0)
+			var art_h := maxf(20.0, size.y - 4.0)
+			var art_w := minf(corr_w, art_h * 6.8)
+			var art_x := (left_div_x + right_div_x - art_w) * 0.5
+			prims += int(art.draw_slice_direct(self, exp_sheet, itin_src, Rect2(art_x, 2.0, art_w, art_h), PAL_ART_ITINERARY))
 		var centers := PackedVector2Array()
 		for idx in range(6):
 			var u := float(idx) / 5.0
@@ -392,12 +419,16 @@ class GoalAstrolabeBanner extends _InstrumentBanner:
 		var prims := 0
 		if size.x < 160.0 or size.y < 24.0:
 			last_primitive_count = 0
+			used_hand_drawn_art = false
 			return
 		var font := _resolve_font()
 		var pulse := 0.5 + 0.5 * sin(pulse_phase) if MOTION.enabled else 0.5
 		var mid_y := size.y * 0.5
 		var total_all := total_active + total_complete
 		var complete_ratio := float(total_complete) / float(total_all) if total_all > 0 else 0.0
+		var art: Variant = _load_desk_art()
+		var astro_sheet: Texture2D = art.expedition_astrolabe_sheet() as Texture2D if art != null else null
+		used_hand_drawn_art = astro_sheet != null
 
 		# Dark parchment-slate chamber and bronze bezel.
 		draw_rect(Rect2(Vector2.ZERO, size), PAL_BACKPLATE, true)
@@ -408,14 +439,20 @@ class GoalAstrolabeBanner extends _InstrumentBanner:
 		var astro_c := Vector2(46.0, size.y - 7.0)
 		var outer_r := minf(24.0, size.y - 13.0)
 		var inner_r := outer_r * 0.60
-		draw_arc(astro_c, outer_r, PI + 0.12, TAU - 0.12, 18, PAL_GOLD if hud_enabled else PAL_BRONZE_DIM, 1.5, false)
-		draw_arc(astro_c, inner_r, PI + 0.22, TAU - 0.22, 14, PAL_CRIMSON if (hud_enabled and pinned_count > 0) else PAL_BRONZE_HAIRLINE, 1.1, false)
-		draw_line(astro_c + Vector2(-outer_r - 3.0, 0.0), astro_c + Vector2(outer_r + 3.0, 0.0), PAL_BRONZE, 1.2, false)
+		if astro_sheet != null:
+			var astro_src: Rect2 = art.EXPEDITION_ASTROLABE_RECTS["astrolabe"] as Rect2
+			var astro_tint := PAL_ART_ASTROLABE if hud_enabled else PAL_ART_ASTROLABE_DIM
+			prims += int(art.draw_slice_direct(self, astro_sheet, astro_src, Rect2(4.0, 3.0, 136.0, size.y - 6.0), astro_tint))
+		else:
+			draw_arc(astro_c, outer_r, PI + 0.12, TAU - 0.12, 18, PAL_GOLD if hud_enabled else PAL_BRONZE_DIM, 1.5, false)
+			draw_arc(astro_c, inner_r, PI + 0.22, TAU - 0.22, 14, PAL_CRIMSON if (hud_enabled and pinned_count > 0) else PAL_BRONZE_HAIRLINE, 1.1, false)
+			draw_line(astro_c + Vector2(-outer_r - 3.0, 0.0), astro_c + Vector2(outer_r + 3.0, 0.0), PAL_BRONZE, 1.2, false)
+			prims += 3
 		var needle_ang := lerpf(PI + 0.35, TAU - 0.35, complete_ratio) + ((pulse - 0.5) * 0.08 if hud_enabled and pinned_count > 0 else 0.0)
 		var needle_tip := astro_c + Vector2(cos(needle_ang), sin(needle_ang)) * (outer_r - 3.0)
 		draw_line(astro_c, needle_tip, PAL_COMPLETE_GLINT if hud_enabled else PAL_BRONZE_DIM, 1.5, false)
 		draw_circle(astro_c, 2.8, PAL_GOLD if hud_enabled else PAL_SLATE_EDGE)
-		prims += 5
+		prims += 2
 
 		# Three watchlist jewel sockets along the astrolabe arc (0..3 pinned).
 		var gem_angles: Array[float] = [PI + 0.52, PI * 1.5, TAU - 0.52]
@@ -627,10 +664,13 @@ class AtlasDirectoryBanner extends _InstrumentBanner:
 		var prims := 0
 		if size.x < 180.0 or size.y < 24.0:
 			last_primitive_count = 0
+			used_hand_drawn_art = false
 			return
 		var font := _resolve_font()
 		var pulse := 0.5 + 0.5 * sin(pulse_phase) if MOTION.enabled else 0.5
-		var mid_y := size.y * 0.5
+		var art: Variant = _load_desk_art()
+		var glyph_sheet: Texture2D = art.atlas_glyphs_sheet() as Texture2D if art != null else null
+		used_hand_drawn_art = glyph_sheet != null
 
 		# Engraved brass index bar plate.
 		draw_rect(Rect2(Vector2.ZERO, size), PAL_BACKPLATE, true)
@@ -660,9 +700,14 @@ class AtlasDirectoryBanner extends _InstrumentBanner:
 			draw_rect(cell_rect, border_tint, false, 1.5 if is_active else 1.0, false)
 			prims += 2
 
-			var glyph_tint := PAL_COMPLETE_GLINT if is_active else (PAL_IVORY if has_rows else PAL_SOCKET_NUMERAL)
-			var accent_tint := PAL_CRIMSON if is_active else (PAL_GOLD_SOFT if has_rows else PAL_SLATE_EDGE)
-			prims += _draw_kind_glyph(kind, cell_rect.get_center(), glyph_tint, accent_tint)
+			if glyph_sheet != null:
+				var glyph_src: Rect2 = art.atlas_glyph_rect(kind, is_active) as Rect2
+				var art_tint := PAL_ART_WHITE if is_active else (PAL_ART_NORMAL if has_rows else PAL_ART_MUTED)
+				prims += int(art.draw_slice_fit(self, glyph_sheet, glyph_src, cell_rect, art_tint, 1.5))
+			else:
+				var glyph_tint := PAL_COMPLETE_GLINT if is_active else (PAL_IVORY if has_rows else PAL_SOCKET_NUMERAL)
+				var accent_tint := PAL_CRIMSON if is_active else (PAL_GOLD_SOFT if has_rows else PAL_SLATE_EDGE)
+				prims += _draw_kind_glyph(kind, cell_rect.get_center(), glyph_tint, accent_tint)
 
 			if is_active:
 				var tick_half := minf(cell_w * 0.36, 10.0 + pulse * 1.5)

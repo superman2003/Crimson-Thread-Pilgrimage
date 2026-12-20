@@ -1,6 +1,8 @@
 extends ConfirmationDialog
 const INSPECT=preload("res://scripts/save_inspector.gd")
 const CHROME_PATH:="res://scripts/journey_reliquary_chrome.gd"
+const DESK_ART_PATH:="res://scripts/ui_sanctum_desk_art.gd"
+static var _desk_art_present:=-1
 var owner_ref: WeakRef
 var slot:=1
 var action:="switch"
@@ -16,6 +18,12 @@ var overview_detail: RichTextLabel
 var overview_rows: Array=[]
 static func _chrome() -> GDScript:
     return load(CHROME_PATH) as GDScript if ResourceLoader.exists(CHROME_PATH) else null
+static func _desk_art() -> Variant:
+    if _desk_art_present==-1:
+        _desk_art_present=1 if ResourceLoader.exists(DESK_ART_PATH) else 0
+    if _desk_art_present==0:
+        return null
+    return load(DESK_ART_PATH)
 func _ready() -> void:
     title="存档槽与备份核对";min_size=Vector2i(750,540);dialog_hide_on_ok=false
     var column:=VBoxContainer.new();column.add_theme_constant_override("separation",12);add_child(column)
@@ -116,7 +124,25 @@ func _refresh_overview() -> void:
         var index:=overview_list.add_item("槽%d%s · %s" % [row.slot,"（当前）" if row.current else "",row.state])
         if int(row.slot)==chosen:overview_list.select(index)
     if overview_list.get_selected_items().is_empty() and overview_list.item_count>0:overview_list.select(0)
+    _apply_overview_icons()
     _overview_selection()
+
+func _apply_overview_icons() -> void:
+    if not is_instance_valid(overview_list):return
+    var art: Variant=_desk_art()
+    var has_art:=art!=null and bool(art.has_sheet(art.SHEET_SAVE_LOCKETS))
+    if not has_art:
+        overview_list.fixed_icon_size=Vector2i.ZERO
+        for idx in range(overview_list.item_count):overview_list.set_item_icon(idx,null)
+        return
+    overview_list.fixed_icon_size=Vector2i(14,22)
+    for idx in range(mini(overview_list.item_count,overview_rows.size())):
+        var row: Dictionary=overview_rows[idx]
+        var primary: Dictionary=row.get("primary",{}) if row.get("primary") is Dictionary else {}
+        var p_valid:=bool(primary.get("exists",false)) and bool(primary.get("valid",false))
+        var key:="active" if bool(row.get("current",false)) else ("selected" if p_valid else "empty")
+        var icon: Texture2D=art.save_locket_icon(key) as Texture2D
+        overview_list.set_item_icon(idx,icon)
 
 func _overview_selection() -> void:
     var selected:=overview_list.get_selected_items()

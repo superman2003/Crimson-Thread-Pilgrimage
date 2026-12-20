@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Short banner for a newly earned achievement. It has its own label so the
 ## game's toast line, which tests and players read for other news, is untouched.
 const TYPE := preload("res://scripts/ui_type_scale.gd")
+const DESK_ART_PATH := "res://scripts/ui_sanctum_desk_art.gd"
 const SECONDS := 4.0
 const INTRO_SECONDS := 0.28
 const FADE_OUT_SECONDS := 0.45
@@ -27,6 +28,16 @@ const PAL_CRIMSON_DARK := Color("691e23")
 const PAL_CRIMSON_SHADOW := Color("3b1116")
 const PAL_SILK_GLINT := Color("f3c2b0")
 const PAL_INK := Color("071014")
+const PAL_ART_WHITE := Color(1.0, 1.0, 1.0, 1.0)
+
+static var _desk_art_present := -1
+
+static func _desk_art() -> Variant:
+    if _desk_art_present == -1:
+        _desk_art_present = 1 if ResourceLoader.exists(DESK_ART_PATH) else 0
+    if _desk_art_present == 0:
+        return null
+    return load(DESK_ART_PATH)
 
 var plaque: Control
 var label: Label
@@ -48,6 +59,15 @@ static func _decorative_motion_enabled() -> bool:
 
 class AchievementPlaque extends Control:
     var glint_progress := 1.0
+    var used_hand_drawn_art := false
+    static var _plaque_art_present := -1
+
+    static func _plaque_art() -> Variant:
+        if _plaque_art_present == -1:
+            _plaque_art_present = 1 if ResourceLoader.exists(DESK_ART_PATH) else 0
+        if _plaque_art_present == 0:
+            return null
+        return load(DESK_ART_PATH)
 
     func _ready() -> void:
         mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -73,6 +93,23 @@ class AchievementPlaque extends Control:
             out.append(poly[0])
         return out
 
+    func _draw_glint_sweep(cut: float) -> void:
+        if glint_progress <= 0.01 or glint_progress >= 0.99:
+            return
+        var sweep_alpha := sin(glint_progress * PI) * 0.24
+        var sweep_x := lerpf(cut, size.x - cut, glint_progress)
+        var band_w := minf(44.0, size.x * 0.18)
+        var x_a := clampf(sweep_x - band_w * 0.5, 4.0, size.x - 4.0)
+        var x_b := clampf(sweep_x + band_w * 0.5, 4.0, size.x - 4.0)
+        var x_c := clampf(x_b - 12.0, 4.0, size.x - 4.0)
+        var x_d := clampf(x_a - 12.0, 4.0, size.x - 4.0)
+        var glint_poly := PackedVector2Array([
+            Vector2(x_a, 4.0), Vector2(x_b, 4.0),
+            Vector2(x_c, size.y - 4.0), Vector2(x_d, size.y - 4.0),
+        ])
+        draw_colored_polygon(glint_poly, Color(PAL_GOLD_LIGHT, sweep_alpha))
+        draw_line(Vector2(lerpf(x_a, x_b, 0.5), 4.0), Vector2(lerpf(x_d, x_c, 0.5), size.y - 4.0), Color(PAL_BONE, sweep_alpha * 1.35), 1.2, false)
+
     func _draw_wax_needle_seal(center: Vector2, radius: float) -> void:
         # Twin tucked crimson ribbon tails emerging beneath the wax medallion.
         var tail_l := PackedVector2Array([
@@ -91,8 +128,8 @@ class AchievementPlaque extends Control:
         ])
         draw_colored_polygon(tail_l, Color(PAL_CRIMSON_DARK, 0.92))
         draw_colored_polygon(tail_r, Color(PAL_CRIMSON_DARK, 0.92))
-        draw_polyline(_closed(tail_l), Color(PAL_BRASS, 0.55), 0.75, true)
-        draw_polyline(_closed(tail_r), Color(PAL_BRASS, 0.55), 0.75, true)
+        draw_polyline(_closed(tail_l), Color(PAL_BRASS, 0.55), 0.75, false)
+        draw_polyline(_closed(tail_r), Color(PAL_BRASS, 0.55), 0.75, false)
         # Drop shadow under wax seal.
         draw_circle(center + Vector2(0.8, 1.5), radius + 1.8, Color(PAL_VELVET, 0.72))
         # Scalloped 12-lobe organic crimson wax rim.
@@ -103,13 +140,13 @@ class AchievementPlaque extends Control:
             var r := radius * (0.94 + 0.08 * sin(a * 12.0))
             wax_pts.append(center + Vector2(cos(a), sin(a)) * r)
         draw_colored_polygon(wax_pts, PAL_CRIMSON_DARK)
-        draw_polyline(_closed(wax_pts), Color(PAL_CRIMSON_SHADOW, 0.92), 1.1, true)
+        draw_polyline(_closed(wax_pts), Color(PAL_CRIMSON_SHADOW, 0.92), 1.1, false)
         # Raised embossed wax medallion body & recessed antique-gold ring.
         draw_circle(center, radius * 0.82, PAL_THREAD)
-        draw_arc(center, radius * 0.82, -PI * 0.85, -PI * 0.15, 14, Color(PAL_SILK_GLINT, 0.65), 1.2, true)
-        draw_arc(center, radius * 0.72, 0.0, TAU, 24, PAL_CRIMSON_SHADOW, 1.4, true)
-        draw_arc(center, radius * 0.64, 0.0, TAU, 24, PAL_BRASS, 1.15, true)
-        draw_arc(center, radius * 0.55, 0.0, TAU, 20, Color(PAL_GOLD_LIGHT, 0.72), 0.75, true)
+        draw_arc(center, radius * 0.82, -PI * 0.85, -PI * 0.15, 14, Color(PAL_SILK_GLINT, 0.65), 1.2, false)
+        draw_arc(center, radius * 0.72, 0.0, TAU, 24, PAL_CRIMSON_SHADOW, 1.4, false)
+        draw_arc(center, radius * 0.64, 0.0, TAU, 24, PAL_BRASS, 1.15, false)
+        draw_arc(center, radius * 0.55, 0.0, TAU, 20, Color(PAL_GOLD_LIGHT, 0.72), 0.75, false)
         # Embossed forged bone-needle & gold silk thread emblem inside seal.
         var tip := center + Vector2(radius * 0.44, -radius * 0.44)
         var tail := center + Vector2(-radius * 0.40, radius * 0.40)
@@ -121,8 +158,8 @@ class AchievementPlaque extends Control:
             center.lerp(tail, 0.35) - perp,
         ])
         draw_colored_polygon(needle, PAL_BONE)
-        draw_line(tip, tail, PAL_GOLD_LIGHT, 0.9, true)
-        draw_arc(tail.lerp(center, 0.28), radius * 0.11, 0.0, TAU, 10, PAL_GOLD_LIGHT, 0.9, true)
+        draw_line(tip, tail, PAL_GOLD_LIGHT, 0.9, false)
+        draw_arc(tail.lerp(center, 0.28), radius * 0.11, 0.0, TAU, 10, PAL_GOLD_LIGHT, 0.9, false)
         # S-curve gold silk thread weaving through the needle.
         var silk := PackedVector2Array([
             center + Vector2(-radius * 0.44, -radius * 0.08),
@@ -130,13 +167,34 @@ class AchievementPlaque extends Control:
             center + Vector2(radius * 0.16, radius * 0.22),
             center + Vector2(radius * 0.42, radius * 0.08),
         ])
-        draw_polyline(silk, PAL_GOLD_LIGHT, 1.15, true)
+        draw_polyline(silk, PAL_GOLD_LIGHT, 1.15, false)
 
     func _draw() -> void:
         if size.x <= 20.0 or size.y <= 16.0:
+            used_hand_drawn_art = false
             return
         var outer := Rect2(Vector2.ZERO, size)
         var cut := minf(10.0, size.y * 0.22)
+        var art: Variant = _plaque_art()
+        var sheet: Texture2D = art.achievement_sheet() as Texture2D if art != null else null
+        if sheet != null:
+            used_hand_drawn_art = true
+            var shadow := _chamfer_poly(outer.grow(2.0), cut + 1.5)
+            draw_colored_polygon(shadow, Color(PAL_VELVET, 0.58))
+            var body := _chamfer_poly(outer.grow(-2.0), maxf(4.0, cut - 2.0))
+            draw_colored_polygon(body, Color(PAL_OBSIDIAN, 0.88))
+            var banner_src: Rect2 = art.ACHIEVEMENT_RECTS["banner"] as Rect2
+            var dst_l := clampf(SEAL_RESERVE + 4.0, 42.0, size.x * 0.36)
+            var dst_r := clampf(size.y * 0.58, 20.0, size.x * 0.20)
+            art.draw_three_patch_h(self, sheet, banner_src, outer, 113.0, 68.0, dst_l, dst_r, PAL_ART_WHITE)
+            var earned_src: Rect2 = art.ACHIEVEMENT_RECTS["earned"] as Rect2
+            var seal_d := clampf(minf(size.y * 0.78, dst_l * 0.72), 20.0, 42.0)
+            var seal_box := Rect2(Vector2(dst_l * 0.44 - seal_d * 0.5, size.y * 0.5 - seal_d * 0.5), Vector2(seal_d, seal_d))
+            art.draw_slice_fit(self, sheet, earned_src, seal_box, PAL_ART_WHITE)
+            _draw_glint_sweep(cut)
+            return
+
+        used_hand_drawn_art = false
         # Soft drop shadow behind plaque.
         var shadow := _chamfer_poly(outer.grow(2.5), cut + 1.5)
         draw_colored_polygon(shadow, Color(PAL_VELVET, 0.62))
@@ -148,14 +206,14 @@ class AchievementPlaque extends Control:
         var inner_poly := _chamfer_poly(inner, maxf(3.0, cut - 3.0))
         draw_colored_polygon(inner_poly, Color(PAL_SLATE, 0.78))
         # Antique-brass double-rimmed border + specular catch-light.
-        draw_polyline(_closed(body), PAL_BRASS, 1.65, true)
-        draw_line(body[0], body[1], Color(PAL_GOLD_LIGHT, 0.85), 1.0, true)
-        draw_line(body[4], body[5], Color(PAL_BRASS_DARK, 0.92), 1.35, true)
-        draw_polyline(_closed(inner_poly), Color(PAL_COPPER, 0.72), 0.95, true)
+        draw_polyline(_closed(body), PAL_BRASS, 1.65, false)
+        draw_line(body[0], body[1], Color(PAL_GOLD_LIGHT, 0.85), 1.0, false)
+        draw_line(body[4], body[5], Color(PAL_BRASS_DARK, 0.92), 1.35, false)
+        draw_polyline(_closed(inner_poly), Color(PAL_COPPER, 0.72), 0.95, false)
         # Corner diamond rivets on the right edge and brass divider separating the wax seal.
         var divider_x := minf(SEAL_RESERVE - 6.0, size.x * 0.36)
         if size.x > SEAL_RESERVE + 24.0:
-            draw_line(Vector2(divider_x, 9.0), Vector2(divider_x, size.y - 9.0), Color(PAL_BRASS, 0.42), 0.9, true)
+            draw_line(Vector2(divider_x, 9.0), Vector2(divider_x, size.y - 9.0), Color(PAL_BRASS, 0.42), 0.9, false)
             var mid_d := Vector2(divider_x, size.y * 0.5)
             draw_colored_polygon(PackedVector2Array([
                 mid_d + Vector2(0.0, -3.0), mid_d + Vector2(2.2, 0.0),
@@ -166,20 +224,7 @@ class AchievementPlaque extends Control:
                 draw_circle(Vector2(rx, ry), 1.5, PAL_BRASS)
                 draw_circle(Vector2(rx - 0.4, ry - 0.4), 0.6, PAL_GOLD_LIGHT)
         # Subtle gilded specular glint sweep during presentation intro.
-        if glint_progress > 0.01 and glint_progress < 0.99:
-            var sweep_alpha := sin(glint_progress * PI) * 0.24
-            var sweep_x := lerpf(cut, size.x - cut, glint_progress)
-            var band_w := minf(44.0, size.x * 0.18)
-            var x_a := clampf(sweep_x - band_w * 0.5, 4.0, size.x - 4.0)
-            var x_b := clampf(sweep_x + band_w * 0.5, 4.0, size.x - 4.0)
-            var x_c := clampf(x_b - 12.0, 4.0, size.x - 4.0)
-            var x_d := clampf(x_a - 12.0, 4.0, size.x - 4.0)
-            var glint_poly := PackedVector2Array([
-                Vector2(x_a, 4.0), Vector2(x_b, 4.0),
-                Vector2(x_c, size.y - 4.0), Vector2(x_d, size.y - 4.0),
-            ])
-            draw_colored_polygon(glint_poly, Color(PAL_GOLD_LIGHT, sweep_alpha))
-            draw_line(Vector2(lerpf(x_a, x_b, 0.5), 4.0), Vector2(lerpf(x_d, x_c, 0.5), size.y - 4.0), Color(PAL_BONE, sweep_alpha * 1.35), 1.2, true)
+        _draw_glint_sweep(cut)
         # Embossed crimson-and-gold Wax Needle-Seal Medallion on the left flank.
         var seal_r := clampf(minf(size.y * 0.34, 17.5), 10.0, 17.5)
         var seal_center := Vector2(minf(28.0, size.x * 0.22), size.y * 0.5)
