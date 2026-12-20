@@ -1,6 +1,16 @@
 extends Control
 ## A quiet room silhouette. Room metadata retains the full survey geometry;
 ## the overview deliberately omits subpixel platforms and collision edges.
+const CARTOGRAPHY_ART_PATH := "res://scripts/ui_cartography_art.gd"
+static var _cartography_art_present := -1
+
+static func _art() -> Variant:
+	if _cartography_art_present == -1:
+		_cartography_art_present = 1 if ResourceLoader.exists(CARTOGRAPHY_ART_PATH) else 0
+	if _cartography_art_present == 0:
+		return null
+	return load(CARTOGRAPHY_ART_PATH)
+
 const PAPER := Color("172321")
 const INK := Color("dfcfb0")
 const MUTED := Color("8b9c90")
@@ -48,8 +58,11 @@ const INV_SQRT2 := 0.70710678
 
 var region_id: String = ""
 var show_compass_rose: bool = true
+var show_scroll_frame: bool = true
 var base_rooms: Array[Rect2] = []
 var charted_rooms: Array[Rect2] = []
+var hidden_rooms: Array[Rect2] = []
+var current_room_rect: Rect2 = Rect2()
 var terrain: Array[PackedVector2Array] = []
 var base_edges: Array[PackedVector2Array] = []
 var charted_edges: Array[PackedVector2Array] = []
@@ -64,9 +77,18 @@ var _charted_corner_points := PackedVector2Array()
 var _terrain_hatch_lines := PackedVector2Array()
 var draw_pass_count := 0
 var last_compass_drawn := false
+var last_frame_art_drawn := false
+var last_compass_art_drawn := false
+var last_tile_art_drawn := false
+var last_current_corners_drawn := false
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	focus_mode = Control.FOCUS_NONE
 
 func prepare() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	focus_mode = Control.FOCUS_NONE
 	base_edges = boundaries(base_rooms)
 	charted_edges = boundaries(charted_rooms)
 	_precompute_draft_hatches()
@@ -369,23 +391,60 @@ func _draw_segment_pairs(buffer: PackedVector2Array, color: Color, width: float)
 		draw_line(buffer[i], buffer[i + 1], color, width, true)
 		i += 2
 
+func _resolved_region_id() -> String:
+	if not region_id.is_empty():
+		return region_id
+	var node_name := String(name)
+	if node_name.begins_with("WorldSilhouette_"):
+		return node_name.trim_prefix("WorldSilhouette_")
+	return ""
+
+func _is_hidden_room(rect: Rect2) -> bool:
+	if hidden_rooms.is_empty():
+		return false
+	var mid := rect.get_center()
+	for secret_rect in hidden_rooms:
+		if secret_rect.grow(0.5).has_point(mid):
+			return true
+	return false
+
 func _draw() -> void:
 	draw_pass_count += 1
-	# 1. Uncharted Draft Rooms: slate-parchment wash + clipped 45 deg cross-hatching + dashed charcoal borders.
+	last_frame_art_drawn = false
+	last_compass_art_drawn = false
+	last_tile_art_drawn = false
+	last_current_corners_drawn = false
+	var eff_region := _resolved_region_id()
+	var art: Variant = _art()
+	var has_parchment_tiles: bool = art != null and art.room_parchment_sheet() != null
+	var draft_tile_tint: Color = art.chapter_room_tint(eff_region, "draft") if art != null else Color.WHITE
+	var explored_tile_tint: Color = art.chapter_room_tint(eff_region, "explored") if art != null else Color.WHITE
+	var secret_tile_tint: Color = art.chapter_room_tint(eff_region, "hidden") if art != null else Color.WHITE
+
+	# 1. Uncharted Draft Rooms: slate-parchment wash + gentle C-014 hatched parchment + clipped 45 deg cross-hatching + dashed charcoal borders.
 	for rect in base_rooms:
 		draw_rect(rect, DRAFT_FILL)
+		if has_parchment_tiles and rect.size.x >= 8.0 and rect.size.y >= 8.0:
+			if bool(art.draw_room_tile(self, "hatched", rect, draft_tile_tint, 8.0)):
+				last_tile_art_drawn = true
 		if rect.size.x > 5.0 and rect.size.y > 5.0:
 			draw_rect(rect.grow(-1.5), DRAFT_INNER_WASH, false, 1.0)
 	_draw_segment_pairs(_draft_cross_lines, DRAFT_CROSS_HATCH, 1.0)
 	_draw_segment_pairs(_draft_hatch_lines, DRAFT_HATCH, 1.0)
 	_draw_segment_pairs(_draft_dash_lines, DRAFT_BORDER, 1.15)
 
-	# 2. Charted Rooms: exterior drop-shadow relief + warm illuminated vellum ink-wash.
+	# 2. Charted Rooms: exterior drop-shadow relief + warm illuminated vellum ink-wash + 6-chapter C-014 parchment watercolor blend.
 	var shadow_offset := Vector2(2.0, 2.2)
 	for rect in charted_rooms:
 		draw_rect(Rect2(rect.position + shadow_offset, rect.size), CHARTED_SHADOW)
 	for rect in charted_rooms:
 		draw_rect(rect, CHARTED_FILL)
+		if has_parchment_tiles and rect.size.x >= 6.0 and rect.size.y >= 6.0:
+			var is_secret := _is_hidden_room(rect)
+			var tile_key := "dashed" if is_secret else "explored"
+			var tile_tint := secret_tile_tint if is_secret else explored_tile_tint
+			if bool(art.draw_room_tile(self, tile_key, rect, tile_tint, 10.0)):
+				last_tile_art_drawn = true
 		if rect.size.x > 6.0 and rect.size.y > 6.0:
 			draw_rect(rect.grow(-2.2), CHARTED_VELLUM_GLOW)
 
@@ -407,56 +466,85 @@ func _draw() -> void:
 	for corner in _charted_corner_points:
 		draw_circle(corner, 1.35, CHARTED_CORNER_TICK)
 
-	# 5. Cartographer's 8-point Compass Rose & Scale Cartouche watermark in quiet margin.
+	# 4b. Current room gilded corner clasps (C-014 current_nw/ne/sw/se) without dimming room interior.
+	if current_room_rect.size.x >= 10.0 and current_room_rect.size.y >= 10.0:
+		var current_tint: Color = art.chapter_room_tint(eff_region, "current") if art != null else Color.WHITE
+		if has_parchment_tiles and bool(art.draw_current_room_corners(self, current_room_rect, current_tint)):
+			last_current_corners_drawn = true
+		else:
+			_draw_current_room_fallback_brackets(current_room_rect)
+
+	# 5. Cartographer's Scroll Frame (C-013 frame) & 8-point Compass Rose (C-013 compass) + Scale Cartouche in quiet margin.
 	last_compass_drawn = should_draw_compass_rose()
 	if last_compass_drawn:
-		_draw_compass_rose_and_cartouche()
+		if show_scroll_frame and art != null:
+			last_frame_art_drawn = bool(art.draw_scroll_frame(self, Rect2(Vector2.ZERO, size), Color(0.92, 0.87, 0.78, 0.58)))
+		_draw_compass_rose_and_cartouche(art)
 
-func _draw_compass_rose_and_cartouche() -> void:
+func _draw_current_room_fallback_brackets(rect: Rect2) -> void:
+	var arm := clampf(minf(rect.size.x, rect.size.y) * 0.24, 4.0, 10.0)
+	var col := Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.88)
+	var tl := rect.position
+	var tr := Vector2(rect.end.x, rect.position.y)
+	var bl := Vector2(rect.position.x, rect.end.y)
+	var br := rect.end
+	draw_line(tl, tl + Vector2(arm, 0.0), col, 1.6)
+	draw_line(tl, tl + Vector2(0.0, arm), col, 1.6)
+	draw_line(tr, tr + Vector2(-arm, 0.0), col, 1.6)
+	draw_line(tr, tr + Vector2(0.0, arm), col, 1.6)
+	draw_line(bl, bl + Vector2(arm, 0.0), col, 1.6)
+	draw_line(bl, bl + Vector2(0.0, -arm), col, 1.6)
+	draw_line(br, br + Vector2(-arm, 0.0), col, 1.6)
+	draw_line(br, br + Vector2(0.0, -arm), col, 1.6)
+
+func _draw_compass_rose_and_cartouche(art: Variant = null) -> void:
 	var roomy := size.x >= 320.0 and size.y >= 220.0
 	var r := 17.0 if roomy else 12.5
-	var center := Vector2(44.0, size.y - 40.0) if roomy else Vector2(32.0, size.y - 30.0)
-	draw_arc(center, r, 0.0, TAU, 28, COMPASS_INK, 1.05, true)
-	draw_arc(center, r * 0.74, 0.0, TAU, 24, COMPASS_BRASS, 0.95, true)
-	for tick_i in 16:
-		var ang := TAU * float(tick_i) / 16.0
-		var dir := Vector2(cos(ang), sin(ang))
-		var inner_k := 0.78 if (tick_i % 2 == 0) else 0.86
-		draw_line(center + dir * (r * inner_k), center + dir * r, COMPASS_INK, 0.9, true)
-	# 4 intercardinal minor points (NE, SE, SW, NW).
-	for diag_i in 4:
-		var ang := PI * 0.25 + PI * 0.5 * float(diag_i)
-		var dir := Vector2(cos(ang), sin(ang))
-		var side := Vector2(-dir.y, dir.x) * (r * 0.14)
-		draw_colored_polygon(PackedVector2Array([
-			center,
-			center + dir * (r * 0.30) + side,
-			center + dir * (r * 0.90),
-		]), COMPASS_BRASS)
-		draw_colored_polygon(PackedVector2Array([
-			center,
-			center + dir * (r * 0.90),
-			center + dir * (r * 0.30) - side,
-		]), COMPASS_INK)
-	# 4 cardinal bevelled points (North elongated fleur tip).
-	for card_i in 4:
-		var ang := -PI * 0.5 + PI * 0.5 * float(card_i)
-		var dir := Vector2(cos(ang), sin(ang))
-		var side := Vector2(-dir.y, dir.x) * (r * 0.20)
-		var tip_len := r * (1.45 if card_i == 0 else 1.18)
-		var lit_col := COMPASS_NORTH if card_i == 0 else COMPASS_BRASS
-		draw_colored_polygon(PackedVector2Array([
-			center,
-			center + dir * (r * 0.26) + side,
-			center + dir * tip_len,
-		]), lit_col)
-		draw_colored_polygon(PackedVector2Array([
-			center,
-			center + dir * tip_len,
-			center + dir * (r * 0.26) - side,
-		]), COMPASS_INK)
-	draw_circle(center, 2.2, COMPASS_BRASS)
-	draw_circle(center, 1.0, COMPASS_NORTH)
+	var center := Vector2(48.0, size.y - 44.0) if roomy else Vector2(34.0, size.y - 32.0)
+	if art != null and bool(art.draw_compass_rose(self, center, r * 1.48, Color(0.96, 0.91, 0.82, 0.56))):
+		last_compass_art_drawn = true
+	else:
+		draw_arc(center, r, 0.0, TAU, 28, COMPASS_INK, 1.05, true)
+		draw_arc(center, r * 0.74, 0.0, TAU, 24, COMPASS_BRASS, 0.95, true)
+		for tick_i in 16:
+			var ang := TAU * float(tick_i) / 16.0
+			var dir := Vector2(cos(ang), sin(ang))
+			var inner_k := 0.78 if (tick_i % 2 == 0) else 0.86
+			draw_line(center + dir * (r * inner_k), center + dir * r, COMPASS_INK, 0.9, true)
+		# 4 intercardinal minor points (NE, SE, SW, NW).
+		for diag_i in 4:
+			var ang := PI * 0.25 + PI * 0.5 * float(diag_i)
+			var dir := Vector2(cos(ang), sin(ang))
+			var side := Vector2(-dir.y, dir.x) * (r * 0.14)
+			draw_colored_polygon(PackedVector2Array([
+				center,
+				center + dir * (r * 0.30) + side,
+				center + dir * (r * 0.90),
+			]), COMPASS_BRASS)
+			draw_colored_polygon(PackedVector2Array([
+				center,
+				center + dir * (r * 0.90),
+				center + dir * (r * 0.30) - side,
+			]), COMPASS_INK)
+		# 4 cardinal bevelled points (North elongated fleur tip).
+		for card_i in 4:
+			var ang := -PI * 0.5 + PI * 0.5 * float(card_i)
+			var dir := Vector2(cos(ang), sin(ang))
+			var side := Vector2(-dir.y, dir.x) * (r * 0.20)
+			var tip_len := r * (1.45 if card_i == 0 else 1.18)
+			var lit_col := COMPASS_NORTH if card_i == 0 else COMPASS_BRASS
+			draw_colored_polygon(PackedVector2Array([
+				center,
+				center + dir * (r * 0.26) + side,
+				center + dir * tip_len,
+			]), lit_col)
+			draw_colored_polygon(PackedVector2Array([
+				center,
+				center + dir * tip_len,
+				center + dir * (r * 0.26) - side,
+			]), COMPASS_INK)
+		draw_circle(center, 2.2, COMPASS_BRASS)
+		draw_circle(center, 1.0, COMPASS_NORTH)
 
 	# Scale bar cartouche beside the compass rose (pure vector rule, zero text literals).
 	var scale_w := 36.0 if roomy else 24.0

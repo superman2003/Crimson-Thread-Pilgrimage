@@ -7,9 +7,36 @@ const MAX_SCAN := 48
 const KINDS := ["goal", "warning", "return"]
 const NAMES := ["目标", "留意", "回访"]
 const SYMBOLS := ["★", "!", "↩"]
+const PIN_ART_KEYS := ["star_pin", "danger_pin", "return_pin"]
+const PIN_ACTIVE_ART_KEYS := ["star_active", "danger_active", "return_active"]
+const EMPTY_PIN_ART_KEY := "empty_pin"
+const EMPTY_PIN_ACTIVE_ART_KEY := "empty_active"
 const KNOWLEDGE := preload("res://scripts/survey_map_knowledge.gd")
 const JOURNAL := preload("res://scripts/pilgrimage_cartography.gd")
 const SURVEY := preload("res://scripts/cartography_runtime.gd")
+const CARTOGRAPHY_ART_PATH := "res://scripts/ui_cartography_art.gd"
+static var _cartography_art_present := -1
+
+static func _art() -> Variant:
+    if _cartography_art_present == -1:
+        _cartography_art_present = 1 if ResourceLoader.exists(CARTOGRAPHY_ART_PATH) else 0
+    if _cartography_art_present == 0:
+        return null
+    return load(CARTOGRAPHY_ART_PATH)
+
+static func art_key_for_index(kind_index: int, active: bool = false) -> String:
+    if kind_index >= 0 and kind_index < PIN_ART_KEYS.size():
+        return PIN_ACTIVE_ART_KEYS[kind_index] if active else PIN_ART_KEYS[kind_index]
+    return EMPTY_PIN_ACTIVE_ART_KEY if active else EMPTY_PIN_ART_KEY
+
+static func art_key_for_kind(kind: String, active: bool = false) -> String:
+    return art_key_for_index(KINDS.find(kind), active)
+
+static func pin_icon_texture(kind: String, active: bool = false) -> Texture2D:
+    var art: Variant = _art()
+    if art == null:
+        return null
+    return art.marker_pin_texture(art_key_for_kind(kind, active)) as Texture2D
 
 static func owner(config: Dictionary, point: Vector2) -> Dictionary:
     if not point.is_finite(): return {}

@@ -1,19 +1,41 @@
 extends Control
 ## The coarse room frame stays fixed; charted ink follows collision geometry.
+const ART_SCRIPT_PATH := "res://scripts/ui_cartography_art.gd"
+static var _art_script_present := -1
 var draw_ink := true
 var detailed := false
 var seed_value := 0
 var stroke_scale := 1.0
 var contours: Array[PackedVector2Array]=[]
+var region_id := ""
+var room_state := ""
+var is_current_room := false
+var last_parchment_art_drawn := false
+
+static func _art() -> Variant:
+    if _art_script_present == -1:
+        _art_script_present = 1 if ResourceLoader.exists(ART_SCRIPT_PATH) else 0
+    if _art_script_present == 0:
+        return null
+    return load(ART_SCRIPT_PATH)
+
 func _draw() -> void:
+    last_parchment_art_drawn = false
     if not draw_ink or size.x <= 0.0 or size.y <= 0.0:
         return
     var scale := maxf(0.25, stroke_scale)
+    var art: Variant = _art()
+    var has_parchment: bool = art != null and art.room_parchment_sheet() != null
     var gall_primary := Color("573d25")
     var gall_shadow := Color(0.26, 0.18, 0.11, 0.36)
     var vellum_warm := Color(0.84, 0.74, 0.56, 0.16)
     var vellum_hi := Color(0.95, 0.89, 0.76, 0.26)
     if detailed:
+        if has_parchment and size.x >= 6.0 and size.y >= 6.0:
+            var tile_key := "dashed" if (room_state == "hidden" or room_state == "secret") else "explored"
+            var tile_tint: Color = art.chapter_room_tint(region_id, "light_vellum_explored")
+            var tile_rect := Rect2(Vector2(1.0, 1.0), size - Vector2(2.0, 2.0))
+            last_parchment_art_drawn = bool(art.draw_room_tile(self, tile_key, tile_rect, tile_tint, 10.0))
         for contour in contours:
             var points := PackedVector2Array()
             var center := Vector2.ZERO
@@ -42,7 +64,9 @@ func _draw() -> void:
             draw_polyline(inner, vellum_hi, 0.85 * scale)
             draw_polyline(shadow_loop, gall_shadow, 2.0 * scale)
             draw_polyline(points, gall_primary, 1.3 * scale)
-        if size.x >= 18.0 and size.y >= 18.0:
+        if is_current_room and has_parchment:
+            art.draw_current_room_corners(self, Rect2(Vector2.ZERO, size), art.chapter_room_tint(region_id, "current"))
+        elif size.x >= 18.0 and size.y >= 18.0:
             _draw_corner_ticks(Vector2(2.0, 2.0), size - Vector2(4.0, 4.0), clampf(3.0 * scale, 1.8, 4.5), Color(0.38, 0.27, 0.17, 0.34), 0.9 * scale)
         return
     var ink := Color(0.38, 0.27, 0.17, 0.42)
@@ -50,6 +74,10 @@ func _draw() -> void:
     var inner_size := size - inset * 2.0
     if inner_size.x > 1.0 and inner_size.y > 1.0:
         var wash_rect := Rect2(inset, inner_size)
+        if has_parchment:
+            var draft_key := "hatched" if room_state == "hatched" else ("parchment" if room_state == "parchment" else "dashed")
+            var draft_tint: Color = art.chapter_room_tint(region_id, "light_vellum_draft")
+            last_parchment_art_drawn = bool(art.draw_room_tile(self, draft_key, wash_rect, draft_tint, 8.0))
         draw_rect(wash_rect, Color(0.84, 0.74, 0.56, 0.10))
         draw_rect(wash_rect.grow(-1.0 * scale) if inner_size.x > 4.0 and inner_size.y > 4.0 else wash_rect, Color(0.28, 0.19, 0.12, 0.14), false, 1.0 * scale)
         draw_line(inset + Vector2(1.0, 1.0), Vector2(size.x - inset.x - 1.0, inset.y + 1.0), Color(0.95, 0.89, 0.76, 0.22), 0.85 * scale)
@@ -69,7 +97,9 @@ func _draw() -> void:
     nib_shadow.append(corners[0] + nib_offset)
     draw_polyline(nib_shadow, Color(0.30, 0.21, 0.13, 0.18), 1.65 * scale)
     draw_polyline(strokes, ink, 1.0 * scale)
-    if inner_size.x >= 10.0 and inner_size.y >= 10.0:
+    if is_current_room and has_parchment:
+        art.draw_current_room_corners(self, Rect2(inset, inner_size), art.chapter_room_tint(region_id, "current"))
+    elif inner_size.x >= 10.0 and inner_size.y >= 10.0:
         _draw_corner_ticks(inset, inner_size, clampf(minf(size.x, size.y) * 0.12, 1.8, 4.0) * scale, Color(0.38, 0.27, 0.17, 0.36), 0.9 * scale)
 
 func _draw_corner_ticks(origin: Vector2, extent: Vector2, arm: float, color: Color, width: float) -> void:

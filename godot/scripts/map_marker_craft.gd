@@ -11,6 +11,7 @@ const PINS := preload("res://scripts/map_player_pins.gd")
 const SURVEY := preload("res://scripts/cartography_runtime.gd")
 const ATLAS := preload("res://scripts/world_atlas.gd")
 const COORD := preload("res://scripts/world_coordinates.gd")
+const CARTOGRAPHY_ART_PATH := "res://scripts/ui_cartography_art.gd"
 
 const OVERLAY_NAME := "MapMarkerCraftOverlay"
 const CARTOGRAPHER_SELLERS_PATH := "res://data/cartography_sellers.json"
@@ -52,6 +53,14 @@ class Overlay extends Control:
 	static var _npc_catalog_loaded := false
 	static var _artisan_ids: Dictionary = {}
 	static var _cartographer_ids: Dictionary = {}
+	static var _art_script_present := -1
+
+	static func _art() -> Variant:
+		if _art_script_present == -1:
+			_art_script_present = 1 if ResourceLoader.exists(CARTOGRAPHY_ART_PATH) else 0
+		if _art_script_present == 0:
+			return null
+		return load(CARTOGRAPHY_ART_PATH)
 
 	static func _ensure_npc_catalog() -> void:
 		if _npc_catalog_loaded:
@@ -125,6 +134,12 @@ class Overlay extends Control:
 	var redraw_clock := 0.0
 	var active_redraw_count := 0
 	var draw_calls := 0
+	var selected_pin_id := 0
+	var reduced_flash_enabled := false
+	var last_compass_art_drawn := false
+	var last_cocoon_art_drawn := false
+	var last_badge_art_count := 0
+	var last_pin_art_count := 0
 
 	var compass_marker: Dictionary = {}
 	var remnant_marker: Dictionary = {}
@@ -212,6 +227,25 @@ class Overlay extends Control:
 	func freeze_motion() -> void:
 		redraw_clock = 0.0
 
+	func _read_host_preferences(host: Node) -> void:
+		var next_reduced := false
+		var next_pin := 0
+		if host != null:
+			var ui_shell: Variant = host.get("ui_shell")
+			if is_instance_valid(ui_shell) and ui_shell.has_method("get_accessibility"):
+				next_reduced = (not bool(ui_shell.get_accessibility("flash_enabled", true))) or bool(ui_shell.get_accessibility("reduced_flash", false))
+			var panel_node: Variant = host.get("map_panel")
+			if is_instance_valid(panel_node) and panel_node is Node:
+				var pin_list := (panel_node as Node).get_node_or_null("PlayerPinToolbar/PinList") as OptionButton
+				if pin_list != null:
+					var sid := pin_list.get_selected_id()
+					if sid > 0:
+						next_pin = sid
+		if next_reduced != reduced_flash_enabled or next_pin != selected_pin_id:
+			reduced_flash_enabled = next_reduced
+			selected_pin_id = next_pin
+			queue_redraw()
+
 	func step_motion(delta: float) -> bool:
 		var view := get_parent()
 		if is_instance_valid(view):
@@ -220,6 +254,7 @@ class Overlay extends Control:
 				bind_content(content_node as Control)
 		var host := _resolve_host()
 		if host != null:
+			_read_host_preferences(host)
 			var next_filter := String(host.get_meta("map_marker_filter", "all"))
 			if next_filter != _last_filter_mode:
 				_last_filter_mode = next_filter
@@ -279,6 +314,7 @@ class Overlay extends Control:
 		bind_content(content_node)
 
 		var host := _resolve_host()
+		_read_host_preferences(host)
 		_last_filter_mode = String(host.get_meta("map_marker_filter", "all")) if host != null else "all"
 		var facing := 1
 		if host != null:
@@ -524,10 +560,20 @@ class Overlay extends Control:
 			"active_redraw_count": active_redraw_count,
 			"draw_calls": draw_calls,
 			"motion_enabled": DECORATIVE_MOTION.enabled,
+			"selected_pin_id": selected_pin_id,
+			"reduced_flash": reduced_flash_enabled,
+			"compass_art_drawn": last_compass_art_drawn,
+			"cocoon_art_drawn": last_cocoon_art_drawn,
+			"badge_art_count": last_badge_art_count,
+			"pin_art_count": last_pin_art_count,
 		}
 
 	func _draw() -> void:
 		draw_calls += 1
+		last_compass_art_drawn = false
+		last_cocoon_art_drawn = false
+		last_badge_art_count = 0
+		last_pin_art_count = 0
 		var view := get_parent()
 		if not is_instance_valid(view):
 			return
@@ -539,6 +585,7 @@ class Overlay extends Control:
 			_post_sync_verify = false
 			sync_from_view(null, false)
 
+		var art: Variant = _art()
 		var origin := content_node.position
 		var zoom_val := maxf(float(view.get("zoom")), 1.0)
 		var view_rect := Rect2(Vector2.ZERO, size).grow(36.0)
@@ -547,39 +594,51 @@ class Overlay extends Control:
 		for item in gate_markers:
 			var pt := origin + (item.anchor as Vector2) * zoom_val
 			if view_rect.has_point(pt):
-				_draw_gate_medallion(pt, String(item.kind), s)
+				_draw_gate_medallion(pt, String(item.kind), s, art)
 
 		for item in shrine_markers:
 			var pt := origin + (item.anchor as Vector2) * zoom_val
 			if view_rect.has_point(pt):
-				_draw_sanctuary_medallion(pt, String(item.kind), s)
+				_draw_sanctuary_medallion(pt, String(item.kind), s, art)
 
 		for item in npc_markers:
 			var pt := origin + (item.anchor as Vector2) * zoom_val
 			if view_rect.has_point(pt):
-				_draw_npc_medallion(pt, String(item.kind), s)
+				_draw_npc_medallion(pt, String(item.kind), s, art)
 
 		for item in pin_markers:
 			var pt := origin + (item.anchor as Vector2) * zoom_val
 			if view_rect.has_point(pt):
-				_draw_player_pin_medallion(pt, int(item.kind_index), s)
+				var pid := int(item.get("pin_id", 0))
+				var is_active := pid > 0 and pid == selected_pin_id
+				_draw_player_pin_medallion(pt, int(item.kind_index), s, is_active, art)
 
 		if not remnant_marker.is_empty():
 			var pt := origin + (remnant_marker.anchor as Vector2) * zoom_val
 			if view_rect.has_point(pt):
-				_draw_remnant_cocoon_beacon(pt, s)
+				_draw_remnant_cocoon_beacon(pt, s, art)
 
 		if not compass_marker.is_empty():
 			var pt := origin + (compass_marker.anchor as Vector2) * zoom_val
 			if view_rect.has_point(pt):
-				_draw_bell_bone_compass(pt, int(compass_marker.get("facing", 1)), s)
+				_draw_bell_bone_compass(pt, int(compass_marker.get("facing", 1)), s, art)
 
-	func _draw_bell_bone_compass(center: Vector2, facing: int, s: float) -> void:
-		var pulse := (0.5 + 0.5 * sin(elapsed * 2.6)) if DECORATIVE_MOTION.enabled else 0.35
+	func _draw_bell_bone_compass(center: Vector2, facing: int, s: float, art: Variant = null) -> void:
+		var pulse := (0.5 + 0.5 * sin(elapsed * 2.6)) if (DECORATIVE_MOTION.enabled and not reduced_flash_enabled) else 0.35
+		var halo_scale := 0.55 if reduced_flash_enabled else 1.0
 		var halo_r := (12.8 + pulse * 2.8) * s
 		var wash_r := (15.0 + pulse * 3.6) * s
-		draw_circle(center, wash_r, _with_alpha(HALO_GOLD, 0.08 + pulse * 0.07))
-		draw_arc(center, halo_r, 0.0, TAU, 36, _with_alpha(HALO_GOLD, 0.34 + pulse * 0.28), 1.15, true)
+		draw_circle(center, wash_r, _with_alpha(HALO_GOLD, (0.08 + pulse * 0.07) * halo_scale))
+		var beacon_sheet: Texture2D = art.compass_cocoon_sheet() if art != null else null
+		if beacon_sheet != null:
+			draw_arc(center, halo_r, 0.0, TAU, 36, _with_alpha(HALO_GOLD, (0.30 + pulse * 0.24) * halo_scale), 1.1)
+			draw_circle(center + Vector2(1.4, 2.0) * s, 10.5 * s, INK_SHADOW)
+			var src: Rect2 = art.BEACON_RECTS["compass"]
+			var flip_west := facing < 0
+			art.draw_centered_slice(self, beacon_sheet, src, center, 30.0 * s, Color.WHITE, flip_west, 0.0)
+			last_compass_art_drawn = true
+			return
+		draw_arc(center, halo_r, 0.0, TAU, 36, _with_alpha(HALO_GOLD, (0.34 + pulse * 0.28) * halo_scale), 1.15, true)
 		for tick_idx in 4:
 			var ang := float(tick_idx) * PI * 0.5
 			var dir_v := Vector2(cos(ang), sin(ang))
@@ -630,16 +689,34 @@ class Overlay extends Control:
 		draw_circle(center, 2.55 * s, SILK_CRIMSON)
 		draw_circle(center + Vector2(-0.75, -0.75) * s, 0.9 * s, SILK_BRIGHT)
 
-	func _draw_remnant_cocoon_beacon(center: Vector2, s: float) -> void:
+	func _draw_remnant_cocoon_beacon(center: Vector2, s: float, art: Variant = null) -> void:
+		var ripple_scale := 0.58 if reduced_flash_enabled else 1.0
+		var beacon_sheet: Texture2D = art.compass_cocoon_sheet() if art != null else null
+		if beacon_sheet != null:
+			if DECORATIVE_MOTION.enabled and not reduced_flash_enabled:
+				for wave in 2:
+					var phase := fmod(elapsed * 0.55 + float(wave) * 0.5, 1.0)
+					var ripple_r := lerpf(8.5 * s, 21.0 * s, phase)
+					var ripple_alpha := (1.0 - phase) * (1.0 - phase) * 0.48 * ripple_scale
+					draw_arc(center, ripple_r, 0.0, TAU, 32, _with_alpha(REMNANT_GOLD, ripple_alpha), 1.2)
+			else:
+				draw_arc(center, 13.5 * s, 0.0, TAU, 32, _with_alpha(REMNANT_GOLD, 0.36 * ripple_scale), 1.15)
+			draw_circle(center + Vector2(1.2, 1.8) * s, 8.2 * s, INK_SHADOW)
+			var src: Rect2 = art.BEACON_RECTS["cocoon"]
+			var breath := (0.5 + 0.5 * sin(elapsed * 2.4)) if (DECORATIVE_MOTION.enabled and not reduced_flash_enabled) else 0.0
+			var tint := Color(1.0, 0.96 + 0.04 * breath, 0.92 + 0.08 * breath, 1.0)
+			art.draw_centered_slice(self, beacon_sheet, src, center, 28.0 * s, tint, false, 0.0)
+			last_cocoon_art_drawn = true
+			return
 		# Subtle expanding amber-gold locator ripple rings (static when motion disabled).
-		if DECORATIVE_MOTION.enabled:
+		if DECORATIVE_MOTION.enabled and not reduced_flash_enabled:
 			for wave in 2:
 				var phase := fmod(elapsed * 0.55 + float(wave) * 0.5, 1.0)
 				var ripple_r := lerpf(7.5 * s, 21.0 * s, phase)
-				var ripple_alpha := (1.0 - phase) * (1.0 - phase) * 0.56
+				var ripple_alpha := (1.0 - phase) * (1.0 - phase) * 0.56 * ripple_scale
 				draw_arc(center, ripple_r, 0.0, TAU, 32, _with_alpha(REMNANT_GOLD, ripple_alpha), 1.35, true)
 		else:
-			draw_arc(center, 13.5 * s, 0.0, TAU, 32, _with_alpha(REMNANT_GOLD, 0.42), 1.25, true)
+			draw_arc(center, 13.5 * s, 0.0, TAU, 32, _with_alpha(REMNANT_GOLD, 0.42 * ripple_scale), 1.25, true)
 
 		# Twin suspension micro-thread ticks above & below the cocoon.
 		var top_end := center + Vector2(0.0, -12.4 * s)
@@ -670,8 +747,15 @@ class Overlay extends Control:
 		draw_circle(center, 2.0 * s, REMNANT_GOLD)
 		draw_circle(center + Vector2(-0.5, -0.5) * s, 0.75 * s, PIN_SPECULAR)
 
-	func _draw_sanctuary_medallion(center: Vector2, kind: String, s: float) -> void:
+	func _draw_sanctuary_medallion(center: Vector2, kind: String, s: float, art: Variant = null) -> void:
 		var shadow_c := center + Vector2(1.1, 1.6) * s
+		var badge_sheet: Texture2D = art.markers_pins_sheet() if art != null else null
+		if badge_sheet != null:
+			var slice_key := "shrine" if kind == "shrine" else ("shop" if kind == "portal" else "boss")
+			draw_circle(shadow_c, 7.6 * s, INK_SHADOW)
+			art.draw_centered_slice(self, badge_sheet, art.MARKER_PIN_RECTS[slice_key], center, 19.5 * s, Color.WHITE)
+			last_badge_art_count += 1
+			return
 		if kind == "shrine":
 			# Engraved bronze bell arch micro-medallion.
 			draw_circle(shadow_c, 6.8 * s, INK_SHADOW)
@@ -721,8 +805,15 @@ class Overlay extends Control:
 			draw_line(center + Vector2(-d, -d), center + Vector2(d, d), SILK_BRIGHT, 1.4, true)
 			draw_line(center + Vector2(d, -d), center + Vector2(-d, d), SILK_BRIGHT, 1.4, true)
 
-	func _draw_npc_medallion(center: Vector2, kind: String, s: float) -> void:
+	func _draw_npc_medallion(center: Vector2, kind: String, s: float, art: Variant = null) -> void:
 		var shadow_c := center + Vector2(1.1, 1.6) * s
+		var badge_sheet: Texture2D = art.markers_pins_sheet() if art != null else null
+		if badge_sheet != null:
+			var slice_key := "artisan" if kind == "artisan" else ("shop" if kind == "shop" else "cartographer")
+			draw_circle(shadow_c, 7.6 * s, INK_SHADOW)
+			art.draw_centered_slice(self, badge_sheet, art.MARKER_PIN_RECTS[slice_key], center, 19.5 * s, Color.WHITE)
+			last_badge_art_count += 1
+			return
 		draw_circle(shadow_c, 6.8 * s, INK_SHADOW)
 		if kind == "artisan":
 			# Forged copper-and-iron disc with crossed forge-hammer & thread-needle.
@@ -758,8 +849,24 @@ class Overlay extends Control:
 			draw_line(center + Vector2(-2.0, 0.0) * s, center + Vector2(2.0, 0.0) * s, BRASS_DARK, 1.0, true)
 			draw_circle(center, 0.9 * s, SILK_CRIMSON)
 
-	func _draw_gate_medallion(center: Vector2, kind: String, s: float) -> void:
+	func _draw_gate_medallion(center: Vector2, kind: String, s: float, art: Variant = null) -> void:
 		var shadow_c := center + Vector2(1.0, 1.5) * s
+		var badge_sheet: Texture2D = art.markers_pins_sheet() if art != null else null
+		if badge_sheet != null:
+			var slice_key := "secret"
+			var tint := Color.WHITE
+			if kind == "gate_locked":
+				slice_key = "seal"
+			elif kind == "gate_open" or kind == "shortcut_open":
+				slice_key = "shortcut"
+				tint = Color(1.0, 0.97, 0.88, 1.0)
+			elif kind == "shortcut_closed":
+				slice_key = "shortcut"
+				tint = Color(0.68, 0.62, 0.56, 0.90)
+			draw_circle(shadow_c, 7.2 * s, INK_SHADOW)
+			art.draw_centered_slice(self, badge_sheet, art.MARKER_PIN_RECTS[slice_key], center, 18.5 * s, tint)
+			last_badge_art_count += 1
+			return
 		if kind == "gate_locked":
 			# Forged iron portcullis / lock micro-medallion.
 			var half := Vector2(5.6, 5.8) * s
@@ -811,7 +918,16 @@ class Overlay extends Control:
 			draw_line(center + Vector2(0.0, -2.8) * s, center + Vector2(0.0, 0.9) * s, SILK_BRIGHT, 1.4, true)
 			draw_circle(center + Vector2(0.0, 2.7) * s, 0.85 * s, SILK_BRIGHT)
 
-	func _draw_player_pin_medallion(center: Vector2, kind_index: int, s: float) -> void:
+	func _draw_player_pin_medallion(center: Vector2, kind_index: int, s: float, is_active: bool = false, art: Variant = null) -> void:
+		var badge_sheet: Texture2D = art.markers_pins_sheet() if art != null else null
+		if badge_sheet != null:
+			var pin_key: String = PINS.art_key_for_index(kind_index, is_active)
+			var target_h := (23.0 if is_active else 19.5) * s
+			var pin_tint := Color(0.92, 0.90, 0.86, 1.0) if (is_active and reduced_flash_enabled) else Color.WHITE
+			draw_circle(center + Vector2(1.2, 2.0) * s, (6.8 if is_active else 5.8) * s, INK_SHADOW)
+			art.draw_centered_slice(self, badge_sheet, art.MARKER_PIN_RECTS[pin_key], center + Vector2(0.0, -1.5 * s), target_h, pin_tint)
+			last_pin_art_count += 1
+			return
 		var safe_idx := clampi(kind_index, 0, SURFACE.PIN_KINDS.size() - 1)
 		var enamel: Color = SURFACE.PIN_KINDS[safe_idx]
 		var shadow_c := center + Vector2(1.3, 2.0) * s
