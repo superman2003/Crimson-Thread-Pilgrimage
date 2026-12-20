@@ -485,11 +485,11 @@ static func draw_slice(
 	if not src.has_area():
 		return false
 	var draw_dest := dest_rect
+	# Godot 4.6 draw_texture_rect_region flips UVs in-place inside [position, position + abs(size)]
+	# when size.x / size.y is negative; do not shift position by +size.
 	if flip_h:
-		draw_dest.position.x += draw_dest.size.x
 		draw_dest.size.x = -draw_dest.size.x
 	if flip_v:
-		draw_dest.position.y += draw_dest.size.y
 		draw_dest.size.y = -draw_dest.size.y
 	canvas.draw_texture_rect_region(tex, draw_dest, src, modulate, false)
 	return true
@@ -515,8 +515,8 @@ static func draw_rotated_slice(
 	if not src.has_area():
 		return false
 	var draw_dest := local_rect
+	# Godot 4.6 draw_texture_rect_region flips UVs in-place when size.x is negative.
 	if flip_h:
-		draw_dest.position.x += draw_dest.size.x
 		draw_dest.size.x = -draw_dest.size.x
 	canvas.draw_set_transform(anchor_pos, angle, Vector2.ONE)
 	canvas.draw_texture_rect_region(tex, draw_dest, src, modulate, false)

@@ -34,6 +34,38 @@ var checks := 0
 var failures: Array[String] = []
 
 
+class FlipProbeCanvas extends Node2D:
+	var sheet_key := "crown_phase_bridge_gale_vent"
+	var slice_name := "wind_vent"
+	var dest_rect := Rect2(20.0, 12.0, 96.0, 96.0)
+	var flip_h := false
+	var flip_v := false
+	var use_rotated := false
+
+	func _draw() -> void:
+		if use_rotated:
+			GIMMICK_ART.draw_rotated_slice(
+				self,
+				sheet_key,
+				slice_name,
+				dest_rect.position,
+				0.0,
+				Rect2(Vector2.ZERO, dest_rect.size),
+				Color.WHITE,
+				flip_h
+			)
+		else:
+			GIMMICK_ART.draw_slice(
+				self,
+				sheet_key,
+				slice_name,
+				dest_rect,
+				Color.WHITE,
+				flip_h,
+				flip_v
+			)
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -236,6 +268,119 @@ func _validate_art_registry_and_slices() -> void:
 	GIMMICK_ART.force_fallback = false
 	_check(GIMMICK_ART.texture("resonance_bell_gate") != null and GIMMICK_ART.texture("bellway_station_rig") != null,
 		"WorldGimmickArt restores cached textures cleanly when fallback disabled")
+
+
+func _count_opaque_in_rect(img: Image, rect: Rect2i) -> int:
+	var count := 0
+	var x0 := maxi(0, rect.position.x)
+	var y0 := maxi(0, rect.position.y)
+	var x1 := mini(img.get_width(), rect.end.x)
+	var y1 := mini(img.get_height(), rect.end.y)
+	for y in range(y0, y1):
+		for x in range(x0, x1):
+			if img.get_pixel(x, y).a > 0.08:
+				count += 1
+	return count
+
+
+func _compare_images_in_rect(img_a: Image, img_b: Image, rect: Rect2i, mirror_x: bool, mirror_y: bool) -> float:
+	var total := 0.0
+	var samples := 0
+	var x0 := maxi(0, rect.position.x)
+	var y0 := maxi(0, rect.position.y)
+	var w := mini(rect.size.x, img_a.get_width() - x0)
+	var h := mini(rect.size.y, img_a.get_height() - y0)
+	for dy in range(0, h, 2):
+		for dx in range(0, w, 2):
+			var ca := img_a.get_pixel(x0 + dx, y0 + dy)
+			var bx := x0 + ((w - 1 - dx) if mirror_x else dx)
+			var by := y0 + ((h - 1 - dy) if mirror_y else dy)
+			var cb := img_b.get_pixel(bx, by)
+			total += absf(ca.r - cb.r) + absf(ca.g - cb.g) + absf(ca.b - cb.b) + absf(ca.a - cb.a)
+			samples += 1
+	return total / float(maxi(1, samples))
+
+
+func _render_probe_image(vp: SubViewport, probe: FlipProbeCanvas) -> Image:
+	probe.queue_redraw()
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await process_frame
+	RenderingServer.force_draw(false)
+	var tex := vp.get_texture()
+	return tex.get_image() if tex != null else null
+
+
+func _validate_flip_in_place_rendering(real_gl: bool) -> void:
+	if not real_gl:
+		return
+	var vp := SubViewport.new()
+	vp.name = "FlipProbeViewport"
+	vp.size = Vector2i(256, 128)
+	vp.transparent_bg = true
+	vp.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var probe := FlipProbeCanvas.new()
+	vp.add_child(probe)
+	root.add_child(vp)
+
+	# 1. Horizontal flip_h in-place pixel probe for draw_slice()
+	var h_dest := Rect2i(20, 12, 96, 96)
+	var h_shifted := Rect2i(116, 12, 96, 96)
+	probe.dest_rect = Rect2(h_dest)
+	probe.use_rotated = false
+	probe.flip_h = false
+	probe.flip_v = false
+	var img_normal := await _render_probe_image(vp, probe)
+
+	probe.flip_h = true
+	var img_flip_h := await _render_probe_image(vp, probe)
+
+	_check(img_normal != null and img_flip_h != null, "SubViewport flip_h pixel probe captures normal and flipped frames")
+	if img_normal != null and img_flip_h != null:
+		var inside_h := _count_opaque_in_rect(img_flip_h, h_dest)
+		var outside_right := _count_opaque_in_rect(img_flip_h, h_shifted)
+		var diff_direct_h := _compare_images_in_rect(img_normal, img_flip_h, h_dest, false, false)
+		var diff_mirrored_h := _compare_images_in_rect(img_normal, img_flip_h, h_dest, true, false)
+		_check(inside_h > 1500 and outside_right == 0,
+			"draw_slice(flip_h=true) stays strictly inside dest_rect with zero rightward shift (inside=%d right_shift=%d)" % [inside_h, outside_right])
+		_check(diff_mirrored_h < 0.12 and diff_direct_h > diff_mirrored_h * 2.0,
+			"draw_slice(flip_h=true) horizontally mirrors pixels in-place (mirrored_diff=%.4f direct_diff=%.4f)" % [diff_mirrored_h, diff_direct_h])
+
+	# 2. Horizontal flip_h in-place pixel probe for draw_rotated_slice()
+	probe.use_rotated = true
+	probe.flip_h = true
+	probe.flip_v = false
+	var img_rot_h := await _render_probe_image(vp, probe)
+	if img_normal != null and img_rot_h != null:
+		var rot_inside := _count_opaque_in_rect(img_rot_h, h_dest)
+		var rot_right := _count_opaque_in_rect(img_rot_h, h_shifted)
+		var rot_mirrored := _compare_images_in_rect(img_normal, img_rot_h, h_dest, true, false)
+		_check(rot_inside > 1500 and rot_right == 0 and rot_mirrored < 0.12,
+			"draw_rotated_slice(flip_h=true) stays strictly inside local_rect and mirrors in-place (inside=%d right=%d diff=%.4f)" % [rot_inside, rot_right, rot_mirrored])
+
+	# 3. Vertical flip_v in-place pixel probe for draw_slice()
+	var v_dest := Rect2i(20, 8, 96, 54)
+	var v_shifted := Rect2i(20, 62, 96, 54)
+	probe.use_rotated = false
+	probe.dest_rect = Rect2(v_dest)
+	probe.flip_h = false
+	probe.flip_v = false
+	var img_v_normal := await _render_probe_image(vp, probe)
+
+	probe.flip_v = true
+	var img_flip_v := await _render_probe_image(vp, probe)
+	if img_v_normal != null and img_flip_v != null:
+		var inside_v := _count_opaque_in_rect(img_flip_v, v_dest)
+		var outside_below := _count_opaque_in_rect(img_flip_v, v_shifted)
+		var diff_direct_v := _compare_images_in_rect(img_v_normal, img_flip_v, v_dest, false, false)
+		var diff_mirrored_v := _compare_images_in_rect(img_v_normal, img_flip_v, v_dest, false, true)
+		_check(inside_v > 900 and outside_below == 0,
+			"draw_slice(flip_v=true) stays strictly inside dest_rect with zero downward shift (inside=%d below_shift=%d)" % [inside_v, outside_below])
+		_check(diff_mirrored_v < 0.12 and diff_direct_v > diff_mirrored_v * 2.0,
+			"draw_slice(flip_v=true) vertically mirrors pixels in-place (mirrored_diff=%.4f direct_diff=%.4f)" % [diff_mirrored_v, diff_direct_v])
+
+	vp.queue_free()
+	await _frames(2)
 
 
 func _validate_ch01_ch02_gimmicks(real_gl: bool) -> void:
@@ -677,6 +822,7 @@ func _run() -> void:
 
 	_validate_source_hygiene()
 	_validate_art_registry_and_slices()
+	await _validate_flip_in_place_rendering(real_gl)
 	await _validate_ch01_ch02_gimmicks(real_gl)
 	await _validate_ch03_ch04_gimmicks(real_gl)
 	await _validate_ch05_ch06_gimmicks(real_gl)
