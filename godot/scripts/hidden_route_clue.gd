@@ -8,6 +8,7 @@ const SEAM_SHADOW := Color(0.05, 0.06, 0.08, 1.0)
 const MORTAR_DEEP := Color(0.02, 0.03, 0.04, 1.0)
 const MAX_MOTE_SEAM_OFFSET := 14.0
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
+const SECRET_SEAL_ART := preload("res://scripts/world_secret_seal_art.gd")
 const MATERIAL_STYLES := {
     "ch01": {"kind": "moss", "tint": Color("c1d5a2"), "chip": Color(0.24, 0.28, 0.22, 1.0)},
     "ch02": {"kind": "steam", "tint": Color("e7b58c"), "chip": Color(0.32, 0.25, 0.21, 1.0)},
@@ -97,6 +98,9 @@ func micro_split_count() -> int:
 func seam_chip_count() -> int:
     return _seam_chips.size()
 
+func using_hand_drawn_art() -> bool:
+    return SECRET_SEAL_ART.has_clue_seam_art(String(material_style().kind))
+
 func crevice_mote_positions() -> PackedVector2Array:
     var out := PackedVector2Array()
     if found or crack.size() < 2:
@@ -127,23 +131,39 @@ func _draw() -> void:
     var kind := String(style.kind)
     var light: Color = style.tint
     var chip_base: Color = style.get("chip", DEFAULT_STYLE.chip)
-    _draw_material(kind, light)
     var motion_active := DECORATIVE_MOTION.enabled
     var strength := 0.28 if found else (0.62 + 0.16 * sin(elapsed * 1.9) if motion_active else 0.68)
-    _draw_texture_misalignment(kind, light, strength)
-    # Recessed inner mortar shadow depth + subtle stone bevel rim + thin micro-glint (zero spoiler halos).
-    if crack.size() >= 2:
-        var mortar_recess := _shifted_polyline(crack, Vector2(1.4, 0.9))
-        var bevel_lip := _shifted_polyline(crack, Vector2(-1.1, -0.5))
-        draw_polyline(mortar_recess, Color(MORTAR_DEEP, 0.30 if found else 0.62), 4.0)
-        draw_polyline(crack, Color(SEAM_SHADOW, 0.42 if found else 0.80), 3.2)
-        draw_polyline(bevel_lip, Color(light, 0.18 * strength), 1.0)
-        draw_polyline(crack, Color(light, 0.48 * strength), 1.25)
-    for split_line in _micro_splits:
-        draw_polyline(_shifted_polyline(split_line, Vector2(0.8, 0.6)), Color(MORTAR_DEEP, 0.22 if found else 0.46), 2.3)
-        draw_polyline(split_line, Color(SEAM_SHADOW, 0.30 if found else 0.58), 1.9)
-        draw_polyline(split_line, Color(light, 0.32 * strength), 1.0)
-    _draw_seam_chips(kind, light, chip_base, strength)
+    var slice := SECRET_SEAL_ART.clue_seam_slice(kind)
+    if not slice.is_empty():
+        var tex := slice.get("texture") as Texture2D
+        var src_rect: Rect2 = slice.get("region", Rect2())
+        if tex != null and src_rect.size.y > 0.0:
+            var scale_factor := 76.0 / src_rect.size.y
+            var draw_size := src_rect.size * scale_factor
+            var dst := Rect2(-draw_size * 0.5, draw_size)
+            var art_alpha := 0.42 if found else (clampf(0.84 + 0.10 * sin(elapsed * 1.9), 0.78, 0.94) if motion_active else 0.88)
+            var art_mod := Color(0.76, 0.78, 0.80, art_alpha) if found else Color(1.0, 1.0, 1.0, art_alpha)
+            draw_texture_rect_region(tex, dst, src_rect, art_mod)
+        if crack.size() >= 2:
+            draw_polyline(crack, Color(light, 0.26 * strength), 1.0)
+        if found:
+            draw_polyline(PackedVector2Array([Vector2(14, 30), Vector2(18, 34), Vector2(26, 26)]), Color(light, 0.28), 1.6)
+    else:
+        _draw_material(kind, light)
+        _draw_texture_misalignment(kind, light, strength)
+        # Recessed inner mortar shadow depth + subtle stone bevel rim + thin micro-glint (zero spoiler halos).
+        if crack.size() >= 2:
+            var mortar_recess := _shifted_polyline(crack, Vector2(1.4, 0.9))
+            var bevel_lip := _shifted_polyline(crack, Vector2(-1.1, -0.5))
+            draw_polyline(mortar_recess, Color(MORTAR_DEEP, 0.30 if found else 0.62), 4.0)
+            draw_polyline(crack, Color(SEAM_SHADOW, 0.42 if found else 0.80), 3.2)
+            draw_polyline(bevel_lip, Color(light, 0.18 * strength), 1.0)
+            draw_polyline(crack, Color(light, 0.48 * strength), 1.25)
+        for split_line in _micro_splits:
+            draw_polyline(_shifted_polyline(split_line, Vector2(0.8, 0.6)), Color(MORTAR_DEEP, 0.22 if found else 0.46), 2.3)
+            draw_polyline(split_line, Color(SEAM_SHADOW, 0.30 if found else 0.58), 1.9)
+            draw_polyline(split_line, Color(light, 0.32 * strength), 1.0)
+        _draw_seam_chips(kind, light, chip_base, strength)
     # 2 tiny deterministic crevice-draft dust motes drifting within <= 14px of the seam when !found.
     if not found and motion_active:
         var motes := crevice_mote_positions()
