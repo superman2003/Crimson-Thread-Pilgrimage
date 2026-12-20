@@ -15,6 +15,7 @@ const GIMMICK_GROUP := "kinetic_gimmick"
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const PLATFORM_BODY := preload("res://scripts/world_platform_body.gd")
 const MOTION := preload("res://scripts/decorative_motion.gd")
+const GIMMICK_ART := preload("res://scripts/world_gimmick_art.gd")
 
 const PLAYER_HALF_W := 17.0
 const PLAYER_HEIGHT := 84.0
@@ -332,6 +333,7 @@ class ResonanceBellGate extends Node2D:
 	var wave_rings: Array[Dictionary] = []
 	var decorative_clock: float = 0.0
 	var last_draw_culled: bool = false
+	var last_art_draws: int = 0
 
 	var gate_body: AnimatableBody2D = null
 	var gate_shape: CollisionShape2D = null
@@ -497,8 +499,10 @@ class ResonanceBellGate extends Node2D:
 		var kg := preload("res://scripts/kinetic_gimmicks.gd")
 		if not kg._is_bounds_onscreen(self, get_visual_bounds()):
 			last_draw_culled = true
+			last_art_draws = 0
 			return
 		last_draw_culled = false
+		last_art_draws = 0
 		var ink: Color = pal.ink
 		var stone_dark: Color = pal.stone_dark
 		var stone_mid: Color = pal.stone_mid
@@ -534,86 +538,99 @@ class ResonanceBellGate extends Node2D:
 				var bp := bi * bi * conduit_start + 2.0 * bi * bt * mid_ctrl + bt * bt * gate_top
 				draw_circle(bp, 3.0, Color(gold.r, gold.g, gold.b, 0.82))
 
-		# 2. Carved Gothic Bronze Bell Yoke, Articulated Suspension Chain & Sculpted Mother Bell
-		var yoke_top := bell_position + Vector2(0.0, -58.0)
-		# Gothic stepped stone-and-bronze overhead yoke beam & arch corbels
-		var yoke_arch := PackedVector2Array([
-			yoke_top + Vector2(-30.0, 2.0),
-			yoke_top + Vector2(-24.0, -8.0),
-			yoke_top + Vector2(-10.0, -13.0),
-			yoke_top + Vector2(0.0, -18.0),
-			yoke_top + Vector2(10.0, -13.0),
-			yoke_top + Vector2(24.0, -8.0),
-			yoke_top + Vector2(30.0, 2.0),
-		])
-		draw_colored_polygon(yoke_arch, stone_dark)
-		draw_polyline(PackedVector2Array([yoke_arch[0], yoke_arch[1], yoke_arch[2], yoke_arch[3], yoke_arch[4], yoke_arch[5], yoke_arch[6], yoke_arch[0]]), ink, 2.4, false)
-		draw_rect(Rect2(yoke_top.x - 28.0, yoke_top.y - 5.0, 56.0, 9.0), ink)
-		draw_rect(Rect2(yoke_top.x - 25.0, yoke_top.y - 3.0, 50.0, 5.0), stone_mid)
-		draw_rect(Rect2(yoke_top.x - 24.0, yoke_top.y - 3.8, 48.0, 1.6), metal_lit)
-		# Carved gothic trefoil crest & side bronze saddle ears
-		for ear_side: float in [-1.0, 1.0]:
-			var ear_pt := yoke_top + Vector2(ear_side * 19.0, -2.0)
-			draw_circle(ear_pt, 4.2, ink)
-			draw_circle(ear_pt, 2.4, metal_lit)
-		draw_circle(yoke_top + Vector2(0.0, -11.0), 4.8, ink)
-		draw_circle(yoke_top + Vector2(0.0, -11.0), 2.8, gold if is_open else metal_lit)
-		# Articulated wrought-iron suspension chain to bell crown
-		var pivot_pt := bell_position + Vector2(0.0, -26.0)
-		kg._draw_chain_links(self, yoke_top + Vector2(0.0, 2.0), pivot_pt, ink, chain_col, metal_lit, 16.0)
+		# 2. Hand-Drawn Bronze Mother Bell Shrine (A-013) with safe procedural fallback
+		var bell_tint := Color(1.10, 1.04, 0.94, 1.0) if is_open else Color.WHITE
+		var bell_art_drawn := GIMMICK_ART.draw_rotated_slice(
+			self,
+			"resonance_bell_gate",
+			"mother_bell",
+			bell_position + Vector2(0.0, -32.0),
+			bell_sway_angle * 0.24,
+			Rect2(-44.0, -44.0, 88.0, 118.0),
+			bell_tint
+		)
+		if bell_art_drawn:
+			last_art_draws += 1
+		else:
+			var yoke_top := bell_position + Vector2(0.0, -58.0)
+			# Gothic stepped stone-and-bronze overhead yoke beam & arch corbels
+			var yoke_arch := PackedVector2Array([
+				yoke_top + Vector2(-30.0, 2.0),
+				yoke_top + Vector2(-24.0, -8.0),
+				yoke_top + Vector2(-10.0, -13.0),
+				yoke_top + Vector2(0.0, -18.0),
+				yoke_top + Vector2(10.0, -13.0),
+				yoke_top + Vector2(24.0, -8.0),
+				yoke_top + Vector2(30.0, 2.0),
+			])
+			draw_colored_polygon(yoke_arch, stone_dark)
+			draw_polyline(PackedVector2Array([yoke_arch[0], yoke_arch[1], yoke_arch[2], yoke_arch[3], yoke_arch[4], yoke_arch[5], yoke_arch[6], yoke_arch[0]]), ink, 2.4, false)
+			draw_rect(Rect2(yoke_top.x - 28.0, yoke_top.y - 5.0, 56.0, 9.0), ink)
+			draw_rect(Rect2(yoke_top.x - 25.0, yoke_top.y - 3.0, 50.0, 5.0), stone_mid)
+			draw_rect(Rect2(yoke_top.x - 24.0, yoke_top.y - 3.8, 48.0, 1.6), metal_lit)
+			# Carved gothic trefoil crest & side bronze saddle ears
+			for ear_side: float in [-1.0, 1.0]:
+				var ear_pt := yoke_top + Vector2(ear_side * 19.0, -2.0)
+				draw_circle(ear_pt, 4.2, ink)
+				draw_circle(ear_pt, 2.4, metal_lit)
+			draw_circle(yoke_top + Vector2(0.0, -11.0), 4.8, ink)
+			draw_circle(yoke_top + Vector2(0.0, -11.0), 2.8, gold if is_open else metal_lit)
+			# Articulated wrought-iron suspension chain to bell crown
+			var pivot_pt := bell_position + Vector2(0.0, -26.0)
+			kg._draw_chain_links(self, yoke_top + Vector2(0.0, 2.0), pivot_pt, ink, chain_col, metal_lit, 16.0)
 
-		var b_dir := Vector2.from_angle(PI * 0.5 + bell_sway_angle)
-		var b_perp := Vector2(-b_dir.y, b_dir.x)
-		var crown_pt := pivot_pt + b_dir * 6.0
-		var shoulder_pt := pivot_pt + b_dir * 16.0
-		var waist_pt := pivot_pt + b_dir * 30.0
-		var rim_center := pivot_pt + b_dir * 43.0
-		# Carved bronze crown cannon loops
-		for lug_side: float in [-1.0, 1.0]:
-			var lug_c := crown_pt + b_perp * (lug_side * 7.5) - b_dir * 2.5
-			draw_circle(lug_c, 4.0, ink)
-			draw_circle(lug_c, 2.2, metal_lit)
-		# Sculpted gothic bronze bell body with waist curve & flared sound-bow
-		var bell_poly := PackedVector2Array([
-			crown_pt - b_perp * 10.5,
-			crown_pt + b_perp * 10.5,
-			shoulder_pt + b_perp * 16.5,
-			waist_pt + b_perp * 20.0,
-			rim_center + b_perp * 27.0,
-			rim_center + b_perp * 23.0 + b_dir * 3.0,
-			rim_center - b_perp * 23.0 + b_dir * 3.0,
-			rim_center - b_perp * 27.0,
-			waist_pt - b_perp * 20.0,
-			shoulder_pt - b_perp * 16.5,
-		])
-		draw_colored_polygon(bell_poly, metal.lerp(gold, 0.24) if is_open else metal)
-		# Interior bell cavity recess under sound-bow
-		var cavity := PackedVector2Array([
-			rim_center - b_perp * 21.0,
-			rim_center + b_perp * 21.0,
-			rim_center + b_perp * 16.0 + b_dir * 4.5,
-			rim_center - b_perp * 16.0 + b_dir * 4.5,
-		])
-		draw_colored_polygon(cavity, stone_dark)
-		var bell_outline := PackedVector2Array()
-		for bp in bell_poly:
-			bell_outline.append(bp)
-		bell_outline.append(bell_poly[0])
-		draw_polyline(bell_outline, ink, 2.6, false)
-		# Engraved gothic shoulder & sound-bow relief bands + specular sheen
-		draw_line(shoulder_pt - b_perp * 14.0, shoulder_pt + b_perp * 14.0, gold if is_open else metal_lit, 2.2, false)
-		draw_line(waist_pt - b_perp * 17.5, waist_pt + b_perp * 17.5, ink, 1.8, false)
-		draw_line(waist_pt - b_perp * 17.0 + b_dir * 2.0, waist_pt + b_perp * 17.0 + b_dir * 2.0, metal_lit, 1.4, false)
-		draw_line(rim_center - b_perp * 24.0 - b_dir * 2.5, rim_center + b_perp * 24.0 - b_dir * 2.5, gold if is_open else metal_lit, 2.6, false)
-		draw_line(crown_pt - b_perp * 6.0 + b_dir * 3.0, rim_center - b_perp * 17.5 - b_dir * 4.0, Color(gold.r, gold.g, gold.b, 0.45 if is_open else 0.24), 2.2, false)
-		# Articulated bronze clapper rod & faceted striker orb
-		var clapper_sway := sin(bell_sway_angle * 1.7) * 6.0
-		var clapper_pt := rim_center + b_dir * 8.5 + b_perp * clapper_sway
-		draw_line(rim_center - b_dir * 4.0, clapper_pt, ink, 3.4, false)
-		draw_line(rim_center - b_dir * 4.0, clapper_pt, metal_lit, 1.4, false)
-		draw_circle(clapper_pt, 6.0, ink)
-		draw_circle(clapper_pt, 4.1, gold if is_open else metal_lit)
-		draw_circle(clapper_pt - b_perp * 1.3 - b_dir * 1.3, 1.5, Color(1.0, 0.96, 0.82, 0.78))
+			var b_dir := Vector2.from_angle(PI * 0.5 + bell_sway_angle)
+			var b_perp := Vector2(-b_dir.y, b_dir.x)
+			var crown_pt := pivot_pt + b_dir * 6.0
+			var shoulder_pt := pivot_pt + b_dir * 16.0
+			var waist_pt := pivot_pt + b_dir * 30.0
+			var rim_center := pivot_pt + b_dir * 43.0
+			# Carved bronze crown cannon loops
+			for lug_side: float in [-1.0, 1.0]:
+				var lug_c := crown_pt + b_perp * (lug_side * 7.5) - b_dir * 2.5
+				draw_circle(lug_c, 4.0, ink)
+				draw_circle(lug_c, 2.2, metal_lit)
+			# Sculpted gothic bronze bell body with waist curve & flared sound-bow
+			var bell_poly := PackedVector2Array([
+				crown_pt - b_perp * 10.5,
+				crown_pt + b_perp * 10.5,
+				shoulder_pt + b_perp * 16.5,
+				waist_pt + b_perp * 20.0,
+				rim_center + b_perp * 27.0,
+				rim_center + b_perp * 23.0 + b_dir * 3.0,
+				rim_center - b_perp * 23.0 + b_dir * 3.0,
+				rim_center - b_perp * 27.0,
+				waist_pt - b_perp * 20.0,
+				shoulder_pt - b_perp * 16.5,
+			])
+			draw_colored_polygon(bell_poly, metal.lerp(gold, 0.24) if is_open else metal)
+			# Interior bell cavity recess under sound-bow
+			var cavity := PackedVector2Array([
+				rim_center - b_perp * 21.0,
+				rim_center + b_perp * 21.0,
+				rim_center + b_perp * 16.0 + b_dir * 4.5,
+				rim_center - b_perp * 16.0 + b_dir * 4.5,
+			])
+			draw_colored_polygon(cavity, stone_dark)
+			var bell_outline := PackedVector2Array()
+			for bp in bell_poly:
+				bell_outline.append(bp)
+			bell_outline.append(bell_poly[0])
+			draw_polyline(bell_outline, ink, 2.6, false)
+			# Engraved gothic shoulder & sound-bow relief bands + specular sheen
+			draw_line(shoulder_pt - b_perp * 14.0, shoulder_pt + b_perp * 14.0, gold if is_open else metal_lit, 2.2, false)
+			draw_line(waist_pt - b_perp * 17.5, waist_pt + b_perp * 17.5, ink, 1.8, false)
+			draw_line(waist_pt - b_perp * 17.0 + b_dir * 2.0, waist_pt + b_perp * 17.0 + b_dir * 2.0, metal_lit, 1.4, false)
+			draw_line(rim_center - b_perp * 24.0 - b_dir * 2.5, rim_center + b_perp * 24.0 - b_dir * 2.5, gold if is_open else metal_lit, 2.6, false)
+			draw_line(crown_pt - b_perp * 6.0 + b_dir * 3.0, rim_center - b_perp * 17.5 - b_dir * 4.0, Color(gold.r, gold.g, gold.b, 0.45 if is_open else 0.24), 2.2, false)
+			# Articulated bronze clapper rod & faceted striker orb
+			var clapper_sway := sin(bell_sway_angle * 1.7) * 6.0
+			var clapper_pt := rim_center + b_dir * 8.5 + b_perp * clapper_sway
+			draw_line(rim_center - b_dir * 4.0, clapper_pt, ink, 3.4, false)
+			draw_line(rim_center - b_dir * 4.0, clapper_pt, metal_lit, 1.4, false)
+			draw_circle(clapper_pt, 6.0, ink)
+			draw_circle(clapper_pt, 4.1, gold if is_open else metal_lit)
+			draw_circle(clapper_pt - b_perp * 1.3 - b_dir * 1.3, 1.5, Color(1.0, 0.96, 0.82, 0.78))
 
 		# Radial Acoustic Remaining-Time Ring Gauge around Mother Bell
 		var gauge_r := 40.0
@@ -655,21 +672,36 @@ class ResonanceBellGate extends Node2D:
 
 		var jitter := Vector2(sin(tremor_phase) * tremor_intensity, cos(tremor_phase * 1.3) * tremor_intensity * 0.35)
 		var cur_rect := Rect2(closed_rect.position + slide_offset * gate_open_ratio + jitter, closed_rect.size)
-		draw_rect(cur_rect, ink)
-		draw_rect(cur_rect.grow(-2.5), stone_dark)
-		# Resonant bronze tuning bars + shimmering harmonic chord filaments woven along each bar
+		var gate_art_w := clampf(cur_rect.size.x + 30.0, 52.0, 76.0)
+		var gate_art_rect := Rect2(cur_rect.get_center().x - gate_art_w * 0.5, cur_rect.position.y - 12.0, gate_art_w, cur_rect.size.y + 16.0)
+		var gate_tint := Color(1.14, 1.08, 0.94, 0.94) if is_open else Color.WHITE
+		var gate_art_drawn := GIMMICK_ART.draw_slice(self, "resonance_bell_gate", "sound_gate", gate_art_rect, gate_tint)
+		if gate_art_drawn:
+			last_art_draws += 1
+		else:
+			draw_rect(cur_rect, ink)
+			draw_rect(cur_rect.grow(-2.5), stone_dark)
+			var bar_col := metal_lit if not is_open else gold.lerp(metal_lit, 0.35)
+			var y_top_fb := cur_rect.position.y + 5.0
+			var y_bot_fb := cur_rect.end.y - 5.0
+			var bar_h_fb := maxf(2.0, y_bot_fb - y_top_fb)
+			for bar_ratio: float in [0.26, 0.5, 0.74]:
+				var bx := cur_rect.position.x + cur_rect.size.x * bar_ratio
+				if is_open:
+					draw_rect(Rect2(bx - 2.1, y_top_fb + 4.0, 4.2, maxf(1.0, bar_h_fb - 8.0)), Color(accent.r, accent.g, accent.b, 0.44))
+				draw_rect(Rect2(bx - 1.1, y_top_fb, 2.2, bar_h_fb), bar_col)
+			for rung_i in 4:
+				var ry := lerpf(cur_rect.position.y + 16.0, cur_rect.end.y - 14.0, float(rung_i) / 3.0)
+				draw_rect(Rect2(cur_rect.position.x + 2.0, ry - 1.8, cur_rect.size.x - 4.0, 3.6), ink)
+				draw_rect(Rect2(cur_rect.position.x + 2.5, ry - 1.0, cur_rect.size.x - 5.0, 2.0), metal)
+				draw_rect(Rect2(cur_rect.position.x + 3.4, ry - 1.1, 2.2, 2.2), metal_lit)
+				draw_rect(Rect2(cur_rect.end.x - 5.6, ry - 1.1, 2.2, 2.2), metal_lit)
+		# Dynamic shimmering harmonic chord filaments overlaid along the acoustic gate
 		var chord_amp := (1.4 + minf(2.2, tremor_intensity * 0.7)) if is_open else 0.55
 		var chord_active := MOTION.enabled
 		var bar_ratios := [0.26, 0.5, 0.74]
-		var bar_col := metal_lit if not is_open else gold.lerp(metal_lit, 0.35)
 		var y_top := cur_rect.position.y + 5.0
 		var y_bot := cur_rect.end.y - 5.0
-		var bar_h := maxf(2.0, y_bot - y_top)
-		for bar_idx in bar_ratios.size():
-			var bx := cur_rect.position.x + cur_rect.size.x * float(bar_ratios[bar_idx])
-			if is_open:
-				draw_rect(Rect2(bx - 2.1, y_top + 4.0, 4.2, maxf(1.0, bar_h - 8.0)), Color(accent.r, accent.g, accent.b, 0.44))
-			draw_rect(Rect2(bx - 1.1, y_top, 2.2, bar_h), bar_col)
 		var fil_col := Color(gold.r, gold.g, gold.b, 0.88 if is_open else 0.32)
 		for bar_idx in bar_ratios.size():
 			var bx := cur_rect.position.x + cur_rect.size.x * float(bar_ratios[bar_idx])
@@ -680,12 +712,6 @@ class ResonanceBellGate extends Node2D:
 				var wave := sin(ft * TAU * 2.0 + dec_t * (16.0 if is_open else 4.5) + float(bar_idx) * 2.1) if chord_active else 0.0
 				fil_pts.append(Vector2(bx + wave * chord_amp * env, lerpf(y_top, y_bot, ft)))
 			draw_polyline(fil_pts, fil_col, 1.4 if is_open else 1.0, false)
-		for rung_i in 4:
-			var ry := lerpf(cur_rect.position.y + 16.0, cur_rect.end.y - 14.0, float(rung_i) / 3.0)
-			draw_rect(Rect2(cur_rect.position.x + 2.0, ry - 1.8, cur_rect.size.x - 4.0, 3.6), ink)
-			draw_rect(Rect2(cur_rect.position.x + 2.5, ry - 1.0, cur_rect.size.x - 5.0, 2.0), metal)
-			draw_rect(Rect2(cur_rect.position.x + 3.4, ry - 1.1, 2.2, 2.2), metal_lit)
-			draw_rect(Rect2(cur_rect.end.x - 5.6, ry - 1.1, 2.2, 2.2), metal_lit)
 		# Gate crest tuning medallion
 		var crest_c := Vector2(frame_rect.get_center().x, frame_rect.position.y + 5.0) + jitter * 0.5
 		draw_circle(crest_c, 8.2, ink)
@@ -722,6 +748,7 @@ class SwingingBellPlatform extends Node2D:
 	var strike_contact_local: Vector2 = Vector2.ZERO
 	var decorative_clock: float = 0.0
 	var last_draw_culled: bool = false
+	var last_art_draws: int = 0
 	var platform_velocity: Vector2 = Vector2.ZERO
 	var _was_rider_aboard: bool = false
 
@@ -876,8 +903,10 @@ class SwingingBellPlatform extends Node2D:
 		var kg := preload("res://scripts/kinetic_gimmicks.gd")
 		if not kg._is_bounds_onscreen(self, get_visual_bounds()):
 			last_draw_culled = true
+			last_art_draws = 0
 			return
 		last_draw_culled = false
+		last_art_draws = 0
 		var ink: Color = pal.ink
 		var stone_dark: Color = pal.stone_dark
 		var stone_mid: Color = pal.stone_mid
@@ -895,103 +924,125 @@ class SwingingBellPlatform extends Node2D:
 			var lim_dir := Vector2(sin(lim_sign * max_angle_rad), cos(lim_sign * max_angle_rad))
 			draw_line(pivot + lim_dir * (arm_length - 5.0), pivot + lim_dir * (arm_length + 5.0), Color(metal_lit.r, metal_lit.g, metal_lit.b, 0.28), 1.4, false)
 
-		# Heavy wrought-iron gothic overhead pivot anchor
-		var anchor_poly := PackedVector2Array([
-			pivot + Vector2(-24.0, -10.0),
-			pivot + Vector2(24.0, -10.0),
-			pivot + Vector2(18.0, 4.0),
-			pivot + Vector2(-18.0, 4.0),
-		])
-		draw_colored_polygon(anchor_poly, stone_dark)
-		draw_polyline(PackedVector2Array([anchor_poly[0], anchor_poly[1], anchor_poly[2], anchor_poly[3], anchor_poly[0]]), ink, 2.4, false)
-		draw_rect(Rect2(pivot.x - 19.0, pivot.y - 8.0, 38.0, 9.0), stone_mid)
-		draw_rect(Rect2(pivot.x - 19.0, pivot.y - 8.8, 38.0, 1.6), metal_lit)
-		for bolt_x: float in [-13.0, 13.0]:
-			draw_circle(pivot + Vector2(bolt_x, -3.5), 2.3, ink)
-			draw_rect(Rect2(pivot.x + bolt_x - 1.1, pivot.y - 4.6, 2.2, 2.2), metal_lit)
-		draw_circle(pivot, 7.5, ink)
-		draw_circle(pivot, 5.2, metal)
-		draw_circle(pivot, 2.6, gold if ring_flash_timer > 0.0 else metal_lit)
-
-		# Articulated wrought-iron chain links up to the pivot anchor + forged deck clevis yoke
-		var clevis_pt := deck_c + Vector2(0.0, -10.0)
-		kg._draw_chain_links(self, pivot + Vector2(0.0, 4.0), clevis_pt, ink, chain_col, metal_lit, 16.0)
-		# Twin forged iron spreader straps gripping the walkable deck
-		for strap_side: float in [-1.0, 1.0]:
-			var strap_foot := deck_c + Vector2(strap_side * minf(22.0, platform_size.x * 0.22), 1.0)
-			draw_line(clevis_pt, strap_foot, ink, 4.2, false)
-			draw_line(clevis_pt, strap_foot, chain_col, 1.8, false)
-		draw_circle(clevis_pt, 4.2, ink)
-		draw_circle(clevis_pt, 2.3, gold if ring_flash_timer > 0.0 else metal_lit)
-
-		# Horizontal walkable copper-bound deck with engraved bronze edge-caps
-		var half_w := platform_size.x * 0.5
-		var d_rect := Rect2(deck_c.x - half_w, deck_c.y, platform_size.x, platform_size.y)
-		draw_rect(d_rect, ink)
-		draw_rect(d_rect.grow(-2.2), wood)
-		# Plank seams & top forged bronze tread strip
-		draw_rect(Rect2(d_rect.position.x + 2.0, d_rect.position.y + 0.8, d_rect.size.x - 4.0, 2.8), metal_lit)
-		draw_rect(Rect2(d_rect.position.x + 12.0, d_rect.end.y - 3.0, d_rect.size.x - 24.0, 1.6), metal)
-		var seam_col := Color(ink.r, ink.g, ink.b, 0.62)
-		for seam_ratio: float in [-0.24, 0.0, 0.24]:
-			var sx := deck_c.x + platform_size.x * seam_ratio
-			draw_rect(Rect2(sx - 0.7, d_rect.position.y + 4.0, 1.4, d_rect.size.y - 7.0), seam_col)
-		# Engraved bronze deck edge-caps on both ends
-		var cap_w := clampf(platform_size.x * 0.14, 13.0, 19.0)
-		for cap_side: float in [-1.0, 1.0]:
-			var outer_x := deck_c.x + cap_side * (half_w + 2.5)
-			var inner_x := deck_c.x + cap_side * (half_w - cap_w)
-			var cap_poly := PackedVector2Array([
-				Vector2(inner_x, d_rect.position.y - 1.5),
-				Vector2(outer_x - cap_side * 3.0, d_rect.position.y - 1.5),
-				Vector2(outer_x + cap_side * 2.5, deck_c.y + platform_size.y * 0.5),
-				Vector2(outer_x - cap_side * 3.0, d_rect.end.y + 1.5),
-				Vector2(inner_x, d_rect.end.y + 1.5),
-			])
-			draw_colored_polygon(cap_poly, metal_lit if ring_flash_timer > 0.0 else metal)
-			draw_polyline(PackedVector2Array([cap_poly[0], cap_poly[1], cap_poly[2], cap_poly[3], cap_poly[4], cap_poly[0]]), ink, 2.0, false)
-			# Engraved scrollwork filigree line & twin rivets on each bronze cap
-			var mid_cap_x := lerpf(inner_x, outer_x, 0.52)
-			var x_lo := minf(inner_x + cap_side * 3.0, outer_x - cap_side * 2.0)
-			var x_hi := maxf(inner_x + cap_side * 3.0, outer_x - cap_side * 2.0)
-			draw_rect(Rect2(x_lo, deck_c.y + platform_size.y * 0.5 - 0.8, maxf(1.0, x_hi - x_lo), 1.6), gold if ring_flash_timer > 0.0 else metal_lit)
-			draw_rect(Rect2(mid_cap_x - 1.4, d_rect.position.y + 2.8, 2.8, 2.8), ink)
-			draw_rect(Rect2(mid_cap_x - 1.4, d_rect.end.y - 5.6, 2.8, 2.8), ink)
-			draw_circle(Vector2(mid_cap_x, deck_c.y + platform_size.y * 0.5), 1.8, gold if ring_flash_timer > 0.0 else metal_lit)
-		# Center bronze medallion stud on deck face
-		var med_c := Vector2(deck_c.x, deck_c.y + platform_size.y * 0.5)
-		draw_circle(med_c, 4.4, ink)
-		draw_circle(med_c, 2.7, gold if ring_flash_timer > 0.0 else metal_lit)
-
-		# Underslung sculpted bronze bell clapper weight (strike target!) + iron truss struts
+		# Hand-Drawn Swinging Bell Platform (A-014) with safe procedural fallback
 		var bell_top := deck_c + Vector2(0.0, platform_size.y)
-		for strut_side: float in [-1.0, 1.0]:
-			draw_line(deck_c + Vector2(strut_side * 26.0, platform_size.y), bell_top + Vector2(strut_side * 12.0, 9.0), ink, 3.2, false)
-			draw_line(deck_c + Vector2(strut_side * 26.0, platform_size.y), bell_top + Vector2(strut_side * 12.0, 9.0), chain_col, 1.4, false)
-		var bell_flare := 25.0
-		var bell_h := 35.0
-		var bell_poly := PackedVector2Array([
-			bell_top + Vector2(-12.5, 0.0),
-			bell_top + Vector2(12.5, 0.0),
-			bell_top + Vector2(16.5, 11.0),
-			bell_top + Vector2(19.5, 22.0),
-			bell_top + Vector2(bell_flare, bell_h),
-			bell_top + Vector2(-bell_flare, bell_h),
-			bell_top + Vector2(-19.5, 22.0),
-			bell_top + Vector2(-16.5, 11.0),
-		])
-		draw_colored_polygon(bell_poly, gold.lerp(metal, 0.35) if ring_flash_timer > 0.0 else metal)
-		var bell_outline := PackedVector2Array()
-		for bp in bell_poly:
-			bell_outline.append(bp)
-		bell_outline.append(bell_poly[0])
-		draw_polyline(bell_outline, ink, 2.5, false)
-		draw_rect(Rect2(bell_top.x - 15.0, bell_top.y + 10.2, 30.0, 1.6), metal_lit)
-		draw_rect(Rect2(bell_top.x - bell_flare + 3.0, bell_top.y + bell_h - 4.2, (bell_flare - 3.0) * 2.0, 2.5), gold if ring_flash_timer > 0.0 else metal_lit)
-		var tongue := bell_top + Vector2(-sin(swing_angle) * 7.5, bell_h + 7.5)
-		draw_line(bell_top + Vector2(0.0, bell_h - 4.0), tongue, ink, 3.0, false)
-		draw_circle(tongue, 5.4, ink)
-		draw_circle(tongue, 3.6, gold)
+		var swing_tint := Color(1.14, 1.07, 0.94, 1.0) if ring_flash_timer > 0.0 else Color.WHITE
+		if GIMMICK_ART.texture("swinging_bell_platform") != null:
+			var clevis_pt := deck_c + Vector2(0.0, -10.0)
+			var tiled := GIMMICK_ART.draw_tiled_segment(
+				self, "swinging_bell_platform", "chain_tile",
+				pivot + Vector2(0.0, 8.0), clevis_pt, 17.0, "y", swing_tint
+			)
+			last_art_draws += tiled
+			if GIMMICK_ART.draw_slice(
+				self, "swinging_bell_platform", "anchor",
+				Rect2(pivot.x - 42.0, pivot.y - 16.0, 84.0, 39.0), swing_tint
+			):
+				last_art_draws += 1
+			var deck_w := platform_size.x + 18.0
+			var deck_h := clampf(deck_w * (103.0 / 202.0), 58.0, 94.0)
+			var deck_art_rect := Rect2(deck_c.x - deck_w * 0.5, deck_c.y - deck_h * (33.0 / 103.0), deck_w, deck_h)
+			if GIMMICK_ART.draw_slice(self, "swinging_bell_platform", "deck", deck_art_rect, swing_tint):
+				last_art_draws += 1
+			# Dynamic pivot jewel and clapper glint overlay
+			draw_circle(pivot, 3.0, gold if ring_flash_timer > 0.0 else metal_lit)
+		else:
+			# Heavy wrought-iron gothic overhead pivot anchor
+			var anchor_poly := PackedVector2Array([
+				pivot + Vector2(-24.0, -10.0),
+				pivot + Vector2(24.0, -10.0),
+				pivot + Vector2(18.0, 4.0),
+				pivot + Vector2(-18.0, 4.0),
+			])
+			draw_colored_polygon(anchor_poly, stone_dark)
+			draw_polyline(PackedVector2Array([anchor_poly[0], anchor_poly[1], anchor_poly[2], anchor_poly[3], anchor_poly[0]]), ink, 2.4, false)
+			draw_rect(Rect2(pivot.x - 19.0, pivot.y - 8.0, 38.0, 9.0), stone_mid)
+			draw_rect(Rect2(pivot.x - 19.0, pivot.y - 8.8, 38.0, 1.6), metal_lit)
+			for bolt_x: float in [-13.0, 13.0]:
+				draw_circle(pivot + Vector2(bolt_x, -3.5), 2.3, ink)
+				draw_rect(Rect2(pivot.x + bolt_x - 1.1, pivot.y - 4.6, 2.2, 2.2), metal_lit)
+			draw_circle(pivot, 7.5, ink)
+			draw_circle(pivot, 5.2, metal)
+			draw_circle(pivot, 2.6, gold if ring_flash_timer > 0.0 else metal_lit)
+
+			# Articulated wrought-iron chain links up to the pivot anchor + forged deck clevis yoke
+			var clevis_pt := deck_c + Vector2(0.0, -10.0)
+			kg._draw_chain_links(self, pivot + Vector2(0.0, 4.0), clevis_pt, ink, chain_col, metal_lit, 16.0)
+			# Twin forged iron spreader straps gripping the walkable deck
+			for strap_side: float in [-1.0, 1.0]:
+				var strap_foot := deck_c + Vector2(strap_side * minf(22.0, platform_size.x * 0.22), 1.0)
+				draw_line(clevis_pt, strap_foot, ink, 4.2, false)
+				draw_line(clevis_pt, strap_foot, chain_col, 1.8, false)
+			draw_circle(clevis_pt, 4.2, ink)
+			draw_circle(clevis_pt, 2.3, gold if ring_flash_timer > 0.0 else metal_lit)
+
+			# Horizontal walkable copper-bound deck with engraved bronze edge-caps
+			var half_w := platform_size.x * 0.5
+			var d_rect := Rect2(deck_c.x - half_w, deck_c.y, platform_size.x, platform_size.y)
+			draw_rect(d_rect, ink)
+			draw_rect(d_rect.grow(-2.2), wood)
+			# Plank seams & top forged bronze tread strip
+			draw_rect(Rect2(d_rect.position.x + 2.0, d_rect.position.y + 0.8, d_rect.size.x - 4.0, 2.8), metal_lit)
+			draw_rect(Rect2(d_rect.position.x + 12.0, d_rect.end.y - 3.0, d_rect.size.x - 24.0, 1.6), metal)
+			var seam_col := Color(ink.r, ink.g, ink.b, 0.62)
+			for seam_ratio: float in [-0.24, 0.0, 0.24]:
+				var sx := deck_c.x + platform_size.x * seam_ratio
+				draw_rect(Rect2(sx - 0.7, d_rect.position.y + 4.0, 1.4, d_rect.size.y - 7.0), seam_col)
+			# Engraved bronze deck edge-caps on both ends
+			var cap_w := clampf(platform_size.x * 0.14, 13.0, 19.0)
+			for cap_side: float in [-1.0, 1.0]:
+				var outer_x := deck_c.x + cap_side * (half_w + 2.5)
+				var inner_x := deck_c.x + cap_side * (half_w - cap_w)
+				var cap_poly := PackedVector2Array([
+					Vector2(inner_x, d_rect.position.y - 1.5),
+					Vector2(outer_x - cap_side * 3.0, d_rect.position.y - 1.5),
+					Vector2(outer_x + cap_side * 2.5, deck_c.y + platform_size.y * 0.5),
+					Vector2(outer_x - cap_side * 3.0, d_rect.end.y + 1.5),
+					Vector2(inner_x, d_rect.end.y + 1.5),
+				])
+				draw_colored_polygon(cap_poly, metal_lit if ring_flash_timer > 0.0 else metal)
+				draw_polyline(PackedVector2Array([cap_poly[0], cap_poly[1], cap_poly[2], cap_poly[3], cap_poly[4], cap_poly[0]]), ink, 2.0, false)
+				# Engraved scrollwork filigree line & twin rivets on each bronze cap
+				var mid_cap_x := lerpf(inner_x, outer_x, 0.52)
+				var x_lo := minf(inner_x + cap_side * 3.0, outer_x - cap_side * 2.0)
+				var x_hi := maxf(inner_x + cap_side * 3.0, outer_x - cap_side * 2.0)
+				draw_rect(Rect2(x_lo, deck_c.y + platform_size.y * 0.5 - 0.8, maxf(1.0, x_hi - x_lo), 1.6), gold if ring_flash_timer > 0.0 else metal_lit)
+				draw_rect(Rect2(mid_cap_x - 1.4, d_rect.position.y + 2.8, 2.8, 2.8), ink)
+				draw_rect(Rect2(mid_cap_x - 1.4, d_rect.end.y - 5.6, 2.8, 2.8), ink)
+				draw_circle(Vector2(mid_cap_x, deck_c.y + platform_size.y * 0.5), 1.8, gold if ring_flash_timer > 0.0 else metal_lit)
+			# Center bronze medallion stud on deck face
+			var med_c := Vector2(deck_c.x, deck_c.y + platform_size.y * 0.5)
+			draw_circle(med_c, 4.4, ink)
+			draw_circle(med_c, 2.7, gold if ring_flash_timer > 0.0 else metal_lit)
+
+			# Underslung sculpted bronze bell clapper weight (strike target!) + iron truss struts
+			for strut_side: float in [-1.0, 1.0]:
+				draw_line(deck_c + Vector2(strut_side * 26.0, platform_size.y), bell_top + Vector2(strut_side * 12.0, 9.0), ink, 3.2, false)
+				draw_line(deck_c + Vector2(strut_side * 26.0, platform_size.y), bell_top + Vector2(strut_side * 12.0, 9.0), chain_col, 1.4, false)
+			var bell_flare := 25.0
+			var bell_h := 35.0
+			var bell_poly := PackedVector2Array([
+				bell_top + Vector2(-12.5, 0.0),
+				bell_top + Vector2(12.5, 0.0),
+				bell_top + Vector2(16.5, 11.0),
+				bell_top + Vector2(19.5, 22.0),
+				bell_top + Vector2(bell_flare, bell_h),
+				bell_top + Vector2(-bell_flare, bell_h),
+				bell_top + Vector2(-19.5, 22.0),
+				bell_top + Vector2(-16.5, 11.0),
+			])
+			draw_colored_polygon(bell_poly, gold.lerp(metal, 0.35) if ring_flash_timer > 0.0 else metal)
+			var bell_outline := PackedVector2Array()
+			for bp in bell_poly:
+				bell_outline.append(bp)
+			bell_outline.append(bell_poly[0])
+			draw_polyline(bell_outline, ink, 2.5, false)
+			draw_rect(Rect2(bell_top.x - 15.0, bell_top.y + 10.2, 30.0, 1.6), metal_lit)
+			draw_rect(Rect2(bell_top.x - bell_flare + 3.0, bell_top.y + bell_h - 4.2, (bell_flare - 3.0) * 2.0, 2.5), gold if ring_flash_timer > 0.0 else metal_lit)
+			var tongue := bell_top + Vector2(-sin(swing_angle) * 7.5, bell_h + 7.5)
+			draw_line(bell_top + Vector2(0.0, bell_h - 4.0), tongue, ink, 3.0, false)
+			draw_circle(tongue, 5.4, ink)
+			draw_circle(tongue, 3.6, gold)
 
 		# Brief zero-GC metallic strike-spark & golden sound-arc burst on blade strike
 		if ring_flash_timer > 0.0:
@@ -1058,6 +1109,7 @@ class SteamUpdraft extends Node2D:
 	var active_riders: int = 0
 	var decorative_clock: float = 0.0
 	var last_draw_culled: bool = false
+	var last_art_draws: int = 0
 	var _was_venting: bool = false
 
 	func configure(data: Dictionary, palette_data: Dictionary, theme_key: String) -> void:
@@ -1148,8 +1200,10 @@ class SteamUpdraft extends Node2D:
 		var kg := preload("res://scripts/kinetic_gimmicks.gd")
 		if not kg._is_bounds_onscreen(self, get_visual_bounds()):
 			last_draw_culled = true
+			last_art_draws = 0
 			return
 		last_draw_culled = false
+		last_art_draws = 0
 		var ink: Color = pal.ink
 		var stone_dark: Color = pal.stone_dark
 		var stone_mid: Color = pal.stone_mid
@@ -1168,39 +1222,47 @@ class SteamUpdraft extends Node2D:
 		var amber_hot := Color(0.98, 0.56, 0.18, 0.94)
 		var amber_col := amber_hot.lerp(gold, gauge_fill)
 
-		# 1. Riveted cast-iron boiler nozzle grate & glowing amber pressure-charge gauge slit
+		# 1. Hand-Drawn Cast-Iron Boiler Steam Vent (A-015) with safe procedural fallback
 		var nozzle_w := minf(updraft_rect.size.x + 18.0, 116.0)
-		var n_rect := Rect2(cx - nozzle_w * 0.5 + jitter_x, base_y - 22.0, nozzle_w, 24.0)
-		# Angled cast-iron side gussets & exhaust flanges
-		for side: float in [-1.0, 1.0]:
-			var fx := cx + jitter_x + side * (nozzle_w * 0.5)
-			var gusset := PackedVector2Array([
-				Vector2(fx, base_y - 18.0),
-				Vector2(fx + side * 8.0, base_y - 12.0),
-				Vector2(fx + side * 10.0, base_y + 2.0),
-				Vector2(fx, base_y + 2.0),
-			])
-			draw_colored_polygon(gusset, stone_dark)
-			draw_polyline(PackedVector2Array([gusset[0], gusset[1], gusset[2], gusset[3], gusset[0]]), ink, 2.0, false)
-			draw_rect(Rect2(fx + side * 4.5 - 1.5, base_y - 7.0, 3.0, 3.0), metal_lit)
-		draw_rect(n_rect, ink)
-		draw_rect(n_rect.grow(-2.2), stone_dark)
-		# Upper cast-iron grate hood with warm boiler backlight
-		var grate_rect := Rect2(n_rect.position.x + 5.0, n_rect.position.y + 2.5, n_rect.size.x - 10.0, 8.0)
-		var furnace_glow := 0.82 if is_venting else (0.14 + charge_ratio * 0.62)
-		draw_rect(grate_rect, Color(amber_col.r, amber_col.g, amber_col.b, furnace_glow * 0.55))
-		draw_rect(Rect2(n_rect.position.x + 2.0, n_rect.position.y + 0.8, n_rect.size.x - 4.0, 2.4), metal_lit)
-		var slot_col := gold if is_venting else metal
-		for slot_i in 7:
-			var sx := lerpf(grate_rect.position.x + 3.0, grate_rect.end.x - 3.0, float(slot_i) / 6.0)
-			draw_rect(Rect2(sx - 1.5, grate_rect.position.y, 3.0, grate_rect.size.y), ink)
-			draw_rect(Rect2(sx - 0.7, grate_rect.position.y + 0.5, 1.4, grate_rect.size.y - 1.0), slot_col)
-		# Rivet studs along the cast-iron collar band
-		for r_i in 6:
-			var rx := lerpf(n_rect.position.x + 7.0, n_rect.end.x - 7.0, float(r_i) / 5.0)
-			draw_rect(Rect2(rx - 1.6, n_rect.end.y - 4.6, 3.2, 3.2), ink)
-			draw_rect(Rect2(rx - 0.9, n_rect.end.y - 3.9, 1.8, 1.8), metal_lit)
-		# Glowing Amber Pressure-Charge Gauge Slit (smoothly fills during 1.4s charge, drains across 2.6s vent)
+		var vent_w := clampf(updraft_rect.size.x + 26.0, 96.0, 138.0)
+		var vent_h := clampf(vent_w * (205.0 / 214.0) * 0.72, 66.0, 98.0)
+		var vent_rect := Rect2(cx + jitter_x - vent_w * 0.5, base_y - vent_h + 4.0, vent_w, vent_h)
+		var vent_tint := Color(1.08, 1.03, 0.96, 1.0) if (is_venting or charge_ratio > 0.65) else Color.WHITE
+		var vent_art_drawn := GIMMICK_ART.draw_slice(self, "foundry_steam_vent", "vent", vent_rect, vent_tint)
+		if vent_art_drawn:
+			last_art_draws += 1
+		else:
+			var n_rect := Rect2(cx - nozzle_w * 0.5 + jitter_x, base_y - 22.0, nozzle_w, 24.0)
+			# Angled cast-iron side gussets & exhaust flanges
+			for side: float in [-1.0, 1.0]:
+				var fx := cx + jitter_x + side * (nozzle_w * 0.5)
+				var gusset := PackedVector2Array([
+					Vector2(fx, base_y - 18.0),
+					Vector2(fx + side * 8.0, base_y - 12.0),
+					Vector2(fx + side * 10.0, base_y + 2.0),
+					Vector2(fx, base_y + 2.0),
+				])
+				draw_colored_polygon(gusset, stone_dark)
+				draw_polyline(PackedVector2Array([gusset[0], gusset[1], gusset[2], gusset[3], gusset[0]]), ink, 2.0, false)
+				draw_rect(Rect2(fx + side * 4.5 - 1.5, base_y - 7.0, 3.0, 3.0), metal_lit)
+			draw_rect(n_rect, ink)
+			draw_rect(n_rect.grow(-2.2), stone_dark)
+			# Upper cast-iron grate hood with warm boiler backlight
+			var grate_rect := Rect2(n_rect.position.x + 5.0, n_rect.position.y + 2.5, n_rect.size.x - 10.0, 8.0)
+			var furnace_glow := 0.82 if is_venting else (0.14 + charge_ratio * 0.62)
+			draw_rect(grate_rect, Color(amber_col.r, amber_col.g, amber_col.b, furnace_glow * 0.55))
+			draw_rect(Rect2(n_rect.position.x + 2.0, n_rect.position.y + 0.8, n_rect.size.x - 4.0, 2.4), metal_lit)
+			var slot_col := gold if is_venting else metal
+			for slot_i in 7:
+				var sx := lerpf(grate_rect.position.x + 3.0, grate_rect.end.x - 3.0, float(slot_i) / 6.0)
+				draw_rect(Rect2(sx - 1.5, grate_rect.position.y, 3.0, grate_rect.size.y), ink)
+				draw_rect(Rect2(sx - 0.7, grate_rect.position.y + 0.5, 1.4, grate_rect.size.y - 1.0), slot_col)
+			# Rivet studs along the cast-iron collar band
+			for r_i in 6:
+				var rx := lerpf(n_rect.position.x + 7.0, n_rect.end.x - 7.0, float(r_i) / 5.0)
+				draw_rect(Rect2(rx - 1.6, n_rect.end.y - 4.6, 3.2, 3.2), ink)
+				draw_rect(Rect2(rx - 0.9, n_rect.end.y - 3.9, 1.8, 1.8), metal_lit)
+		# Dynamic Glowing Amber Pressure-Charge Gauge Slit (smoothly fills during 1.4s charge, drains across 2.6s vent)
 		var slit_w := nozzle_w * 0.54
 		var slit_rect := Rect2(cx + jitter_x - slit_w * 0.5, base_y - 10.5, slit_w, 6.2)
 		if gauge_fill > 0.04:
@@ -1224,26 +1286,58 @@ class SteamUpdraft extends Node2D:
 		draw_line(dial_c, dial_c + Vector2.from_angle(needle_ang) * 3.8, gold if (is_venting or charge_ratio > 0.68) else metal_lit, 1.4, false)
 		draw_circle(dial_c, 1.3, gold)
 
-		# 2. Layered curling ink-shaded steam clouds & upward thermal streamlines (2.6s active vent)
+		# 2. Hand-Drawn Curling Steam Plume (A-015) + Dynamic Upward Thermal Streamlines
+		var has_steam_art := GIMMICK_ART.texture("foundry_steam_vent") != null
 		if is_venting:
 			var cycle_pos := fposmod(elapsed + phase_offset, cycle_duration())
 			var fade_tail := clampf((open_seconds - cycle_pos) / 0.28, 0.25, 1.0)
 			# Nozzle amber-warm thermal flare at mouth
 			draw_circle(Vector2(cx, base_y - 24.0), half_w * 0.58, Color(amber_col.r, amber_col.g, amber_col.b, 0.18 * fade_tail))
-			# Soft aerodynamic vertical flow ribbons + crisp upward thermal streamlines
-			for lane_i in 5:
-				var lane_norm := (float(lane_i) - 2.0) / 2.0
-				var lane_off := lane_norm * (half_w * 0.72)
-				var pts := PackedVector2Array()
-				for step_i in 6:
-					var t := float(step_i) / 5.0
-					var py := lerpf(base_y - 22.0, updraft_rect.position.y + 8.0, t)
-					var wave := sin(dec_t * 9.2 + t * 5.4 + float(lane_i) * 1.45) * (4.5 + t * 7.0)
-					pts.append(Vector2(cx + lane_off + wave, py))
-				var is_core := lane_i == 2
-				var ribbon_a := steam_col.a * (0.44 if is_core else (0.28 if absf(lane_norm) <= 0.6 else 0.18)) * fade_tail
-				draw_polyline(pts, Color(steam_col.r, steam_col.g, steam_col.b, ribbon_a), 8.0 if is_core else 3.8, false)
-			# Crisp rising thermal wind streamline streaks & upward chevrons
+			if has_steam_art:
+				for plume_i in 4:
+					var sp := fposmod(dec_t * 1.15 + float(plume_i) * 0.25, 1.0)
+					var py := lerpf(base_y - 22.0, updraft_rect.position.y + 18.0, sp)
+					var sway := sin(sp * TAU * 1.25 + float(plume_i) * 1.9) * (half_w * 0.28)
+					var pw := lerpf(half_w * 1.15, half_w * 1.75, sin(sp * PI))
+					var ph := clampf(pw * (214.0 / 112.0) * 0.68, 72.0, 144.0)
+					var pa := clampf(sin(sp * PI) * 0.86 * fade_tail, 0.08, 0.86)
+					var p_rect := Rect2(cx + sway - pw * 0.5, py - ph * 0.65, pw, ph)
+					if GIMMICK_ART.draw_slice(
+						self, "foundry_steam_vent", "steam", p_rect,
+						Color(steam_col.r, steam_col.g, steam_col.b, pa),
+						plume_i % 2 == 1
+					):
+						last_art_draws += 1
+			else:
+				# Soft aerodynamic vertical flow ribbons
+				for lane_i in 5:
+					var lane_norm := (float(lane_i) - 2.0) / 2.0
+					var lane_off := lane_norm * (half_w * 0.72)
+					var pts := PackedVector2Array()
+					for step_i in 6:
+						var t := float(step_i) / 5.0
+						var py := lerpf(base_y - 22.0, updraft_rect.position.y + 8.0, t)
+						var wave := sin(dec_t * 9.2 + t * 5.4 + float(lane_i) * 1.45) * (4.5 + t * 7.0)
+						pts.append(Vector2(cx + lane_off + wave, py))
+					var is_core := lane_i == 2
+					var ribbon_a := steam_col.a * (0.44 if is_core else (0.28 if absf(lane_norm) <= 0.6 else 0.18)) * fade_tail
+					draw_polyline(pts, Color(steam_col.r, steam_col.g, steam_col.b, ribbon_a), 8.0 if is_core else 3.8, false)
+				# Layered curling ink-shaded steam clouds (zero GPUParticles2D budget!)
+				for puff_i in 8:
+					var seed_phase := fposmod(dec_t * 1.38 + float(puff_i) * 0.125, 1.0)
+					var py := lerpf(base_y - 24.0, updraft_rect.position.y + 12.0, seed_phase)
+					var curl_dir := -1.0 if puff_i % 2 == 0 else 1.0
+					var sway := sin(seed_phase * TAU * 1.45 + float(puff_i) * 2.05) * (half_w * 0.56)
+					var p_center := Vector2(cx + sway, py)
+					var rad := lerpf(9.5, 22.0, sin(seed_phase * PI))
+					var pa := steam_col.a * (1.0 - seed_phase * 0.76) * 0.58 * fade_tail
+					draw_circle(p_center + Vector2(curl_dir * 1.8, 3.0), rad * 0.92, Color(ink.r, ink.g, ink.b, pa * 0.36))
+					draw_circle(p_center, rad, Color(steam_col.r, steam_col.g, steam_col.b, pa))
+					draw_circle(p_center + Vector2(curl_dir * rad * 0.48, -rad * 0.22), rad * 0.68, Color(steam_col.r, steam_col.g, steam_col.b, pa * 0.82))
+					var curl_ang := (-PI * 0.15 if curl_dir > 0.0 else PI * 0.45) + seed_phase * 0.6 * curl_dir
+					draw_arc(p_center, rad * 0.96, curl_ang, curl_ang + PI * 0.82, 8, Color(ink.r, ink.g, ink.b, pa * 0.55), 1.35, false)
+					draw_arc(p_center, rad * 0.74, -PI * 0.85, -PI * 0.25, 6, Color(1.0, 0.99, 0.95, pa * 0.72), 1.3, false)
+			# Crisp rising thermal wind streamline streaks & upward chevrons overlaid
 			for streak_i in 6:
 				var sp := fposmod(dec_t * 2.1 + float(streak_i) * 0.167, 1.0)
 				var sy := lerpf(base_y - 24.0, updraft_rect.position.y + 18.0, sp)
@@ -1262,35 +1356,33 @@ class SteamUpdraft extends Node2D:
 					Vector2(sx, sy),
 					Vector2(sx + 4.0, sy + 5.0),
 				]), Color(steam_col.r, steam_col.g, steam_col.b, sa * 0.85), 1.3, false)
-			# Layered curling ink-shaded steam clouds (zero GPUParticles2D budget!)
-			for puff_i in 8:
-				var seed_phase := fposmod(dec_t * 1.38 + float(puff_i) * 0.125, 1.0)
-				var py := lerpf(base_y - 24.0, updraft_rect.position.y + 12.0, seed_phase)
-				var curl_dir := -1.0 if puff_i % 2 == 0 else 1.0
-				var sway := sin(seed_phase * TAU * 1.45 + float(puff_i) * 2.05) * (half_w * 0.56)
-				var p_center := Vector2(cx + sway, py)
-				var rad := lerpf(9.5, 22.0, sin(seed_phase * PI))
-				var pa := steam_col.a * (1.0 - seed_phase * 0.76) * 0.58 * fade_tail
-				# Subtle ink-shaded lower billow shadow crescent
-				draw_circle(p_center + Vector2(curl_dir * 1.8, 3.0), rad * 0.92, Color(ink.r, ink.g, ink.b, pa * 0.36))
-				# Twin curling steam cloud lobes
-				draw_circle(p_center, rad, Color(steam_col.r, steam_col.g, steam_col.b, pa))
-				draw_circle(p_center + Vector2(curl_dir * rad * 0.48, -rad * 0.22), rad * 0.68, Color(steam_col.r, steam_col.g, steam_col.b, pa * 0.82))
-				# Fine hand-drawn ink outer curl rim arc & warm top rim catch
-				var curl_ang := (-PI * 0.15 if curl_dir > 0.0 else PI * 0.45) + seed_phase * 0.6 * curl_dir
-				draw_arc(p_center, rad * 0.96, curl_ang, curl_ang + PI * 0.82, 8, Color(ink.r, ink.g, ink.b, pa * 0.55), 1.35, false)
-				draw_arc(p_center, rad * 0.74, -PI * 0.85, -PI * 0.25, 6, Color(1.0, 0.99, 0.95, pa * 0.72), 1.3, false)
 		else:
-			# Charging accumulator hiss wisps curling from boiler nozzle slots
-			for p_i in 5:
-				var sp := fposmod(dec_t * (1.4 + charge_ratio * 2.2) + float(p_i) * 0.20, 1.0)
-				var py := base_y - 22.0 - sp * (20.0 + charge_ratio * 44.0)
-				var px := cx + sin(dec_t * 10.5 + float(p_i) * 1.85) * (half_w * 0.42)
-				var rad := lerpf(4.5, 11.0, charge_ratio) * (1.0 - sp * 0.48)
-				var wa := (0.20 + 0.46 * charge_ratio) * (1.0 - sp)
-				draw_circle(Vector2(px, py + 1.5), rad * 0.9, Color(ink.r, ink.g, ink.b, wa * 0.30))
-				draw_circle(Vector2(px, py), rad, Color(steam_col.r, steam_col.g, steam_col.b, wa))
-				draw_arc(Vector2(px, py), rad * 0.92, 0.2, PI * 0.95, 6, Color(ink.r, ink.g, ink.b, wa * 0.42), 1.0, false)
+			if has_steam_art:
+				for w_i in 2:
+					var sp := fposmod(dec_t * (1.1 + charge_ratio * 1.8) + float(w_i) * 0.5, 1.0)
+					var wy := base_y - 34.0 - sp * (18.0 + charge_ratio * 38.0)
+					var wx := cx + sin(dec_t * 7.5 + float(w_i) * 2.4) * (half_w * 0.25)
+					var ww := lerpf(22.0, 40.0, charge_ratio)
+					var wh := ww * (214.0 / 112.0) * 0.62
+					var wa := (0.16 + 0.42 * charge_ratio) * (1.0 - sp)
+					if GIMMICK_ART.draw_slice(
+						self, "foundry_steam_vent", "steam",
+						Rect2(wx - ww * 0.5, wy - wh * 0.75, ww, wh),
+						Color(steam_col.r, steam_col.g, steam_col.b, wa),
+						w_i == 1
+					):
+						last_art_draws += 1
+			else:
+				# Charging accumulator hiss wisps curling from boiler nozzle slots
+				for p_i in 5:
+					var sp := fposmod(dec_t * (1.4 + charge_ratio * 2.2) + float(p_i) * 0.20, 1.0)
+					var py := base_y - 22.0 - sp * (20.0 + charge_ratio * 44.0)
+					var px := cx + sin(dec_t * 10.5 + float(p_i) * 1.85) * (half_w * 0.42)
+					var rad := lerpf(4.5, 11.0, charge_ratio) * (1.0 - sp * 0.48)
+					var wa := (0.20 + 0.46 * charge_ratio) * (1.0 - sp)
+					draw_circle(Vector2(px, py + 1.5), rad * 0.9, Color(ink.r, ink.g, ink.b, wa * 0.30))
+					draw_circle(Vector2(px, py), rad, Color(steam_col.r, steam_col.g, steam_col.b, wa))
+					draw_arc(Vector2(px, py), rad * 0.92, 0.2, PI * 0.95, 6, Color(ink.r, ink.g, ink.b, wa * 0.42), 1.0, false)
 
 
 # ==============================================================================
@@ -1313,6 +1405,7 @@ class WaterwheelFloatBridge extends Node2D:
 	var wheel_angle: float = 0.0
 	var decorative_clock: float = 0.0
 	var last_draw_culled: bool = false
+	var last_art_draws: int = 0
 	var platform_velocity: Vector2 = Vector2.ZERO
 
 	var bridge_body: AnimatableBody2D = null
@@ -1405,8 +1498,10 @@ class WaterwheelFloatBridge extends Node2D:
 		var kg := preload("res://scripts/kinetic_gimmicks.gd")
 		if not kg._is_bounds_onscreen(self, get_visual_bounds()):
 			last_draw_culled = true
+			last_art_draws = 0
 			return
 		last_draw_culled = false
+		last_art_draws = 0
 		var ink: Color = pal.ink
 		var stone_dark: Color = pal.stone_dark
 		var stone_mid: Color = pal.stone_mid
@@ -1477,46 +1572,52 @@ class WaterwheelFloatBridge extends Node2D:
 		draw_circle(crank_pin, 4.2, ink)
 		draw_circle(crank_pin, 2.3, metal_lit)
 
-		# 3. Riveted Copper-Wood Pontoon Hull Ribs & Buoyancy Floats
+		# 3. Hand-Drawn Riveted Copper-Wood Float Pontoon Bridge (A-016) with safe procedural fallback
 		var d_rect := Rect2(deck_c.x - half_w, deck_c.y, bridge_size.x, bridge_size.y)
 		var hull_bot := deck_c.y + bridge_size.y + 13.5
-		var hull_poly := PackedVector2Array([
-			Vector2(d_rect.position.x + 4.0, d_rect.end.y - 1.0),
-			Vector2(d_rect.end.x - 4.0, d_rect.end.y - 1.0),
-			Vector2(d_rect.end.x - 16.0, hull_bot),
-			Vector2(d_rect.position.x + 16.0, hull_bot),
-		])
-		draw_colored_polygon(hull_poly, metal.darkened(0.18))
-		draw_polyline(PackedVector2Array([hull_poly[0], hull_poly[1], hull_poly[2], hull_poly[3], hull_poly[0]]), ink, 2.4, false)
-		# Curved riveted copper hull ribs bracing the pontoon belly
-		for rib_i in 5:
-			var t := float(rib_i) / 4.0
-			var rx_top := lerpf(d_rect.position.x + 16.0, d_rect.end.x - 16.0, t)
-			var rx_bot := lerpf(d_rect.position.x + 22.0, d_rect.end.x - 22.0, t)
-			draw_line(Vector2(rx_top, d_rect.end.y - 1.0), Vector2(rx_bot, hull_bot - 1.0), ink, 4.4, false)
-			draw_line(Vector2(rx_top, d_rect.end.y), Vector2(rx_bot, hull_bot - 1.5), metal_lit, 2.0, false)
-		for rib_i in 5:
-			var t := float(rib_i) / 4.0
-			var rx_mid := lerpf(d_rect.position.x + 19.0, d_rect.end.x - 19.0, t)
-			draw_rect(Rect2(rx_mid - 1.2, lerpf(d_rect.end.y, hull_bot, 0.5) - 1.2, 2.4, 2.4), ink)
-		# Twin cylindrical riveted copper buoyancy pontoons flanking hull ends
-		for fx: float in [-half_w + 20.0, half_w - 20.0]:
-			var pc := Vector2(deck_c.x + fx, deck_c.y + bridge_size.y + 5.5)
-			draw_circle(pc, 9.2, ink)
-			draw_circle(pc, 7.0, metal)
-			draw_arc(pc, 5.2, -PI * 0.85, -PI * 0.15, 8, metal_lit, 1.5, false)
-			draw_circle(pc, 2.2, ink)
-			draw_circle(pc, 1.1, metal_lit)
+		var pontoon_w := bridge_size.x + 18.0
+		var pontoon_h := clampf(pontoon_w * (102.0 / 322.0), 46.0, 74.0)
+		var pontoon_rect := Rect2(deck_c.x - pontoon_w * 0.5, deck_c.y - pontoon_h * (44.0 / 102.0), pontoon_w, pontoon_h)
+		if GIMMICK_ART.draw_slice(self, "foundry_float_pontoon", "main", pontoon_rect, Color.WHITE):
+			last_art_draws += 1
+		else:
+			var hull_poly := PackedVector2Array([
+				Vector2(d_rect.position.x + 4.0, d_rect.end.y - 1.0),
+				Vector2(d_rect.end.x - 4.0, d_rect.end.y - 1.0),
+				Vector2(d_rect.end.x - 16.0, hull_bot),
+				Vector2(d_rect.position.x + 16.0, hull_bot),
+			])
+			draw_colored_polygon(hull_poly, metal.darkened(0.18))
+			draw_polyline(PackedVector2Array([hull_poly[0], hull_poly[1], hull_poly[2], hull_poly[3], hull_poly[0]]), ink, 2.4, false)
+			# Curved riveted copper hull ribs bracing the pontoon belly
+			for rib_i in 5:
+				var t := float(rib_i) / 4.0
+				var rx_top := lerpf(d_rect.position.x + 16.0, d_rect.end.x - 16.0, t)
+				var rx_bot := lerpf(d_rect.position.x + 22.0, d_rect.end.x - 22.0, t)
+				draw_line(Vector2(rx_top, d_rect.end.y - 1.0), Vector2(rx_bot, hull_bot - 1.0), ink, 4.4, false)
+				draw_line(Vector2(rx_top, d_rect.end.y), Vector2(rx_bot, hull_bot - 1.5), metal_lit, 2.0, false)
+			for rib_i in 5:
+				var t := float(rib_i) / 4.0
+				var rx_mid := lerpf(d_rect.position.x + 19.0, d_rect.end.x - 19.0, t)
+				draw_rect(Rect2(rx_mid - 1.2, lerpf(d_rect.end.y, hull_bot, 0.5) - 1.2, 2.4, 2.4), ink)
+			# Twin cylindrical riveted copper buoyancy pontoons flanking hull ends
+			for fx: float in [-half_w + 20.0, half_w - 20.0]:
+				var pc := Vector2(deck_c.x + fx, deck_c.y + bridge_size.y + 5.5)
+				draw_circle(pc, 9.2, ink)
+				draw_circle(pc, 7.0, metal)
+				draw_arc(pc, 5.2, -PI * 0.85, -PI * 0.15, 8, metal_lit, 1.5, false)
+				draw_circle(pc, 2.2, ink)
+				draw_circle(pc, 1.1, metal_lit)
 
-		# Walkable copper-timber deck & sliding brass piston stuffing-box collars
-		draw_rect(d_rect, ink)
-		draw_rect(d_rect.grow(-2.4), wood)
-		draw_rect(Rect2(d_rect.position.x + 2.0, d_rect.position.y + 0.8, d_rect.size.x - 4.0, 2.8), metal_lit)
-		for plank_i in 5:
-			var px := lerpf(d_rect.position.x + 18.0, d_rect.end.x - 18.0, float(plank_i) / 4.0)
-			draw_rect(Rect2(px - 0.9, d_rect.position.y + 3.0, 1.8, d_rect.size.y - 6.0), ink)
-			draw_rect(Rect2(px - 1.6, d_rect.position.y + bridge_size.y * 0.5 - 1.6, 3.2, 3.2), metal_lit)
-		# Sliding brass stuffing-box piston sleeves bolted to bridge deck
+			# Walkable copper-timber deck
+			draw_rect(d_rect, ink)
+			draw_rect(d_rect.grow(-2.4), wood)
+			draw_rect(Rect2(d_rect.position.x + 2.0, d_rect.position.y + 0.8, d_rect.size.x - 4.0, 2.8), metal_lit)
+			for plank_i in 5:
+				var px := lerpf(d_rect.position.x + 18.0, d_rect.end.x - 18.0, float(plank_i) / 4.0)
+				draw_rect(Rect2(px - 0.9, d_rect.position.y + 3.0, 1.8, d_rect.size.y - 6.0), ink)
+				draw_rect(Rect2(px - 1.6, d_rect.position.y + bridge_size.y * 0.5 - 1.6, 3.2, 3.2), metal_lit)
+		# Sliding brass stuffing-box piston sleeves bolted to bridge deck ends
 		for side: float in [-1.0, 1.0]:
 			var rx := center.x + side * (half_w - 14.0)
 			var sleeve := Rect2(rx - 6.5, deck_c.y - 3.5, 13.0, bridge_size.y + 7.0)
@@ -1576,6 +1677,7 @@ class FlipPlate extends Node2D:
 	var warn_tension_ratio: float = 0.0
 	var decorative_clock: float = 0.0
 	var last_draw_culled: bool = false
+	var last_art_draws: int = 0
 	var flip_count: int = 0
 	var _prev_state: String = "stable"
 
@@ -1699,8 +1801,10 @@ class FlipPlate extends Node2D:
 		var kg := preload("res://scripts/kinetic_gimmicks.gd")
 		if not kg._is_bounds_onscreen(self, get_visual_bounds()):
 			last_draw_culled = true
+			last_art_draws = 0
 			return
 		last_draw_culled = false
+		last_art_draws = 0
 		var ink: Color = pal.ink
 		var stone_dark: Color = pal.stone_dark
 		var stone_mid: Color = pal.stone_mid
@@ -1756,30 +1860,40 @@ class FlipPlate extends Node2D:
 			draw_circle(pip, 3.2, ink)
 			draw_circle(pip, 1.9, Color(1.0, 0.96, 0.80, 0.95))
 
-		# 4. Rotating riveted timber-and-bronze trapdoor plate
-		var dir_x := Vector2.from_angle(plate_angle)
-		var dir_y := Vector2(-dir_x.y, dir_x.x)
-		var c := center_pivot + tremor_offset
-		var corners := PackedVector2Array([
-			c - dir_x * half.x - dir_y * half.y,
-			c + dir_x * half.x - dir_y * half.y,
-			c + dir_x * half.x + dir_y * half.y,
-			c - dir_x * half.x + dir_y * half.y,
-		])
-		draw_colored_polygon(corners, wood if state != "flipped" else Color(wood.r, wood.g, wood.b, 0.72))
-		draw_polyline(PackedVector2Array([corners[0], corners[1], corners[2], corners[3], corners[0]]), ink, 2.5, false)
-		var rim_col := gold if state == "warn" else metal_lit
-		draw_line(corners[0] + dir_y * 2.0, corners[1] + dir_y * 2.0, rim_col, 2.6, false)
-		# Bronze end-caps & central hinge strap across the rotating plate
-		for end_sign: float in [-1.0, 1.0]:
-			var cap_in := c + dir_x * (end_sign * (half.x - 11.0))
-			draw_line(cap_in - dir_y * (half.y - 2.0), cap_in + dir_y * (half.y - 2.0), ink, 2.2, false)
-		draw_line(c - dir_y * (half.y - 2.0), c + dir_y * (half.y - 2.0), ink, 3.2, false)
-		for end_sign: float in [-1.0, 1.0]:
-			var cap_mid := c + dir_x * (end_sign * (half.x - 6.25))
-			draw_rect(Rect2(cap_mid - Vector2(1.7, 1.7), Vector2(3.4, 3.4)), rim_col)
-		draw_circle(c, 3.2, ink)
-		draw_circle(c, 1.8, rim_col)
+		# 4. Hand-Drawn 3-State Copper-Iron Flip Plate (A-017) with safe procedural fallback
+		var slice_name := "ready" if state == "stable" else ("warning" if state == "warn" else "flipped")
+		var sheet_hinge := Vector2(64.0, 62.0) if slice_name == "ready" else (Vector2(192.0, 63.0) if slice_name == "warning" else Vector2(320.0, 43.0))
+		var src_plate := GIMMICK_ART.slice_rect("flip_plate", slice_name, true)
+		var px_scale := (plate_rect.size.x + 10.0) / 106.0
+		var plate_local_rect := Rect2((src_plate.position - sheet_hinge) * px_scale, src_plate.size * px_scale)
+		var plate_tint := Color(1.08, 1.02, 0.92, 1.0) if state == "warn" else (Color(0.92, 0.92, 0.96, 0.90) if state == "flipped" else Color.WHITE)
+		var micro_angle := plate_angle * 0.35 if state == "warn" else 0.0
+		if GIMMICK_ART.draw_rotated_slice(self, "flip_plate", slice_name, center_pivot + tremor_offset, micro_angle, plate_local_rect, plate_tint):
+			last_art_draws += 1
+		else:
+			var dir_x := Vector2.from_angle(plate_angle)
+			var dir_y := Vector2(-dir_x.y, dir_x.x)
+			var c := center_pivot + tremor_offset
+			var corners := PackedVector2Array([
+				c - dir_x * half.x - dir_y * half.y,
+				c + dir_x * half.x - dir_y * half.y,
+				c + dir_x * half.x + dir_y * half.y,
+				c - dir_x * half.x + dir_y * half.y,
+			])
+			draw_colored_polygon(corners, wood if state != "flipped" else Color(wood.r, wood.g, wood.b, 0.72))
+			draw_polyline(PackedVector2Array([corners[0], corners[1], corners[2], corners[3], corners[0]]), ink, 2.5, false)
+			var rim_col := gold if state == "warn" else metal_lit
+			draw_line(corners[0] + dir_y * 2.0, corners[1] + dir_y * 2.0, rim_col, 2.6, false)
+			# Bronze end-caps & central hinge strap across the rotating plate
+			for end_sign: float in [-1.0, 1.0]:
+				var cap_in := c + dir_x * (end_sign * (half.x - 11.0))
+				draw_line(cap_in - dir_y * (half.y - 2.0), cap_in + dir_y * (half.y - 2.0), ink, 2.2, false)
+			draw_line(c - dir_y * (half.y - 2.0), c + dir_y * (half.y - 2.0), ink, 3.2, false)
+			for end_sign: float in [-1.0, 1.0]:
+				var cap_mid := c + dir_x * (end_sign * (half.x - 6.25))
+				draw_rect(Rect2(cap_mid - Vector2(1.7, 1.7), Vector2(3.4, 3.4)), rim_col)
+			draw_circle(c, 3.2, ink)
+			draw_circle(c, 1.8, rim_col)
 
 		# 5. Tiny golden ratchet sparks flicking off the escapement pawl during warning tremor
 		if state == "warn":

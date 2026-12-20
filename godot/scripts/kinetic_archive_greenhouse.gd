@@ -30,6 +30,7 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const LEVEL_AUDIO := preload("res://scripts/level_audio.gd")
 const PLATFORM_BODY := preload("res://scripts/world_platform_body.gd")
 const DECORATIVE_MOTION := preload("res://scripts/decorative_motion.gd")
+const GIMMICK_ART := preload("res://scripts/world_gimmick_art.gd")
 
 const ALLOWED_THEMES := {
 	"salt_archive": true,
@@ -501,6 +502,7 @@ class SlidingBookcase extends Node2D:
 	var last_draw_culled: bool = false
 	var _last_onscreen: bool = false
 	var _last_primitive_count: int = 0
+	var last_art_draws: int = 0
 
 	func _local_draw_bounds() -> Rect2:
 		var track_left := minf(0.0, slide_dx) - 66.0
@@ -693,8 +695,10 @@ class SlidingBookcase extends Node2D:
 		if not onscreen:
 			last_draw_culled = true
 			_last_primitive_count = 0
+			last_art_draws = 0
 			return
 		last_draw_culled = false
+		last_art_draws = 0
 		var prims := 0
 		var reduced_flash := HOST_SCRIPT._is_reduced_flash(self)
 		var track_left := minf(0.0, slide_dx) - 14.0
@@ -766,60 +770,65 @@ class SlidingBookcase extends Node2D:
 			draw_line(Vector2(sx + 2.0, sy + 2.2), Vector2(sx + 48.0, sy + 2.2), HOST_SCRIPT.ARCHIVE_SALT, 1.8, false)
 			prims += 6
 
-		# Main tall ash-wood cabinet frame with pilasters & inlaid brass corner brackets
-		draw_rect(Rect2(ox, 0.0, base_size.x, base_size.y), HOST_SCRIPT.ARCHIVE_INK)
-		draw_rect(Rect2(ox + 3.0, 3.0, base_size.x - 6.0, base_size.y - 6.0), HOST_SCRIPT.ARCHIVE_WOOD_MID)
-		draw_rect(Rect2(ox + 8.0, 15.0, base_size.x - 16.0, base_size.y - 23.0), HOST_SCRIPT.ARCHIVE_WOOD_DARK)
-		for side_x: float in [ox + 4.0, ox + base_size.x - 7.0]:
-			draw_rect(Rect2(side_x, 12.0, 3.0, base_size.y - 18.0), HOST_SCRIPT.ARCHIVE_WOOD_LIGHT)
-		# Gothic carved ash-wood cornice & blind trefoil frieze along top
-		draw_rect(Rect2(ox - 4.0, -1.0, base_size.x + 8.0, 11.0), HOST_SCRIPT.ARCHIVE_INK)
-		draw_rect(Rect2(ox - 2.0, 0.5, base_size.x + 4.0, 8.0), HOST_SCRIPT.BRASS_MID)
-		draw_rect(Rect2(ox + 3.0, 8.5, base_size.x - 6.0, 6.5), HOST_SCRIPT.ARCHIVE_WOOD_MID)
-		draw_line(Vector2(ox - 1.0, 1.6), Vector2(ox + base_size.x + 1.0, 1.6), HOST_SCRIPT.ARCHIVE_SALT, 2.2, false)
-		var arch_x := ox + 12.0
-		while arch_x < ox + base_size.x - 16.0:
-			var gothic_rib := PackedVector2Array([
-				Vector2(arch_x, 15.0),
-				Vector2(arch_x + 6.5, 9.2),
-				Vector2(arch_x + 13.0, 15.0),
-			])
-			draw_polyline(gothic_rib, HOST_SCRIPT.BRASS_SPEC, 1.3, false)
-			arch_x += 15.0
-			prims += 1
-		# Brass corner finials & lower plinth rivets
-		for corner_x: float in [ox - 2.0, ox + base_size.x + 2.0]:
-			draw_circle(Vector2(corner_x, 4.0), 3.0, HOST_SCRIPT.BRASS_SPEC)
-			draw_circle(Vector2(corner_x, base_size.y - 6.0), 2.4, HOST_SCRIPT.BRASS_MID)
-		prims += 12
+		# Hand-Drawn Saltwhite Archive Sliding Bookcase (A-018) with safe procedural fallback
+		var cabinet_rect := Rect2(ox - 6.0, -4.0, base_size.x + 12.0, base_size.y + 6.0)
+		if HOST_SCRIPT.GIMMICK_ART.draw_slice(self, "archive_sliding_bookcase", "main", cabinet_rect, Color.WHITE):
+			last_art_draws += 1
+			prims += 24
+		else:
+			# Main tall ash-wood cabinet frame with pilasters & inlaid brass corner brackets
+			draw_rect(Rect2(ox, 0.0, base_size.x, base_size.y), HOST_SCRIPT.ARCHIVE_INK)
+			draw_rect(Rect2(ox + 3.0, 3.0, base_size.x - 6.0, base_size.y - 6.0), HOST_SCRIPT.ARCHIVE_WOOD_MID)
+			draw_rect(Rect2(ox + 8.0, 15.0, base_size.x - 16.0, base_size.y - 23.0), HOST_SCRIPT.ARCHIVE_WOOD_DARK)
+			for side_x: float in [ox + 4.0, ox + base_size.x - 7.0]:
+				draw_rect(Rect2(side_x, 12.0, 3.0, base_size.y - 18.0), HOST_SCRIPT.ARCHIVE_WOOD_LIGHT)
+			# Gothic carved ash-wood cornice & blind trefoil frieze along top
+			draw_rect(Rect2(ox - 4.0, -1.0, base_size.x + 8.0, 11.0), HOST_SCRIPT.ARCHIVE_INK)
+			draw_rect(Rect2(ox - 2.0, 0.5, base_size.x + 4.0, 8.0), HOST_SCRIPT.BRASS_MID)
+			draw_rect(Rect2(ox + 3.0, 8.5, base_size.x - 6.0, 6.5), HOST_SCRIPT.ARCHIVE_WOOD_MID)
+			draw_line(Vector2(ox - 1.0, 1.6), Vector2(ox + base_size.x + 1.0, 1.6), HOST_SCRIPT.ARCHIVE_SALT, 2.2, false)
+			var arch_x := ox + 12.0
+			while arch_x < ox + base_size.x - 16.0:
+				var gothic_rib := PackedVector2Array([
+					Vector2(arch_x, 15.0),
+					Vector2(arch_x + 6.5, 9.2),
+					Vector2(arch_x + 13.0, 15.0),
+				])
+				draw_polyline(gothic_rib, HOST_SCRIPT.BRASS_SPEC, 1.3, false)
+				arch_x += 15.0
+				prims += 1
+			# Brass corner finials & lower plinth rivets
+			for corner_x: float in [ox - 2.0, ox + base_size.x + 2.0]:
+				draw_circle(Vector2(corner_x, 4.0), 3.0, HOST_SCRIPT.BRASS_SPEC)
+				draw_circle(Vector2(corner_x, base_size.y - 6.0), 2.4, HOST_SCRIPT.BRASS_MID)
+			prims += 12
 
-		# 3 shelves of bound vellum tomes & crimson-wax sealed folio spines
-		var shelf_count := 3
-		var inner_h := base_size.y - 26.0
-		var row_h := inner_h / float(shelf_count)
-		for s_i in shelf_count:
-			var shelf_y := 16.0 + float(s_i + 1) * row_h
-			draw_rect(Rect2(ox + 7.0, shelf_y - 3.5, base_size.x - 14.0, 4.0), HOST_SCRIPT.ARCHIVE_WOOD_LIGHT)
-			draw_line(Vector2(ox + 8.0, shelf_y - 3.2), Vector2(ox + base_size.x - 8.0, shelf_y - 3.2), HOST_SCRIPT.BRASS_DARK, 1.1, false)
-			var bx := ox + 10.0
-			var b_idx := 0
-			while bx < ox + base_size.x - 18.0:
-				var bw := 7.0 + float(((s_i * 5 + b_idx * 3) % 4)) * 2.1
-				var bh := row_h - 6.5 - float(((s_i + b_idx) % 3)) * 2.6
-				var is_crimson := ((s_i * 2 + b_idx) % 4) == 0
-				var tome_col := HOST_SCRIPT.ARCHIVE_CRIMSON if is_crimson else (HOST_SCRIPT.ARCHIVE_VELLUM if (b_idx % 2 == 0) else HOST_SCRIPT.BRASS_MID.darkened(0.20))
-				var top_y := shelf_y - 3.5 - bh
-				draw_rect(Rect2(bx, top_y, bw - 1.2, bh), tome_col)
-				# Gold spine bands & crimson-wax seal medallions on key archive folios
-				draw_line(Vector2(bx + 0.5, top_y + 3.0), Vector2(bx + bw - 1.8, top_y + 3.0), HOST_SCRIPT.BRASS_SPEC, 1.1, false)
-				draw_line(Vector2(bx + 0.5, shelf_y - 6.5), Vector2(bx + bw - 1.8, shelf_y - 6.5), HOST_SCRIPT.BRASS_DARK, 1.0, false)
-				if is_crimson and bw >= 7.5:
-					var seal_c := Vector2(bx + (bw - 1.2) * 0.5, top_y + bh * 0.52)
-					draw_circle(seal_c, 2.2, HOST_SCRIPT.ARCHIVE_WAX_BRIGHT)
-					draw_line(seal_c + Vector2(0.0, 2.0), seal_c + Vector2(0.0, 6.0), HOST_SCRIPT.ARCHIVE_WAX_BRIGHT, 1.2, false)
-				bx += bw
-				b_idx += 1
-				prims += 3
+			# 3 shelves of bound vellum tomes & crimson-wax sealed folio spines
+			var shelf_count := 3
+			var inner_h := base_size.y - 26.0
+			var row_h := inner_h / float(shelf_count)
+			for s_i in shelf_count:
+				var shelf_y := 16.0 + float(s_i + 1) * row_h
+				draw_rect(Rect2(ox + 7.0, shelf_y - 3.5, base_size.x - 14.0, 4.0), HOST_SCRIPT.ARCHIVE_WOOD_LIGHT)
+				draw_line(Vector2(ox + 8.0, shelf_y - 3.2), Vector2(ox + base_size.x - 8.0, shelf_y - 3.2), HOST_SCRIPT.BRASS_DARK, 1.1, false)
+				var bx := ox + 10.0
+				var b_idx := 0
+				while bx < ox + base_size.x - 18.0:
+					var bw := 7.0 + float(((s_i * 5 + b_idx * 3) % 4)) * 2.1
+					var bh := row_h - 6.5 - float(((s_i + b_idx) % 3)) * 2.6
+					var is_crimson := ((s_i * 2 + b_idx) % 4) == 0
+					var tome_col := HOST_SCRIPT.ARCHIVE_CRIMSON if is_crimson else (HOST_SCRIPT.ARCHIVE_VELLUM if (b_idx % 2 == 0) else HOST_SCRIPT.BRASS_MID.darkened(0.20))
+					var top_y := shelf_y - 3.5 - bh
+					draw_rect(Rect2(bx, top_y, bw - 1.2, bh), tome_col)
+					draw_line(Vector2(bx + 0.5, top_y + 3.0), Vector2(bx + bw - 1.8, top_y + 3.0), HOST_SCRIPT.BRASS_SPEC, 1.1, false)
+					draw_line(Vector2(bx + 0.5, shelf_y - 6.5), Vector2(bx + bw - 1.8, shelf_y - 6.5), HOST_SCRIPT.BRASS_DARK, 1.0, false)
+					if is_crimson and bw >= 7.5:
+						var seal_c := Vector2(bx + (bw - 1.2) * 0.5, top_y + bh * 0.52)
+						draw_circle(seal_c, 2.2, HOST_SCRIPT.ARCHIVE_WAX_BRIGHT)
+						draw_line(seal_c + Vector2(0.0, 2.0), seal_c + Vector2(0.0, 6.0), HOST_SCRIPT.ARCHIVE_WAX_BRIGHT, 1.2, false)
+					bx += bw
+					b_idx += 1
+					prims += 3
 
 		# Forged bronze strike-plate escutcheons on sides (signaling slash interactivity)
 		var mid_y := base_size.y * 0.52
@@ -884,6 +893,7 @@ class CounterweightScale extends Node2D:
 	var last_draw_culled: bool = false
 	var _last_onscreen: bool = false
 	var _last_primitive_count: int = 0
+	var last_art_draws: int = 0
 
 	func _local_draw_bounds() -> Rect2:
 		var half_x := arm_half_span + pan_width * 0.5 + 32.0
@@ -1000,8 +1010,10 @@ class CounterweightScale extends Node2D:
 		if not onscreen:
 			last_draw_culled = true
 			_last_primitive_count = 0
+			last_art_draws = 0
 			return
 		last_draw_culled = false
+		last_art_draws = 0
 		var prims := 0
 
 		# 1. Ceiling wrought-bronze rosette & suspension stanchion
@@ -1050,31 +1062,46 @@ class CounterweightScale extends Node2D:
 			prims += 2
 		prims += 4
 
-		# Graduated calibration arc & central fulcrum dial needle tilting with pan differential
-		draw_arc(Vector2.ZERO, 28.0, -PI * 0.80, -PI * 0.20, 16, HOST_SCRIPT.ARCHIVE_INK, 5.2, false)
-		draw_arc(Vector2.ZERO, 28.0, -PI * 0.80, -PI * 0.20, 16, HOST_SCRIPT.BRASS_MID, 2.4, false)
-		for tick_i in range(-3, 4):
-			var ta := -PI * 0.5 + float(tick_i) * 0.24
-			var tv := Vector2.from_angle(ta)
-			var tick_col := HOST_SCRIPT.ARCHIVE_WAX_BRIGHT if tick_i == 0 else HOST_SCRIPT.BRASS_SPEC
-			draw_line(tv * 23.0, tv * 30.5, tick_col, 2.0 if tick_i == 0 else 1.3, false)
-			prims += 1
-		# Central fulcrum medallion housing
-		draw_circle(Vector2.ZERO, 14.5, HOST_SCRIPT.ARCHIVE_INK)
-		draw_circle(Vector2.ZERO, 11.8, HOST_SCRIPT.BRASS_DARK)
-		draw_arc(Vector2.ZERO, 10.6, 0.0, TAU, 20, HOST_SCRIPT.BRASS_MID, 2.2, false)
-		draw_circle(Vector2.ZERO, 7.6, HOST_SCRIPT.ARCHIVE_VELLUM.darkened(0.18))
-		# Tilting fulcrum needle + crimson counterweight tail
+		# Hand-Drawn Central Pulley Housing (A-019) overlaid with live tilting fulcrum needle
+		var pulley_drawn := HOST_SCRIPT.GIMMICK_ART.draw_rotated_slice(
+			self,
+			"archive_counterweight_scale",
+			"pulley",
+			Vector2.ZERO,
+			tilt * 0.35,
+			Rect2(-58.0, -54.0, 116.0, 101.0),
+			Color.WHITE
+		)
+		if pulley_drawn:
+			last_art_draws += 1
+			prims += 12
+		else:
+			# Graduated calibration arc & central fulcrum medallion housing
+			draw_arc(Vector2.ZERO, 28.0, -PI * 0.80, -PI * 0.20, 16, HOST_SCRIPT.ARCHIVE_INK, 5.2, false)
+			draw_arc(Vector2.ZERO, 28.0, -PI * 0.80, -PI * 0.20, 16, HOST_SCRIPT.BRASS_MID, 2.4, false)
+			for tick_i in range(-3, 4):
+				var ta := -PI * 0.5 + float(tick_i) * 0.24
+				var tv := Vector2.from_angle(ta)
+				var tick_col := HOST_SCRIPT.ARCHIVE_WAX_BRIGHT if tick_i == 0 else HOST_SCRIPT.BRASS_SPEC
+				draw_line(tv * 23.0, tv * 30.5, tick_col, 2.0 if tick_i == 0 else 1.3, false)
+				prims += 1
+			draw_circle(Vector2.ZERO, 14.5, HOST_SCRIPT.ARCHIVE_INK)
+			draw_circle(Vector2.ZERO, 11.8, HOST_SCRIPT.BRASS_DARK)
+			draw_arc(Vector2.ZERO, 10.6, 0.0, TAU, 20, HOST_SCRIPT.BRASS_MID, 2.2, false)
+			draw_circle(Vector2.ZERO, 7.6, HOST_SCRIPT.ARCHIVE_VELLUM.darkened(0.18))
+			prims += 6
+		# Dynamic tilting fulcrum needle & crimson counterweight tail overlaid over dial center
 		var needle_dir := Vector2(sin(dial_angle), -cos(dial_angle))
-		draw_line(-needle_dir * 8.0, needle_dir * 27.0, HOST_SCRIPT.ARCHIVE_INK, 4.2, false)
-		draw_line(-needle_dir * 7.0, needle_dir * 25.5, HOST_SCRIPT.ARCHIVE_WAX_BRIGHT if absf(diff_ratio) > 0.12 else HOST_SCRIPT.BRASS_SPEC, 2.0, false)
-		draw_circle(needle_dir * 24.5, 2.4, HOST_SCRIPT.BRASS_SPEC)
-		draw_circle(Vector2.ZERO, 4.2, HOST_SCRIPT.ARCHIVE_INK)
-		draw_circle(Vector2.ZERO, 2.6, HOST_SCRIPT.ARCHIVE_SALT)
-		prims += 11
+		draw_line(-needle_dir * 8.0, needle_dir * 24.0, HOST_SCRIPT.ARCHIVE_INK, 4.0, false)
+		draw_line(-needle_dir * 7.0, needle_dir * 22.5, HOST_SCRIPT.ARCHIVE_WAX_BRIGHT if absf(diff_ratio) > 0.12 else HOST_SCRIPT.BRASS_SPEC, 2.0, false)
+		draw_circle(needle_dir * 21.5, 2.4, HOST_SCRIPT.BRASS_SPEC)
+		draw_circle(Vector2.ZERO, 4.0, HOST_SCRIPT.ARCHIVE_INK)
+		draw_circle(Vector2.ZERO, 2.4, HOST_SCRIPT.ARCHIVE_SALT)
+		prims += 5
 
-		# 2. Rotating end sheaves, taut linked chain segments & beveled twin brass pans
+		# 2. Rotating end sheaves, taut linked chain segments & hand-drawn twin scale pans (A-019)
 		var sheave_angle := offset * 0.06
+		var has_pan_art := HOST_SCRIPT.GIMMICK_ART.texture("archive_counterweight_scale") != null
 		for side in [-1, 1]:
 			var tip := left_tip if side < 0 else right_tip
 			var pan_y := (hang_length + offset) if side < 0 else (hang_length - offset)
@@ -1082,56 +1109,69 @@ class CounterweightScale extends Node2D:
 			var half_w := pan_width * 0.5
 			var pan_load := diff_ratio * float(-side)
 			HOST_SCRIPT._draw_flanged_wheel(self, tip, 8.2, sheave_angle * float(side), HOST_SCRIPT.ARCHIVE_INK, HOST_SCRIPT.BRASS_DARK, HOST_SCRIPT.BRASS_MID, HOST_SCRIPT.BRASS_SPEC)
-			# Primary taut linked suspension chain from sheave down to bronze bridle yoke
-			var yoke := Vector2(px, pan_y - 36.0)
-			HOST_SCRIPT._draw_chain_links(self, tip + Vector2(0.0, 6.0), yoke, HOST_SCRIPT.ARCHIVE_INK, HOST_SCRIPT.BRASS_MID, HOST_SCRIPT.BRASS_SPEC, 12.0)
-			# Forged triangular bridle yoke collar
-			var yoke_poly := PackedVector2Array([
-				yoke + Vector2(0.0, -6.0),
-				yoke + Vector2(9.0, 3.0),
-				yoke + Vector2(-9.0, 3.0),
-			])
-			draw_colored_polygon(yoke_poly, HOST_SCRIPT.ARCHIVE_INK)
-			draw_circle(yoke, 4.0, HOST_SCRIPT.BRASS_MID)
-			draw_circle(yoke, 1.8, HOST_SCRIPT.BRASS_SPEC)
-			# Three taut bridle link chains anchoring pan rim lugs
-			for spread: float in [-half_w + 10.0, 0.0, half_w - 10.0]:
-				var lug := Vector2(px + spread, pan_y + 2.0)
-				HOST_SCRIPT._draw_chain_links(self, yoke + Vector2(0.0, 2.0), lug, HOST_SCRIPT.ARCHIVE_INK, HOST_SCRIPT.BRASS_DARK, HOST_SCRIPT.BRASS_SPEC, 13.0)
-				draw_circle(lug, 3.0, HOST_SCRIPT.ARCHIVE_INK)
-				draw_circle(lug, 1.6, HOST_SCRIPT.BRASS_SPEC)
-			# Beveled twin brass pan tray & tapered under-bowl keel
-			var under_bowl := PackedVector2Array([
-				Vector2(px - half_w + 2.0, pan_y + pan_height - 2.0),
-				Vector2(px + half_w - 2.0, pan_y + pan_height - 2.0),
-				Vector2(px + half_w * 0.68, pan_y + pan_height + 11.0),
-				Vector2(px - half_w * 0.68, pan_y + pan_height + 11.0),
-			])
-			draw_colored_polygon(under_bowl, HOST_SCRIPT.ARCHIVE_INK)
-			var bowl_in := PackedVector2Array([
-				Vector2(px - half_w + 6.0, pan_y + pan_height - 2.0),
-				Vector2(px + half_w - 6.0, pan_y + pan_height - 2.0),
-				Vector2(px + half_w * 0.62, pan_y + pan_height + 8.5),
-				Vector2(px - half_w * 0.62, pan_y + pan_height + 8.5),
-			])
-			draw_colored_polygon(bowl_in, HOST_SCRIPT.BRASS_DARK)
-			draw_circle(Vector2(px, pan_y + pan_height + 12.0), 3.2, HOST_SCRIPT.BRASS_MID)
-			# Main walkable beveled brass pan deck
-			var tray_rect := Rect2(px - half_w, pan_y, pan_width, pan_height)
-			draw_rect(tray_rect, HOST_SCRIPT.ARCHIVE_INK)
-			draw_rect(tray_rect.grow(-2.0), HOST_SCRIPT.BRASS_MID)
-			draw_rect(Rect2(px - half_w + 6.0, pan_y + 5.0, pan_width - 12.0, pan_height - 8.5), HOST_SCRIPT.ARCHIVE_VELLUM.darkened(0.14))
-			draw_rect(Rect2(px - half_w + 1.5, pan_y + 0.5, pan_width - 3.0, 4.5), HOST_SCRIPT.BRASS_SPEC if pan_load < -0.15 else HOST_SCRIPT.BRASS_MID)
-			draw_line(Vector2(px - half_w + 2.0, pan_y + 1.4), Vector2(px + half_w - 2.0, pan_y + 1.4), HOST_SCRIPT.ARCHIVE_SALT, 2.0, false)
-			# Relief rim rivets across beveled brass apron
-			var rivet_count := maxi(5, int(round(pan_width / 22.0)))
-			for r_i in rivet_count:
-				var rx := lerpf(px - half_w + 9.0, px + half_w - 9.0, float(r_i) / float(maxi(1, rivet_count - 1)))
-				var ry := pan_y + pan_height - 4.5
-				draw_circle(Vector2(rx, ry), 2.1, HOST_SCRIPT.ARCHIVE_INK)
-				draw_circle(Vector2(rx - 0.3, ry - 0.3), 1.2, HOST_SCRIPT.BRASS_SPEC)
-				prims += 2
-			prims += 18
+			if has_pan_art:
+				var pw := pan_width + 18.0
+				var ph := clampf(pw * (214.0 / 210.0) * 0.58, 72.0, 112.0)
+				var pan_art_rect := Rect2(px - pw * 0.5, pan_y - ph * 0.752, pw, ph)
+				var bridle_top := Vector2(px, pan_art_rect.position.y + 4.0)
+				if bridle_top.y > tip.y + 8.0:
+					HOST_SCRIPT._draw_chain_links(self, tip + Vector2(0.0, 6.0), bridle_top, HOST_SCRIPT.ARCHIVE_INK, HOST_SCRIPT.BRASS_MID, HOST_SCRIPT.BRASS_SPEC, 12.0)
+				var pan_tint := Color(1.08, 1.05, 0.98, 1.0) if pan_load < -0.15 else Color.WHITE
+				if HOST_SCRIPT.GIMMICK_ART.draw_slice(self, "archive_counterweight_scale", "platform", pan_art_rect, pan_tint):
+					last_art_draws += 1
+				draw_line(Vector2(px - half_w + 4.0, pan_y + 1.2), Vector2(px + half_w - 4.0, pan_y + 1.2), HOST_SCRIPT.ARCHIVE_SALT, 1.5, false)
+				prims += 14
+			else:
+				# Primary taut linked suspension chain from sheave down to bronze bridle yoke
+				var yoke := Vector2(px, pan_y - 36.0)
+				HOST_SCRIPT._draw_chain_links(self, tip + Vector2(0.0, 6.0), yoke, HOST_SCRIPT.ARCHIVE_INK, HOST_SCRIPT.BRASS_MID, HOST_SCRIPT.BRASS_SPEC, 12.0)
+				# Forged triangular bridle yoke collar
+				var yoke_poly := PackedVector2Array([
+					yoke + Vector2(0.0, -6.0),
+					yoke + Vector2(9.0, 3.0),
+					yoke + Vector2(-9.0, 3.0),
+				])
+				draw_colored_polygon(yoke_poly, HOST_SCRIPT.ARCHIVE_INK)
+				draw_circle(yoke, 4.0, HOST_SCRIPT.BRASS_MID)
+				draw_circle(yoke, 1.8, HOST_SCRIPT.BRASS_SPEC)
+				# Three taut bridle link chains anchoring pan rim lugs
+				for spread: float in [-half_w + 10.0, 0.0, half_w - 10.0]:
+					var lug := Vector2(px + spread, pan_y + 2.0)
+					HOST_SCRIPT._draw_chain_links(self, yoke + Vector2(0.0, 2.0), lug, HOST_SCRIPT.ARCHIVE_INK, HOST_SCRIPT.BRASS_DARK, HOST_SCRIPT.BRASS_SPEC, 13.0)
+					draw_circle(lug, 3.0, HOST_SCRIPT.ARCHIVE_INK)
+					draw_circle(lug, 1.6, HOST_SCRIPT.BRASS_SPEC)
+				# Beveled twin brass pan tray & tapered under-bowl keel
+				var under_bowl := PackedVector2Array([
+					Vector2(px - half_w + 2.0, pan_y + pan_height - 2.0),
+					Vector2(px + half_w - 2.0, pan_y + pan_height - 2.0),
+					Vector2(px + half_w * 0.68, pan_y + pan_height + 11.0),
+					Vector2(px - half_w * 0.68, pan_y + pan_height + 11.0),
+				])
+				draw_colored_polygon(under_bowl, HOST_SCRIPT.ARCHIVE_INK)
+				var bowl_in := PackedVector2Array([
+					Vector2(px - half_w + 6.0, pan_y + pan_height - 2.0),
+					Vector2(px + half_w - 6.0, pan_y + pan_height - 2.0),
+					Vector2(px + half_w * 0.62, pan_y + pan_height + 8.5),
+					Vector2(px - half_w * 0.62, pan_y + pan_height + 8.5),
+				])
+				draw_colored_polygon(bowl_in, HOST_SCRIPT.BRASS_DARK)
+				draw_circle(Vector2(px, pan_y + pan_height + 12.0), 3.2, HOST_SCRIPT.BRASS_MID)
+				# Main walkable beveled brass pan deck
+				var tray_rect := Rect2(px - half_w, pan_y, pan_width, pan_height)
+				draw_rect(tray_rect, HOST_SCRIPT.ARCHIVE_INK)
+				draw_rect(tray_rect.grow(-2.0), HOST_SCRIPT.BRASS_MID)
+				draw_rect(Rect2(px - half_w + 6.0, pan_y + 5.0, pan_width - 12.0, pan_height - 8.5), HOST_SCRIPT.ARCHIVE_VELLUM.darkened(0.14))
+				draw_rect(Rect2(px - half_w + 1.5, pan_y + 0.5, pan_width - 3.0, 4.5), HOST_SCRIPT.BRASS_SPEC if pan_load < -0.15 else HOST_SCRIPT.BRASS_MID)
+				draw_line(Vector2(px - half_w + 2.0, pan_y + 1.4), Vector2(px + half_w - 2.0, pan_y + 1.4), HOST_SCRIPT.ARCHIVE_SALT, 2.0, false)
+				# Relief rim rivets across beveled brass apron
+				var rivet_count := maxi(5, int(round(pan_width / 22.0)))
+				for r_i in rivet_count:
+					var rx := lerpf(px - half_w + 9.0, px + half_w - 9.0, float(r_i) / float(maxi(1, rivet_count - 1)))
+					var ry := pan_y + pan_height - 4.5
+					draw_circle(Vector2(rx, ry), 2.1, HOST_SCRIPT.ARCHIVE_INK)
+					draw_circle(Vector2(rx - 0.3, ry - 0.3), 1.2, HOST_SCRIPT.BRASS_SPEC)
+					prims += 2
+				prims += 18
 		_last_primitive_count = prims
 
 
@@ -1163,6 +1203,7 @@ class BloomBudPlatform extends Node2D:
 	var last_draw_culled: bool = false
 	var _last_onscreen: bool = false
 	var _last_primitive_count: int = 0
+	var last_art_draws: int = 0
 
 	func _local_draw_bounds() -> Rect2:
 		return Rect2(-BLOOM_DIAMETER * 0.65, -48.0, BLOOM_DIAMETER * 1.3, stem_length + 76.0)
@@ -1306,8 +1347,10 @@ class BloomBudPlatform extends Node2D:
 		if not onscreen:
 			last_draw_culled = true
 			_last_primitive_count = 0
+			last_art_draws = 0
 			return
 		last_draw_culled = false
+		last_art_draws = 0
 		var prims := 0
 		var reduced_flash := HOST_SCRIPT._is_reduced_flash(self)
 		var tremor_x := sin(_phase_clock * 48.0) * 2.8 if tremor_active else 0.0
@@ -1347,7 +1390,37 @@ class BloomBudPlatform extends Node2D:
 			wilt_progress = clampf(1.0 - state_timer / WILT_TREMOR_LEAD, 0.0, 1.0) if tremor_active else 0.0
 			open_ratio = 1.0 - 0.16 * wilt_progress
 
-		if open_ratio <= 0.02:
+		# Hand-Drawn 4-State Greenhouse Bloom Platform (A-020) with safe procedural fallback
+		var bud_slice := "bud" if state == "closed" else ("opening" if state == "unfurling" else ("folding" if tremor_active else "bloom"))
+		var src_bud := HOST_SCRIPT.GIMMICK_ART.slice_rect("greenhouse_bloom_platform", bud_slice, true)
+		var cell_bud := HOST_SCRIPT.GIMMICK_ART.slice_rect("greenhouse_bloom_platform", bud_slice, false)
+		var px_scale := BLOOM_DIAMETER / 106.0
+		var bud_cx := cell_bud.position.x + 64.0
+		var bud_dest := Rect2(
+			head.x + (src_bud.position.x - bud_cx) * px_scale,
+			head.y + (src_bud.position.y - 108.0) * px_scale,
+			src_bud.size.x * px_scale,
+			src_bud.size.y * px_scale
+		)
+		var bud_tint := Color(1.0, 0.90, 0.84, 1.0) if tremor_active else Color.WHITE
+		if HOST_SCRIPT.GIMMICK_ART.draw_slice(self, "greenhouse_bloom_platform", bud_slice, bud_dest, bud_tint):
+			last_art_draws += 1
+			prims += 16 if bud_slice == "bud" else 20
+			if bud_slice == "bud":
+				if not reduced_flash:
+					draw_circle(head + Vector2(0.0, -28.0), 2.4, HOST_SCRIPT.POLLEN_GOLD)
+					draw_circle(head + Vector2(-0.6, -28.8), 1.1, HOST_SCRIPT.DEWDROP_CORE)
+					prims += 2
+			else:
+				var half_span := lerpf(24.0, BLOOM_DIAMETER * 0.5, open_ratio)
+				draw_line(head + Vector2(-half_span + 6.0, 0.0), head + Vector2(half_span - 6.0, 0.0), Color(HOST_SCRIPT.POLLEN_GOLD.r, HOST_SCRIPT.POLLEN_GOLD.g, HOST_SCRIPT.POLLEN_GOLD.b, 0.65), 1.8, false)
+				if not reduced_flash:
+					for s_i in [-1, 0, 1]:
+						var tip_pt := head + Vector2(float(s_i) * half_span * 0.28, -5.0 + wilt_progress * 2.5)
+						draw_circle(tip_pt, 1.8, HOST_SCRIPT.DEWDROP_CORE)
+						prims += 1
+				prims += 1
+		elif open_ratio <= 0.02:
 			# Closed crimson-silk bud with layered calyx sepals, amber veins & tip dewdrop
 			for side: float in [-1.0, 1.0]:
 				var outer_sepal := PackedVector2Array([
@@ -1437,7 +1510,6 @@ class BloomBudPlatform extends Node2D:
 				])
 				draw_colored_polygon(mid_petal, mid_col)
 				draw_polyline(mid_petal, HOST_SCRIPT.GREEN_INK, 1.3, false)
-				# Branching amber-veined petal ribs
 				draw_line(head + Vector2(0.0, 6.0), head + Vector2(mid_tip_x * 0.92, 1.0 - curl_lift * 0.68), vein_col, 1.5, false)
 				draw_line(head + Vector2(side * half_span * 0.34, 4.5), head + Vector2(side * half_span * 0.68, -0.5 - curl_lift * 0.42), vein_col, 1.1, false)
 				draw_line(head + Vector2(side * half_span * 0.26, 7.5), head + Vector2(side * half_span * 0.62, 9.5 - curl_lift * 0.20), vein_col, 1.1, false)
@@ -1493,6 +1565,7 @@ class SilkCatapult extends Node2D:
 	var last_draw_culled: bool = false
 	var _last_onscreen: bool = false
 	var _last_primitive_count: int = 0
+	var last_art_draws: int = 0
 
 	func _local_draw_bounds() -> Rect2:
 		var half := span_width * 0.5 + 32.0
@@ -1610,49 +1683,61 @@ class SilkCatapult extends Node2D:
 		if not onscreen:
 			last_draw_culled = true
 			_last_primitive_count = 0
+			last_art_draws = 0
 			return
 		last_draw_culled = false
+		last_art_draws = 0
 		var prims := 0
 		var reduced_flash := HOST_SCRIPT._is_reduced_flash(self)
 		var half := span_width * 0.5
 
-		# 1. Carved bone-and-bronze tuning-peg anchor posts on both ends
-		for side: float in [-1.0, 1.0]:
-			var ax := side * half
-			# Forged bronze mounting collar foot & living greenhouse vine wrap
-			var foot := PackedVector2Array([
-				Vector2(ax + side * 18.0, 22.0),
-				Vector2(ax + side * 13.0, 8.0),
-				Vector2(ax - side * 5.0, 8.0),
-				Vector2(ax - side * 6.0, 22.0),
-			])
-			draw_colored_polygon(foot, HOST_SCRIPT.BRASS_DARK)
-			draw_polyline(foot, HOST_SCRIPT.GREEN_INK, 2.0, false)
-			draw_line(Vector2(ax - side * 4.0, 15.0), Vector2(ax + side * 14.0, 18.0), HOST_SCRIPT.STEM_GREEN, 2.4, false)
-			# Carved bone-ivory scrolled harp stanchion post
-			var bone_post := PackedVector2Array([
-				Vector2(ax + side * 13.0, 12.0),
-				Vector2(ax + side * 10.0, -18.0),
-				Vector2(ax + side * 3.0, -24.0),
-				Vector2(ax - side * 4.0, -12.0),
-				Vector2(ax - side * 3.0, 12.0),
-			])
-			draw_colored_polygon(bone_post, HOST_SCRIPT.BONE_IVORY)
-			draw_polyline(bone_post, HOST_SCRIPT.GREEN_INK, 2.2, false)
-			draw_line(Vector2(ax + side * 5.0, -18.0), Vector2(ax + side * 7.0, 9.0), HOST_SCRIPT.BONE_SHADE, 1.8, false)
-			# Bronze tuning-peg winged turn-key jutting outward
-			var peg_root := Vector2(ax + side * 10.0, -8.0)
-			var peg_tip := Vector2(ax + side * 22.0, -14.0)
-			draw_line(peg_root, peg_tip, HOST_SCRIPT.GREEN_INK, 5.0, false)
-			draw_line(peg_root, peg_tip, HOST_SCRIPT.BRASS_MID, 2.6, false)
-			draw_circle(peg_tip, 4.2, HOST_SCRIPT.GREEN_INK)
-			draw_circle(peg_tip, 2.8, HOST_SCRIPT.BRASS_SPEC)
-			# Wound crimson-silk spool drum seated on bronze axle
-			draw_circle(Vector2(ax, 0.0), 8.2, HOST_SCRIPT.GREEN_INK)
-			draw_circle(Vector2(ax, 0.0), 6.2, HOST_SCRIPT.SILK_DEEP)
-			draw_arc(Vector2(ax, 0.0), 6.2, 0.0, TAU, 16, HOST_SCRIPT.BRASS_MID, 2.0, false)
-			draw_circle(Vector2(ax, 0.0), 2.8, HOST_SCRIPT.POLLEN_GOLD)
-			prims += 14
+		# 1. Hand-Drawn 3-State Greenhouse Silk Catapult Frame (A-021) with safe procedural fallback
+		var cat_slice := "tension" if (pluck_amplitude > 4.0 and sin(_osc_clock * 46.0) > 0.15) else ("rebound" if (pluck_amplitude > 0.35 or harmonic_timer > 0.0) else "ready")
+		var cat_w := span_width + 38.0
+		var cat_h := clampf(cat_w * (72.0 / 106.0) * 0.68, 56.0, 88.0)
+		var cat_rect := Rect2(-cat_w * 0.5, -cat_h * 0.361, cat_w, cat_h)
+		var cat_art_drawn := HOST_SCRIPT.GIMMICK_ART.draw_slice(self, "greenhouse_silk_catapult", cat_slice, cat_rect, Color.WHITE)
+		if cat_art_drawn:
+			last_art_draws += 1
+			prims += 24
+		else:
+			# Carved bone-and-bronze tuning-peg anchor posts on both ends
+			for side: float in [-1.0, 1.0]:
+				var ax := side * half
+				# Forged bronze mounting collar foot & living greenhouse vine wrap
+				var foot := PackedVector2Array([
+					Vector2(ax + side * 18.0, 22.0),
+					Vector2(ax + side * 13.0, 8.0),
+					Vector2(ax - side * 5.0, 8.0),
+					Vector2(ax - side * 6.0, 22.0),
+				])
+				draw_colored_polygon(foot, HOST_SCRIPT.BRASS_DARK)
+				draw_polyline(foot, HOST_SCRIPT.GREEN_INK, 2.0, false)
+				draw_line(Vector2(ax - side * 4.0, 15.0), Vector2(ax + side * 14.0, 18.0), HOST_SCRIPT.STEM_GREEN, 2.4, false)
+				# Carved bone-ivory scrolled harp stanchion post
+				var bone_post := PackedVector2Array([
+					Vector2(ax + side * 13.0, 12.0),
+					Vector2(ax + side * 10.0, -18.0),
+					Vector2(ax + side * 3.0, -24.0),
+					Vector2(ax - side * 4.0, -12.0),
+					Vector2(ax - side * 3.0, 12.0),
+				])
+				draw_colored_polygon(bone_post, HOST_SCRIPT.BONE_IVORY)
+				draw_polyline(bone_post, HOST_SCRIPT.GREEN_INK, 2.2, false)
+				draw_line(Vector2(ax + side * 5.0, -18.0), Vector2(ax + side * 7.0, 9.0), HOST_SCRIPT.BONE_SHADE, 1.8, false)
+				# Bronze tuning-peg winged turn-key jutting outward
+				var peg_root := Vector2(ax + side * 10.0, -8.0)
+				var peg_tip := Vector2(ax + side * 22.0, -14.0)
+				draw_line(peg_root, peg_tip, HOST_SCRIPT.GREEN_INK, 5.0, false)
+				draw_line(peg_root, peg_tip, HOST_SCRIPT.BRASS_MID, 2.6, false)
+				draw_circle(peg_tip, 4.2, HOST_SCRIPT.GREEN_INK)
+				draw_circle(peg_tip, 2.8, HOST_SCRIPT.BRASS_SPEC)
+				# Wound crimson-silk spool drum seated on bronze axle
+				draw_circle(Vector2(ax, 0.0), 8.2, HOST_SCRIPT.GREEN_INK)
+				draw_circle(Vector2(ax, 0.0), 6.2, HOST_SCRIPT.SILK_DEEP)
+				draw_arc(Vector2(ax, 0.0), 6.2, 0.0, TAU, 16, HOST_SCRIPT.BRASS_MID, 2.0, false)
+				draw_circle(Vector2(ax, 0.0), 2.8, HOST_SCRIPT.POLLEN_GOLD)
+				prims += 14
 
 		# 2. Transient golden resonance ripple arcs above & echoing below on pluck
 		if harmonic_timer > 0.0:
@@ -1699,18 +1784,23 @@ class SilkCatapult extends Node2D:
 			cord_pts.append(Vector2(cx, cy))
 			overtone_pts.append(Vector2(cx, -fund * 0.35 + over2 - 2.2))
 			sub_pts.append(Vector2(cx, cy + 4.5 - sin(u * PI) * wave_phase * 0.45))
-		draw_polyline(sub_pts, HOST_SCRIPT.BRASS_DARK, 2.2, false)
-		draw_polyline(sub_pts, HOST_SCRIPT.BRASS_MID, 1.0, false)
-		draw_polyline(cord_pts, HOST_SCRIPT.GREEN_INK, 5.8, false)
-		draw_polyline(cord_pts, HOST_SCRIPT.SILK_DEEP, 3.8, false)
-		draw_polyline(cord_pts, HOST_SCRIPT.HARP_CORD, 2.2, false)
-		# Helical brass wire-winding wrap ticks along the crimson cord
-		for wrap_i in range(1, segments):
-			var wu := float(wrap_i) / float(segments)
-			var pt := cord_pts[wrap_i]
-			draw_line(pt + Vector2(-1.4, -2.0), pt + Vector2(1.4, 2.0), HOST_SCRIPT.BRASS_SPEC, 1.1, false)
-			if wrap_i % 3 == 0:
-				draw_circle(pt, 1.2, HOST_SCRIPT.POLLEN_GOLD)
+		if not cat_art_drawn:
+			draw_polyline(sub_pts, HOST_SCRIPT.BRASS_DARK, 2.2, false)
+			draw_polyline(sub_pts, HOST_SCRIPT.BRASS_MID, 1.0, false)
+			draw_polyline(cord_pts, HOST_SCRIPT.GREEN_INK, 5.8, false)
+			draw_polyline(cord_pts, HOST_SCRIPT.SILK_DEEP, 3.8, false)
+			draw_polyline(cord_pts, HOST_SCRIPT.HARP_CORD, 2.2, false)
+			# Helical brass wire-winding wrap ticks along the crimson cord
+			for wrap_i in range(1, segments):
+				var pt := cord_pts[wrap_i]
+				draw_line(pt + Vector2(-1.4, -2.0), pt + Vector2(1.4, 2.0), HOST_SCRIPT.BRASS_SPEC, 1.1, false)
+				if wrap_i % 3 == 0:
+					draw_circle(pt, 1.2, HOST_SCRIPT.POLLEN_GOLD)
+			prims += 24
+		else:
+			if pluck_amplitude > 0.35:
+				draw_polyline(cord_pts, Color(HOST_SCRIPT.HARP_CORD.r, HOST_SCRIPT.HARP_CORD.g, HOST_SCRIPT.HARP_CORD.b, 0.85), 2.0, false)
+			prims += 6
 		# Standing-wave overtone harmonic filament & nodal beads on pluck
 		if pluck_amplitude > 0.35 or harmonic_timer > 0.0:
 			var node_alpha := clampf(maxf(pluck_amplitude / 16.0, harmonic_timer / 0.82), 0.25, 1.0) * (0.65 if reduced_flash else 1.0)
@@ -1721,7 +1811,6 @@ class SilkCatapult extends Node2D:
 				draw_circle(Vector2(nx, ny), 3.6, Color(HOST_SCRIPT.POLLEN_GOLD.r, HOST_SCRIPT.POLLEN_GOLD.g, HOST_SCRIPT.POLLEN_GOLD.b, 0.78 * node_alpha))
 				draw_circle(Vector2(nx, ny), 1.6, Color(HOST_SCRIPT.DEWDROP_CORE.r, HOST_SCRIPT.DEWDROP_CORE.g, HOST_SCRIPT.DEWDROP_CORE.b, 0.90 * node_alpha))
 			prims += 7
-		prims += 24
 
 		# Center carved bone-and-gold harmonic bridge bead + upward launch chevron
 		var mid_y := wave_phase
