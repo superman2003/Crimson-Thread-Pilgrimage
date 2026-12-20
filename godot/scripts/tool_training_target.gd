@@ -3,6 +3,7 @@ extends "res://scripts/enemy_actor.gd"
 ## runs the normal enemy AI, so a lure pulls it, salt fog blinds its practice
 ## beam and a trip spike stops its walk. It deals no damage, is never a
 ## progression enemy or loot source, and stands back up after being knocked down.
+const RELIC_ART := preload("res://scripts/world_relic_wayfinding_art.gd")
 const DRAW_CULL_MARGIN := 180.0
 const DRAW_LOCAL_BOUNDS := Rect2(-64.0, -96.0, 128.0, 130.0)
 const RECOVERY_SECONDS := 1.5
@@ -31,6 +32,26 @@ func _ready() -> void:
     super._ready()
     collision_mask = 0
     set_meta("tool_training_target", true)
+    _sync_art_sprite_visibility(RELIC_ART.has_sheet("A-073"))
+
+func _sync_art_sprite_visibility(using_art: bool) -> void:
+    if sprite != null and is_instance_valid(sprite):
+        var want_visible := not using_art
+        if sprite.visible != want_visible:
+            sprite.visible = want_visible
+
+func current_art_frame() -> int:
+    var recovering := hp <= 0 or training_reset > 0.0
+    if recovering:
+        var progress := clampf(1.0 - training_reset / RECOVERY_SECONDS, 0.0, 1.0)
+        return 3 if progress >= 0.65 else 2
+    if trip_timer > 0.0:
+        return 2
+    if lure_timer > 0.0:
+        return 1
+    if interference_timer > 0.0:
+        return 3
+    return 0
 
 func _is_onscreen_for_draw() -> bool:
     if not is_inside_tree() or not is_visible_in_tree():
@@ -72,29 +93,37 @@ func _draw() -> void:
     var recovering := hp <= 0 or training_reset > 0.0
     var progress := clampf(1.0 - training_reset / RECOVERY_SECONDS, 0.0, 1.0) if recovering else 1.0
 
-    # Layer 1: Forged clockwork puppet brass spring-socket baseplate.
+    # Layer 1: Ground shadow and hand-drawn clockwork marionette (A-073: 0=rest,
+    # 1=lured, 2=tripped, 3=rebound) with clean procedural spring-socket fallback.
     draw_colored_polygon(PackedVector2Array([
         Vector2(-32.0, 23.0), Vector2(32.0, 23.0), Vector2(28.0, 27.0), Vector2(-28.0, 27.0),
     ]), PAL_SOCKET_SHADOW)
-    draw_colored_polygon(PackedVector2Array([
-        Vector2(-26.0, 18.0), Vector2(26.0, 18.0), Vector2(30.0, 24.0), Vector2(-30.0, 24.0),
-    ]), PAL_BRASS_DARK)
-    draw_line(Vector2(-25.0, 18.5), Vector2(25.0, 18.5), PAL_BRASS_BRIGHT, 1.5)
-    draw_rect(Rect2(Vector2(-10.0, 17.0), Vector2(20.0, 5.5)), PAL_IRON_WELL, true)
-    # Coiled brass return spring (compresses when knocked down, extends upright as winched).
-    var spring_top_y := lerpf(15.5, 5.0, progress)
-    var spring_mid1_y := lerpf(18.5, 14.0, progress)
-    var spring_mid2_y := lerpf(17.0, 9.5, progress)
-    var spring_lean := (1.0 - progress) * 8.0
-    draw_polyline(PackedVector2Array([
-        Vector2(-5.0, 20.0),
-        Vector2(5.5 + spring_lean * 0.3, spring_mid1_y),
-        Vector2(-5.5 + spring_lean * 0.6, spring_mid2_y),
-        Vector2(4.0 + spring_lean, spring_top_y),
-    ]), PAL_SPRING_BRASS, 2.0)
-    draw_circle(Vector2(-21.0, 21.0), 1.8, PAL_BRASS_BRIGHT)
-    draw_circle(Vector2(21.0, 21.0), 1.8, PAL_BRASS_BRIGHT)
-    p += 7
+    var facing_sign := -1.0 if direction < 0 else 1.0
+    var puppet_tint := Color(1.0, 0.96, 0.88, 1.0) if flash_timer > 0.0 else Color.WHITE
+    if RELIC_ART.draw_anchored(self, "A-073", current_art_frame(), Vector2(0.0, 25.0), Vector2(0.62 * facing_sign, 0.62), puppet_tint, true):
+        _sync_art_sprite_visibility(true)
+        p += 2
+    else:
+        _sync_art_sprite_visibility(false)
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(-26.0, 18.0), Vector2(26.0, 18.0), Vector2(30.0, 24.0), Vector2(-30.0, 24.0),
+        ]), PAL_BRASS_DARK)
+        draw_line(Vector2(-25.0, 18.5), Vector2(25.0, 18.5), PAL_BRASS_BRIGHT, 1.5)
+        draw_rect(Rect2(Vector2(-10.0, 17.0), Vector2(20.0, 5.5)), PAL_IRON_WELL, true)
+        # Coiled brass return spring (compresses when knocked down, extends upright as winched).
+        var spring_top_y := lerpf(15.5, 5.0, progress)
+        var spring_mid1_y := lerpf(18.5, 14.0, progress)
+        var spring_mid2_y := lerpf(17.0, 9.5, progress)
+        var spring_lean := (1.0 - progress) * 8.0
+        draw_polyline(PackedVector2Array([
+            Vector2(-5.0, 20.0),
+            Vector2(5.5 + spring_lean * 0.3, spring_mid1_y),
+            Vector2(-5.5 + spring_lean * 0.6, spring_mid2_y),
+            Vector2(4.0 + spring_lean, spring_top_y),
+        ]), PAL_SPRING_BRASS, 2.0)
+        draw_circle(Vector2(-21.0, 21.0), 1.8, PAL_BRASS_BRIGHT)
+        draw_circle(Vector2(21.0, 21.0), 1.8, PAL_BRASS_BRIGHT)
+        p += 7
 
     # Layer 2: Tool-status micro-accents while standing.
     if not recovering:

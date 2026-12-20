@@ -5,6 +5,7 @@ extends RefCounted
 ## - Sealed Boss Bell-Gate cast-bronze arch, crimson silk seal knot & twin guardian beasts/pestles
 ## - 1.48x–1.58x parallax swaying foreground hanging pendants across all six biomes
 
+const RELIC_ART := preload("res://scripts/world_relic_wayfinding_art.gd")
 const INK_BLACK := Color(0.018, 0.024, 0.035, 0.94)
 const INK_DEEP := Color(0.032, 0.042, 0.058, 0.86)
 const CRIMSON_SILK := Color(0.76, 0.17, 0.24, 0.94)
@@ -613,7 +614,7 @@ static func draw_boss_gate_ink_details(
 	canvas: CanvasItem,
 	canonical_theme: String,
 	is_exit: bool,
-	_is_ending: bool,
+	is_ending: bool,
 	w: float,
 	top_y: float,
 	bot_y: float,
@@ -629,6 +630,22 @@ static func draw_boss_gate_ink_details(
 	var bronze := BRONZE_CAST.lerp(crest, 0.34)
 	var bronze_hi := BRONZE_SPECULAR.lerp(crest.lightened(0.24), 0.45)
 
+	# Hand-drawn Boss Seal Bell-Gate (A-056: 0=sealed, 1=open) anchored flush on threshold.
+	var gate_frame := 1 if is_exit else 0
+	var target_h := maxf(80.0, (bot_y + 4.0) - (top_y - 18.0))
+	var gate_scale := target_h / 216.0
+	var gate_tint := Color.WHITE.lerp(crest.lightened(0.28), 0.14)
+	gate_tint.a = 1.0
+	if RELIC_ART.draw_anchored(canvas, "A-056", gate_frame, Vector2(0.0, bot_y + 4.0), Vector2(gate_scale, gate_scale), gate_tint, true):
+		if not is_exit:
+			var knot_c := Vector2(0.0, lerpf(top_y + 38.0, bot_y, 0.56))
+			canvas.draw_arc(knot_c, 13.5, 0.0, TAU, 18, Color(CRIMSON_SILK_HI.r, CRIMSON_SILK_HI.g, CRIMSON_SILK_HI.b, 0.24 + 0.16 * shimmer), 1.4)
+		else:
+			var beam_col := Color(0.92, 0.56, 0.86, 0.22 * shimmer) if is_ending else Color(accent.r, accent.g, accent.b, 0.20 * shimmer)
+			canvas.draw_line(Vector2(-w * 0.48, bot_y + 2.0), Vector2(w * 0.48, bot_y + 2.0), beam_col, 2.2)
+		return
+
+	# Procedural fallback when texture is unavailable.
 	# 1. Cast-bronze Gothic portal frame plates, voussoir joints & calligraphic ink contours
 	var outer_frame := PackedVector2Array([
 		Vector2(-w - 8.5, bot_y),
@@ -656,18 +673,17 @@ static func draw_boss_gate_ink_details(
 	canvas.draw_polyline(
 		PackedVector2Array([inner_bronze[1], inner_bronze[2], inner_bronze[3], inner_bronze[4], inner_bronze[5]]),
 		Color(bronze_hi.r, bronze_hi.g, bronze_hi.b, 0.72),
-		1.25,
-		true
+		1.25
 	)
 
 	# Voussoir stone arch joints & forged corner bronze rivets
 	for side: float in [-1.0, 1.0]:
 		var j1 := Vector2(side * (w + 1.0), top_y + 22.0)
 		var j2 := Vector2(side * (w - 8.0), top_y + 28.0)
-		canvas.draw_line(j1, j2, ink, 1.6, true)
+		canvas.draw_line(j1, j2, ink, 1.6)
 		var k1 := Vector2(side * (w * 0.46), top_y + 3.0)
 		var k2 := Vector2(side * (w * 0.36), top_y + 13.0)
-		canvas.draw_line(k1, k2, ink, 1.6, true)
+		canvas.draw_line(k1, k2, ink, 1.6)
 		draw_forged_rivet(canvas, Vector2(side * (w - 2.0), top_y + 36.0), 2.3, bronze, bronze_hi)
 		draw_forged_rivet(canvas, Vector2(side * (w - 2.0), bot_y - 18.0), 2.3, bronze, bronze_hi)
 
@@ -704,7 +720,7 @@ static func draw_boss_gate_ink_details(
 
 	# Lintel medallion hand-inked double bezel & cardinal rivets
 	var cy := top_y + 28.0
-	canvas.draw_arc(Vector2(0.0, cy), 18.2, 0.0, TAU, 24, ink, 2.0, true)
+	canvas.draw_arc(Vector2(0.0, cy), 18.2, 0.0, TAU, 24, ink, 2.0)
 	for ang_i in 4:
 		var ang := float(ang_i) * PI * 0.5 + PI * 0.25
 		draw_forged_rivet(canvas, Vector2(0.0, cy) + Vector2.from_angle(ang) * 17.0, 1.7, bronze, bronze_hi)
@@ -719,7 +735,7 @@ static func draw_boss_gate_ink_details(
 	])
 	draw_calligraphic_curve(canvas, step_outline, 2.0, ink, false)
 	for sx: float in [-26.0, 0.0, 26.0]:
-		canvas.draw_line(Vector2(sx, bot_y - 3.5), Vector2(sx, bot_y + 3.5), ink, 1.4, true)
+		canvas.draw_line(Vector2(sx, bot_y - 3.5), Vector2(sx, bot_y + 3.5), ink, 1.4)
 
 
 static func _draw_guardian_beast_and_pestle(
@@ -750,8 +766,8 @@ static func _draw_guardian_beast_and_pestle(
 	draw_tapered_ink_stroke(canvas, Vector2(pestle_x, origin.y - 16.0), Vector2(pestle_x, origin.y + 21.0), 2.8, 4.8, 6.2, bronze)
 	draw_tapered_ink_stroke(canvas, Vector2(pestle_x + inward * 1.4, origin.y - 15.0), Vector2(pestle_x + inward * 1.6, origin.y + 20.0), 1.4, 1.8, 2.0, ink)
 	canvas.draw_circle(Vector2(pestle_x, origin.y + 20.0), 3.6, bronze)
-	canvas.draw_arc(Vector2(pestle_x, origin.y + 20.0), 3.8, 0.0, TAU, 10, ink, 1.3, true)
-	canvas.draw_line(Vector2(pestle_x - side * 0.8, origin.y - 12.0), Vector2(pestle_x - side * 0.8, origin.y + 16.0), Color(bronze_hi.r, bronze_hi.g, bronze_hi.b, 0.72), 1.1, true)
+	canvas.draw_arc(Vector2(pestle_x, origin.y + 20.0), 3.8, 0.0, TAU, 10, ink, 1.3)
+	canvas.draw_line(Vector2(pestle_x - side * 0.8, origin.y - 12.0), Vector2(pestle_x - side * 0.8, origin.y + 16.0), Color(bronze_hi.r, bronze_hi.g, bronze_hi.b, 0.72), 1.1)
 
 	# Sculpted Guardian Stone Beast bust (horned / winged / beetle-lion gargoyle profile)
 	var horn_tip := origin + Vector2(side * 10.5, -24.0 if biome in ["obsidian_pilgrim", "silent_crown"] else -19.5)
@@ -802,13 +818,13 @@ static func _draw_crimson_seal_knot(
 		var curve := PackedVector2Array([p_a, p_a.lerp(p_b, 0.5) + sag, p_b])
 		draw_calligraphic_curve(canvas, curve, 4.4, CRIMSON_SILK_DARK, false)
 		draw_calligraphic_curve(canvas, curve, 2.6, CRIMSON_SILK, false)
-		canvas.draw_polyline(curve, Color(CRIMSON_SILK_HI.r, CRIMSON_SILK_HI.g, CRIMSON_SILK_HI.b, 0.55 + 0.25 * shimmer), 1.0, true)
+		canvas.draw_polyline(curve, Color(CRIMSON_SILK_HI.r, CRIMSON_SILK_HI.g, CRIMSON_SILK_HI.b, 0.55 + 0.25 * shimmer), 1.0)
 
 	# Quad-loop traditional ceremonial knot (盘长绯丝封印结) around center seal
 	for diag in [Vector2(-1.0, -1.0), Vector2(1.0, -1.0), Vector2(-1.0, 1.0), Vector2(1.0, 1.0)]:
 		var loop_c := knot_c + Vector2(diag.x * 8.2, diag.y * 6.5)
-		canvas.draw_arc(loop_c, 5.2, 0.0, TAU, 14, ink, 3.4, true)
-		canvas.draw_arc(loop_c, 5.2, 0.0, TAU, 14, CRIMSON_SILK, 2.0, true)
+		canvas.draw_arc(loop_c, 5.2, 0.0, TAU, 14, ink, 3.4)
+		canvas.draw_arc(loop_c, 5.2, 0.0, TAU, 14, CRIMSON_SILK, 2.0)
 
 	# Dangling twin crimson silk tassels with gentle breath sway
 	var sway_x := (shimmer - 0.55) * 6.0
@@ -824,10 +840,10 @@ static func _draw_crimson_seal_knot(
 	# Central stamped bronze/wax seal medallion locking the knot
 	canvas.draw_circle(knot_c, 8.8, ink)
 	canvas.draw_circle(knot_c, 7.2, CRIMSON_SILK_DARK.lerp(crest, 0.28))
-	canvas.draw_arc(knot_c, 6.2, 0.0, TAU, 16, crest, 1.8, true)
+	canvas.draw_arc(knot_c, 6.2, 0.0, TAU, 16, crest, 1.8)
 	# Embossed bell-thread glyph inside seal
-	canvas.draw_line(knot_c + Vector2(0.0, -4.2), knot_c + Vector2(0.0, 4.2), bronze_hi, 1.6, true)
-	canvas.draw_line(knot_c + Vector2(-3.6, 0.0), knot_c + Vector2(3.6, 0.0), CRIMSON_SILK_HI, 1.4, true)
+	canvas.draw_line(knot_c + Vector2(0.0, -4.2), knot_c + Vector2(0.0, 4.2), bronze_hi, 1.6)
+	canvas.draw_line(knot_c + Vector2(-3.6, 0.0), knot_c + Vector2(3.6, 0.0), CRIMSON_SILK_HI, 1.4)
 
 
 # ==============================================================================

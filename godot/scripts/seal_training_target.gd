@@ -1,5 +1,6 @@
 extends "res://scripts/enemy_actor.gd"
 ## A practice fixture in the real level, never a progression enemy or reward source.
+const RELIC_ART := preload("res://scripts/world_relic_wayfinding_art.gd")
 const DRAW_CULL_MARGIN := 180.0
 const DRAW_LOCAL_BOUNDS := Rect2(-76.0, -84.0, 152.0, 116.0)
 const RECOVERY_SECONDS := 1.5
@@ -38,11 +39,28 @@ var last_draw_primitives := 0
 var _was_culled_or_dirty := true
 var _had_status_visual := false
 var _ward_strike_dir := -1.0
+var _recoil_timer := 0.0
 
 func _ready() -> void:
     super._ready()
     collision_mask = 0
     set_meta("seal_training_target", true)
+    _sync_art_sprite_visibility(RELIC_ART.has_sheet("A-072"))
+
+func _sync_art_sprite_visibility(using_art: bool) -> void:
+    if sprite != null and is_instance_valid(sprite):
+        var want_visible := not using_art
+        if sprite.visible != want_visible:
+            sprite.visible = want_visible
+
+func current_art_frame() -> int:
+    if training_reset > 0.0 or hp <= 0:
+        return 3
+    if snare_timer > 0.0 or salt_mark_timer > 0.0:
+        return 2
+    if _recoil_timer > 0.0 or (String(name) == "seal_training_ward" and guard_practice_clock > WARD_CHARGE_SECONDS):
+        return 1
+    return 0
 
 func _is_onscreen_for_draw() -> bool:
     if not is_inside_tree() or not is_visible_in_tree():
@@ -54,7 +72,7 @@ func _is_onscreen_for_draw() -> bool:
 
 func _sync_target_redraw(is_ward: bool) -> void:
     var onscreen := _is_onscreen_for_draw()
-    var has_dynamic := is_ward or snare_timer > 0.0 or salt_mark_timer > 0.0 or training_reset > 0.0
+    var has_dynamic := is_ward or snare_timer > 0.0 or salt_mark_timer > 0.0 or training_reset > 0.0 or _recoil_timer > 0.0
     if onscreen:
         if has_dynamic or _was_culled_or_dirty or _had_status_visual:
             queue_redraw()
@@ -89,6 +107,7 @@ func _physics_process(delta: float) -> void:
     snare_timer = maxf(0.0, snare_timer - delta)
     trip_timer = maxf(0.0, trip_timer - delta)
     training_reset = maxf(0.0, training_reset - delta)
+    _recoil_timer = maxf(0.0, _recoil_timer - delta)
     if training_reset <= 0.0 and hp <= 0:
         hp = max_hp
         clear_salt_mark()
@@ -113,23 +132,29 @@ func _draw() -> void:
     last_draw_culled = false
     var p := 0
 
-    # Layer 1: Forged iron-bound wooden dummy floor plinth & concentric strike-target base ring.
+    # Layer 1: Ground contact shadow, concentric strike-target base ring, and hand-drawn
+    # seal training plinth (A-072: 0=rest, 1=recoil, 2=snared, 3=reweave) with procedural fallback.
     draw_colored_polygon(PackedVector2Array([
         Vector2(-42.0, 23.0), Vector2(42.0, 23.0), Vector2(36.0, 28.0), Vector2(-36.0, 28.0),
     ]), PAL_PLINTH_SHADOW)
     draw_polyline(_ellipse_polyline(Vector2(0.0, 22.0), 39.0, 7.5, 16), PAL_BRONZE_RING, 1.5)
     draw_polyline(_ellipse_polyline(Vector2(0.0, 22.0), 26.0, 4.8, 14), PAL_RING_CRIMSON, 1.5)
-    draw_colored_polygon(PackedVector2Array([
-        Vector2(-30.0, 16.0), Vector2(30.0, 16.0), Vector2(34.0, 24.0), Vector2(-34.0, 24.0),
-    ]), PAL_PLINTH_WOOD)
-    draw_line(Vector2(-29.0, 16.5), Vector2(29.0, 16.5), PAL_PLINTH_HILITE, 1.5)
-    draw_rect(Rect2(Vector2(-32.0, 16.0), Vector2(8.0, 8.0)), PAL_IRON_BAND, true)
-    draw_rect(Rect2(Vector2(24.0, 16.0), Vector2(8.0, 8.0)), PAL_IRON_BAND, true)
-    draw_circle(Vector2(-28.0, 20.0), 1.8, PAL_BRONZE_RIVET)
-    draw_circle(Vector2(28.0, 20.0), 1.8, PAL_BRONZE_RIVET)
-    draw_line(Vector2(-41.0, 22.0), Vector2(-35.0, 22.0), PAL_BRONZE_RIVET, 1.5)
-    draw_line(Vector2(35.0, 22.0), Vector2(41.0, 22.0), PAL_BRONZE_RIVET, 1.5)
-    p += 11
+    if RELIC_ART.draw_anchored(self, "A-072", current_art_frame(), Vector2(0.0, 25.0), Vector2(0.62, 0.62), Color.WHITE, true):
+        _sync_art_sprite_visibility(true)
+        p += 4
+    else:
+        _sync_art_sprite_visibility(false)
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(-30.0, 16.0), Vector2(30.0, 16.0), Vector2(34.0, 24.0), Vector2(-34.0, 24.0),
+        ]), PAL_PLINTH_WOOD)
+        draw_line(Vector2(-29.0, 16.5), Vector2(29.0, 16.5), PAL_PLINTH_HILITE, 1.5)
+        draw_rect(Rect2(Vector2(-32.0, 16.0), Vector2(8.0, 8.0)), PAL_IRON_BAND, true)
+        draw_rect(Rect2(Vector2(24.0, 16.0), Vector2(8.0, 8.0)), PAL_IRON_BAND, true)
+        draw_circle(Vector2(-28.0, 20.0), 1.8, PAL_BRONZE_RIVET)
+        draw_circle(Vector2(28.0, 20.0), 1.8, PAL_BRONZE_RIVET)
+        draw_line(Vector2(-41.0, 22.0), Vector2(-35.0, 22.0), PAL_BRONZE_RIVET, 1.5)
+        draw_line(Vector2(35.0, 22.0), Vector2(41.0, 22.0), PAL_BRONZE_RIVET, 1.5)
+        p += 11
 
     # Layer 2: Status-reactive dummy collar glow (snare silk bind, salt facets, re-knitting arc).
     if snare_timer > 0.0:
@@ -212,9 +237,9 @@ func take_hit(amount: int, _hit_direction: int) -> void:
     hp = maxi(0, hp - maxi(0, amount))
     hit_count += 1
     training_reset = 1.5 if hp <= 0 else 0.0
+    _recoil_timer = 0.0 if hp <= 0 else 0.28
     contact_ready=true;contact_frame=Engine.get_physics_frames()
-    if training_reset > 0.0:
-        queue_redraw()
+    queue_redraw()
 
 ## Contacts are reported explicitly by actual skill hit paths, never by damage alone.
 func report_skill_contact(owner_player: Node, skill_id: String, serial: int) -> void:
