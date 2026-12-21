@@ -192,6 +192,9 @@ class PathLamp extends Node2D:
     static var _lamp_additive_material: CanvasItemMaterial
     var glow_texture: Texture2D
     var glow_material: CanvasItemMaterial
+    var lantern_sheet: Texture2D
+    var brightness := 1.0
+    var light: Sprite2D
     var flame_lean := 0.0
     var _flame_vel := 0.0
     var _ember_phase := 0.0
@@ -200,7 +203,7 @@ class PathLamp extends Node2D:
     var _last_primitive_count := 0
 
     func _ready() -> void:
-        var light := Sprite2D.new()
+        light = Sprite2D.new()
         light.texture = glow_texture
         if glow_material != null:
             light.material = glow_material
@@ -214,12 +217,24 @@ class PathLamp extends Node2D:
         light.z_index = -1
         add_child(light)
 
+    func kindle(amount: float) -> void:
+        brightness = amount
+        if lantern_sheet != null:
+            light.scale = Vector2(1.08, 1.16)
+            light.position.y = -38.0
+        else:
+            self_modulate = Color("698680").lerp(Color.WHITE, amount)
+        light.modulate.a = 0.9 * amount
+        queue_redraw()
+
     func apply_wind_impulse(dir_x: float, strength: float) -> void:
-        if not DECORATIVE_MOTION.enabled:
+        if not DECORATIVE_MOTION.enabled or brightness <= 0.0:
             return
         _flame_vel = clampf(_flame_vel + dir_x * strength * 16.0, -32.0, 32.0)
 
     func _process(delta: float) -> void:
+        if brightness <= 0.0:
+            return
         if not DECORATIVE_MOTION.enabled:
             if flame_lean != 0.0 or _flame_vel != 0.0 or _ember_phase != 0.0:
                 flame_lean = 0.0
@@ -248,6 +263,17 @@ class PathLamp extends Node2D:
         var active_motion := DECORATIVE_MOTION.enabled
         var lean := flame_lean if active_motion else 0.0
         var flicker := (0.5 + 0.5 * sin(_ember_phase + position.x * 0.03)) if active_motion else 0.5
+        if lantern_sheet != null:
+            # B-038. Both painted housings share a foot at (64, 235).
+            var cell := 128.0 if brightness >= 0.5 else 0.0
+            draw_texture_rect_region(lantern_sheet, Rect2(-21.76, -79.9, 43.52, 87.04), Rect2(cell, 0, 128, 256))
+            _last_primitive_count = 1
+            if brightness > 0.0:
+                var base := Vector2(0, -34)
+                var tip := Vector2(lean * 0.7, -43 - 2 * flicker)
+                draw_colored_polygon(PackedVector2Array([base + Vector2(-2, 0), tip, base + Vector2(2, 0)]), Color(EMBER_CORE, brightness))
+                _last_primitive_count += 1
+            return
         # 1. Carved moss-stone plinth with beveled highlight & lichen shoulders
         var plinth := PackedVector2Array([Vector2(-9.5, 0.5), Vector2(-8.0, -4.5), Vector2(8.0, -4.5), Vector2(9.5, 0.5)])
         draw_colored_polygon(plinth, STONE)

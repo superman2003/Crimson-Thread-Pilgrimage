@@ -24,6 +24,8 @@ signal heal_state_changed(state: String)
 ## A strike met breakable terrain it did not break (no thorn downstrike).
 signal gate_struck(gate: Node, point: Vector2)
 signal skill_cast(skill_id: String)
+## Net thread credited by an accepted, non-practice basic strike.
+signal melee_thread_returned(amount: int)
 ## Post-acceptance observations; consumers cannot change combat outcomes.
 signal combat_observed(event: Dictionary)
 
@@ -1737,6 +1739,9 @@ func _bind_joy(action_name: StringName, button: JoyButton) -> void:
         if event is InputEventJoypadButton and event.button_index == button:
             return
     var joy := InputEventJoypadButton.new()
+    # Device IDs can change on reconnect. Match saved bindings' policy
+    # without modifying any explicit events that were already installed.
+    joy.device = -1
     joy.button_index = button
     InputMap.action_add_event(action_name, joy)
 
@@ -1771,6 +1776,7 @@ func _bind_joy_axis(action_name: StringName, axis: JoyAxis, axis_value: float) -
         if event is InputEventJoypadMotion and event.axis == axis and event.axis_value == axis_value:
             return
     var joy := InputEventJoypadMotion.new()
+    joy.device = -1
     joy.axis = axis
     joy.axis_value = axis_value
     InputMap.action_add_event(action_name, joy)

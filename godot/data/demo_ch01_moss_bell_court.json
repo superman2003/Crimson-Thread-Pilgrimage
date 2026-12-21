@@ -7012,8 +7012,8 @@
       "visual_source": "original_hand_drawn",
       "visual_role": "dark_fantasy_enemy",
       "source_sprite": "res://assets/sprites/original_creatures/moss_larva/motion_redraw_00.png",
-      "patrol": 32,
-      "leash_radius": 110,
+      "patrol": 20,
+      "leash_radius": 70,
       "sprite_faces_left": false,
       "spawn_half_width": 24,
       "spawn_visual_height": 30,
@@ -7024,6 +7024,7 @@
       "encounter_role": "first_readable_duel",
       "encounter_profile": {
         "passive_contact_suppressed_for": "E01",
+        "leash_attack_margin": 0,
         "move_speed": 38,
         "aggro_range": 160,
         "attack_desire_gain": 0.85,

@@ -632,5 +632,6 @@ static func bind_ui_navigation(ui: Node) -> void:
         var action:=String(pair[0])
         if not InputMap.has_action(action):InputMap.add_action(action)
         var event:=InputEventJoypadButton.new()
+        event.device = -1
         event.button_index=int(pair[1])
         if not InputMap.action_has_event(action,event):InputMap.action_add_event(action,event)

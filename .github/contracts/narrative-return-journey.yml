@@ -33,6 +33,8 @@ on:
       - 'tools/run_narrative_closure.py'
       - 'docs/NARRATIVE_CANON.md'
       - 'godot/data/scene_history.json'
+      - 'godot/assets/sprites/world/history/*.png'
+      - 'godot/scripts/world_secret_seal_art.gd'
       - 'godot/scripts/scene_history*.gd'
       - 'tools/validate_scene_history.py'
       - 'godot/scripts/world_narrative.gd'
