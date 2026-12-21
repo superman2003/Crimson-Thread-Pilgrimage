@@ -53,7 +53,7 @@ static func can_interact_with_world(level: Node, allow_dialogue: bool = false) -
     return level.active_overlay.is_empty() or (allow_dialogue and level.active_overlay == "dialogue")
 
 
-static func try_interact(level: Node) -> void:
+static func try_interact(level: Node, pressed_target: Area2D = null) -> void:
     if not level._can_interact_with_world(true):
         return
     # Continue the visible speaker only while it is valid and in range.
@@ -72,7 +72,7 @@ static func try_interact(level: Node) -> void:
             level._close_overlays()
     # Overlapping Areas cannot choose the target through body-enter order.
     if level.active_overlay != "dialogue":
-        level.nearby_interactable = level.interaction_target()
+        level.nearby_interactable = interaction_target(level, null, pressed_target)
     if level.nearby_interactable == null or not is_instance_valid(level.nearby_interactable):
         var priority_lift := preferred_lift(level, null)
         if priority_lift != null and priority_lift.request(level.player.global_position):
@@ -156,7 +156,7 @@ static func cached_interaction_target(level: Node) -> Area2D:
     return target
 
 
-static func interaction_target(level: Node, prompt_candidate: Area2D = null) -> Area2D:
+static func interaction_target(level: Node, prompt_candidate: Area2D = null, pressed_target: Area2D = null) -> Area2D:
     # Both the prompt and the actual interaction use this availability/range.
     if not level._can_interact_with_world():
         return null
@@ -167,7 +167,7 @@ static func interaction_target(level: Node, prompt_candidate: Area2D = null) -> 
             return null
         if level.player.global_position.distance_squared_to(prompt_candidate.global_position) > level.INTERACTION_REACH * level.INTERACTION_REACH:
             return null
-    var target: Area2D = nearest_interactable(level, level.INTERACTION_REACH, prompt_candidate != null)
+    var target: Area2D = nearest_interactable(level, level.INTERACTION_REACH, prompt_candidate != null, pressed_target)
     if preferred_lift(level, target) != null:
         return null
     return target
@@ -177,7 +177,7 @@ static func sealed_fight(level: Node) -> bool:
     return level.boss_spawned and not level.demo_complete and is_instance_valid(level.boss_arena_lock_body)
 
 
-static func nearest_interactable(level: Node, radius: float, use_cache: bool = false) -> Area2D:
+static func nearest_interactable(level: Node, radius: float, use_cache: bool = false, pressed_target: Area2D = null) -> Area2D:
     if level.player == null or not is_instance_valid(level.player) or not level.player.global_position.is_finite() or not is_finite(radius) or radius < 0.0:
         return null
     var frame := Engine.get_process_frames()
@@ -186,7 +186,7 @@ static func nearest_interactable(level: Node, radius: float, use_cache: bool = f
     var children := LEVEL_HOST.children(level)
     var bell_tongue_trial: bool = level.get("active_challenge_id") == "ch06_bell_tongue_trial"
     var state := [level.demo_complete, sealed_fight(level), level.locked_gate_bodies.size(), bell_tongue_trial]
-    if use_cache and frame == _cache_frame and level_id == _cache_level_id and radius == _cache_radius \
+    if use_cache and pressed_target == null and frame == _cache_frame and level_id == _cache_level_id and radius == _cache_radius \
             and player_pos == _cache_player_pos and children.size() == _cache_child_count and state == _cache_state:
         if not _cache_has_result:
             return null
@@ -194,6 +194,7 @@ static func nearest_interactable(level: Node, radius: float, use_cache: bool = f
         if is_instance_valid(cached) and not cached.is_queued_for_deletion() and cached.is_visible_in_tree() \
                 and cached.global_position == _cache_result_pos:
             return cached
+    var prompt_eligible := false
     var best: Area2D = null
     var best_distance := radius * radius
     var preferred_best: Area2D = null
@@ -222,6 +223,8 @@ static func nearest_interactable(level: Node, radius: float, use_cache: bool = f
             continue
         if kind=="world_portal" and behind_locked_gate(level, area):
             continue
+        if area == pressed_target:
+            prompt_eligible = true
         if EXIT_KINDS.has(kind) and level._chapter_exit_can_open(area) and better_interaction_target(level, area, distance, preferred_best, preferred_distance):
             preferred_best = area
             preferred_distance = distance
@@ -238,6 +241,10 @@ static func nearest_interactable(level: Node, radius: float, use_cache: bool = f
     _cache_has_result = chosen != null
     _cache_result = weakref(chosen) if chosen != null else null
     _cache_result_pos = chosen.global_position if chosen != null else Vector2.ZERO
+    # Keep the geometric cache independent of the one input edge. The sign
+    # must still pass every filter above, including reach, gates and visibility.
+    if prompt_eligible and chosen != pressed_target and preferred_best == null and preferred_lift(level, pressed_target) == null:
+        return pressed_target
     return chosen
 
 

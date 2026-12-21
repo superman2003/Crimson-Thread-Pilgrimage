@@ -204,6 +204,73 @@ func prompt_matches(world: Node, target: Area2D) -> bool:
     return sign != null and sign.nearby and not sign.interaction_caption.is_empty() and sign.key_hint == ui._short_binding("interact")
 
 
+# A key pressed while a caption is on screen is polled after player physics.
+# Cross each boundary within that one step and inspect the actual result.
+func crossing_inputs() -> void:
+    var world := await fixture("demo_ch01_moss_bell_court")
+    var player: CharacterBody2D = world.player
+    var names := ["npc_threadsmith_apprentice", "History_ch01_moss_bell_court_daily", "save_first_bell", "moss_rain_pipe"]
+    # Left endpoints measured on the uninterrupted run from spawn.
+    var left_x := [1633.3, 1690.3, 1747.3]
+    var stride: float = world.player.speed / Engine.physics_ticks_per_second
+    var presses := 0
+    for i in left_x.size():
+        for step in [1, -1]:
+            var start: int = i if step == 1 else i + 1
+            var action := "move_right" if step == 1 else "move_left"
+            var x: float = left_x[i] if step == 1 else left_x[i] + stride
+            # Both directions must write a fresh confirmation.
+            if start == 2: world._toast("before rest")
+            await place(world, Vector2(x, 3751.92))
+            await RenderingServer.frame_post_draw
+            var shown: Area2D = world.interaction_target()
+            check(shown != null and shown.name == names[start] and prompt_matches(world, shown), "prompt before crossing at " + str(x))
+            player.velocity.x = step * world.player.speed
+            player.set_physics_process(true)
+            Input.action_press(action)
+            await physics_frame
+            var key := InputEventKey.new()
+            key.physical_keycode = KEY_F
+            key.keycode = KEY_F
+            key.pressed = true
+            Input.parse_input_event(key)
+            Input.flush_buffered_events()
+            await process_frame
+            var next: Area2D = world.interaction_target()
+            check(next != null and next.name == names[start + step], "must cross the boundary before the key is polled at " + str(x))
+            await RenderingServer.frame_post_draw
+            key = key.duplicate()
+            key.pressed = false
+            Input.parse_input_event(key)
+            Input.flush_buffered_events()
+            Input.action_release(action)
+            player.set_physics_process(false)
+            if start < 2:
+                check(world.active_overlay == "dialogue" and world.ui_shell.dialogue_area == shown, "F opens the displayed speaker or relic")
+            elif start == 2:
+                check(world.active_save_point_id == "save_first_bell" and not world.world_passage.active and world.ui_shell.toast.text.contains("已记下归途"), "F rests at the displayed shrine")
+            else:
+                check(world.world_passage.active and world.world_passage.source_portal_id == "moss_rain_pipe", "F enters the displayed passage")
+            if world.world_passage.active: world.world_passage._return_to_source(true)
+            if not world.active_overlay.is_empty(): world._close_overlays()
+            await frames(3)
+            presses += 1
+    # A disappearing caption must not override current eligibility.
+    await place(world, Vector2(1710, 3752))
+    var door := HOST.find(world, "moss_rain_pipe") as Area2D
+    var bell := HOST.find(world, "save_first_bell") as Area2D
+    const ROUTER := preload("res://scripts/level_interaction.gd")
+    check(ROUTER.interaction_target(world, null, door) == door, "an eligible previous prompt wins for this press")
+    check(ROUTER.cached_interaction_target(world) == bell, "no sticky override in the prompt cache")
+    door.hide()
+    check(ROUTER.interaction_target(world, null, door) == bell, "a hidden prompt cannot consume the press")
+    door.show()
+    await place(world, Vector2(1615, 3752))
+    check(world.player.global_position.distance_to(door.global_position) > world.INTERACTION_REACH and ROUTER.interaction_target(world, null, door) == world.interaction_target(), "a distant previous prompt cannot extend reach")
+    print("CROSSING_INPUTS presses=", presses)
+    await retire(world)
+
+
 func moving_prompts() -> void:
     var world: Node = await fixture("demo_ch01_moss_bell_court", false)
     var seen := {}
@@ -279,6 +346,11 @@ func high_route(region: String, parent_id: String, summit: Vector2, label: Strin
     world._toggle_map()
     await frames(3)
     check(world.map_draw_root.get_node_or_null("SurveyPlayerMarker") == null, "position requires compass or assist")
+    world.world_map_view = true
+    world._refresh_map_overlay()
+    await frames(3)
+    check(world.map_draw_root.has_node("WorldRegion_" + region) and not world.map_draw_root.has_node("WorldSurveyPlayer"), "world position also requires compass or assist")
+    world.world_map_view = false
     world.ui_shell.accessibility["navigation_assist"] = true
     world._refresh_map_overlay()
     await frames(3)
@@ -351,7 +423,9 @@ func run() -> void:
     await opening()
     await high_route("demo_ch05_obsidian_pilgrim_road", "watch_tower", Vector2(3250,276), "风脊高台")
     await high_route("demo_ch06_silent_crown_core", "crown_antechamber", Vector2(2890,-1900), "观冠圣坛")
-    if DisplayServer.get_name() != "headless": await moving_prompts()
+    if DisplayServer.get_name() != "headless":
+        await moving_prompts()
+        await crossing_inputs()
     check(await RETIRE.drain(self, 3000), "audio retirement")
     print("INTERACTION_SURVEY checks=%d failures=%d" % [checks, failures])
     quit(0 if failures == 0 else 1)

@@ -11,6 +11,7 @@ on:
       - 'godot/scripts/hud_occlusion.gd'
       - 'godot/scripts/pogo_bell.gd'
       - 'godot/scripts/level_interaction.gd'
+      - 'godot/scripts/main_level.gd'
       - 'godot/scripts/pilgrimage_interface.gd'
       - 'godot/scripts/world_wayfinding.gd'
       - 'godot/scripts/scene_history_prop.gd'
@@ -79,6 +80,7 @@ jobs:
           timeout 480 xvfb-run -a "$engine" --rendering-method gl_compatibility --fixed-fps 60 --audio-driver Dummy --path godot --script res://scripts/interaction_survey_validation.gd 2>&1 | tee "$log"
           if grep -E '^(SCRIPT ERROR|ERROR|USER ERROR):' "$log"; then exit 1; fi
           grep -E '^MOVING_PROMPTS samples=[1-9][0-9]* conflicts=0' "$log"
+          grep -E '^CROSSING_INPUTS presses=6$' "$log"
           grep -E '^INTERACTION_SURVEY checks=[1-9][0-9]* failures=0' "$log"
       - name: Play the foundry route and both Knight attacks
         if: ${{ !cancelled() }}

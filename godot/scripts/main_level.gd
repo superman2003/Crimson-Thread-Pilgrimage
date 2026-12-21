@@ -434,6 +434,8 @@ var challenge_spawn_null_ids_for_validation: Dictionary = {}
 var hidden_route_clues: Array[Node2D] = []
 var ending_aftermath: Node2D = null
 var nearby_interactable: Area2D
+var _prompted_interactable: Area2D
+var _interaction_prompt_frame := -2
 var active_spawn := Vector2(120, 500)
 var bell_count := 0
 var max_bells := 3
@@ -904,7 +906,9 @@ func _poll_overlay_and_action_shortcuts() -> void:
             if bool(tool_res.get("ok", false)):
                 _play_sfx("ui_menu_move_2", -5.0)
     if Input.is_action_just_pressed("interact"):
-        _try_interact()
+        # Physics may already have carried the player over a prompt boundary.
+        var shown := _interaction_prompt_frame == Engine.get_process_frames() - 1
+        _try_interact(_prompted_interactable if shown and is_instance_valid(_prompted_interactable) else null)
 
 
 func _tick_player_world_state(delta: float) -> void:
@@ -1012,6 +1016,9 @@ const WAYFINDING := preload("res://scripts/world_wayfinding.gd")
 
 
 func _show_first_interaction_hint(area: Area2D) -> void:
+    # The focused sign reports every frame, even with tutorial hints off.
+    _prompted_interactable = area
+    _interaction_prompt_frame = Engine.get_process_frames()
     LEVEL_WORLD_START.show_first_interaction_hint(self, area)
 
 
@@ -2023,8 +2030,8 @@ func _can_interact_with_world(allow_dialogue: bool = false) -> bool:
     return LEVEL_INTERACTION.can_interact_with_world(self, allow_dialogue)
 
 
-func _try_interact() -> void:
-    LEVEL_INTERACTION.try_interact(self)
+func _try_interact(pressed_target: Area2D = null) -> void:
+    LEVEL_INTERACTION.try_interact(self, pressed_target)
 
 
 func interaction_target(prompt_candidate: Area2D = null) -> Area2D:
