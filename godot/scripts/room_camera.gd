@@ -44,6 +44,7 @@ func configure(rooms: Array, focus: RefCounted) -> void:
             if rect.has_area(): triggers.append(rect)
         if bounds.has_area() and not triggers.is_empty():
             zones.append({"id": id, "bounds": bounds, "triggers": triggers,
+                "soft_seam": String(room.get("camera_soft_seam", "")),
                 "drop_preview": _rect(room.get("camera_drop_preview", []))})
             ids[id] = true
 

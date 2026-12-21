@@ -4,6 +4,7 @@ extends SceneTree
 const FOCUS := preload("res://scripts/camera_focus.gd")
 const ROOMS := preload("res://scripts/room_camera.gd")
 const DOORWAYS := preload("res://scripts/room_camera_doorway_validation.gd")
+const RETIRE := preload("res://scripts/audio_retirement.gd")
 var checks := 0
 var failures: Array[String] = []
 var metrics: Dictionary = {}
@@ -44,6 +45,8 @@ func _run() -> void:
         await _horizontal_integration()
         await _player_integration()
         await _vertical_interruption_integration()
+        preload("res://scripts/audio_director.gd")._stream_cache.clear()
+        _check(await RETIRE.drain(self, 3000), "release real movement audio before leaving the camera suite")
     for label in failures:
         push_error(label)
     print("ROOM_CAMERA_STABILITY checks=%d failures=%d player_integration=%s metrics=%s" % [checks, failures.size(), "--player" in OS.get_cmdline_user_args(), JSON.stringify(metrics)])
@@ -264,6 +267,12 @@ func _player_integration() -> void:
     _check(camera.position == Vector2(0, -55) and player.camera_focus.follow_center_y == 4445 and player.camera_focus.follow_observation == 0, "Actual respawn resets the stored baseline and observation")
     for action in ["jump", "move_right", "aim_up"]:
         Input.action_release(action)
+    await _retire_stage(stage)
+
+func _retire_stage(stage: Node) -> void:
+    # Fixed simulation frames are not audio mixer ticks. Track each voice
+    # before the stage leaves the tree, then drain once after all three runs.
+    RETIRE.retire_tree(stage)
     stage.queue_free()
     await _frames(3)
 
@@ -325,8 +334,7 @@ func _horizontal_integration() -> void:
     player.respawn_at(Vector2(7800, 1500))
     await _frames(5)
     _check(absf(camera.get_screen_center_position().x - _visible_point(player).x) < 2, "Arrival near the far world edge also centers the player")
-    stage.queue_free()
-    await _frames(3)
+    await _retire_stage(stage)
 
 
 func _vertical_interruption_integration() -> void:
@@ -402,5 +410,4 @@ func _vertical_interruption_integration() -> void:
     metrics["air_stop_min_feet_margin"] = feet_margin
     _check(peak_speed > 3500 and stopped_frames >= 6 and not player.is_on_floor(), "Real airborne dash interrupts a long fall with zero vertical velocity")
     _check(head_margin > 24 and feet_margin > 70, "Abrupt airborne stop retracts prediction without losing the visible body")
-    stage.queue_free()
-    await _frames(3)
+    await _retire_stage(stage)

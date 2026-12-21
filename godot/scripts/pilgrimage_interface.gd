@@ -1143,11 +1143,13 @@ func _compute_toast_y(body: Rect2) -> float:
     # A rising camera can put the hood behind a reward under the region
     # banner. Use a fixed lower row so the text never tracks a jump.
     if toast.visible and toast_age < 5.5 and next_y < TOAST_LOWER_Y and body.has_area():
-        var normal := Rect2(Vector2(toast.position.x, next_y), toast.size)
+        # Keep the lower row through the apex. Moving the text back under
+        # the feet while the camera catches up makes it cross the player twice.
+        var upper_band := Rect2(toast.position.x, 0.0, toast.size.x, next_y + toast.size.y)
         var lower := Rect2(Vector2(toast.position.x, TOAST_LOWER_Y), toast.size)
         # Leave a little extra space before switching back at the edge.
         var margin := 22.0 if toast.position.y == TOAST_LOWER_Y else 6.0
-        if normal.intersects(body.grow(margin)) and not lower.intersects(body.grow(6.0)):
+        if upper_band.intersects(body.grow(margin)) and not lower.intersects(body.grow(6.0)):
             return TOAST_LOWER_Y
     return next_y
 

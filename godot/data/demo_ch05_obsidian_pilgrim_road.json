@@ -510,6 +510,7 @@
     },
     {
       "id": "watch_tower",
+      "camera_soft_seam": "wind_ridge",
       "name": "瞭望塔",
       "floor_id": "upper",
       "floor_name": "山顶与镜池",
@@ -591,6 +592,7 @@
     },
     {
       "id": "banner_bridge",
+      "camera_soft_seam": "wind_ridge",
       "name": "旗桥",
       "floor_id": "link",
       "floor_name": "贯层通道",
@@ -711,6 +713,7 @@
     },
     {
       "id": "mirror_approach",
+      "camera_soft_seam": "wind_ridge",
       "name": "镜池前庭",
       "floor_id": "upper",
       "floor_name": "山顶与镜池",
@@ -8437,6 +8440,7 @@
     "camera_zones": [
       {
         "id": "upgrade_ch05_wind_ridge_crest",
+        "camera_soft_seam": "wind_ridge",
         "visit_rects": [
           [
             1500,

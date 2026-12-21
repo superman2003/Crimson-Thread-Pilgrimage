@@ -120,6 +120,7 @@
   "map_rooms": [
     {
       "id": "crown_antechamber",
+      "camera_soft_seam": "crown_spire",
       "name": "王冠前厅",
       "floor_id": "upper",
       "floor_name": "冠肩与前厅",
@@ -8064,7 +8065,7 @@
     "camera_zones": [
       {
         "id": "upgrade_ch06_spire_lower_nave",
-        "camera_soft_seam": "crown_spire_gallery_nave",
+        "camera_soft_seam": "crown_spire",
         "visit_rects": [
           [
             2216,
@@ -8082,7 +8083,7 @@
       },
       {
         "id": "upgrade_ch06_spire_gear_gallery",
-        "camera_soft_seam": "crown_spire_gallery_nave",
+        "camera_soft_seam": "crown_spire",
         "visit_rects": [
           [
             2216,
@@ -8100,6 +8101,7 @@
       },
       {
         "id": "upgrade_ch06_spire_pendulum_vault",
+        "camera_soft_seam": "crown_spire",
         "visit_rects": [
           [
             2216,
@@ -8117,6 +8119,7 @@
       },
       {
         "id": "upgrade_ch06_high_crown_belfry",
+        "camera_soft_seam": "crown_spire",
         "visit_rects": [
           [
             2216,

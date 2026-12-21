@@ -317,19 +317,30 @@ func moving_prompts() -> void:
     await retire(world)
 
 
-func summit_jump(world: Node, summit: Vector2, reward: String) -> void:
+func high_jump(world: Node, start: Vector2, reward: String, next_zone := "") -> void:
     # A frozen arrival cannot exercise the landing announcement or the
     # Camera2D limits. Keep both active for the whole real double jump.
     var player: CharacterBody2D = world.player
     var ui: Node = world.ui_shell
+    var camera: Camera2D = player.get_node("Camera2D")
+    var label := reward if next_zone.is_empty() else next_zone
     world.inventory_counts["double_thread_jump"] = 1
     world._sync_player_abilities()
+    if not next_zone.is_empty():
+        # Exercise the arrival layout even after the original banner expired.
+        ui.show_area_banner(String(world.config.chapter_name))
+        world._toast("arrival")
     player.set_physics_process(true)
     await frames(16)
     await RenderingServer.frame_post_draw
-    check(player.is_on_floor() and absf(player.global_position.y - summit.y) < 2.0, "stand on the summit")
-    check(ui.toast.text == reward and ui.toast.is_visible_in_tree() and ui.toast.modulate.a > 0.0, "landing cannot overwrite " + reward)
-    check(ui.area_banner.visible and ui.area_banner.modulate.a > 0.0, "region title before jumping")
+    check(player.is_on_floor() and absf(player.global_position.y - start.y) < 2.0, "start on platform " + label)
+    if next_zone.is_empty():
+        check(ui.toast.text == reward and ui.toast.is_visible_in_tree() and ui.toast.modulate.a > 0.0, "landing cannot overwrite " + reward)
+        check(ui.area_banner.visible and ui.area_banner.modulate.a > 0.0, "region title before jumping")
+    var initial_zone := String(player.room_camera.current.get("id", ""))
+    var crossed := false
+    var last_y := camera.get_screen_center_position().y
+    var max_step := 0.0
     var used_air_jump := false
     var clipped := 0
     var obscured := 0
@@ -338,6 +349,10 @@ func summit_jump(world: Node, summit: Vector2, reward: String) -> void:
         if tick == 23 or tick == 55: Input.action_release("jump")
         if tick == 25: Input.action_press("jump")
         await RenderingServer.frame_post_draw
+        var y := camera.get_screen_center_position().y
+        max_step = maxf(max_step, absf(y - last_y))
+        last_y = y
+        if player.room_camera.current.get("id") == next_zone: crossed = true
         var body := player.get_global_transform_with_canvas() * HUD_OCCLUSION.PLAYER_CLEARANCE
         if not world.get_viewport_rect().encloses(body): clipped += 1
         for control: Control in [ui.location, ui.location_rule, ui.area_banner, ui.toast]:
@@ -347,11 +362,36 @@ func summit_jump(world: Node, summit: Vector2, reward: String) -> void:
         if not player.air_jump_available: used_air_jump = true
         if tick >= 55 and player.is_on_floor(): break
     Input.action_release("jump")
-    check(used_air_jump and player.is_on_floor(), "double jump and land at " + reward)
-    check(not clipped and not obscured, "summit jump clipped=%d obscured=%d at %s" % [clipped, obscured, reward])
-    check(ui.location.is_visible_in_tree() and ui.location.modulate.a > 0.99, "floor title returns after landing")
-    print("SUMMIT_JUMP reward=", reward, " clipped=", clipped, " obscured=", obscured)
-    await place(world, summit)
+    check(used_air_jump and player.is_on_floor() and absf(player.global_position.y - start.y) < 2.0, "double jump and land at " + label)
+    check(clipped == 0 and obscured == 0, "jump clipped=%d obscured=%d at %s" % [clipped, obscured, label])
+    if next_zone.is_empty():
+        check(ui.location.is_visible_in_tree() and ui.location.modulate.a > 0.99, "floor title returns after landing")
+        print("SUMMIT_JUMP reward=", reward, " clipped=", clipped, " obscured=", obscured)
+        await place(world, start)
+    else:
+        check(crossed and initial_zone != next_zone and player.room_camera.current.get("id") == initial_zone, "cross and return from " + next_zone)
+        check(max_step <= 26.0, "camera step %.2f entering or leaving %s" % [max_step, next_zone])
+        print("HIGH_HANDOFF from=", initial_zone, " to=", next_zone, " max_step=", max_step)
+
+
+func check_high_handoffs(world: Node) -> void:
+    var routes := {
+        "ridge_west_boarding_plinth": "upgrade_ch05_wind_ridge_crest",
+        "ridge_east_boarding_plinth": "upgrade_ch05_wind_ridge_crest",
+        "spire_entry_plinth": "upgrade_ch06_spire_lower_nave",
+        "spire_nave_balcony_04": "upgrade_ch06_spire_gear_gallery",
+        "spire_gear_balcony_04": "upgrade_ch06_spire_pendulum_vault",
+        "spire_pendulum_balcony_04": "upgrade_ch06_high_crown_belfry",
+    }
+    var count := 0
+    for platform in world.config.platforms:
+        if not routes.has(platform.id): continue
+        var rect: Rect2 = world._rect2(platform.rect)
+        var start := Vector2(rect.get_center().x, rect.position.y)
+        await place(world, start - Vector2(0, 1))
+        await high_jump(world, start, "", routes[platform.id])
+        count += 1
+    check(count == (2 if String(world.config.id).contains("ch05") else 4), "all upper route handoffs covered")
 
 
 func high_route(region: String, parent_id: String, summit: Vector2, label: String) -> void:
@@ -377,7 +417,7 @@ func high_route(region: String, parent_id: String, summit: Vector2, label: Strin
         check(notice.is_visible_in_tree() and notice.modulate.a > 0.0 and not notice.text.is_empty(), "summit pickup feedback remains visible")
         check(not box.intersects(body) and world.get_viewport_rect().encloses(box), region + ": pickup notice obscures the player")
         await capture(region.left(9) + "_reward")
-        await summit_jump(world, summit, "风脊黑曜残片" if parent_id == "watch_tower" else "观冠残响")
+        await high_jump(world, summit, "风脊黑曜残片" if parent_id == "watch_tower" else "观冠残响")
     check(bounds.has_point(summit), region + ": projection must include summit")
     check(not PINS.allowed(world.story_flags, region, world.config, summit), "cannot pin an uncharted floor")
     world.ui_shell.accessibility["navigation_assist"] = false
@@ -448,6 +488,8 @@ func high_route(region: String, parent_id: String, summit: Vector2, label: Strin
         await airborne_position(world, Vector2(1560, 424), Vector2(1457, 471), "西风脊", bounds)
     else:
         await airborne_position(world, summit, Vector2(2890, -2161.5), label, bounds)
+    if DisplayServer.get_name() != "headless":
+        await check_high_handoffs(world)
     await retire(world)
 
 func airborne_position(world: Node, platform: Vector2, gap: Vector2, label: String, bounds: Rect2) -> void:
