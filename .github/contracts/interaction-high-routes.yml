@@ -9,6 +9,7 @@ on:
       - 'godot/scripts/level_boss.gd'
       - 'godot/scripts/level_props.gd'
       - 'godot/scripts/hud_occlusion.gd'
+      - 'godot/scripts/kinetic_obsidian_crown.gd'
       - 'godot/scripts/pogo_bell.gd'
       - 'godot/scripts/level_interaction.gd'
       - 'godot/scripts/main_level.gd'
@@ -81,6 +82,7 @@ jobs:
           if grep -E '^(SCRIPT ERROR|ERROR|USER ERROR):' "$log"; then exit 1; fi
           grep -E '^MOVING_PROMPTS samples=[1-9][0-9]* conflicts=0' "$log"
           grep -E '^CROSSING_INPUTS presses=6$' "$log"
+          test "$(grep -c '^SUMMIT_JUMP .* clipped=0 obscured=0$' "$log")" -eq 2
           grep -E '^INTERACTION_SURVEY checks=[1-9][0-9]* failures=0' "$log"
       - name: Play the foundry route and both Knight attacks
         if: ${{ !cancelled() }}

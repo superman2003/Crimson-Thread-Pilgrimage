@@ -111,6 +111,8 @@ func _process(_delta: float) -> void:
     if kind=="history" and area.get("seen") is bool:recorded=bool(area.get("seen"))
     interaction_caption=caption_for(kind,String(area.get_meta("label","")),key_hint,recorded,symbol,gate_state) if nearby and not key_hint.is_empty() else ""
     if nearby:
+        if not interaction_caption.is_empty():
+            host.ui_shell.remember_interaction_prompt(area)
         host._show_first_interaction_hint(area)
     # Off-route plaques remain discoverable across every region without
     # outshining the active prompt. Only the sign artwork is dimmed when

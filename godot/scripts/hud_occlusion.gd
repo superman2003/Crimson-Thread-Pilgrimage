@@ -13,6 +13,14 @@ const PLAYER_RECT := Rect2(-24, -92, 48, 96)
 const PLAYER_CLEARANCE := Rect2(-45, -106, 90, 115)
 const CAPTION_MARGIN := 6.0
 
+# The room name and its decorative rule share one fade. Distance, rather
+# than elapsed time, also clears the title during a fast jump or camera cut.
+static func title_alpha(title: Rect2, body: Rect2) -> float:
+	if not body.has_area():
+		return 1.0
+	var gap := (title.get_center() - body.get_center()).abs() - (title.size + body.size) * 0.5
+	return smoothstep(CAPTION_MARGIN, 42.0, maxf(gap.x, gap.y))
+
 # Keep the sign's authored anchor and collision intact. Lay out only its text
 # in viewport space so scaled signs and the history label keep the same gap.
 static func clear_player(canvas: CanvasItem, rect: Rect2, player: Node2D, local_frame := Rect2()) -> Rect2:

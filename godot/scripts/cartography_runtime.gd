@@ -960,9 +960,15 @@ static func render(level: Node) -> void:
         marker.add_theme_color_override("font_color", SURFACE.GOLD if record.open else SURFACE.CLOSED)
         host.add_child(marker)
     # Position is a navigation aid, not a newly inked room outline.
-    var current: Dictionary=level._room_for_position(level.player.global_position)
+    var current: Dictionary = level._room_for_position(level.player.global_position)
+    var position_room := String(current.get("id", ""))
+    # Jumps and drops can cross a gap between visit rectangles. As in
+    # LevelRooms, retain the last room only for eligibility. Project the
+    # live coordinates, and never fall back from an actual hidden room.
+    if current.is_empty() and bounds.has_point(level.player.global_position) and "current_room_id" in level:
+        position_room = level.current_room_id
     var positioned := shows_position(level)
-    if positioned and ids.has(String(current.get("id",""))):
+    if positioned and ids.has(position_room):
         var dot:=Label.new()
         dot.mouse_filter=Control.MOUSE_FILTER_IGNORE
         dot.name="SurveyPlayerMarker"

@@ -317,6 +317,43 @@ func moving_prompts() -> void:
     await retire(world)
 
 
+func summit_jump(world: Node, summit: Vector2, reward: String) -> void:
+    # A frozen arrival cannot exercise the landing announcement or the
+    # Camera2D limits. Keep both active for the whole real double jump.
+    var player: CharacterBody2D = world.player
+    var ui: Node = world.ui_shell
+    world.inventory_counts["double_thread_jump"] = 1
+    world._sync_player_abilities()
+    player.set_physics_process(true)
+    await frames(16)
+    await RenderingServer.frame_post_draw
+    check(player.is_on_floor() and absf(player.global_position.y - summit.y) < 2.0, "stand on the summit")
+    check(ui.toast.text == reward and ui.toast.is_visible_in_tree() and ui.toast.modulate.a > 0.0, "landing cannot overwrite " + reward)
+    check(ui.area_banner.visible and ui.area_banner.modulate.a > 0.0, "region title before jumping")
+    var used_air_jump := false
+    var clipped := 0
+    var obscured := 0
+    Input.action_press("jump")
+    for tick in 110:
+        if tick == 23 or tick == 55: Input.action_release("jump")
+        if tick == 25: Input.action_press("jump")
+        await RenderingServer.frame_post_draw
+        var body := player.get_global_transform_with_canvas() * HUD_OCCLUSION.PLAYER_CLEARANCE
+        if not world.get_viewport_rect().encloses(body): clipped += 1
+        for control: Control in [ui.location, ui.location_rule, ui.area_banner, ui.toast]:
+            if not control.is_visible_in_tree() or control.modulate.a <= 0.01: continue
+            var box := control.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, control.size)
+            if box.intersects(body): obscured += 1
+        if not player.air_jump_available: used_air_jump = true
+        if tick >= 55 and player.is_on_floor(): break
+    Input.action_release("jump")
+    check(used_air_jump and player.is_on_floor(), "double jump and land at " + reward)
+    check(not clipped and not obscured, "summit jump clipped=%d obscured=%d at %s" % [clipped, obscured, reward])
+    check(ui.location.is_visible_in_tree() and ui.location.modulate.a > 0.99, "floor title returns after landing")
+    print("SUMMIT_JUMP reward=", reward, " clipped=", clipped, " obscured=", obscured)
+    await place(world, summit)
+
+
 func high_route(region: String, parent_id: String, summit: Vector2, label: String) -> void:
     var world: Node = await fixture(region)
     var journal := JOURNAL.region(world.story_flags, region)
@@ -340,6 +377,7 @@ func high_route(region: String, parent_id: String, summit: Vector2, label: Strin
         check(notice.is_visible_in_tree() and notice.modulate.a > 0.0 and not notice.text.is_empty(), "summit pickup feedback remains visible")
         check(not box.intersects(body) and world.get_viewport_rect().encloses(box), region + ": pickup notice obscures the player")
         await capture(region.left(9) + "_reward")
+        await summit_jump(world, summit, "风脊黑曜残片" if parent_id == "watch_tower" else "观冠残响")
     check(bounds.has_point(summit), region + ": projection must include summit")
     check(not PINS.allowed(world.story_flags, region, world.config, summit), "cannot pin an uncharted floor")
     world.ui_shell.accessibility["navigation_assist"] = false
@@ -399,22 +437,63 @@ func high_route(region: String, parent_id: String, summit: Vector2, label: Strin
     world.world_map_view = true
     world._refresh_map_overlay()
     await frames(5)
-    const ATLAS := preload("res://scripts/world_atlas.gd")
-    var layout := ATLAS.frame(world.map_draw_root.size)
-    var anchor := ATLAS.project(world.player_world_position(), layout)
-    var dot: Label = world.map_draw_root.get_node_or_null("WorldSurveyPlayer")
-    check(dot != null and (dot.position+Vector2(6,9)).is_equal_approx(anchor), "world view agrees with upper route")
+    var anchor := check_world_marker(world, label)
     var title: Label = world.map_draw_root.get_node("WorldRegion_" + region)
     check(title.get_rect().end.y < anchor.y - 8.0, "world region title clears the summit")
     await capture(region.left(9) + "_atlas")
     world._close_overlays()
+    # Measured while stepping off the west perch and double-jumping above
+    # the altar. Neither air gap should become a new surveyable room.
+    if parent_id == "watch_tower":
+        await airborne_position(world, Vector2(1560, 424), Vector2(1457, 471), "西风脊", bounds)
+    else:
+        await airborne_position(world, summit, Vector2(2890, -2161.5), label, bounds)
     await retire(world)
+
+func airborne_position(world: Node, platform: Vector2, gap: Vector2, label: String, bounds: Rect2) -> void:
+    await place(world, platform)
+    var region := String(world.config.id)
+    var notes := JOURNAL.region(world.story_flags, region).duplicate(true)
+    var previous := String(world.current_room_id)
+    check(world.ui_shell.location.text == label, "starting floor at " + label)
+    await place(world, gap)
+    check(world._room_for_position(gap).is_empty() and world.current_room_id == previous, "seam retains the last visited room")
+    check(world.ui_shell.location.text == label, "keep the airborne floor name at " + label)
+    world.world_map_view = false
+    world._toggle_map()
+    await frames(3)
+    check_marker(world, gap, bounds)
+    world.world_map_view = true
+    world._refresh_map_overlay()
+    await frames(3)
+    check_world_marker(world, label + " (airborne)")
+    # The last room never substitutes for a navigation aid.
+    check(world.build_system.equip_family_slot("", "travel_accessory", 0).ok, "remove compass")
+    world._refresh_map_overlay()
+    check(not world.map_draw_root.has_node("WorldSurveyPlayer"), "no airborne atlas marker without compass")
+    world.world_map_view = false
+    world._refresh_map_overlay()
+    check(not world.map_draw_root.has_node("SurveyPlayerMarker"), "no airborne regional marker without compass")
+    world.ui_shell.accessibility["navigation_assist"] = true
+    world._refresh_map_overlay()
+    check_marker(world, gap, bounds)
+    world._close_overlays()
+    check(JOURNAL.region(world.story_flags, region) == notes and not PINS.allowed(world.story_flags, region, world.config, gap), "air gaps cannot grant ink or pins")
+    await place(world, platform)
+    check(world.ui_shell.location.text == label, "floor after landing at " + label)
+
+func check_world_marker(world: Node, label: String) -> Vector2:
+    const ATLAS := preload("res://scripts/world_atlas.gd")
+    var anchor := ATLAS.project(world.player_world_position(), ATLAS.frame(world.map_draw_root.size))
+    var dot: Label = world.map_draw_root.get_node_or_null("WorldSurveyPlayer")
+    check(dot != null and (dot.position + Vector2(6, 9)).is_equal_approx(anchor), "world view follows the player at " + label)
+    return anchor
 
 func check_marker(world: Node, point: Vector2, bounds: Rect2) -> void:
     var dot: Label = world.map_draw_root.get_node_or_null("SurveyPlayerMarker")
     # Gusts can nudge the actor horizontally after arrival. Compare to the
     # actual position used by the renderer, not the requested placement.
-    check(world.player.global_position.distance_to(point) < 14.0, "left the summit test platform")
+    check(world.player.global_position.distance_to(point) < 14.0, "left the map test position")
     var expected: Vector2 = world._map_world_to_overlay(world.player.global_position, bounds, world.map_draw_root.size)
     check(dot != null and (dot.position+Vector2(6,9)).is_equal_approx(expected), "position missing or projected to wrong floor: "+str(point))
 

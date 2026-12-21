@@ -277,8 +277,7 @@ static func show_first_interaction_hint(level: Node, area: Area2D) -> void:
     if is_instance_valid(ui):
         # Keep pickup, save failure and other real feedback. A displaced hint
         # is still unseen and can be taught after the notice expires.
-        var showing_feedback: bool = ui.toast_age < 5.5 and not ui.toast.text.is_empty()
-        if showing_feedback and ui.toast.text != ui.opening_lesson_text and ui.toast.text != ui.interaction_lesson.get("text", ""):
+        if ui.has_active_feedback():
             return
     level.story_flags[flag] = true
     level._toast(String(hints[kind]))

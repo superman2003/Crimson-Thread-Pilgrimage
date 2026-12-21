@@ -110,6 +110,9 @@ var opening_lesson_stage := ""
 var opening_lesson_text := ""
 # A first-use hint belongs to one interaction, not to the whole toast lifetime.
 var interaction_lesson: Dictionary = {}
+# Kept on this region's HUD so a handover also switches the visible prompt.
+var _prompted_interactable: Area2D
+var _interaction_prompt_frame := -2
 var last_toast := ""
 var audio_save_toast := ""
 var settings_sliders: Dictionary={}
@@ -1093,7 +1096,17 @@ func _refresh_currency_hud(delta: float) -> void:
             currency.add_theme_color_override("font_color", tint)
 
 
-func _compute_toast_y() -> float:
+func _player_hud_rect() -> Rect2:
+    if level.active_overlay != "":
+        return Rect2()
+    var actor := level.get("player") as Node2D
+    if not is_instance_valid(actor) or not actor.is_inside_tree():
+        return Rect2()
+    var local := get_global_transform_with_canvas().affine_inverse() * actor.get_global_transform_with_canvas()
+    return local * HUD_OCCLUSION.PLAYER_CLEARANCE
+
+
+func _compute_toast_y(body: Rect2) -> float:
     var next_y := TOAST_BASE_Y
     var tree := get_tree()
     if tree != null and tree.root != null:
@@ -1129,18 +1142,30 @@ func _compute_toast_y() -> float:
         next_y = maxf(next_y, intro_bottom + 8.0)
     # A rising camera can put the hood behind a reward under the region
     # banner. Use a fixed lower row so the text never tracks a jump.
-    if toast.visible and toast_age < 5.5 and next_y < TOAST_LOWER_Y and level.active_overlay == "":
-        var actor := level.get("player") as Node2D
-        if is_instance_valid(actor) and actor.is_inside_tree():
-            var local := get_global_transform_with_canvas().affine_inverse() * actor.get_global_transform_with_canvas()
-            var body := local * HUD_OCCLUSION.PLAYER_CLEARANCE
-            var normal := Rect2(Vector2(toast.position.x, next_y), toast.size)
-            var lower := Rect2(Vector2(toast.position.x, TOAST_LOWER_Y), toast.size)
-            # Leave a little extra space before switching back at the edge.
-            var margin := 22.0 if toast.position.y == TOAST_LOWER_Y else 6.0
-            if normal.intersects(body.grow(margin)) and not lower.intersects(body.grow(6.0)):
-                return TOAST_LOWER_Y
+    if toast.visible and toast_age < 5.5 and next_y < TOAST_LOWER_Y and body.has_area():
+        var normal := Rect2(Vector2(toast.position.x, next_y), toast.size)
+        var lower := Rect2(Vector2(toast.position.x, TOAST_LOWER_Y), toast.size)
+        # Leave a little extra space before switching back at the edge.
+        var margin := 22.0 if toast.position.y == TOAST_LOWER_Y else 6.0
+        if normal.intersects(body.grow(margin)) and not lower.intersects(body.grow(6.0)):
+            return TOAST_LOWER_Y
     return next_y
+
+
+func remember_interaction_prompt(area: Area2D) -> void:
+    _prompted_interactable = area
+    _interaction_prompt_frame = Engine.get_process_frames()
+
+
+func previous_interaction_prompt() -> Area2D:
+    if _interaction_prompt_frame == Engine.get_process_frames() - 1 and is_instance_valid(_prompted_interactable):
+        return _prompted_interactable
+    return null
+
+
+func has_active_feedback() -> bool:
+    return toast_age < 5.5 and not toast.text.is_empty() and toast.text != opening_lesson_text \
+        and toast.text != interaction_lesson.get("text", "")
 
 
 func _retire_stale_interaction_lesson() -> void:
@@ -1175,17 +1200,28 @@ func _refresh_location_and_toast(delta: float, bindings_changed: bool = true) ->
     var next_loc := String(room.get("name", room.get("label", level.config.get("chapter_name", "绯线巡礼"))))
     if room.has("survey_extensions") and is_instance_valid(level.player):
         var section := preload("res://scripts/pilgrimage_cartography.gd").segment_index(room, level.player.global_position)
-        if section >= 0: next_loc = String(room.survey_extensions[section])
+        if section >= 0:
+            next_loc = String(room.survey_extensions[section])
+        elif room.survey_extensions.has(location.text) and not level._room_contains_position(room, level.player.global_position):
+            # A jump beyond the visit rectangles is not a return downstairs.
+            next_loc = location.text
     if location.text != next_loc:
         location.text = next_loc
     _refresh_area_banner(delta)
+    var body := _player_hud_rect()
+    var title_alpha := HUD_OCCLUSION.title_alpha(location_rule.get_rect(), body)
+    location.modulate.a = title_alpha
+    location_rule.modulate.a = title_alpha
+    if is_instance_valid(area_banner) and area_banner.visible:
+        # Combine with the banner's own entrance/exit without resetting it.
+        area_banner.modulate.a *= HUD_OCCLUSION.title_alpha(area_banner.get_rect(), body)
     toast_age += delta
     if toast.text != last_toast:
         last_toast = toast.text
         toast_age = 0
     var suppress_arrival_toast := (_area_banner_active or _area_banner_pending) and not _area_banner_title_text.is_empty() and toast.text == _area_banner_title_text
     toast.visible = not toast.text.is_empty() and not suppress_arrival_toast
-    toast.position.y = _compute_toast_y()
+    toast.position.y = _compute_toast_y(body)
     toast.modulate.a = clampf(5.5 - toast_age, 0, 1)
     # Interaction is shown at the object by WorldWayfinding.
     prompt.visible = false
