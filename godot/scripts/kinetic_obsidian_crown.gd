@@ -1907,6 +1907,11 @@ func _physics_process(delta: float) -> void:
 	if not belfry_announced and belfry_rect.has_area() and not belfry_title.is_empty() and is_instance_valid(player) and is_instance_valid(host):
 		if player.is_on_floor() and absf(player.global_position.x - belfry_rect.get_center().x) <= belfry_rect.size.x * 0.5 + 16.0 and absf(player.global_position.y - belfry_rect.position.y) <= 18.0:
 			belfry_announced = true
+			# The floor name already identifies the altar. Its first landing
+			# can coincide with the pickup or a save error on the same tick.
+			var ui := host.get("ui_shell") as Node
+			if is_instance_valid(ui) and (ui.has_active_feedback() or ui.location.text == belfry_title):
+				return
 			if host.has_method("_toast"):
 				host._toast(belfry_title)
 

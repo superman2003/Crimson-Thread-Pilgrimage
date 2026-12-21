@@ -273,8 +273,16 @@ static func show_first_interaction_hint(level: Node, area: Area2D) -> void:
         "death_cache": "按 %s 取回遗落物资。" % key}
     if not hints.has(kind):
         return
+    var ui: Node = level.ui_shell
+    if is_instance_valid(ui):
+        # Keep pickup, save failure and other real feedback. A displaced hint
+        # is still unseen and can be taught after the notice expires.
+        if ui.has_active_feedback():
+            return
     level.story_flags[flag] = true
     level._toast(String(hints[kind]))
+    if is_instance_valid(ui):
+        ui.interaction_lesson = {"target": area.get_instance_id(), "binding": key, "text": ui.toast.text}
     level._save_world()
 
 
@@ -331,6 +339,9 @@ static func update_first_journey_hint(level: Node) -> void:
         lesson = "dash"
         text = "按 %s 冲刺越过缺口；空中也能使用。" % level.ui_shell._short_binding("dash")
     elif level.current_room_id in ["first_bell_shrine", "maze_respite", "pre_boss_shrine"] and level.player.hp == level.player.max_hp and level.build_system != null and not bool(level.story_flags.get("tutorial_action_seen_tool", false)):
+        var focus: Area2D = level.LEVEL_INTERACTION.cached_interaction_target(level)
+        if focus != null and String(focus.get_meta("kind", "")) != "save_point":
+            return
         var tool_id := String(level.build_system.state.get("tool", ""))
         if tool_id.is_empty() or int(level.build_system.state.get("tool_counts", {}).get(tool_id, 0)) <= 0 or not first_journey_heal_safe(level):
             return
@@ -340,9 +351,9 @@ static func update_first_journey_hint(level: Node) -> void:
         return
     level.story_flags["tutorial_action_seen_" + lesson] = true
     level._toast(text)
+    ui.opening_lesson_text = text
     if not stage.is_empty() and lesson == stage:
         ui.opening_lesson_stage = stage
-        ui.opening_lesson_text = text
     level._save_world()
 
 

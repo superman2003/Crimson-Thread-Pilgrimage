@@ -95,7 +95,16 @@ func run() -> void:
 	if npc == null or not await walk_to_x(2540.0, "old-king tongue"):
 		finish()
 		return
+	# walk_to_x resumes before the signs process the new position. On the
+	# boundary the last displayed prompt still belongs to the nearby shrine.
+	await tick()
+	var sign := npc.get_node_or_null("Wayfinding")
+	check(is_instance_valid(sign) and sign.is_visible_in_tree() and sign.nearby
+		and not sign.interaction_caption.is_empty() and scene.interaction_target() == npc,
+		"the displayed interaction belongs to the old king before pressing")
+	var checkpoint := String(scene.active_save_point_id)
 	await press("interact")
+	check(scene.active_save_point_id == checkpoint, "talking never activates the adjacent checkpoint")
 	check(scene.active_overlay == "dialogue" and scene.ui_shell.dialogue_area == npc, "live interaction opens the vault NPC dialogue")
 	if scene.active_overlay == "dialogue":
 		scene.ui_shell._topic("route")

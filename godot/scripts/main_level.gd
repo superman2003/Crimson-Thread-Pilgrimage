@@ -904,7 +904,8 @@ func _poll_overlay_and_action_shortcuts() -> void:
             if bool(tool_res.get("ok", false)):
                 _play_sfx("ui_menu_move_2", -5.0)
     if Input.is_action_just_pressed("interact"):
-        _try_interact()
+        # Physics may already have carried the player over a prompt boundary.
+        _try_interact(ui_shell.previous_interaction_prompt() if is_instance_valid(ui_shell) else null)
 
 
 func _tick_player_world_state(delta: float) -> void:
@@ -2023,8 +2024,8 @@ func _can_interact_with_world(allow_dialogue: bool = false) -> bool:
     return LEVEL_INTERACTION.can_interact_with_world(self, allow_dialogue)
 
 
-func _try_interact() -> void:
-    LEVEL_INTERACTION.try_interact(self)
+func _try_interact(pressed_target: Area2D = null) -> void:
+    LEVEL_INTERACTION.try_interact(self, pressed_target)
 
 
 func interaction_target(prompt_candidate: Area2D = null) -> Area2D:

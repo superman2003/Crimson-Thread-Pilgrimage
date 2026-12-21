@@ -51,6 +51,11 @@ static func owner_room(config: Dictionary, area: Rect2) -> Dictionary:
 		if rect.encloses(area) and rect.get_area() < best_area:
 			best = room
 			best_area = rect.get_area()
+		if room.has("survey_extensions"):
+			for extra in JOURNAL.extension_rects(room):
+				if extra.encloses(area) and extra.get_area() < best_area:
+					best = room
+					best_area = extra.get_area()
 	return best
 
 static func visible(flags: Dictionary, region_id: String, config: Dictionary, area: Rect2) -> bool:

@@ -479,7 +479,8 @@ static func make_boss_door(level: Node, data: Dictionary) -> Area2D:
     var visual := ChapterBossGateVisual.new()
     visual.name = "BossGateVisual"
     visual.configure(_theme_id_for_level(level), false, false)
-    visual.z_index = 6
+    # Door art sits behind both the idle body (0) and far running foot (-10).
+    visual.z_index = -12
     area.add_child(visual)
     area.set_meta("boss_gate_visual_theme", visual.theme_id)
     return area
@@ -522,7 +523,7 @@ static func chapter_exit(level: Node, data: Dictionary) -> void:
     var visual := ChapterBossGateVisual.new()
     visual.name = "ChapterExitVisual"
     visual.configure(_theme_id_for_level(level), true, kind != "chapter_exit")
-    visual.z_index = 7
+    visual.z_index = -12
     area.add_child(visual)
 
     var glow := ChapterExitGlow.new()
@@ -533,7 +534,7 @@ static func chapter_exit(level: Node, data: Dictionary) -> void:
     glow.points = PackedVector2Array([
         Vector2(-36, -52), Vector2(36, -52), Vector2(46, 0), Vector2(30, 54), Vector2(-30, 54), Vector2(-46, 0)
     ])
-    glow.z_index = 8
+    glow.z_index = -11
     area.add_child(glow)
 
     level._add_wayfinding(area)
@@ -549,6 +550,9 @@ static func make_save_point(level: Node, data: Dictionary) -> Area2D:
     var area := Area2D.new()
     area.name = String(data.get("id", "save_point"))
     area.position = level._vec2(data.get("position", level.active_spawn))
+    # Keep the warmth, plinth, halo and bell in order between rock (-5)
+    # and the player (0). Wayfinding text uses its own absolute layer.
+    area.z_index = -3
     area.set_meta("kind", "save_point")
     if data.has("sign_caption_lift"):
         area.set_meta("sign_caption_lift", data.sign_caption_lift)
@@ -573,7 +577,7 @@ static func make_save_point(level: Node, data: Dictionary) -> Area2D:
         Vector2(32, 28)
     ])
     pedestal.color = Color(0.13, 0.22, 0.20, 0.94)
-    pedestal.z_index = 5
+    pedestal.z_index = 0
     area.add_child(pedestal)
 
     var marker := Sprite2D.new()
@@ -583,7 +587,7 @@ static func make_save_point(level: Node, data: Dictionary) -> Area2D:
     marker.scale = Vector2(2.9, 2.9)
     marker.modulate = Color(0.70, 1.0, 0.82, 0.84) if bool(data.get("hidden", false)) else Color(0.92, 1.0, 0.62, 1.0)
     level._apply_original_prop(marker,"rest_root" if bool(data.get("hidden",false)) else "rest_bell",118)
-    marker.z_index = 8
+    marker.z_index = 2
     area.add_child(marker)
 
     var hidden := bool(data.get("hidden", false))
@@ -591,7 +595,7 @@ static func make_save_point(level: Node, data: Dictionary) -> Area2D:
     ring.name = "SavePointHalo"
     ring.width = 3.0
     ring.closed = true
-    ring.z_index = 6
+    ring.z_index = 1
     ring.points = PackedVector2Array([
         Vector2(-24, 8), Vector2(-10, -13), Vector2(12, -15), Vector2(27, 7), Vector2(10, 24), Vector2(-14, 22)
     ])
@@ -697,7 +701,7 @@ static func make_npc(level: Node, data: Dictionary) -> Area2D:
         sprite.play("idle")
         sprite.scale=Vector2.ONE*float(art_data.get("visual_scale",.3))
         sprite.position=level._vec2(art_data.get("visual_offset",[0,-24]))
-        sprite.z_index=3
+        sprite.z_index = -1
         area.add_child(sprite)
     area.add_to_group("interactable")
     area.set_meta("portrait_id",art_id)

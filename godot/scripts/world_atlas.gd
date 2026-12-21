@@ -122,6 +122,14 @@ static func render(level: Node) -> void:
             outline.mouse_filter = Control.MOUSE_FILTER_PASS
             outline.draw_ink = false
             outline.detailed = detailed
+            if room.has("survey_extensions"):
+                # The Crown spire rises above the region origin. Keep its
+                # title clear of the tower and the compass at the summit.
+                for extension in JOURNAL.extension_rects(room):
+                    var top := project(COORD.to_world(id, extension.position), layout).y
+                    title.position.y = minf(title.position.y, top - title.size.y - 4.0)
+                for part in JOURNAL.pending_extensions(flags, id, room):
+                    surface.base_rooms.append(Rect2(project(COORD.to_world(id, part.position), layout), part.size * layout.scale))
             var footprint := Rect2(outline.position, outline.size)
             if not detailed: surface.base_rooms.append(footprint)
             elif JOURNAL.charted_whole(flags, id, room): surface.charted_rooms.append(footprint)

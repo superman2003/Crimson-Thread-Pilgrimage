@@ -1,0 +1,111 @@
+name: Interaction prompts, high route maps and combat checks
+
+on:
+  pull_request:
+    paths:
+      - 'godot/scripts/interaction_survey_validation.gd'
+      - 'godot/scripts/level_world_start.gd'
+      - 'godot/scripts/level_hud.gd'
+      - 'godot/scripts/level_boss.gd'
+      - 'godot/scripts/level_props.gd'
+      - 'godot/scripts/hud_occlusion.gd'
+      - 'godot/scripts/kinetic_obsidian_crown.gd'
+      - 'godot/scripts/pogo_bell.gd'
+      - 'godot/scripts/level_interaction.gd'
+      - 'godot/scripts/main_level.gd'
+      - 'godot/scripts/pilgrimage_interface.gd'
+      - 'godot/scripts/world_wayfinding.gd'
+      - 'godot/scripts/scene_history_prop.gd'
+      - 'godot/scripts/world_passage.gd'
+      - 'godot/scripts/room_camera.gd'
+      - 'godot/scripts/pilgrimage_cartography.gd'
+      - 'godot/scripts/cartography_runtime.gd'
+      - 'godot/scripts/survey_map_knowledge.gd'
+      - 'godot/scripts/map_player_pins.gd'
+      - 'godot/scripts/world_atlas.gd'
+      - 'godot/scripts/combat_validation.gd'
+      - 'godot/scripts/world_damage_route_playback.gd'
+      - 'godot/scripts/world_second_order_playback.gd'
+      - 'godot/scripts/world_camp_route_playback.gd'
+      - 'tools/run_camp_route.py'
+      - 'godot/scripts/player_attack.gd'
+      - 'godot/scripts/rain_foundry_quality_probe.gd'
+      - 'godot/scenes/Player.tscn'
+      - 'godot/data/demo_ch05_obsidian_pilgrim_road.json'
+      - 'godot/data/demo_ch06_silent_crown_core.json'
+      - '.github/contracts/interaction-high-routes.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: interaction-high-routes-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Hydrate runtime assets
+        run: git lfs pull --include='godot/assets/**'
+      - name: Install Godot 4.6.1 and software GL support
+        run: |
+          GH_TOKEN="${{ github.token }}" gh release download 4.6.1-stable -R godotengine/godot -p "Godot_v4.6.1-stable_linux.x86_64.zip" -O "$RUNNER_TEMP/godot.zip" --clobber || curl --fail --location --retry 8 --retry-delay 15 --retry-all-errors --connect-timeout 30 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/4.6.1-stable/Godot_v4.6.1-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+      - name: Import project resources
+        run: |
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          python3 tools/run_godot_import.py --engine "$engine" --recovery-mode --timeout 600 --log-dir "$RUNNER_TEMP/interaction-logs/import"
+      - name: Check actual down-slash contact and recovery
+        run: |
+          set -euo pipefail
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          mkdir -p "$RUNNER_TEMP/interaction-logs"
+          log="$RUNNER_TEMP/interaction-logs/combat_validation.log"
+          timeout 240 "$engine" --headless --fixed-fps 60 --audio-driver Dummy --path godot --script res://scripts/combat_validation.gd 2>&1 | tee "$log"
+          if grep -E '^(SCRIPT ERROR|ERROR|USER ERROR):' "$log"; then exit 1; fi
+          grep -E '^COMBAT_VALIDATION_PASS' "$log"
+      - name: Check prompt clearance, survey sections and save roundtrip
+        if: ${{ !cancelled() }}
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -euo pipefail
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          mkdir -p "$RUNNER_TEMP/interaction-logs"
+          log="$RUNNER_TEMP/interaction-logs/interaction_survey_validation.log"
+          timeout 480 xvfb-run -a "$engine" --rendering-method gl_compatibility --fixed-fps 60 --audio-driver Dummy --path godot --script res://scripts/interaction_survey_validation.gd 2>&1 | tee "$log"
+          if grep -E '^(SCRIPT ERROR|ERROR|USER ERROR):' "$log"; then exit 1; fi
+          grep -E '^MOVING_PROMPTS samples=[1-9][0-9]* conflicts=0' "$log"
+          grep -E '^CROSSING_INPUTS presses=6$' "$log"
+          test "$(grep -c '^SUMMIT_JUMP .* clipped=0 obscured=0$' "$log")" -eq 2
+          test "$(grep -c '^HIGH_HANDOFF from=.* to=.* max_step=' "$log")" -eq 6
+          grep -E '^INTERACTION_SURVEY checks=[1-9][0-9]* failures=0' "$log"
+      - name: Play the foundry route and both Knight attacks
+        if: ${{ !cancelled() }}
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -euo pipefail
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          mkdir -p "$RUNNER_TEMP/interaction-logs"
+          log="$RUNNER_TEMP/interaction-logs/rain_foundry_quality_probe.log"
+          timeout 240 xvfb-run -a "$engine" --rendering-method gl_compatibility --fixed-fps 60 --audio-driver Dummy --path godot --script res://scripts/rain_foundry_quality_probe.gd 2>&1 | tee "$log"
+          if grep -E '^(SCRIPT ERROR|ERROR|USER ERROR):' "$log"; then exit 1; fi
+          grep -E '^FOUNDRY_QUALITY valid=true' "$log"
+      - name: Play to the obsidian camp and restore from the earned save
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          python3 tools/run_camp_route.py --engine "$engine" --output "$RUNNER_TEMP/interaction-logs/camp"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: interaction-high-routes-logs
+          path: ${{ runner.temp }}/interaction-logs
+          if-no-files-found: ignore

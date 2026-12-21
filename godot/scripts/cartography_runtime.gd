@@ -735,6 +735,9 @@ static func region_bounds(level: Node) -> Rect2:
         var rect := room_rect(room)
         if rect.size.x <= 0 or rect.size.y <= 0: continue
         bounds = rect if bounds.size == Vector2.ZERO else bounds.merge(rect)
+        if room.has("survey_extensions"):
+            for extension in JOURNAL.extension_rects(room):
+                bounds = bounds.merge(extension)
     return bounds.grow(180)
 
 static func terrain_polygons(level: Node) -> Array[PackedVector2Array]:
@@ -872,6 +875,10 @@ static func render(level: Node) -> void:
     for room in rooms:
         var room_id:=String(room.id)
         var detailed:=JOURNAL.charted(level.story_flags,id,room_id)
+        if room.has("survey_extensions"):
+            for part in JOURNAL.pending_extensions(level.story_flags, id, room):
+                var start: Vector2 = level._map_world_to_overlay(part.position, bounds, draw_size)
+                surface.base_rooms.append(Rect2(start, level._map_world_to_overlay(part.end, bounds, draw_size) - start))
         var map_rect: Rect2=room_rect(room)
         var top_left: Vector2=level._map_world_to_overlay(map_rect.position,bounds,draw_size)
         var rect:=Rect2(top_left,level._map_world_to_overlay(map_rect.end,bounds,draw_size)-top_left)
@@ -901,6 +908,17 @@ static func render(level: Node) -> void:
                     continue
                 for part in parts:
                     surface.terrain.append_array(Geometry2D.intersect_polygons(points,rect_polygon(part)))
+            # Base contours are normalized to the original small room.
+            # Project the actual high platforms only on recorded floors.
+            for extension in JOURNAL.extension_rects(room):
+                if not JOURNAL.charted_at(level.story_flags, id, room, extension.get_center()): continue
+                var clip := rect_polygon(extension)
+                for polygon in terrain:
+                    for fragment in Geometry2D.intersect_polygons(polygon, clip):
+                        var projected := PackedVector2Array()
+                        for point in fragment:
+                            projected.append(level._map_world_to_overlay(point, bounds, draw_size))
+                        surface.terrain.append(projected)
         outline.set_meta("charted_sections",parts.size())
         outline.mouse_filter=Control.MOUSE_FILTER_PASS
         preload("res://scripts/map_room_context.gd").bind_room(level,outline,level.config,id,room_id)
@@ -942,9 +960,15 @@ static func render(level: Node) -> void:
         marker.add_theme_color_override("font_color", SURFACE.GOLD if record.open else SURFACE.CLOSED)
         host.add_child(marker)
     # Position is a navigation aid, not a newly inked room outline.
-    var current: Dictionary=level._room_for_position(level.player.global_position)
+    var current: Dictionary = level._room_for_position(level.player.global_position)
+    var position_room := String(current.get("id", ""))
+    # Jumps and drops can cross a gap between visit rectangles. As in
+    # LevelRooms, retain the last room only for eligibility. Project the
+    # live coordinates, and never fall back from an actual hidden room.
+    if current.is_empty() and bounds.has_point(level.player.global_position) and "current_room_id" in level:
+        position_room = level.current_room_id
     var positioned := shows_position(level)
-    if positioned and ids.has(String(current.get("id",""))):
+    if positioned and ids.has(position_room):
         var dot:=Label.new()
         dot.mouse_filter=Control.MOUSE_FILTER_IGNORE
         dot.name="SurveyPlayerMarker"

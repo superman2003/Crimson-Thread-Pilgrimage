@@ -29,6 +29,7 @@ const LOCK_AMBER := Color(0.86, 0.63, 0.32, 0.94)
 const DISTANT_SIGN_ALPHA := 0.63
 ## Same layer the proximity pictograms of shrines and people use.
 const CAPTION_Z := 20
+const HUD_OCCLUSION := preload("res://scripts/hud_occlusion.gd")
 var host: Node
 var area: Area2D
 var symbol := "rest"
@@ -42,6 +43,8 @@ var mount := "post"
 var interaction_caption := ""
 var caption_lift := 0.0
 var _last_state: Array = []
+var _last_actor_anchor := Vector2.INF
+var _last_sign_anchor := Vector2.INF
 var _prompt_box: StyleBoxFlat
 const FONT := preload("res://assets/fonts/GlobalTypeface.otf")
 
@@ -108,6 +111,8 @@ func _process(_delta: float) -> void:
     if kind=="history" and area.get("seen") is bool:recorded=bool(area.get("seen"))
     interaction_caption=caption_for(kind,String(area.get_meta("label","")),key_hint,recorded,symbol,gate_state) if nearby and not key_hint.is_empty() else ""
     if nearby:
+        if not interaction_caption.is_empty():
+            host.ui_shell.remember_interaction_prompt(area)
         host._show_first_interaction_hint(area)
     # Off-route plaques remain discoverable across every region without
     # outshining the active prompt. Only the sign artwork is dimmed when
@@ -120,6 +125,14 @@ func _process(_delta: float) -> void:
         visible = next_visible
     var plaque_band := int(roundf(_proximity_gain() * 12.0)) if physical_sign else 12
     var caption_band := int(roundf(_caption_alpha() * 12.0)) if nearby else 0
+    # The actor and the camera can move within the same opacity band.
+    if nearby and not _defers_to_parent_caption() and is_instance_valid(host.get("player")):
+        var actor_anchor: Vector2 = host.player.get_global_transform_with_canvas().origin
+        var sign_anchor := get_global_transform_with_canvas().origin
+        if actor_anchor != _last_actor_anchor or sign_anchor != _last_sign_anchor:
+            _last_actor_anchor = actor_anchor
+            _last_sign_anchor = sign_anchor
+            _caption_layer().queue_redraw()
     if _last_state.size() == 10 \
             and _last_state[0] == symbol and _last_state[1] == nearby and _last_state[2] == gate_state \
             and _last_state[3] == key_hint and _last_state[4] == interaction_caption \
@@ -411,7 +424,10 @@ func _draw() -> void:
 ## The sign itself may hang behind the actors (a portal plate is scenery), but
 ## the key and caption must stay readable when somebody stands in front of it.
 class Caption extends Node2D:
+    var pill_rect := Rect2()
+
     func _draw() -> void:
+        pill_rect = Rect2()
         (get_parent() as Node2D).call("_draw_caption", self)
 
 func _caption_layer() -> Node2D:
@@ -425,7 +441,7 @@ func _caption_layer() -> Node2D:
     layer.position.y = -caption_lift
     return layer
 
-func _draw_caption(canvas: Node2D) -> void:
+func _draw_caption(canvas: Caption) -> void:
     if not nearby or key_hint.is_empty() or _defers_to_parent_caption():
         return
     var text_scale := 1.0 / maxf(0.1, minf(scale.x, scale.y))
@@ -439,6 +455,10 @@ func _draw_caption(canvas: Node2D) -> void:
     var pill_w := width + icon_slot + pad_x * 2.0
     var center_y := (_sign_center().y - 26.0 * text_scale) if physical_sign else -66.0
     var pill_rect := Rect2(Vector2(-pill_w * 0.5, center_y - pill_h * 0.5), Vector2(pill_w, pill_h))
+    if is_instance_valid(host):
+        pill_rect = HUD_OCCLUSION.clear_player(canvas, pill_rect, host.get("player") as Node2D)
+    canvas.pill_rect = pill_rect
+    center_y = pill_rect.get_center().y
     canvas.draw_style_box(_key_box(), pill_rect)
     var stroke_w := maxf(1.0, 1.1 * text_scale)
     var fine_w := maxf(1.0, 0.9 * text_scale)
@@ -479,7 +499,7 @@ func _draw_caption(canvas: Node2D) -> void:
     var tick := 3.6 * text_scale
     var stud := 1.8 * text_scale
     for side in [-1.0, 1.0]:
-        var edge_x: float = float(side) * pill_w * 0.5
+        var edge_x: float = pill_rect.get_center().x + float(side) * pill_w * 0.5
         canvas.draw_line(Vector2(edge_x, center_y), Vector2(edge_x + float(side) * tick, center_y), BRONZE_HI, stroke_w)
         canvas.draw_colored_polygon(PackedVector2Array([
             Vector2(edge_x, center_y - stud),

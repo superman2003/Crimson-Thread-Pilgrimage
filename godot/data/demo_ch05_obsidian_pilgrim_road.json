@@ -510,6 +510,7 @@
     },
     {
       "id": "watch_tower",
+      "camera_soft_seam": "wind_ridge",
       "name": "瞭望塔",
       "floor_id": "upper",
       "floor_name": "山顶与镜池",
@@ -545,6 +546,24 @@
           540,
           660,
           776
+        ],
+        [
+          1500,
+          0,
+          1410,
+          576
+        ],
+        [
+          2910,
+          0,
+          660,
+          540
+        ],
+        [
+          3570,
+          0,
+          670,
+          468
         ]
       ],
       "camera_bounds": [
@@ -564,10 +583,16 @@
         ],
         "variant": 2,
         "opacity": 0.38
-      }
+      },
+      "survey_extensions": [
+        "西风脊",
+        "风脊高台",
+        "东风脊"
+      ]
     },
     {
       "id": "banner_bridge",
+      "camera_soft_seam": "wind_ridge",
       "name": "旗桥",
       "floor_id": "link",
       "floor_name": "贯层通道",
@@ -688,6 +713,7 @@
     },
     {
       "id": "mirror_approach",
+      "camera_soft_seam": "wind_ridge",
       "name": "镜池前庭",
       "floor_id": "upper",
       "floor_name": "山顶与镜池",
@@ -8414,6 +8440,7 @@
     "camera_zones": [
       {
         "id": "upgrade_ch05_wind_ridge_crest",
+        "camera_soft_seam": "wind_ridge",
         "visit_rects": [
           [
             1500,
@@ -8430,9 +8457,9 @@
         ],
         "camera_bounds": [
           1400,
-          20,
+          -24,
           2940,
-          660
+          704
         ]
       }
     ]

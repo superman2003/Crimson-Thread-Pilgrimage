@@ -45,6 +45,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
           sudo apt-get update -qq
           sudo apt-get install -y xvfb libgl1-mesa-dri
+          python3 -m pip install 'Pillow>=10,<13'
       - name: Import Godot project resources
         run: |
           engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"

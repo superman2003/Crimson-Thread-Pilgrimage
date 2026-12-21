@@ -16,6 +16,9 @@ static func owner(config: Dictionary, point: Vector2) -> Dictionary:
     # A zero-area feature still selects the innermost authored room. Reject
     # its far boundary rather than falling back to a charted enclosing hall.
     var room := KNOWLEDGE.owner_room(config, Rect2(point, Vector2.ZERO))
+    if room.has("survey_extensions"):
+        for extra in JOURNAL.extension_rects(room):
+            if extra.has_point(point): return room
     return room if not room.is_empty() and SURVEY.room_rect(room).has_point(point) else {}
 
 static func allowed(flags: Dictionary, region: String, config: Dictionary, point: Vector2) -> bool:

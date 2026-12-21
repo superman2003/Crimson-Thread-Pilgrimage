@@ -80,11 +80,21 @@ func _run() -> void:
     before = int(down_enemy.hp)
     player._start_attack(&"attack_1")
     Input.action_release("aim_down")
-    await _frames(16)
-    _assert(is_instance_valid(down_enemy) and down_enemy.hp < before, "down slash hits enemy below player")
-    _assert(player.velocity.y < -220.0, "down slash bounces player upward after hit")
+    await _check_downslash(player, down_enemy, before)
     down_enemy.queue_free()
     await _frames(2)
+
+    player.global_position = Vector2(100, 60)
+    player.velocity = Vector2(0, 100)
+    Input.action_press("aim_down")
+    player._start_attack(&"attack_1")
+    Input.action_release("aim_down")
+    var bounced_on_miss := false
+    for tick in 20:
+        await physics_frame
+        if player.attack_pogo_paid or player.velocity.y < 0:
+            bounced_on_miss = true
+    _assert(not bounced_on_miss, "empty down slash grants no bounce")
 
     var contact_enemy := _spawn_enemy(Vector2(100, 140), 3, profiles.get("moss_larva", {}))
     player.global_position = Vector2(100, 180)
@@ -162,6 +172,13 @@ func _run() -> void:
 
     _check_opening_larva_contact(config, player)
 
+    const RETIRE := preload("res://scripts/audio_retirement.gd")
+    for actor in [player, ai_player, ai_enemy]:
+        RETIRE.retire_tree(actor)
+        actor.queue_free()
+    await _frames(3)
+    preload("res://scripts/audio_director.gd")._stream_cache.clear()
+    _assert(await RETIRE.drain(self, 3000), "combat audio retired before exit")
     if failures > 0:
         quit(1)
         return
@@ -242,6 +259,38 @@ func _add_floor(y: float) -> void:
     shape.shape = rectangle
     body.add_child(shape)
     root.add_child(body)
+
+
+# Hitstop slows gravity in a rendered game. Sample the contact and the apex,
+# not velocity an arbitrary number of ticks after pressing the button.
+func _check_downslash(player: CharacterBody2D, target: Area2D, starting_hp: int) -> void:
+    var hit := false
+    var apex := false
+    var contact := Vector2.ZERO
+    var highest := INF
+    var bounces := 0
+    var last_speed := player.velocity.y
+    for tick in 75:
+        await physics_frame
+        if player.velocity.y < 0.0 and player.velocity.y < last_speed - 1.0:
+            bounces += 1
+        last_speed = player.velocity.y
+        if not hit and is_instance_valid(target) and target.hp < starting_hp:
+            hit = true
+            contact = player.global_position
+            _assert(player.attack_pogo_paid and is_equal_approx(player.velocity.y, player.downslash_bounce_velocity),
+                "down slash pays the configured upward impulse on contact")
+            Input.action_press("move_right")
+        if hit:
+            highest = minf(highest, player.global_position.y)
+            if player.velocity.y >= 0.0:
+                apex = true
+                break
+    Input.action_release("move_right")
+    _assert(hit and is_instance_valid(target) and target.hp == starting_hp - 1, "down slash hits enemy below player once")
+    _assert(bounces == 1, "one swing grants exactly one upward impulse")
+    _assert(apex and contact.y - highest > 85.0, "down slash bounces player upward after hit")
+    _assert(apex and player.global_position.x > contact.x + 10.0, "player can steer before the bounce apex")
 
 
 func _frames(count: int) -> void:

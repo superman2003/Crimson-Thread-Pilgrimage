@@ -144,7 +144,25 @@ func run() -> void:
 	check(bool(main_step(3).complete) and String(main_step(3).label).contains("断冠"), "the main line records the choice")
 	check(await stands_on_floor(here), "the crown aftermath stands on walkable floor")
 	check(bool(scene.story_flags.get("aftermath_seen_ch06_silent_crown_core", false)) and String(scene.lore_banner_label.text).contains("无声王冠 · ") and String(scene.lore_banner_label.text).contains("钟壳裂开"), "coming near shows what changed in the story banner")
+	# The fixture moves straight from the ending gate to the shrine. Keep the
+	# ending confirmation, the shrine's live key and the story visible together.
+	var shrine: Area2D = scene.interaction_target()
+	var cue := shrine.get_node_or_null("Wayfinding") if shrine != null else null
+	check(is_instance_valid(cue) and shrine.get_meta("kind") == "save_point"
+		and cue.is_visible_in_tree() and cue.nearby and cue.key_hint == scene.ui_shell._short_binding("interact")
+		and cue.interaction_caption.contains("安坐"), "the actual shrine key is available immediately")
+	check(String(scene.toast_label.text).contains("结局达成：断冠") and scene.toast_label.is_visible_in_tree()
+		and scene.lore_banner_label.visible, "a shrine lesson cannot erase the ending confirmation")
+	# Only the first-use teaching message waits. It must appear on its own
+	# before the story banner expires, without a second approach or input.
+	for _frame in 360:
+		if not scene.ui_shell.interaction_lesson.is_empty() or not scene.lore_banner_label.visible: break
+		await tick(1)
 	check(String(scene.toast_label.text).contains("按 F") and scene.lore_banner_label.visible, "the shrine prompt does not cover it")
+	check(is_instance_valid(shrine) and scene.interaction_target() == shrine
+		and scene.ui_shell.interaction_lesson.get("target") == shrine.get_instance_id()
+		and not scene.toast_label.get_global_rect().intersects(scene.lore_banner_label.get_global_rect()),
+		"the delayed lesson belongs to this shrine and clears the story text")
 	scene.lore_banner_label.text = ""
 	scene.player.global_position += Vector2(10, 0)
 	await tick(10)

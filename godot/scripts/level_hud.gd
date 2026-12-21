@@ -75,6 +75,7 @@ static func toast(level: Node, text: String) -> void:
         level.ui_shell.toast_age=0.0
         level.ui_shell.opening_lesson_stage=""
         level.ui_shell.opening_lesson_text=""
+        level.ui_shell.interaction_lesson.clear()
     if level.toast_label != null:
         level.toast_label.text = text
     # toast 提示微音（音频规格 §4.5 ui_toast）：900ms 冷却防连发刷屏音。

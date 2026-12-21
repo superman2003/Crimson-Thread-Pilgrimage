@@ -1,11 +1,13 @@
 extends SceneTree
 const LEVEL_HOST := preload("res://scripts/level_host.gd")
 const INTERACTION := preload("res://scripts/level_interaction.gd")
+const RETIRE := preload("res://scripts/audio_retirement.gd")
 ## Real-scene regression for death/overlay interactions and persistent boss rewards.
 const SAVE := "user://world_interaction_safety_validation.json"
 var checks := 0
 var failures: Array[String] = []
 var scene: Node
+var finishing := false
 
 func _initialize() -> void:
     call_deferred("_run")
@@ -135,6 +137,7 @@ func _check_bell_tongue_trial_target() -> void:
     scene.active_challenge_id = "ch06_bell_tongue_trial"
     _check(INTERACTION.nearest_interactable(scene, 80.0, true) == shrine, "starting Bell Tongue trial switches the cached target to the nearby shrine in the same frame")
     _check(INTERACTION.nearest_interactable(scene, 80.0) == shrine, "uncached F dispatch agrees with cached prompt during Bell Tongue trial")
+    _check(INTERACTION.interaction_target(scene, null, npc) == shrine, "a previous dialogue prompt cannot bypass a newly started Bell Tongue trial")
     scene.active_challenge_id = "another_optional_trial"
     _check(INTERACTION.nearest_interactable(scene, 80.0, true) == npc, "other optional encounters do not suppress the Bell Tongue NPC")
     scene.active_challenge_id = ""
@@ -166,8 +169,13 @@ func _clean() -> void:
             DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 func _finish() -> void:
+    if finishing: return
+    finishing = true
     if is_instance_valid(scene):
+        RETIRE.retire_tree(scene)
         scene.queue_free()
+    await process_frame
+    _check(await RETIRE.drain(self, 3000), "release interaction audio before exiting")
     _clean()
     print("WORLD_INTERACTION_SAFETY checks=%d failures=%d" % [checks, failures.size()])
     quit(0 if failures.is_empty() else 1)
