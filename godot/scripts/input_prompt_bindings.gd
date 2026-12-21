@@ -1,6 +1,7 @@
 extends RefCounted
 ## Last meaningful input survives region-owned UI replacement, without retaining nodes.
 static var controller_device := -1
+static var mouse_active := false
 static var held_joy_buttons: Dictionary = {}
 static var last_active_disconnect_device := -1
 static var last_active_disconnect_frame := -1
@@ -12,9 +13,11 @@ static func observe(event: InputEvent) -> void:
     if event is InputEventKey:
         if event.pressed and not event.echo and (event.physical_keycode != 0 or event.keycode != 0):
             controller_device = -1
+            mouse_active = false
     elif event is InputEventMouseButton:
         if event.pressed and not binding_label(event).is_empty():
             controller_device = -1
+            mouse_active = true
     elif event is InputEventJoypadButton:
         if event.device >= 0 and event.button_index >= 0 and event.button_index < JOY_BUTTON_MAX:
             var pressed_map: Dictionary = held_joy_buttons.get(event.device, {})
@@ -71,11 +74,11 @@ static func is_joy_button_held(device: int, button_index: int) -> bool:
         return false
     return mode == "sim"
 
-static func action_label(action: String) -> String:
+static func action_label(action: String, show_alternative := false) -> String:
     if not InputMap.has_action(action):
         return "未设置"
     var keyboard := ""
-    var mouse_binding := false
+    var mouse := ""
     var controller := ""
     var specific := false
     for event in InputMap.action_get_events(action):
@@ -89,17 +92,23 @@ static func action_label(action: String) -> String:
                 specific = true
             elif controller.is_empty() and event.device < 0:
                 controller = label
+        elif event is InputEventMouseButton:
+            if mouse.is_empty(): mouse = label
         elif keyboard.is_empty():
             keyboard = label
-            mouse_binding = event is InputEventMouseButton
     if controller_device >= 0:
         if not controller.is_empty():
             return controller
         if action == "audio_settings":
             return "手柄 R3+Start"
-        if not keyboard.is_empty():
-            return keyboard if mouse_binding else "键盘 " + keyboard
-        return "未设置"
+        if not keyboard.is_empty(): return "键盘 " + keyboard
+        return mouse if not mouse.is_empty() else "未设置"
+    # Teach both bindings once. Short HUD labels follow the last deliberate
+    # key or click instead of depending on InputMap insertion order.
+    if show_alternative and not keyboard.is_empty() and not mouse.is_empty():
+        return "%s / %s" % [keyboard, mouse]
+    if not mouse.is_empty() and (mouse_active or keyboard.is_empty()):
+        return mouse
     return keyboard if not keyboard.is_empty() else controller if not controller.is_empty() else "未设置"
 
 static func binding_label(event: InputEvent) -> String:

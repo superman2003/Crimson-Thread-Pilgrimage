@@ -387,7 +387,10 @@ static func apply_attack_hits(player: Node) -> void:
                 "boss":target_is_boss,"practice":practice_contact})
             var crest_bonus_energy := CREST_MOVESETS.on_accepted_melee_hit(player, node)
             if player.active_skill.is_empty():
+                var before: int = player.energy
                 player.gain_energy(player.energy_per_hit + crest_bonus_energy, practice_contact)
+                if not practice_contact and player.energy > before:
+                    player.melee_thread_returned.emit(player.energy - before)
                 player._basic_seal_hit()
             elif String(player.active_skill.get("id", "")) == "crosscut" and bool(player.active_skill.get("empowered", false)) and not player.crosscut_refund_paid:
                 player.gain_energy(mini(10, maxi(0, int(player.active_skill.get("energy_cost", 30)) - 1)),practice_contact)

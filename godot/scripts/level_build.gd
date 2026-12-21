@@ -39,10 +39,12 @@ static func bind_build_inputs(level: Node) -> void:
         InputMap.action_add_event(action, key)
         if action == "tool_cast":
             var joy := InputEventJoypadButton.new()
+            joy.device = -1
             joy.button_index = int(bindings[action][1])
             InputMap.action_add_event(action, joy)
         else:
             var trigger := InputEventJoypadMotion.new()
+            trigger.device = -1
             trigger.axis = int(bindings[action][1])
             trigger.axis_value = 1.0
             InputMap.action_add_event(action, trigger)

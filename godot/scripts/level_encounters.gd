@@ -94,6 +94,7 @@ static func on_enemy_died(level: Node, spawn_id: String, is_boss: bool, kind: St
     else:
         var drop_item := String(level.config.get("enemy_drop_item", "moss_chitin"))
         var challenge_spawn: bool = level._is_optional_challenge_spawn(spawn_id)
+        var reward_notice := "试炼之敌倒下"
         # Challenge foes pay only through the one-time clear reward: they are not
         # in the region's combat-clear tally, and a failed attempt cannot be farmed
         # for currency, materials, or energy (ring the bell, kill one, leave).
@@ -103,12 +104,16 @@ static func on_enemy_died(level: Node, spawn_id: String, is_boss: bool, kind: St
             level._add_currency(8)
             level._add_inventory_item(drop_item, 1, false)
             grant_shell_shards(level, ELITE_SHARD_DROP if is_elite else NORMAL_SHARD_DROP)
+            reward_notice = "拾得碎钱与材料"
             if level.player != null:
+                var before: int = level.player.energy
                 level.player.gain_energy(20)
+                if level.player.energy > before:
+                    reward_notice = "拾得碎钱与材料 · 绯线回充"
             var drop_origin: Variant = _find_dying_enemy_origin(level, spawn_id, false)
             if drop_origin is Vector2:
                 PHYSICAL_DROPS.spawn_enemy_burst(level, drop_origin, is_elite, false)
-        level._toast("试炼之敌倒下" if challenge_spawn else "拾得碎钱与材料 · 绯线回充")
+        level._toast(reward_notice)
         var elite_message = "" if challenge_spawn else grant_elite_first_defeat(level, spawn_id, drop_item)
         if challenge_spawn:
             level._on_challenge_enemy_died(spawn_id)

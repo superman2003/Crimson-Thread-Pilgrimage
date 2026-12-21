@@ -41,11 +41,21 @@ func focus(prop: Area2D) -> void:
     check(prop.visible,"entered artifact room reveals its physical object")
     check(scene.interaction_target()==prop,"real interaction selector chooses the reached artifact")
 
+func check_portrait(prop: Area2D) -> void:
+    var image := scene.ui_shell.dialogue_portrait.texture as AtlasTexture
+    var look := String(prop.entry.look)
+    check(image != null and image == prop.inspection_portrait() and image.atlas != null
+        and image.atlas.resource_path.ends_with("_" + look + ".png") and image.region.size == Vector2(192,160),
+        look + " uses its own single painted frame on the plinth and in the reader")
+    if image != null and image.atlas != null:
+        print("HISTORY_PORTRAIT ",look," ", image.atlas.resource_path, " ", image.region)
+
 func read(prop: Area2D) -> void:
     var inventory_before: Dictionary=scene.inventory_counts.duplicate(true)
     var wallet_before: int=scene.currency_count
     scene._try_interact()
     check(scene.active_overlay=="dialogue" and scene.ui_shell.dialogue_area==prop,"F opens the artifact in the real readable overlay")
+    check_portrait(prop)
     check(scene.ui_shell.dialogue_continue_button.text=="记入旅记" and not scene.ui_shell.dialogue_route_button.visible and not scene.ui_shell.dialogue_quest_button.visible,"inanimate object offers reading rather than NPC topics")
     scene.ui_shell.dialogue_continue_button.grab_focus()
     check(scene.ui_shell.dialogue_continue_button.has_focus(),"observation confirm is a real focusable control")
@@ -129,6 +139,7 @@ func run() -> void:
                 var first_inventory: Dictionary=scene.inventory_counts.duplicate(true)
                 var first_wallet: int=scene.currency_count
                 scene._try_interact()
+                check_portrait(prop)
                 scene.dialogue_text_label.visible_characters=9
                 scene._close_overlays()
                 check(not HISTORY.discovered(scene.story_flags,String(entry.id)),"Esc during incomplete reading does not record a note")

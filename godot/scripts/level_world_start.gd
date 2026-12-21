@@ -8,6 +8,10 @@ const WORLD_COORDINATES := preload("res://scripts/world_coordinates.gd")
 const WORLD_PASSAGE := preload("res://scripts/world_passage.gd")
 const WORLD_ROUTES_SCRIPT := preload("res://scripts/world_routes.gd")
 const WORLD_STATE_SCRIPT := preload("res://scripts/world_state.gd")
+const FIRST_THREAD := preload("res://scripts/first_court_thread.gd")
+const FIRST_COURT := preload("res://scripts/first_court_presentation.gd")
+const PROMPTS := preload("res://scripts/input_prompt_bindings.gd")
+const APPROACH_ACTIONS := ["move", "jump", "lamp", "attack", "heal"]
 
 static func prepare_world_start(level: Node) -> void:
     if not level.world_mode:
@@ -286,28 +290,102 @@ static func show_first_interaction_hint(level: Node, area: Area2D) -> void:
     level._save_world()
 
 
+static func _opening_thread(level: Node) -> Node:
+    if not level.world_mode or not is_instance_valid(level.flat_map_art):
+        return null
+    var guide := level.flat_map_art.get_node_or_null("FirstThread") as Node
+    if guide == null:
+        var lamps := level.flat_map_art.get_node_or_null("OpeningRouteLamps") as Node2D
+        if lamps != null and lamps.has_node(FIRST_THREAD.LAMP_A) and lamps.has_node(FIRST_THREAD.LAMP_B):
+            guide = FIRST_THREAD.new()
+            guide.setup(level, lamps)
+    return guide
+
+
+static func _approach_stage(level: Node, guide: Node) -> String:
+    var point: Vector2 = level.player.global_position
+    if level.current_room_id == "moss_descent":
+        # The first blow can put the player back on the quiet landing. Wait
+        # for the knockback and the lunge to end before replacing the attack tip.
+        if level.player.hp < level.player.max_hp and level.player.is_on_floor() and level.player.land_timer <= 0.0 \
+                and (level.ui_shell.opening_lesson_stage == "heal" or not level.story_flags.get("tutorial_action_seen_heal", false)) \
+                and level.player.get_heal_readiness().available and first_journey_heal_safe(level):
+            return "heal"
+        return "reclaim" if guide != null and guide.recovered > 0 else "attack"
+    if level.current_room_id != "entry_bell":
+        return ""
+    if guide != null:
+        if guide.approaching_duel(point):
+            return "attack"
+        if guide.at_lamps(point):
+            return "lit" if guide.lit else "lamp"
+    return "move" if point.x < 340 else "jump"
+
+
+static func _approach_text(level: Node, stage: String, guide: Node) -> String:
+    var ui: Node = level.ui_shell
+    match stage:
+        "move":
+            return "用 %s / %s 移动，沿苔灯走向断阶。" % [ui._short_binding("move_left"), ui._short_binding("move_right")]
+        "jump":
+            return "按 %s 跳跃；提前松开可跳得更低。" % ui._short_binding("jump")
+        "lamp":
+            return guide.lamp_lesson()
+        "attack":
+            var key := PROMPTS.action_label("attack", true)
+            if key != "未设置":
+                return "幼虫蜷身后会扑咬。按 %s 挥刃，命中回线。" % key
+        "heal":
+            var key: String = ui._short_binding("heal")
+            if key != "未设置":
+                return "站稳按 %s 缝补，消耗 %d 绯线。移动或受击会打断。" % [key, level.player.heal_energy_cost]
+    return ""
+
+
 static func update_first_journey_hint(level: Node) -> void:
     if not bool(level.config.get("first_journey_teaching", false)) or level.world_loading or not is_instance_valid(level.ui_shell):
         return
     var ui: Node = level.ui_shell
     var enabled: bool = bool(ui.accessibility.get("tutorial_hints", true))
-    var stage := ""
-    if level.current_room_id == "entry_bell":
-        stage = "move" if level.player.global_position.x < 340 else "jump"
-    elif level.current_room_id == "moss_descent":
-        stage = "attack"
+    var guide := _opening_thread(level) if level.current_room_id in FIRST_COURT.ROOMS else null
+    var stage := _approach_stage(level, guide)
+    var response := ""
+    if guide != null:
+        response = guide.response
+        guide.response = ""
     # Replace only its own stale instruction, not pickups, door failure,
     # checkpoint feedback or a save problem that happens to share the toast.
-    if not String(ui.opening_lesson_stage).is_empty() and (not enabled or ui.opening_lesson_stage != stage):
+    if not String(ui.opening_lesson_stage).is_empty() and (not enabled or ui.opening_lesson_stage != stage or level.player.hp <= 0):
         ui.opening_lesson_stage = ""
         if ui.toast.text == ui.opening_lesson_text:
             ui.toast.text = ""
             ui.last_toast = ""
             ui.toast_age = 5.5
         ui.opening_lesson_text = ""
-    if not enabled or not level.active_overlay.is_empty():
+    if not enabled or not level.active_overlay.is_empty() or level.player.hp <= 0:
         return
-    if ui.toast_age < 5.5 or level.player.hp <= 0:
+    if not response.is_empty() and stage in ["lit", "reclaim"] and not ui.has_active_feedback():
+        if ui.opening_lesson_stage != stage:
+            level._toast(response)
+        else:
+            ui.toast.text = response
+        ui.opening_lesson_stage = stage
+        ui.opening_lesson_text = response
+        if stage == "reclaim":
+            level.story_flags["tutorial_action_seen_reclaim"] = true
+        return
+    if ui.toast_age < 5.5:
+        # Rebinding or picking up a controller should not replay a sound, write
+        # another save, or leave a stale instruction on the screen.
+        if ui.opening_lesson_stage == stage and stage in APPROACH_ACTIONS and ui.toast.text == ui.opening_lesson_text:
+            var updated := _approach_text(level, stage, guide)
+            if updated != ui.opening_lesson_text:
+                ui.toast.text = updated
+                ui.opening_lesson_text = updated
+                ui.last_toast = updated
+                if updated.is_empty():
+                    ui.opening_lesson_stage = ""
+                    ui.toast_age = 5.5
         return
     # The first enemy is already relevant on the descent into its room,
     # before landing or committing the first strike. Other lessons wait.
@@ -316,16 +394,11 @@ static func update_first_journey_hint(level: Node) -> void:
         return
     var lesson := ""
     var text := ""
-    if stage == "move" and not bool(level.story_flags.get("tutorial_action_seen_move", false)):
-        lesson = "move"
-        text = "用 %s / %s 移动，沿苔灯走向断阶。" % [ui._short_binding("move_left"), ui._short_binding("move_right")]
-    elif stage == "jump" and not bool(level.story_flags.get("tutorial_action_seen_jump", false)):
-        lesson = "jump"
-        text = "按 %s 跳跃；提前松开可跳得更低。" % ui._short_binding("jump")
-    elif unseen_attack:
-        lesson = "attack"
-        text = "按 %s 挥刃，命中敌人可回充绯线。" % ui._short_binding("attack")
-    elif level.player.hp < level.player.max_hp and level.player.energy >= level.player.heal_energy_cost and absf(level.player._move_axis()) < 0.1 and not bool(level.story_flags.get("tutorial_action_seen_heal", false)):
+    if stage in APPROACH_ACTIONS and not bool(level.story_flags.get("tutorial_action_seen_" + stage, false)):
+        text = _approach_text(level, stage, guide)
+        if not text.is_empty():
+            lesson = stage
+    if level.current_room_id != "moss_descent" and lesson.is_empty() and level.player.hp < level.player.max_hp and level.player.energy >= level.player.heal_energy_cost and absf(level.player._move_axis()) < 0.1 and not bool(level.story_flags.get("tutorial_action_seen_heal", false)):
         if not first_journey_heal_safe(level):
             return
         lesson = "heal"
@@ -365,5 +438,9 @@ static func first_journey_heal_safe(level: Node) -> bool:
             continue
         var distance: Vector2 = enemy.global_position - level.player.global_position
         if absf(distance.y) < 150 and absf(distance.x) < 320:
+            if level.current_room_id == "moss_descent" and enemy.encounter_role == "first_readable_duel" \
+                    and distance.x > 0.0 and enemy.state in ["recover", "patrol"] \
+                    and not enemy._target_inside_leash(level.player):
+                continue
             return false
     return true

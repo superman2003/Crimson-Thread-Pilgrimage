@@ -29,17 +29,21 @@ func _run() -> void:
         original_bindings[action] = InputMap.action_get_events(action).duplicate()
     _bind("interact", [_key(KEY_F), _button(JOY_BUTTON_BACK)])
     _bind("jump", [_key(KEY_SPACE), _button(JOY_BUTTON_A)])
-    _bind("attack", [_key(KEY_J), _button(JOY_BUTTON_X)])
+    var left := InputEventMouseButton.new()
+    left.button_index = MOUSE_BUTTON_LEFT
+    _bind("attack", [left, _key(KEY_J), _button(JOY_BUTTON_X)])
     _bind("close_overlay", [_key(KEY_ESCAPE), _button(JOY_BUTTON_B)])
     _bind("skill_1", [_key(KEY_L), _button(JOY_BUTTON_Y)])
 
     # Go through the real viewport input callback, not only the pure formatter.
     await _send(_key(KEY_F))
     _check(ui._short_binding("interact") == "F", "keyboard prompts read the live action map")
+    _check(ui._short_binding("attack") == "J" and PROMPTS.action_label("attack", true) == "J / 鼠标左键", "keyboard reaches the attack even if the mouse was registered first")
     await _send(_button(JOY_BUTTON_GUIDE, 7))
     _check(ui._short_binding("interact") == "手柄 Back", "viewport controller input switches interaction prompt")
     _check(ui._short_binding("jump") == "手柄 A", "controller jump hint is independent of event order")
     _check(ui._short_binding("skill_1") == "手柄 Y", "HUD skill prompt follows the same device")
+    _check(PROMPTS.action_label("attack", true) == "手柄 X", "the controller lesson has only its own device")
     _check(ui._dialogue_binding_hint() == "手柄 Back 继续\n手柄 B 离开", "dialogue uses real interact and close-overlay bindings")
 
     var rest: Area2D
@@ -132,8 +136,11 @@ func _run() -> void:
     mouse.position = Vector2(-100, -100)
     await _send(mouse)
     _check(ui._short_binding("jump") == "Space", "mouse click selects keyboard and mouse prompts")
+    _check(ui._short_binding("attack") == "鼠标左键", "a real click prefers the mouse shortcut")
     mouse.pressed = false
     await _send(mouse)
+    await _send(_key(KEY_D))
+    _check(ui._short_binding("attack") == "J", "keyboard movement restores the keyboard shortcut")
     await _send(_axis(JOY_AXIS_TRIGGER_RIGHT, 0.9, 7))
     _check(ui._short_binding("jump") == "手柄 A", "intentional trigger press selects controller")
 

@@ -30,6 +30,26 @@ const FOCUS_CORNER := Color(0.80, 0.63, 0.39, 0.88)
 const FOCUS_STEM := Color(0.80, 0.63, 0.39, 0.70)
 const VIEW_CULL_MARGIN := 180.0
 const LOCAL_DRAW_BOUNDS := Rect2(-56.0, -56.0, 112.0, 96.0)
+# Explicit paths keep all twelve sheets visible to the export audit.
+const RELIC_SHEETS := {
+    "bell_mold": "res://assets/sprites/world/history/relic_01_bell_mold.png",
+    "pledge_scar": "res://assets/sprites/world/history/relic_02_pledge_scar.png",
+    "pump_manifold": "res://assets/sprites/world/history/relic_03_pump_manifold.png",
+    "reversed_badges": "res://assets/sprites/world/history/relic_04_reversed_badges.png",
+    "book_press": "res://assets/sprites/world/history/relic_05_book_press.png",
+    "scraped_page": "res://assets/sprites/world/history/relic_06_scraped_page.png",
+    "graft_bench": "res://assets/sprites/world/history/relic_07_graft_bench.png",
+    "grafted_collar": "res://assets/sprites/world/history/relic_08_grafted_collar.png",
+    "name_spool": "res://assets/sprites/world/history/relic_09_name_spool.png",
+    "rewritten_muster": "res://assets/sprites/world/history/relic_10_rewritten_muster.png",
+    "lock_comb": "res://assets/sprites/world/history/relic_11_lock_comb.png",
+    "swallowed_key": "res://assets/sprites/world/history/relic_12_swallowed_key.png",
+}
+const ART_LOADER := "res://scripts/world_secret_seal_art.gd"
+const COURT_MOLD := "ch01_moss_bell_court_daily"
+const MOLD_SCALE := 0.75
+var _illustrations: Array[Texture2D] = []
+var _caption_icon: TextureRect
 var entry: Dictionary = {}
 var seen := false
 var elapsed := 0.0
@@ -43,7 +63,10 @@ var _drawn_onscreen := false
 var _last_draw_primitives := 0
 
 func _ready() -> void:
-    z_index = -2
+    _load_illustrations()
+    # The first mold is installed after the apprentice and shrine. Draw on
+    # their plane so the two halves remain visible, still behind the player.
+    z_index = -1 if entry.get("id") == COURT_MOLD else -2
     collision_layer=0
     collision_mask=1
     add_to_group("interactable")
@@ -76,6 +99,16 @@ func _ready() -> void:
     _caption_pill.content_margin_top=1
     _caption_pill.content_margin_bottom=1
     inspection_caption.add_theme_stylebox_override("normal",_caption_pill)
+    if not _illustrations.is_empty():
+        # The player can stand directly in front of the small plinth.
+        _caption_icon = TextureRect.new()
+        _caption_icon.position = Vector2(9, 1)
+        _caption_icon.size = Vector2(26, 22)
+        _caption_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        _caption_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+        _caption_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        _caption_icon.texture = _illustrations.front()
+        inspection_caption.add_child(_caption_icon)
     inspection_caption.visible=false
     add_child(inspection_caption)
     set_process(true)
@@ -84,6 +117,26 @@ func _ready() -> void:
     shape.size=Vector2(100,80)
     collision.shape=shape
     add_child(collision)
+
+func _load_illustrations() -> void:
+    var look := String(entry.get("look", ""))
+    if not RELIC_SHEETS.has(look) or not ResourceLoader.exists(ART_LOADER, "Script"):
+        return
+    var sheet: Texture2D = load(ART_LOADER).load_texture(RELIC_SHEETS[look])
+    var count := 2 if look == "pump_manifold" else 1
+    if sheet == null or sheet.get_size() != Vector2(192 * count, 160):
+        return
+    for i in count:
+        var frame := AtlasTexture.new()
+        frame.atlas = sheet
+        frame.region = Rect2(192 * i, 0, 192, 160)
+        frame.filter_clip = true
+        _illustrations.append(frame)
+
+func inspection_portrait() -> Texture2D:
+    if _illustrations.is_empty():
+        return null
+    return _illustrations[int(elapsed * 1.4) % _illustrations.size()]
 
 func _sync_caption_frame() -> void:
     if _caption_pill != null:
@@ -141,6 +194,11 @@ func _process(delta: float) -> void:
         var next_text := _display_caption_text(host)
         if inspection_caption.text != next_text:
             inspection_caption.text = next_text
+        if _caption_icon != null:
+            var font := inspection_caption.get_theme_font("font")
+            var size := inspection_caption.get_theme_font_size("font_size")
+            var width := font.get_string_size(inspection_caption.atr(next_text), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+            _caption_icon.visible = (inspection_caption.size.x - width) * 0.5 >= _caption_icon.get_rect().end.x + 4.0
         var player_node: Variant = host.get("player") if is_instance_valid(host) else null
         if player_node is Node2D and is_instance_valid(player_node):
             var rect := Rect2(CAPTION_ORIGIN, inspection_caption.size)
@@ -191,6 +249,10 @@ func _draw() -> void:
         _last_draw_primitives = 0
         return
     _last_draw_primitives = 0
+    if entry.get("id") == COURT_MOLD:
+        # The two neighbours are 90 units apart. Fit the 96-unit base into
+        # that space, pivoting on the floor. Keep the prompt and hit area 1:1.
+        draw_set_transform(Vector2(0, 32 * (1.0 - MOLD_SCALE)), 0, Vector2.ONE * MOLD_SCALE)
     # 1. Gothic four-corner brass caliper vignette & vertical pointer stem up to InspectionCaption.
     if inspection_focused:
         for side in [-1,1]:
@@ -231,8 +293,11 @@ func _draw() -> void:
         )
         _last_draw_primitives += 1
     # 4. Authored relic body silhouette (all 12 facility & witness artifacts).
-    var look := String(entry.get("look",""))
+    var look := String(entry.get("look","")) if _illustrations.is_empty() else "painted"
     match look:
+        "painted":
+            draw_texture_rect(inspection_portrait(), Rect2(-44, -46, 88, 73.33), false)
+            _last_draw_primitives += 1
         "bell_mold":
             for side in [-1,1]:
                 var offset := float(side)*22

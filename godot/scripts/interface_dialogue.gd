@@ -359,7 +359,15 @@ static func show_speaker(ui: Node, area: Area2D) -> void:
         elif bool(ui.level.story_flags.get(String(quest.get("complete_flag","")),false)):
             ui.dialogue_quest_button.text="回访心愿"
     speaker_motion(ui, area,true)
-    ui.dialogue_portrait.call("bind_speaker", area, ART.item("moss_lens") if history else ART.portrait(String(area.get_meta("npc_id",""))))
+    var portrait: Texture2D
+    if history:
+        if area.has_method("inspection_portrait"):
+            portrait = area.inspection_portrait()
+        if portrait == null:
+            portrait = ART.item("moss_lens")
+    else:
+        portrait = ART.portrait(String(area.get_meta("npc_id", "")))
+    ui.dialogue_portrait.call("bind_speaker", area, portrait)
     var portrait_frame: Node = ui.dialogue.get_node_or_null("DialoguePortraitFrame")
     if is_instance_valid(portrait_frame) and portrait_frame.has_method("sync_portrait_state"):
         portrait_frame.call("sync_portrait_state")

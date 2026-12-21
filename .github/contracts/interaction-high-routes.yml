@@ -4,6 +4,21 @@ on:
   pull_request:
     paths:
       - 'godot/scripts/interaction_survey_validation.gd'
+      - 'godot/scripts/first_court_*.gd'
+      - 'godot/scripts/bell_drainpipe.gd'
+      - 'godot/scripts/level_world_travel.gd'
+      - 'godot/scripts/level_encounters.gd'
+      - 'godot/scripts/level_build.gd'
+      - 'godot/scripts/input_prompt_bindings.gd'
+      - 'godot/scripts/interface_settings.gd'
+      - 'godot/scripts/player_controller.gd'
+      - 'godot/scripts/player_abilities.gd'
+      - 'godot/scripts/world_secret_seal_art.gd'
+      - 'godot/assets/sprites/world/landmarks/ch01_first_court_pathlamps.png'
+      - 'godot/assets/sprites/world/landmarks/ch02_foundry_service_rig.png'
+      - 'godot/assets/sprites/flat_maps/rain_foundry/decor_atlas.png'
+      - 'godot/data/demo_ch01_moss_bell_court.json'
+      - 'godot/data/ui_en_hints.json'
       - 'godot/scripts/level_world_start.gd'
       - 'godot/scripts/level_hud.gd'
       - 'godot/scripts/level_boss.gd'
@@ -69,6 +84,21 @@ jobs:
           timeout 240 "$engine" --headless --fixed-fps 60 --audio-driver Dummy --path godot --script res://scripts/combat_validation.gd 2>&1 | tee "$log"
           if grep -E '^(SCRIPT ERROR|ERROR|USER ERROR):' "$log"; then exit 1; fi
           grep -E '^COMBAT_VALIDATION_PASS' "$log"
+      - name: Walk the opening with combat, a bypass, a deliberate drop and a recovery
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          mkdir -p "$RUNNER_TEMP/interaction-logs"
+          log="$RUNNER_TEMP/interaction-logs/first_court_route.log"
+          timeout 480 "$engine" --headless --fixed-fps 60 --audio-driver Dummy --path godot --script res://scripts/first_court_route_validation.gd 2>&1 | tee "$log"
+          if grep -E '^(SCRIPT ERROR|ERROR|USER ERROR):' "$log"; then exit 1; fi
+          grep -E '^FIRST_THREAD_EXCHANGE spent=[1-9][0-9]* .* strikes=3 wounds=0$' "$log"
+          grep -E '^FIRST_THREAD_REST checkpoint=save_first_bell lit=true wallet=[1-9][0-9]*$' "$log"
+          grep -E '^FIRST_THREAD_BYPASS lit=false strikes=0 wounds=0 checkpoint=save_first_bell$' "$log"
+          grep -E '^FIRST_THREAD_DROP room=overgrowth_gate ' "$log"
+          grep -E '^FIRST_THREAD_RETRY wounds=1 healed=true room=moss_descent$' "$log"
+          grep -E '^FIRST_COURT_ROUTE checks=[1-9][0-9]* failures=0$' "$log"
       - name: Check prompt clearance, survey sections and save roundtrip
         if: ${{ !cancelled() }}
         env:

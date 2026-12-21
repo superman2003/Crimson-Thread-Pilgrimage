@@ -4,6 +4,7 @@ const LEVEL_HOST := preload("res://scripts/level_host.gd")
 ## Moved out of main_level.gd unchanged in behaviour; it keeps one-line
 ## methods of the same names, so callers and validations are unaffected.
 const WAYFINDING := preload("res://scripts/world_wayfinding.gd")
+const DRAINPIPE := preload("res://scripts/bell_drainpipe.gd")
 
 const WORLD_NARRATIVE_SCRIPT := preload("res://scripts/world_narrative.gd")
 const WORLD_PASSAGE := preload("res://scripts/world_passage.gd")
@@ -19,7 +20,10 @@ static func add_wayfinding(level: Node, area: Area2D) -> void:
     var kind := String(area.get_meta("kind", ""))
     marker.symbol = "rest" if kind == "save_point" else "lever" if kind == "lever" else "talk" if kind == "npc" else "book" if kind == "history" else "passage"
     if kind == "world_portal":
-        marker.configure_portal(area.get_meta("world_portal_data", {}), String(level.config.id))
+        var portal: Dictionary = area.get_meta("world_portal_data", {})
+        marker.configure_portal(portal, String(level.config.id))
+        if portal.get("id", "") in ["moss_rain_pipe", "rain_moss_pipe"]:
+            area.add_child(DRAINPIPE.new())
         marker.position.y = 20
         marker.scale = Vector2(0.65, 0.65)
         marker.z_index = -1
