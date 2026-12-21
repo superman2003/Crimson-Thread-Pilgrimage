@@ -128,6 +128,15 @@ func focus(id: String) -> bool:
     var area: Area2D = world.interaction_target()
     return area != null and String(area.name) == id and area.get_node("Wayfinding").nearby
 
+func behind_mold(sprite: Node2D, mold: Area2D) -> bool:
+    if not is_instance_valid(sprite):
+        return false
+    var prop := sprite.get_parent() as Area2D
+    if prop == null or prop.get_parent() != mold.get_parent():
+        return false
+    var z := prop.z_index + sprite.z_index
+    return z < mold.z_index or (z == mold.z_index and prop.get_index() < mold.get_index())
+
 func check_bindings() -> void:
     var ui: Node = world.ui_shell
     var original := InputMap.action_get_events("skill_1")
@@ -173,7 +182,7 @@ func learn() -> void:
     await snap("01-offer")
     await tap(KEY_L, 45)
     var spent: int = player.max_energy - player.energy
-    check(guide.lit and spent == cost and guide.spent == cost, "accepted skill is the only payment")
+    check(guide.lit and world.story_flags.get(THREAD.LIT_FLAG, false) and spent == cost and guide.spent == cost, "accepted skill is the only payment")
     check(guide.start.brightness == 1.0 and guide.end.brightness == 1.0, "thread reaches both lamp housings")
     check(ui.toast.text.contains("苔灯亮了"), "payment feedback on the steps")
     await snap("02-kindled")
@@ -194,6 +203,13 @@ func learn() -> void:
     print("FIRST_THREAD_EXCHANGE spent=", spent, " credited=", returned, " strikes=", strikes, " wounds=", wounds)
     await walk_to(1650)
     check(focus("History_" + MOLD), "inspect the old mold")
+    var mold := HOST.find(world, NodePath("History_" + MOLD)) as Area2D
+    var actor := HOST.find(world, "npc_threadsmith_apprentice/FriendlyFamilySprite") as Node2D
+    var shrine := HOST.find(world, "save_first_bell/SavePointSprite") as Node2D
+    check(mold.z_index < player.z_index and behind_mold(actor, mold) and behind_mold(shrine, mold),
+        "both halves of the mold draw after the two adjacent props and behind the player")
+    check(mold.scale == Vector2.ONE and mold.inspection_caption.scale == Vector2.ONE and mold.get_child(1).shape.size == Vector2(100,80),
+        "only the painted pedestal shrinks")
     await snap("05-object")
     await tap(KEY_F)
     check(world.active_overlay == "dialogue" and ui.dialogue_area == HOST.find(world, NodePath("History_" + MOLD)), "F reads the mold")

@@ -46,6 +46,8 @@ const RELIC_SHEETS := {
     "swallowed_key": "res://assets/sprites/world/history/relic_12_swallowed_key.png",
 }
 const ART_LOADER := "res://scripts/world_secret_seal_art.gd"
+const COURT_MOLD := "ch01_moss_bell_court_daily"
+const MOLD_SCALE := 0.75
 var _illustrations: Array[Texture2D] = []
 var _caption_icon: TextureRect
 var entry: Dictionary = {}
@@ -62,7 +64,9 @@ var _last_draw_primitives := 0
 
 func _ready() -> void:
     _load_illustrations()
-    z_index = -2
+    # The first mold is installed after the apprentice and shrine. Draw on
+    # their plane so the two halves remain visible, still behind the player.
+    z_index = -1 if entry.get("id") == COURT_MOLD else -2
     collision_layer=0
     collision_mask=1
     add_to_group("interactable")
@@ -245,6 +249,10 @@ func _draw() -> void:
         _last_draw_primitives = 0
         return
     _last_draw_primitives = 0
+    if entry.get("id") == COURT_MOLD:
+        # The two neighbours are 90 units apart. Fit the 96-unit base into
+        # that space, pivoting on the floor. Keep the prompt and hit area 1:1.
+        draw_set_transform(Vector2(0, 32 * (1.0 - MOLD_SCALE)), 0, Vector2.ONE * MOLD_SCALE)
     # 1. Gothic four-corner brass caliper vignette & vertical pointer stem up to InspectionCaption.
     if inspection_focused:
         for side in [-1,1]:
