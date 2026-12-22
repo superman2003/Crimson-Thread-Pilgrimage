@@ -555,8 +555,13 @@ func _run() -> void:
     await _check_complete_death_playback()
     await _check_reveal_interruptions()
     _release()
+    # Accelerated input can finish before the final hit audio mix tick.
+    var retirement := preload("res://scripts/audio_retirement.gd")
+    retirement.retire_tree(fixture)
     fixture.queue_free()
     await _frames(3)
+    preload("res://scripts/audio_director.gd")._stream_cache.clear()
+    _check(await retirement.drain(self), "Motion probe retires player voices before exit")
     for failure in failures:
         push_error(failure)
     print("PLAYER_MOTION_CONTINUITY checks=%d failures=%d" % [checks, failures.size()])
