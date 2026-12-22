@@ -73,6 +73,14 @@ static func world_portal(level: Node, data: Dictionary) -> void:
     area.body_entered.connect(level._on_interactable_entered.bind(area))
     area.body_exited.connect(level._on_interactable_exited.bind(area))
     LEVEL_HOST.region_parent(level).add_child(area)
+    # Another boarding point on the same one-way return, not an entrance from
+    # the shrine. Leave the original portal pair and its map pins untouched.
+    if data.has("return_wheel"):
+        var stop := data.duplicate(true)
+        stop.merge(stop.return_wheel, true)
+        stop.erase("return_wheel")
+        stop["interact_to_enter"] = true
+        world_portal(level, stop)
 
 
 static func apply_world_npc_state(level: Node, area: Area2D) -> void:
@@ -125,9 +133,15 @@ static func refresh_world_portals(level: Node) -> void:
         if area == null:
             continue
         update_portal_sign(level, area, data)
+        if data.has("return_wheel"):
+            var wheel := LEVEL_HOST.find(level, String(data.return_wheel.id)) as Area2D
+            if is_instance_valid(wheel):
+                update_portal_sign(level, wheel, wheel.get_meta("world_portal_data"))
 
 static func update_portal_sign(level: Node, area: Area2D, data: Dictionary) -> void:
     var status: Dictionary = WORLD_ROUTES_SCRIPT.access(data, level.inventory_counts, level.story_flags)
+    if data.has("requires_action_gate"):
+        area.visible = status.open
     area.set_meta("route_status", status.duplicate(true))
     var arch = area.get_node_or_null("WorldPortalArch") as Line2D
     if arch != null:

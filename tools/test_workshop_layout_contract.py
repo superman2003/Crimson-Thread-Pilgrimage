@@ -41,6 +41,19 @@ class LayoutContracts(unittest.TestCase):
     def test_wrong_reward_platform(self):
         l=self.selected();chapter=self.data['chapters'][l['region_id']];reward=next(p for p in chapter['collectibles'] if p['id']==l['room_id']+'_evidence');reward['platform_id']='absent'
         self.assertTrue(self.invalid('three rewards'))
+    def test_return_cache_cannot_unlock_itself(self):
+        chapter = self.data['chapters'][build_world_upgrade.REGIONS[1]]
+        cache = next(p for p in chapter['collectibles'] if p['id']=='upgrade_silk_wall_grip_2_resin')
+        cache['requires_pickup'] = cache['id']
+        self.assertTrue(self.invalid('reachable record'))
+    def test_return_wheel_drift(self):
+        chapter = self.data['chapters'][build_world_upgrade.REGIONS[0]]
+        wheel = next(p['return_wheel'] for p in chapter['portals'] if 'return_wheel' in p)
+        wheel['requires_action_gate'] = ''
+        self.assertTrue(self.invalid('local action gate'))
+        cache = next(p for p in chapter['collectibles'] if p['id']=='upgrade_thread_dash_1_resin')
+        cache['position'][1] -= 48
+        self.assertTrue(self.invalid('distinct supported landing'))
     def test_stale_recipe_platform(self):
         self.selected()['platforms'][0]['offset'][1] += 1
         self.assertTrue(self.invalid('platform matches its authored recipe'))

@@ -124,13 +124,38 @@ def contracts(routes, group=GROUP):
             check(supported,label+': route goal has a real landing surface')
             check(_standing_clear(point,collision_platforms),label+': route goal has unobstructed standing clearance')
         rewards=[p for p in chapter['collectibles'] if p['id'] in target.get('reward_ids',[])]
-        check(len(rewards)==3 and all(p.get('platform_id')==layout.get('reward_platform') for p in rewards),label+': all three rewards use the authored upper landing')
+        cache = layout.get('return_cache')
+        upper = [p for p in rewards if not cache or p['id'] != label+'_resin']
+        check(len(rewards)==3 and len(upper)==(2 if cache else 3)
+              and all(p.get('platform_id')==layout.get('reward_platform') and not p.get('requires_pickup') for p in upper),
+              label+': three rewards retain their authored platforms')
         gallery=platform_by_id.get(layout.get('reward_platform'), {}).get('rect')
         check(_finite_vector(gallery,4),label+': authored reward platform exists in production')
         if gallery is None:
             continue
         check(_has_platform_collision(platform_by_id.get(layout.get('reward_platform'),{}))
-              and all(gallery[0]+18<=p['position'][0]<=gallery[0]+gallery[2]-18 and abs(gallery[1]-p['position'][1]-40)<0.01 for p in rewards),label+': item positions have standing clearance and full support')
+              and all(gallery[0]+18<=p['position'][0]<=gallery[0]+gallery[2]-18 and abs(gallery[1]-p['position'][1]-40)<0.01 for p in upper),label+': item positions have standing clearance and full support')
+        if cache:
+            resin = next((p for p in rewards if p['id']==label+'_resin'), {})
+            landing = platform_by_id.get(label+'_'+cache['platform'], {})
+            rect = landing.get('rect', [])
+            point = [origin_x+cache['offset'][0], origin_y+cache['offset'][1]]
+            check(resin.get('platform_id') == landing.get('id') and _has_platform_collision(landing)
+                  and _finite_vector(rect, 4) and resin.get('position') == point
+                  and rect[0]+18 <= point[0] <= rect[0]+rect[2]-18 and point[1]+40 == rect[1],
+                  label+': return cache has a distinct supported landing')
+            prerequisite = label+'_evidence' if cache.get('after_record') else None
+            check(resin.get('requires_pickup') == prerequisite and
+                  (not prerequisite or any(p['id']==prerequisite for p in upper)),
+                  label+': return cache follows its own reachable record')
+        if 'return_wheel' in layout:
+            recipe = layout['return_wheel']
+            wheel = next((p.get('return_wheel', {}) for p in chapter['portals'] if p['id']==label+'_access_b'), {})
+            check(wheel.get('position') == [origin_x+recipe['offset'][0], origin_y+recipe['offset'][1]]
+                  and wheel.get('target_spawn') == recipe['target_spawn']
+                  and wheel.get('requires_action_gate') == target.get('gate_id')
+                  and wheel.get('id') == label+'_wheel' and wheel.get('label') == recipe['label'],
+                  label+': return wheel is controlled by the local action gate')
         check(all(_standing_clear([p['position'][0],p['position'][1]+40],collision_platforms) for p in rewards),
               label+': reward pickup has unobstructed standing clearance')
         expected_landing = [origin_x+layout['reward_offset'][0], origin_y+layout['reward_offset'][1]]

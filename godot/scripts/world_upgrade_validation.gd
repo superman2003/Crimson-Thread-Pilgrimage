@@ -424,11 +424,15 @@ func _verify_workshop_targets(data: Dictionary, targets: Array, restart_from_dis
         _assert(scene.locked_gate_bodies.has(gate_id), gate_id + ": possession alone does not open action seal")
         var currency_before: int = scene.currency_count
         var reward_positions: Dictionary = {}
+        var pump_cache := String(target.room_id) == "upgrade_silk_wall_grip_2"
+        var wheel_stop := String(target.room_id) == "upgrade_thread_dash_1"
         for reward_id in target.reward_ids:
             var reward: Node = LEVEL_HOST.find(scene, String(reward_id))
             _assert(reward != null, gate_id + ": reward node instantiated before opening")
             if reward != null:
                 reward_positions[String(reward_id)] = reward.position
+                if pump_cache and String(reward_id).ends_with("_resin"):
+                    _assert(not reward.visible and not reward.monitoring, "pump cache cannot be picked up on the approach")
         await _do_action(ability, gate)
         _assert(not scene.locked_gate_bodies.has(gate_id), gate_id + ": real ability input opens authored seal")
         if scene.locked_gate_bodies.has(gate_id):
@@ -448,6 +452,9 @@ func _verify_workshop_targets(data: Dictionary, targets: Array, restart_from_dis
             _assert(await traversal.walk_to_landing(scene,self,Vector2(7800,490)), gate_id + ": single jump reaches lower service platform")
             _assert(await traversal.walk_to_landing(scene,self,Vector2(7890,380)), gate_id + ": single jump reaches upper reward gallery")
         phase_started = _trace_workshop_phase(String(target.room_id)+":movement_and_capture",phase_started)
+        if pump_cache:
+            var released := LEVEL_HOST.find(scene, "upgrade_silk_wall_grip_2_resin") as Area2D
+            _assert(is_instance_valid(released) and released.visible and released.monitoring, "the record releases the return cache")
         for reward_id in target.reward_ids:
             if reward_positions.has(String(reward_id)):
                 var reached_reward := false
@@ -456,8 +463,15 @@ func _verify_workshop_targets(data: Dictionary, targets: Array, restart_from_dis
                 else:
                     reached_reward = await _walk_x(reward_positions[String(reward_id)].x)
                 _assert(reached_reward, gate_id + ": opened gate permits reward approach")
-                await _tick(5)
+                await _tick(20 if wheel_stop and String(reward_id).ends_with("_resin") else 5)
                 _assert(bool(scene.world_collected_ids.get(String(reward_id), false)), gate_id + ": reward collection persists unique ID")
+        if wheel_stop:
+            # The second landing is lower than the gallery. Also prove the
+            # original walk-out route still works if the rider skips the wheel.
+            var climb = preload("res://scripts/ability_workshop_route_validation.gd").new()
+            climb.world = scene
+            climb.tree = self
+            _assert(await climb.jump(Vector2(8415, 450), "jump"), "wheel ledge permits a real jump back to the gallery")
         _assert(scene.currency_count > currency_before, gate_id + ": reward grants spendable currency")
         if authored_room.get("layout_group","") in ["movement_group_one","movement_group_two"]:
             var cache_amount := 0

@@ -20,14 +20,21 @@ func run_checks() -> void:
     var flags := {}
     var apprentice := "npc_threadsmith_apprentice"
     var start: Dictionary = narrative.resolve(apprentice, [], [], flags)
-    check(start.get("state") == "names_request", "New player receives invitation")
-    check(Narrative.completion_flags(start, 0, flags).is_empty(), "One line does not accept quest")
-    for flag in Narrative.completion_flags(start, 2, flags):
+    check(start.get("state") == "names_first_knot", "New player receives the invitation with the unfinished knot")
+    check(Narrative.completion_flags(start, 0, flags).is_empty(), "One line gives neither quest nor knot")
+    for flag in Narrative.completion_flags(start, start.lines.size() - 1, flags):
         flags[flag] = true
-    check(flags.has("quest_bring_names_started"), "Full conversation accepts quest")
+    check(flags.has("quest_bring_names_started") and flags.has("ahe_knotted_thread"), "Full conversation accepts the quest and ties the knot")
+    for ending in ["ending_a", "ending_b", "ending_c"]:
+        var finished := {"ending_chosen": ending}
+        var late: Dictionary = narrative.resolve(apprentice, [], [], finished)
+        check(late.get("state") == "names_request", "The original invitation is still available after " + ending)
+        check(Narrative.completion_flags(late, late.lines.size() - 1, finished) == ["quest_bring_names_started"],
+            "A late invitation does not fabricate an earlier handoff")
     var waiting: Dictionary = narrative.resolve(apprentice, [], [], flags)
     check(waiting.get("state") == "names_waiting", "Return before evidence gives useful route")
     var child: Dictionary = narrative.resolve("npc_canal_child", [], [], flags)
+    check(child.get("state") == "names_child_knot", "Child recognises the apprentice's knot")
     for flag in Narrative.completion_flags(child, child.lines.size() - 1, flags):
         flags[flag] = true
     var locked: Dictionary = narrative.resolve("npc_fugitive_scribe", [], [], flags)

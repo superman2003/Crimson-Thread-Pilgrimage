@@ -254,13 +254,21 @@ def build():
                 label='检修支线 → ' + title)
             peer = next(p for p in overlay['portals'] if p['id'] == exit_id)
             peer['label'] = '检修设施 → 返回原通路'
+            # A second boarding point on the same return line. The ordinary
+            # paired access remains usable even if the latch is still closed.
+            if 'return_wheel' in room_layout:
+                wheel = room_layout['return_wheel']
+                dx, dy = wheel['offset']
+                peer['return_wheel'] = dict(id=room_id + '_wheel', position=[x + dx, y + dy],
+                    label=wheel['label'], target_spawn=wheel['target_spawn'], requires_action_gate=gate_id)
+            if 'open_message' in room_layout:
+                overlay['locked_gates'][-1]['open_message'] = room_layout['open_message']
             reward_offset = room_layout.get('reward_offset', [520, floor_y - y - 40])
             reward_y = y + reward_offset[1]
             reward_platform = room_layout.get('reward_platform', room_id + '_foundation')
             evidence_id = room_id + '_evidence'
             evidence_item = room_id + '_record'
-            # The record and resin keep their authored spots; the permanent
-            # capacity fragment sits between them on the same landing.
+            # Never change a pickup's identity or total when splitting the cache.
             left, right = x + 494, x + 564
             fragment = CAPACITY_FRAGMENTS[ability]
             overlay['collectibles'].extend([
@@ -273,6 +281,13 @@ def build():
                 dict(id=room_id + '_resin', kind='currency', item_id='currency', amount=45 + index * 5,
                      position=[right, reward_y], room_id=room_id, platform_id=reward_platform, label='检修物资 · 松脂碎片'),
             ])
+            if 'return_cache' in room_layout:
+                cache = room_layout['return_cache']
+                dx, dy = cache['offset']
+                resin = overlay['collectibles'][-1]
+                resin.update(position=[x + dx, y + dy], platform_id=room_id + '_' + cache['platform'])
+                if cache.get('after_record'):
+                    resin['requires_pickup'] = evidence_id
             overlay['inventory_catalog'][fragment] = dict(name=FRAGMENT_NAMES[fragment], category='Upgrades',
                 description=FRAGMENT_DESCRIPTIONS[fragment])
             overlay['inventory_catalog'][evidence_item] = dict(name=name + '检修手册' if practice else EVIDENCE[ability][target_index], category='Relics',

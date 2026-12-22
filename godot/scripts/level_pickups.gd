@@ -102,6 +102,9 @@ static func on_collectible_body_entered(level: Node, body: Node, area: Area2D) -
     if not LEVEL_HOST.owns(level, area) or String(area.name)!=String(source.id) or area.position.distance_to(source.point)>1.0:return
     if area.global_position.distance_to(level.player.global_position)>level.INTERACTION_REACH:return
     if bool(level.world_collected_ids.get(String(source.id),false)):area.queue_free();return
+    var prerequisite := String(source.get("requires_pickup", ""))
+    if not prerequisite.is_empty() and not level.world_collected_ids.get(prerequisite, false):
+        return
     if not WORLD_STATE_SCRIPT._whole(source.amount) or int(source.amount)<=0:
         pickup_retry(level, area,String(source.item),"这份物品记录无效，尚未收取。")
         return
@@ -133,6 +136,15 @@ static func on_collectible_body_entered(level: Node, body: Node, area: Area2D) -
     if not result.ok:pickup_retry(level, area,String(source.item),"拾取记录未写入；物件、能力与资源保持原状，按交互键重试。");return
     level._publish_inventory_progress(plan,result.candidate)
     level.world_collected_ids=collected;level.bell_count=next_bells
+    # Publish a return cache only after the upstream pickup is on disk. It
+    # keeps its own identity and still needs a physical visit to collect it.
+    for lease: Dictionary in level.world_pickup_leases.values():
+        if lease.get("requires_pickup", "") != source.id or lease.region != source.region:
+            continue
+        var cache := lease.node.get_ref() as Area2D
+        if is_instance_valid(cache) and LEVEL_HOST.owns(level, cache) and not cache.is_queued_for_deletion():
+            cache.visible = true
+            cache.set_deferred("monitoring", true)
     if testimony_completed:level._play_sfx("ui_testimony_complete",-4.0)
     if currency_pickup:_play_currency_pickup_sfx(level)
     else:

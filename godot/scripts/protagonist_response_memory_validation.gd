@@ -11,7 +11,7 @@ static func run(tree: SceneTree) -> void:
 
 static func pure(tree: SceneTree) -> void:
     var rows:=MEMORY.catalog()
-    tree.check(rows.size()==31 and MEMORY.records({}).is_empty(),"the original sixteen and fifteen personal coda responses remain private without exact earned identities")
+    tree.check(rows.size()==33 and MEMORY.records({}).is_empty(),"sixteen original, two knot and fifteen coda responses stay private without earned identities")
     var modes:={}
     for row in rows:
         modes[row.mode]=true

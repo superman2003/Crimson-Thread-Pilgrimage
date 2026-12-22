@@ -179,6 +179,54 @@
           "response": "你逐个念出找回的名字，最后把名单转向学徒，没有替空着的一格添字。"
         },
         {
+          "id": "names_court_child",
+          "flags_all": [
+            "quest_bring_names_canal_heard"
+          ],
+          "flags_none": [
+            "quest_bring_names_archive_heard",
+            "quest_bring_names_complete"
+          ],
+          "lines": [
+            "阿禾。怪不得，木字上头还有个断了的线眼。",
+            "我先不收针。书库抄名字的人，肯让你看缺角的原页吗？"
+          ]
+        },
+        {
+          "id": "names_court_copy",
+          "flags_all": [
+            "quest_bring_names_archive_heard"
+          ],
+          "flags_none": [
+            "quest_bring_names_canal_heard",
+            "quest_bring_names_complete"
+          ],
+          "lines": [
+            "“阿禾”。我照着书记的笔画能缝，可不知道他家里怎么叫他。",
+            "雨栅长堤上有个孩子，天天把纸船放下去，又捞起来。"
+          ]
+        },
+        {
+          "id": "names_first_knot",
+          "flags_none": [
+            "ahe_knotted_thread",
+            "quest_bring_names_complete",
+            "ending_a_done",
+            "ending_b_done",
+            "ending_c_done"
+          ],
+          "lines": [
+            "墙上少了一枚工牌。拆开衣领，只剩半个字。手伸过来，我把线头系在你腕上。",
+            "雨渠有个等下工钟的孩子。让他认认，再去书库问抄名的人。认不出也回来，线头别剪。"
+          ],
+          "grant_flags": [
+            "quest_bring_names_started",
+            "ahe_knotted_thread"
+          ],
+          "response_mode": "gesture",
+          "response": "你翻过手腕。线结里露出一个没绣完的“木”。"
+        },
+        {
           "id": "names_waiting",
           "lines": [
             "还没查清就先歇一会儿。我一听脚步就问名字，问得你都不敢空手进门了。",
@@ -239,6 +287,41 @@
           ]
         },
         {
+          "id": "names_child_home",
+          "flags_all": [
+            "quest_bring_names_complete"
+          ],
+          "lines": [
+            "学徒托人捎话，说开工前念了我爹的名字。那天我差点就应了。",
+            "爹说过，听见钟要把小的抱过水沟。可没说过，我得替他下井。"
+          ]
+        },
+        {
+          "id": "names_child_badge",
+          "flags_all": [
+            "quest_bring_names_canal_heard",
+            "action_gate_upgrade_silk_wall_grip_2_action_gate"
+          ],
+          "items_any": [
+            "worker_badge"
+          ],
+          "lines": [
+            "手指顺着边摸一圈。磨得最圆的那一处，小时候我拿它刮过纸船的折痕。",
+            "我给爹留一只船。你回钟庭，叫学徒把最后那一撇绣上吧。"
+          ]
+        },
+        {
+          "id": "names_child_pump",
+          "flags_all": [
+            "quest_bring_names_canal_heard",
+            "action_gate_upgrade_silk_wall_grip_2_action_gate"
+          ],
+          "lines": [
+            "船翻过来了！看，回水把它送到上头那层了。",
+            "那道圆印，摸着不割手。柳叔磨过的地方，我闭上眼也认得。"
+          ]
+        },
+        {
           "id": "names_child_heard",
           "lines": [
             "你要走了吗？那先把“阿禾”念一遍给我听。",
@@ -247,6 +330,48 @@
           "flags_all": [
             "quest_bring_names_canal_heard"
           ]
+        },
+        {
+          "id": "names_child_copy",
+          "flags_all": [
+            "quest_bring_names_archive_heard"
+          ],
+          "flags_none": [
+            "quest_bring_names_canal_heard",
+            "quest_bring_names_complete",
+            "ahe_knotted_thread"
+          ],
+          "lines": [
+            "你把纸拿低点。对，就是阿禾。我爹写最后那一笔，总拖得特别长。",
+            "他抱我过沟，先把鞋里的水倒掉。你跟学徒说，纸上没写这个，可我记得。"
+          ],
+          "grant_flags": [
+            "quest_bring_names_started",
+            "quest_bring_names_canal_heard"
+          ],
+          "continues_after_ending": true
+        },
+        {
+          "id": "names_child_knot",
+          "flags_all": [
+            "ahe_knotted_thread"
+          ],
+          "flags_none": [
+            "quest_bring_names_canal_heard",
+            "quest_bring_names_complete"
+          ],
+          "lines": [
+            "这结是爹的！“木”上头还差一撇。阿禾，我爹叫阿禾。",
+            "他抱我过沟，先倒掉鞋里的水，怕弄湿我的袜子。书库怎么能说没有他？",
+            "我把船放到回水口了。泵一响，它就能漂上去，找到柳叔磨圆的那块牌。"
+          ],
+          "grant_flags": [
+            "quest_bring_names_started",
+            "quest_bring_names_canal_heard"
+          ],
+          "continues_after_ending": true,
+          "response_mode": "speech",
+          "response": "“阿禾。我替你把这一撇带回去。”"
         },
         {
           "id": "names_child_witness",
@@ -390,6 +515,29 @@
           ]
         },
         {
+          "id": "names_scribe_counterprint",
+          "flags_all": [
+            "ahe_archive_rubbing",
+            "ahe_archive_counterprint"
+          ],
+          "items_any": [
+            "testimony_03",
+            "contract_fragment",
+            "contract_original_fragment",
+            "testimony_returned_name"
+          ],
+          "lines": [
+            "把秤盘托起的那两字，叠在原页的折痕上。看，“子承”正好压在阿禾的名字底下。",
+            "他签的是自愿守一班。催工的钟能叫醒落水的人，也能把他孩子叫来顶班。",
+            "阿禾、时岚、舟九。这回我署名。把纸翻给钟庭的人看，两面都让他们看。"
+          ],
+          "grant_flags": [
+            "quest_bring_names_started",
+            "quest_bring_names_archive_heard"
+          ],
+          "continues_after_ending": true
+        },
+        {
           "id": "names_scribe_evidence",
           "lines": [
             "找到了。阿禾还在缺角下面，旁边有时岚、舟九。我的副本删得太齐，把空处也抄没了。",
@@ -407,6 +555,17 @@
             "quest_bring_names_archive_heard"
           ],
           "continues_after_ending": true
+        },
+        {
+          "id": "names_scribe_rubbing",
+          "flags_all": [
+            "ahe_archive_rubbing"
+          ],
+          "lines": [
+            "把你拓的这行字倒过来。看见那道斜杠了吗？我每抄掉一个名字，就划这么一道。",
+            "“阿禾”下面还压着两个字，是“子承”。钟一响，连孩子也在册上了。",
+            "我得拿封存书堆里的契约原件来对。拓片能认笔迹，不能替我签字。"
+          ]
         },
         {
           "id": "names_scribe_search",

@@ -4,6 +4,18 @@ on:
   pull_request:
     paths:
       - 'godot/data/world_narrative.json'
+      - 'godot/data/world_routes.json'
+      - 'godot/data/demo_ch0[1-3]*.json'
+      - 'godot/scripts/ahe_return*.gd'
+      - 'godot/scripts/first_court_route_validation.gd'
+      - 'godot/scripts/cartography_runtime.gd'
+      - 'godot/scripts/kinetic_archive_greenhouse.gd'
+      - 'godot/scripts/player_controller.gd'
+      - 'godot/scripts/npc_recollections.gd'
+      - 'godot/scripts/world_routes.gd'
+      - 'godot/scripts/world_wayfinding.gd'
+      - 'godot/scripts/protagonist_response*validation.gd'
+      - 'tools/build_world_upgrade.py'
       - 'godot/data/narrative_journey.json'
       - 'godot/data/known_inquiry_contacts.json'
       - 'godot/scripts/known_inquiry_contacts*.gd'
@@ -167,6 +179,16 @@ jobs:
           engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
           python3 tools/run_godot_regressions.py --engine "$engine" --software-gl --suite scene_history \
             --log-dir "$RUNNER_TEMP/narrative-return-journey-logs/scene-history"
+      - name: Ride the return wheel, follow the boat and lift the counterprint
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          engine="$RUNNER_TEMP/godot/Godot_v4.6.1-stable_linux.x86_64"
+          mkdir -p "$RUNNER_TEMP/narrative-return-journey-logs"
+          log="$RUNNER_TEMP/narrative-return-journey-logs/ahe.log"
+          timeout 480 "$engine" --headless --fixed-fps 60 --audio-driver Dummy --path godot --script res://scripts/ahe_return_validation.gd 2>&1 | tee "$log"
+          if grep -E '^(SCRIPT ERROR|ERROR|USER ERROR):' "$log"; then exit 1; fi
+          grep -E '^AHE_RETURN checks=[1-9][0-9]* failures=0$' "$log"
       - name: Preserve regression logs
         if: always()
         uses: actions/upload-artifact@v6

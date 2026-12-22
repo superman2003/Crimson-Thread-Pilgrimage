@@ -769,9 +769,11 @@ func _tick_movement_timers_and_gravity(delta: float) -> void:
 
 
 func _update_wall_slide_and_jumps(input_axis: float, delta: float = 1.0 / 60.0) -> void:
+    # The global signi takes an integer and truncates partial stick input.
+    var axis_dir := int(signf(input_axis))
     if ledge_mantle_timer > 0.0:
         return
-    if hold_sprinting and is_on_floor() and dash_unlocked and absf(input_axis) > 0.1 and signi(input_axis) == -hold_sprint_dir:
+    if hold_sprinting and is_on_floor() and dash_unlocked and absf(input_axis) > 0.1 and axis_dir == -hold_sprint_dir:
         sprint_skid_dir = -hold_sprint_dir
         sprint_skid_timer = SPRINT_SKID_WINDOW
         hold_sprinting = false
@@ -782,14 +784,14 @@ func _update_wall_slide_and_jumps(input_axis: float, delta: float = 1.0 / 60.0) 
             skid_dust_cooldown = 0.18
             MOVEMENT_ART.skid_dust(self, hold_sprint_dir)
     elif sprint_skid_timer > 0.0:
-        if not is_on_floor() or (absf(input_axis) > 0.1 and signi(input_axis) != sprint_skid_dir):
+        if not is_on_floor() or (absf(input_axis) > 0.1 and axis_dir != sprint_skid_dir):
             sprint_skid_timer = 0.0
             sprint_skid_dir = 0
     if input_axis != 0.0 and dash_timer <= 0.0 and heal_timer <= 0.0 and guard_timer <= 0.0:
-        if attack_timer > 0.0 and _attack_recovery_cancelable() and buffered_action == &"" and signi(input_axis) != facing:
+        if attack_timer > 0.0 and _attack_recovery_cancelable() and buffered_action == &"" and axis_dir != facing:
             PLAYER_INPUT_BUFFER.cancel_attack_recovery(self)
         if attack_timer <= 0.0:
-            facing = signi(input_axis)
+            facing = axis_dir
             sprite.flip_h = facing < 0
             _sync_attack_hitbox()
 
@@ -797,7 +799,7 @@ func _update_wall_slide_and_jumps(input_axis: float, delta: float = 1.0 / 60.0) 
     wall_sliding = false
     if wall_grip_unlocked and not is_on_floor() and is_on_wall() and PLAYER_TRAVERSAL.can_grip_current_wall(self) and dash_timer <= 0.0 and grapple_timer <= 0.0 and heal_timer <= 0.0 and velocity.y > 0.0:
         var slide_wall_dir := signi(-get_wall_normal().x)
-        if input_axis != 0.0 and signi(input_axis) == slide_wall_dir:
+        if input_axis != 0.0 and axis_dir == slide_wall_dir:
             wall_sliding = true
             swift_stepping = false
             swift_jump_active = false
@@ -927,6 +929,7 @@ func _update_wall_slide_and_jumps(input_axis: float, delta: float = 1.0 / 60.0) 
 
 
 func _step_combat_and_horizontal_motion(delta: float, input_axis: float) -> void:
+    var axis_dir := int(signf(input_axis))
     if ledge_mantle_timer > 0.0:
         PLAYER_TRAVERSAL.update_ledge_mantle(self, delta, input_axis)
         return
@@ -949,12 +952,12 @@ func _step_combat_and_horizontal_motion(delta: float, input_axis: float) -> void
             return
 
     var dash_held := not _just_resumed_from_pause() and Input.is_action_pressed("dash")
-    if is_on_floor() and hold_sprint_air_grace > 0.0 and dash_unlocked and dash_held and absf(input_axis) > 0.1 and signi(input_axis) == facing:
+    if is_on_floor() and hold_sprint_air_grace > 0.0 and dash_unlocked and dash_held and absf(input_axis) > 0.1 and axis_dir == facing:
         hold_sprinting = true
         hold_sprint_dir = facing
         hold_sprint_air_grace = 0.0
         hold_sprint_release_grace = 0.06
-    if is_on_floor() and swift_step_air_grace > 0.0 and dash_unlocked and absf(input_axis) > 0.1 and signi(input_axis) == facing:
+    if is_on_floor() and swift_step_air_grace > 0.0 and dash_unlocked and absf(input_axis) > 0.1 and axis_dir == facing:
         swift_stepping = true
         swift_step_air_grace = 0.0
         swift_step_release_grace = 0.06
@@ -966,7 +969,7 @@ func _step_combat_and_horizontal_motion(delta: float, input_axis: float) -> void
             hold_sprint_release_grace -= delta
             if hold_sprint_release_grace <= 0.0 or attack_timer > 0.0:
                 hold_sprinting = false
-        elif signi(input_axis) != hold_sprint_dir:
+        elif axis_dir != hold_sprint_dir:
             sprint_skid_dir = -hold_sprint_dir
             sprint_skid_timer = SPRINT_SKID_WINDOW
             hold_sprinting = false
@@ -1013,7 +1016,7 @@ func _step_combat_and_horizontal_motion(delta: float, input_axis: float) -> void
                 move_mult = minf(move_mult * HOLD_SPRINT_SPEED_MULT, 1.35)
             elif is_on_floor() and swift_stepping:
                 move_mult = minf(move_mult * SWIFT_STEP_SPEED_MULT, 1.30)
-            elif not is_on_floor() and swift_jump_active and absf(input_axis) > 0.1 and signi(input_axis) == swift_jump_dir:
+            elif not is_on_floor() and swift_jump_active and absf(input_axis) > 0.1 and axis_dir == swift_jump_dir:
                 move_mult *= SKID_BACKFLIP_SPEED_MULT if skid_backflip_active else SWIFT_STEP_SPEED_MULT
             if wall_jump_lock <= 0.0:
                 velocity.x = GROUND_MOTION.approach_player_speed(velocity.x, input_axis * speed * move_mult, speed, delta, is_on_floor(), _is_in_jump_apex(), apex_air_accel_mult)
@@ -1038,7 +1041,7 @@ func _step_combat_and_horizontal_motion(delta: float, input_axis: float) -> void
                     var dive_speed := maxf(absf(velocity.x), movement_speed * 1.18) if attack_vfx_started else maxf(absf(velocity.x), movement_speed)
                     velocity.x = GROUND_MOTION.approach_player_speed(velocity.x, signf(current_attack_direction.x) * dive_speed, speed, eff_delta, false, false, apex_air_accel_mult)
                 else:
-                    var air_mult := (SKID_BACKFLIP_SPEED_MULT if skid_backflip_active else SWIFT_STEP_SPEED_MULT) if (swift_jump_active and absf(input_axis) > 0.1 and signi(input_axis) == swift_jump_dir) else 1.0
+                    var air_mult := (SKID_BACKFLIP_SPEED_MULT if skid_backflip_active else SWIFT_STEP_SPEED_MULT) if (swift_jump_active and absf(input_axis) > 0.1 and axis_dir == swift_jump_dir) else 1.0
                     velocity.x = GROUND_MOTION.approach_player_speed(velocity.x, input_axis * movement_speed * air_mult, speed, eff_delta, false, _is_in_jump_apex(), apex_air_accel_mult)
             else:
                 if current_attack == &"attack_2":
@@ -1082,6 +1085,7 @@ func _start_landing_weight(fall_speed: float, was_downstrike: bool) -> void:
 
 
 func _finish_physics_frame(delta: float, input_axis: float, was_on_floor: bool) -> void:
+    var axis_dir := int(signf(input_axis))
     _update_attack(delta)
     var fall_speed := velocity.y
     var was_downstrike := traversal_downstrike_active and attack_timer > 0.0
@@ -1091,7 +1095,7 @@ func _finish_physics_frame(delta: float, input_axis: float, was_on_floor: bool) 
     if was_dashing and dash_timer <= 0.0:
         was_dashing = false
         if hurt_timer <= 0.0 and death_timer <= 0.0:
-            var holding_same := absf(input_axis) > 0.1 and signi(input_axis) == facing
+            var holding_same := absf(input_axis) > 0.1 and axis_dir == facing
             var holding_dash := not _just_resumed_from_pause() and Input.is_action_pressed("dash")
             if dash_unlocked and holding_same:
                 var dash_exit_mult := (1.12 if heal_speed_timer > 0.0 and is_on_floor() else 1.0) * (0.58 if snare_timer > 0.0 else 1.0)
@@ -1142,12 +1146,12 @@ func _finish_physics_frame(delta: float, input_axis: float, was_on_floor: bool) 
         land_timer = land_duration
         pogo_chain = 0
         air_jump_available = true
-        if (hold_sprint_air_grace > 0.0 or swift_jump_active) and dash_unlocked and not _just_resumed_from_pause() and Input.is_action_pressed("dash") and absf(input_axis) > 0.1 and signi(input_axis) == facing:
+        if (hold_sprint_air_grace > 0.0 or swift_jump_active) and dash_unlocked and not _just_resumed_from_pause() and Input.is_action_pressed("dash") and absf(input_axis) > 0.1 and axis_dir == facing:
             hold_sprinting = true
             hold_sprint_dir = facing
             hold_sprint_air_grace = 0.0
             hold_sprint_release_grace = 0.06
-        if (swift_step_air_grace > 0.0 or swift_jump_active) and dash_unlocked and absf(input_axis) > 0.1 and signi(input_axis) == facing:
+        if (swift_step_air_grace > 0.0 or swift_jump_active) and dash_unlocked and absf(input_axis) > 0.1 and axis_dir == facing:
             swift_stepping = true
             swift_step_air_grace = 0.0
             swift_step_release_grace = 0.06

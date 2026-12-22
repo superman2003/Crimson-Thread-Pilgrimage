@@ -426,6 +426,7 @@ static func region_gate(level: Node, data: Dictionary) -> void:
 static func finish_region_geometry(level: Node) -> void:
     var region_parent := LEVEL_HOST.region_parent(level)
     if is_instance_valid(region_parent):
+        preload("res://scripts/ahe_return.gd").attach(level, region_parent)
         if region_parent.get_node_or_null("PlatformStructuralSupports") == null:
             var supports := PLATFORM_STRUCTURAL_SUPPORTS.new()
             supports.name = "PlatformStructuralSupports"

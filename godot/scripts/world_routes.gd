@@ -143,6 +143,10 @@ static func portal(region_id: String, portal_id: String) -> Dictionary:
 ## A permanent latch only removes its latch condition, never an ability condition.
 ## Used for entry, nearby feedback and both directions of the atlas.
 static func access(data: Dictionary, inventory: Dictionary, flags: Dictionary) -> Dictionary:
+    var gate := str(data.get("requires_action_gate", ""))
+    if not gate.is_empty() and not bool(flags.get("action_gate_" + gate, false)):
+        return {"open": false, "kind": "far_side", "requirement": gate,
+            "label": "返程轮停着", "hint": "栅闩压住了返程轮的链条。"}
     var latch := str(data.get("requires_shortcut", ""))
     if not latch.is_empty() and not bool(flags.get("world_shortcut_" + latch, false)):
         return {"open": false, "kind": "far_side", "requirement": latch,
