@@ -39,6 +39,7 @@ var _tick := 0.0
 var _time := 0.0
 var _moving := true
 var _bookcase: Node2D
+var _shelf_exposed := false
 var _scale: Node2D
 
 static func attach(level: Node, parent: Node) -> void:
@@ -72,6 +73,12 @@ static func _place(parent: Node, id: String, point: Vector2, depth: int = -2):
     return site
 
 func _process(delta: float) -> void:
+    # A region can remove the gimmick container one frame before this sibling.
+    # Its final queued draw must not follow a reference into that old tree.
+    if name == &"AhePage" and not is_instance_valid(_bookcase):
+        hide()
+        set_process(false)
+        return
     var level := HOST.of(self)
     if not is_instance_valid(level) or not HOST.owns(level, self) or level.world_loading \
             or level.chapter_transitioning or not is_instance_valid(level.player) or not is_visible_in_tree():
@@ -168,16 +175,16 @@ func _roll_call(level: Node, elapsed: float) -> void:
 
 func _check_press(level: Node, elapsed: float) -> void:
     page_left = maxf(0.0, page_left - elapsed)
-    if not is_instance_valid(_bookcase):
-        return
+    _shelf_exposed = _bookcase.slid and not _bookcase.moving
     # Only the production bookcase's completed travel and actual loaded pan
     # count. A second strike shows the row again and can retry a failed write.
-    if _bookcase.slid and not _bookcase.moving and _last_strike != _bookcase.strike_count:
+    if _shelf_exposed and _last_strike != _bookcase.strike_count:
         _last_strike = _bookcase.strike_count
         page_left = PAGE_SECONDS
         _remember(level, RUBBING)
     # A previously saved rubbing still fits the scale on a later visit.
-    if not is_instance_valid(_scale):
+    if not is_instance_valid(_scale) or not is_instance_valid(_scale.left_pan) or not is_instance_valid(_scale.right_pan):
+        _pan_down = false
         return
     var down: bool = absf(_scale.offset) >= _scale.max_travel * 0.5
     var raised: Node2D = _scale.right_pan if _scale.offset > 0.0 else _scale.left_pan
@@ -214,7 +221,7 @@ func _draw() -> void:
         &"AhePiston", &"AheOutlet":
             draw_pump(working, name == &"AheOutlet", _time)
         &"AhePage":
-            draw_archive(_bookcase.slid and not _bookcase.moving, page_left, rubbing, counterprint, _pan_down, _pan_point, _time)
+            draw_archive(_shelf_exposed, page_left, rubbing, counterprint, _pan_down, _pan_point, _time)
         &"AheDesk":
             if rubbing or copied:
                 for x in [-24, 24]:

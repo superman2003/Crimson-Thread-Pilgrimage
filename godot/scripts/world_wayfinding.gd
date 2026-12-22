@@ -460,6 +460,11 @@ func _draw_caption(canvas: Caption) -> void:
     if is_instance_valid(host):
         pill_rect = HUD_OCCLUSION.clear_player(canvas, pill_rect, host.get("player") as Node2D)
     canvas.pill_rect = pill_rect
+    # Keep the actual clearance rectangle for the HUD. The camera can be
+    # thousands of units away during a handoff, where the tiny brass diamonds
+    # lose their signed area if triangulated at the clamped caption position.
+    canvas.draw_set_transform(pill_rect.position)
+    pill_rect.position = Vector2.ZERO
     center_y = pill_rect.get_center().y
     canvas.draw_style_box(_key_box(), pill_rect)
     var stroke_w := maxf(1.0, 1.1 * text_scale)
@@ -522,6 +527,7 @@ func _draw_caption(canvas: Caption) -> void:
     var baseline_y := center_y + (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5 - 0.5 * text_scale
     var anchor := Vector2(pill_rect.position.x + pad_x + icon_slot, baseline_y)
     canvas.draw_string(font, anchor, interaction_caption, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, CAPTION_INK)
+    canvas.draw_set_transform(Vector2.ZERO)
 
 func _key_box() -> StyleBoxFlat:
     if _prompt_box != null:
