@@ -94,17 +94,20 @@ func run() -> void:
         main.nearby_interactable = npc
         await press_f()
         main._close_overlays()
-    check(not main.story_flags.has("quest_bring_names_started"), "Interrupted sessions cannot manufacture a complete round")
+    check(not main.story_flags.has("quest_bring_names_started") and not main.story_flags.has("ahe_knotted_thread"), "Interrupted sessions give neither quest nor knot")
     main.nearby_interactable = npc
     await press_f()
-    for line in 3:
+    var invitation_size := int(npc.get_meta("world_displayed_total", 0))
+    check(npc.get_meta("dialogue_state") == "names_first_knot" and invitation_size == 2, "The initial knot invitation is a two-line round")
+    for line in invitation_size:
         await press_f() # first F finishes the currently typing subtitle
-        if line < 2:
+        if line < invitation_size - 1:
             await press_f() # next F advances it
     main._close_overlays()
-    check(bool(main.story_flags.get("quest_bring_names_started", false)), "Real F presses through full round accept quest")
+    check(main.story_flags.get("quest_bring_names_started", false) and main.story_flags.get("ahe_knotted_thread", false), "Real F presses commit the invitation and knot together")
     # Button callbacks use the same reveal/commit path as physical F.
     main.story_flags.erase("quest_bring_names_started")
+    main.story_flags.erase("ahe_knotted_thread")
     npc.set_meta("dialogue_state_indices", {})
     main.nearby_interactable = npc
     await press_f()
@@ -119,14 +122,17 @@ func run() -> void:
     continue_button.pressed.emit()
     check(int(npc.get_meta("world_displayed_index")) == 1, "Second mouse click advances committed sentence")
     main._close_overlays()
-    check(not main.story_flags.has("quest_bring_names_started"), "Partial mouse round grants no quest")
+    check(not main.story_flags.has("quest_bring_names_started") and not main.story_flags.has("ahe_knotted_thread"), "Partial mouse round grants no quest or knot")
     # Topic substitution on an unread final sentence cannot impersonate its evidence.
-    npc.set_meta("dialogue_state_indices", {"names_request": 2})
+    npc.set_meta("dialogue_state_indices", {"names_first_knot": invitation_size - 1})
     main._talk_to_npc(npc)
+    check(npc.get_meta("dialogue_state") == "names_first_knot" and int(npc.get_meta("world_displayed_index")) == invitation_size - 1
+        and main.dialogue_text_label.visible_characters >= 0 and main.dialogue_text_label.visible_characters < main.dialogue_text_label.get_total_character_count(),
+        "Topic substitution starts from the unread final line")
     main.ui_shell._topic("route")
     main.dialogue_text_label.visible_characters = -1
     main._close_overlays()
-    check(not main.story_flags.has("quest_bring_names_started"), "Route topic cannot complete an unread story sentence")
+    check(not main.story_flags.has("quest_bring_names_started") and not main.story_flags.has("ahe_knotted_thread"), "Route topic cannot complete the handoff")
     # Generic hand-in is persisted after both consumption and reward have completed.
     var topics: Dictionary = npc.get_meta("dialogue_topics", {}).duplicate(true)
     topics["quest"] = {"item":"test_supply", "complete_flag":"test_handin", "consume":true, "reward":"energy_spindle"}
