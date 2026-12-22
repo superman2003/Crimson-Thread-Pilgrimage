@@ -65,6 +65,12 @@ def validate(routes_path, data_root):
             check(supported(config, p['position']), f"{p['id']}: portal position lacks existing ground support")
             check(supported(configs[destination], p['target_spawn']), f"{p['id']}: arrival lacks existing ground support")
             check(not solid_overlap(configs[destination], p['target_spawn']), f"{p['id']}: arrival collider overlaps platform")
+            if 'return_wheel' in p:
+                wheel = p['return_wheel']
+                check(wheel['id'] not in portal_ids, f"{p['id']}: duplicate boarding point")
+                for owner, point in [(config, wheel['position']), (configs[destination], wheel['target_spawn'])]:
+                    check(supported(owner, point) and not solid_overlap(owner, point),
+                          f"{p['id']}: return wheel requires two unobstructed landings")
         for anchor in overlay.get('grapple_anchors', []):
             check(anchor.get('required_ability') == 'echo_hook', f"{anchor['id']}: grappling must require acquired hook")
             check(math.dist(anchor['position'], anchor['test_from']) <= 430, f"{anchor['id']}: unreachable from designated ground")

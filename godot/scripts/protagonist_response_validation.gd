@@ -19,7 +19,7 @@ func run(narrative: RefCounted,check: Callable) -> void:
             for flag in NARRATIVE.completion_outcome(state,last,{}).flags:committed[flag]=true
             check.call(NARRATIVE.completion_response(state,last,committed).is_empty(),"revisiting a committed conversation cannot repeat its response")
             check.call(state==before,"response evaluation never changes dialogue data")
-    check.call(total==31 and codas==15 and modes.size()==3,"sixteen original responses and fifteen personal endings retain speech, gesture and resonance")
+    check.call(total==33 and codas==15 and modes.size()==3,"sixteen original responses, two knot exchanges and fifteen codas retain all three modes")
     var malformed := {"response":"长".repeat(49),"lines":["end"],"grant_flags":["test"]}
     check.call(NARRATIVE.completion_response(malformed,0,{}).is_empty(),"long responses cannot turn into an unsolicited monologue")
     malformed.response="短句"

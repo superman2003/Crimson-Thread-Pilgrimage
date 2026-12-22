@@ -66,11 +66,11 @@
           "item_id": "currency",
           "amount": 50,
           "position": [
-            8464,
-            410
+            8504,
+            458
           ],
           "room_id": "upgrade_thread_dash_1",
-          "platform_id": "upgrade_thread_dash_1_gallery",
+          "platform_id": "upgrade_thread_dash_1_wheel_landing",
           "label": "检修物资 · 松脂碎片"
         },
         {
@@ -352,7 +352,8 @@
           "to_room": "upgrade_thread_dash_1",
           "map_marker": "ability_gate",
           "gate_kind": "action_gate",
-          "action_hint": "{key:dash} 冲刺拨开计时栅闩。"
+          "action_hint": "{key:dash} 冲刺拨开计时栅闩。",
+          "open_message": "水退了。高台尽头的返程轮又咬住了链条。"
         },
         {
           "id": "upgrade_silk_wall_grip_1_action_gate",
@@ -709,7 +710,20 @@
           ],
           "label": "检修设施 → 返回原通路",
           "requires_demo_complete": false,
-          "room_id": "upgrade_thread_dash_1"
+          "room_id": "upgrade_thread_dash_1",
+          "return_wheel": {
+            "id": "upgrade_thread_dash_1_wheel",
+            "position": [
+              8504,
+              458
+            ],
+            "label": "返程轮 → 织线学徒身后",
+            "target_spawn": [
+              1634,
+              3712
+            ],
+            "requires_action_gate": "upgrade_thread_dash_1_action_gate"
+          }
         },
         {
           "id": "upgrade_silk_wall_grip_1_access_a",
@@ -1245,7 +1259,20 @@
           "rect": [
             8370,
             450,
-            150,
+            88,
+            24
+          ],
+          "collision_role": "floor",
+          "color": "4c4b3e",
+          "material": "bronze_bridge",
+          "route_role": "branch"
+        },
+        {
+          "id": "upgrade_thread_dash_1_wheel_landing",
+          "rect": [
+            8458,
+            498,
+            78,
             24
           ],
           "collision_role": "floor",
@@ -2606,12 +2633,13 @@
           "item_id": "currency",
           "amount": 55,
           "position": [
-            8004,
-            870
+            7654,
+            1070
           ],
           "room_id": "upgrade_silk_wall_grip_2",
-          "platform_id": "upgrade_silk_wall_grip_2_gallery",
-          "label": "检修物资 · 松脂碎片"
+          "platform_id": "upgrade_silk_wall_grip_2_foundation",
+          "label": "检修物资 · 松脂碎片",
+          "requires_pickup": "upgrade_silk_wall_grip_2_evidence"
         },
         {
           "id": "upgrade_double_thread_jump_2_evidence",
@@ -2816,7 +2844,8 @@
           "to_room": "upgrade_silk_wall_grip_2",
           "map_marker": "ability_gate",
           "gate_kind": "action_gate",
-          "action_hint": "贴住门壁按跳跃，墙跳拨开检修闩。"
+          "action_hint": "贴住门壁按跳跃，墙跳拨开检修闩。",
+          "open_message": "泵喘了两声。回水正往孩子放纸船的渡槽里涌。"
         },
         {
           "id": "upgrade_double_thread_jump_2_action_gate",
@@ -8656,7 +8685,19 @@
             210
           ],
           "size": [
-            150,
+            88,
+            24
+          ],
+          "collision_role": "floor"
+        },
+        {
+          "id_suffix": "wheel_landing",
+          "offset": [
+            558,
+            258
+          ],
+          "size": [
+            78,
             24
           ],
           "collision_role": "floor"
@@ -8693,7 +8734,26 @@
       "objective": "排水计时闸：操作能力闩后沿独立检修路线登上证物台，收取记录与物资。",
       "guide": "冲刺拨开计时闩后，离开低梁区，再沿错层台登上物资架。",
       "danger": "无敌群压迫；失足落在原有底层维护道，可重新尝试并原路返回。",
-      "traversal_focus": "timing_service_loft → 高台双奖励 → 底层安全返程"
+      "traversal_focus": "timing_service_loft → 高台双奖励 → 底层安全返程",
+      "return_cache": {
+        "offset": [
+          604,
+          218
+        ],
+        "platform": "wheel_landing"
+      },
+      "return_wheel": {
+        "offset": [
+          604,
+          218
+        ],
+        "target_spawn": [
+          1634,
+          3712
+        ],
+        "label": "返程轮 → 织线学徒身后"
+      },
+      "open_message": "水退了。高台尽头的返程轮又咬住了链条。"
     },
     {
       "region_id": "demo_ch02_rain_foundry_canal",
@@ -8923,7 +8983,16 @@
       "objective": "泵房上检修舱：操作能力闩后沿独立检修路线登上证物台，收取记录与物资。",
       "guide": "拨闩后贴住竖向检修面，攀附并蹬墙跳；抵达上沿后沿台取回记录。",
       "danger": "无敌群压迫；失足落在原有底层维护道，可重新尝试并原路返回。",
-      "traversal_focus": "pump_staggered_towers → 高台双奖励 → 底层安全返程"
+      "traversal_focus": "pump_staggered_towers → 高台双奖励 → 底层安全返程",
+      "return_cache": {
+        "offset": [
+          214,
+          290
+        ],
+        "platform": "foundation",
+        "after_record": true
+      },
+      "open_message": "泵喘了两声。回水正往孩子放纸船的渡槽里涌。"
     },
     {
       "region_id": "demo_ch01_moss_bell_court",

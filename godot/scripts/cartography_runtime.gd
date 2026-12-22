@@ -619,6 +619,10 @@ static func open_shop(level: Node, area: Area2D, kind: String="map") -> void:
     level._close_overlays();level.active_overlay="cartographer";level._sync_ui_input_lock()
     var dialog: ConfirmationDialog=LEVEL_HOST.find(level, "MapPurchaseDialog")
     var quote:=quote_purchase(level,area,kind)
+    if area.name == &"npc_canal_child":
+        var talk := dialog.find_child("MapSellerTalk", true, false) as Button
+        var showing_knot: bool = level.story_flags.get("ahe_knotted_thread", false) and not level.story_flags.get("quest_bring_names_canal_heard", false)
+        talk.text = "交谈 · 认线结" if showing_knot else "交谈"
     dialog.set_meta("purchase_kind",kind);dialog.set_meta("purchase_fingerprint",String(quote.get("fingerprint","")))
     var seller_meta: Dictionary=area.get_meta("map_seller_data",{})
     var note:=String(seller_meta.get("note",""))

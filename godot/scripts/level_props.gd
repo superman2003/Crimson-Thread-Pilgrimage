@@ -298,6 +298,10 @@ static func collectible(level: Node, data: Dictionary) -> void:
     area.set_meta("amount",int(amount_value) if WORLD_STATE_SCRIPT._whole(amount_value) else 0)
     area.set_meta("ability_name", String(data.get("ability_name", data.get("label", ""))))
     area.set_meta("object_id", "collectible/" + area.name)
+    var prerequisite := String(data.get("requires_pickup", ""))
+    if level.world_mode and not prerequisite.is_empty() and not level.world_collected_ids.get(prerequisite, false):
+        area.visible = false
+        area.monitoring = false
 
     var shape := CollisionShape2D.new()
     var circle := CircleShape2D.new()
@@ -321,7 +325,7 @@ static func collectible(level: Node, data: Dictionary) -> void:
     if level.world_mode:
         var instance_id:=area.get_instance_id()
         level.world_pickup_leases[instance_id]={"node":weakref(area),"id":String(area.name),"region":String(level.config.get("id","")),
-            "kind":collectible_kind,"item":item_id,"amount":data.get("amount",1),"point":area.position,
+            "kind":collectible_kind,"item":item_id,"amount":data.get("amount",1),"point":area.position,"requires_pickup":prerequisite,
             "ability_name":String(data.get("ability_name",data.get("label",""))),"message":String(data.get("label","已拾取。"))}
         area.tree_exiting.connect(level._forget_world_pickup.bind(instance_id))
     if level.metsys_bridge != null:

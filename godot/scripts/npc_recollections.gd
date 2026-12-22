@@ -5,7 +5,9 @@ const NARRATIVE := preload("res://scripts/world_narrative.gd")
 const REGIONS := preload("res://scripts/save_inspector.gd").REGION_NAMES
 const PREFIX := "npc_recollection_"
 const MAX_NPCS := 64
-const MAX_STATES := 20
+# The apprentice now has 14 World rounds plus seven chapter variants. Keep
+# the chapter's final local memory readable in saves from before the return.
+const MAX_STATES := 24
 const MAX_LINES := 16
 static var _catalog: Dictionary={}
 
